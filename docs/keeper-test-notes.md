@@ -23,13 +23,16 @@ Mac with Apple silicon, macOS 27.2, Swift 6.4, libghostty-vt 1.0.2, Claude Code 
 | 7 | Long output shows no flicker and no garbled lines. | Not possible | Pass: no flicker reported |
 | 8 | Two windows on the same session both stay correct. | Pass | Pass |
 | 9 | The session continues when the `attach` client is killed. | Pass | Pass. The killed window needs `reset`, as after each `kill -9` of a full-screen program. |
-| 10 | The two renderers of Claude Code pass the items above. | Pass for items 1, 4, 5, 6 and 8 | Classic renderer: pass. Fullscreen renderer: open. |
+| 10 | The two renderers of Claude Code pass the items above. | Pass for items 1, 4, 5, 6 and 8 | Pass for the classic and for the fullscreen renderer |
 | 11 | A plain shell session passes the items above. | Pass | Pass |
 
 "Pass" in the Automatic column means that the tests of that item passed in each run of this day.
 
-The checks by hand were done in a terminal with the engine of Ghostty, with the classic renderer of
-Claude Code.
+The checks by hand were done in a terminal with the engine of Ghostty, once with the classic
+renderer and once with the fullscreen renderer of Claude Code.
+
+Remark on item 9: with the fullscreen renderer, the killed window also keeps the mouse mode of
+Claude Code. A move of the mouse then prints numbers in the shell until `reset` runs.
 
 Remark on item 3: above the start of the session, the scrollback had empty rows with the height of
 the window. The cause was `haven attach`: it moved the whole window into the scrollback, also the
