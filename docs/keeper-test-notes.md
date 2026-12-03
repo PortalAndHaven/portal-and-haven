@@ -15,7 +15,7 @@ Mac with Apple silicon, macOS 27.2, Swift 6.4, libghostty-vt 1.0.2, Claude Code 
 | # | Item | Automatic | By hand |
 | --- | --- | --- | --- |
 | 1 | Start `claude` in a keeper, close the window, attach from a new window: the screen is the same. | Pass | Pass. The text in the prompt that was not sent was there too. |
-| 2 | Quit the terminal app: the session continues and can be attached again. | Pass for a closed window and for a killed tool | Open |
+| 2 | Quit the terminal app: the session continues and can be attached again. | Pass for a closed window and for a killed tool | Pass. The session started in Terminal.app. After a quit of that app, another terminal showed it again. |
 | 3 | The scrollback of a long conversation works as in a normal terminal. | Pass for the scrollback of a shell | Pass, with one remark (see below) |
 | 4 | Shift+Enter inserts a new line. | Pass | Pass |
 | 5 | Colors, bold, links and the cursor look the same. | Pass: the colors, the styles, the links and the cursor are equal | Pass: no difference seen |

@@ -26,3 +26,5 @@ Each line is one decision with its reason. The newest decision is at the bottom.
 | 2026-12-03 | The sockets and the logs of the sessions are in `~/.haven`. | A socket path has a maximum of 104 bytes on macOS, so the path must be short. |
 | 2026-12-03 | A keeper keeps a maximum of 10 MB of scrollback for each session. | It is the limit that Ghostty uses. A keeper with a full scrollback uses about 19 MB of memory. |
 | 2026-12-03 | The tests with the real Claude Code only run on request. | They need a Mac with Claude Code and a login, and CI does not have that. |
+| 2026-12-03 | `haven attach` gets no guard process that cleans the window after a kill or a crash. The command `reset` repairs such a window. | Portal replaces this tool in phase 1. |
+| 2026-12-03 | Phase 0 is done: each item of the acceptance checklist passes. | The results are in `docs/keeper-test-notes.md`. |
