@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      # The build of libghostty-vt takes about two minutes, and it only changes with the script.
+      - name: Restore libghostty-vt
+        id: ghostty-vt
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: HavenKit/Vendor
+          key: ghostty-vt-${{ hashFiles('Config/ghostty-vt.sh') }}
+
+      - name: Build libghostty-vt
+        if: steps.ghostty-vt.outputs.cache-hit != 'true'
+        run: |
+          brew install zig
+          Config/ghostty-vt.sh
+
+      - name: Test HavenKit
+        run: swift test --package-path HavenKit

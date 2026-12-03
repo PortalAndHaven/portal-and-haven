@@ -1,0 +1,60 @@
+import Foundation
+
+package struct HavenPaths: Sendable, Equatable {
+    package let home: URL
+
+    package init(home: URL) {
+        self.home = home
+    }
+
+    package static func standard(environment: [String: String] = ProcessInfo.processInfo.environment) -> HavenPaths {
+        if let override = environment[HavenVariable.home], !override.isEmpty {
+            return HavenPaths(home: URL(filePath: override, directoryHint: .isDirectory))
+        }
+        return HavenPaths(home: FileManager.default.homeDirectoryForCurrentUser.appending(path: ".haven", directoryHint: .isDirectory))
+    }
+
+    package var run: URL { home.appending(path: "run", directoryHint: .isDirectory) }
+
+    package var logs: URL { home.appending(path: "log", directoryHint: .isDirectory) }
+
+    package func socket(for id: SessionID) -> URL {
+        run.appending(path: "\(id.rawValue).sock", directoryHint: .notDirectory)
+    }
+
+    package func log(for id: SessionID) -> URL {
+        logs.appending(path: "\(id.rawValue).log", directoryHint: .notDirectory)
+    }
+
+    package func sessionID(ofSocket url: URL) -> SessionID? {
+        guard url.pathExtension == "sock" else {
+            return nil
+        }
+        return SessionID(url.deletingPathExtension().lastPathComponent)
+    }
+
+    // Each session leaves one small log file. Without this, the folder grows forever.
+    package func removeLogs(olderThan age: TimeInterval, now: Date = .now) {
+        let files = (try? FileManager.default.contentsOfDirectory(at: logs, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for file in files where file.pathExtension == "log" {
+            guard let id = SessionID(file.deletingPathExtension().lastPathComponent) else {
+                continue
+            }
+            guard !FileManager.default.fileExists(atPath: socket(for: id).path(percentEncoded: false)) else {
+                continue
+            }
+            let changed = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if let changed, now.timeIntervalSince(changed) > age {
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
+    }
+
+    // Only the user may open these folders, because a socket in them gives a terminal.
+    package func prepare() throws {
+        for folder in [home, run, logs] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path(percentEncoded: false))
+        }
+    }
+}

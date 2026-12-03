@@ -1,0 +1,643 @@
+import Darwin
+import Foundation
+import HavenCore
+import HavenScreen
+import HavenWire
+
+// The process of one session. One loop on one thread watches the program, the socket and the clients.
+package final class Keeper {
+    private enum Limits {
+        static let readBufferSize = 64 * 1024
+        static let readsPerTurn = 16
+        // After the end of the program, a background job can still write. The keeper does not wait for it.
+        static let lastReads = 256
+        static let clients = 32
+        // A client that has this much unsent output gets a fresh screen in place of the missed bytes.
+        static let outboxBytes = 8 * 1024 * 1024
+        // The longest wait for the program to finish a sequence before a client gets the screen.
+        static let screenWait = Duration.milliseconds(250)
+        static let hangupGrace = Duration.seconds(3)
+        static let lastMessages = Duration.seconds(2)
+        static let logAge: TimeInterval = 7 * 24 * 60 * 60
+    }
+
+    private static let focusGained = Array("\u{1B}[I".utf8)
+    private static let focusLost = Array("\u{1B}[O".utf8)
+
+    private let options: KeeperOptions
+    private let paths: HavenPaths
+    private let log: EventLog
+    private let clock = ContinuousClock()
+    private let startedAt = Date.now
+
+    private var listener: Int32 = -1
+    private var signalPipe: Int32 = -1
+    private var program: ProgramTerminal?
+    private var screen: ScreenCopy?
+    private var clients: [KeeperClient] = []
+    private var activeClient: KeeperClient?
+    private var sessionSize: TerminalSize
+    private var programSeesFocus = true
+    private var endRequestedAt: ContinuousClock.Instant?
+    private var killSent = false
+    private var programExit: ProgramExit?
+    private var readBuffer = [UInt8](repeating: 0, count: Limits.readBufferSize)
+    private var clientBuffer = [UInt8](repeating: 0, count: Limits.readBufferSize)
+
+    package init(options: KeeperOptions, paths: HavenPaths) {
+        self.options = options
+        self.paths = paths
+        sessionSize = options.size.isUsable ? options.size : .fallback
+        try? paths.prepare()
+        log = EventLog(url: paths.log(for: options.id))
+    }
+
+    // Runs until the program ends. Returns the exit code for the keeper process.
+    package func run() -> Int32 {
+        do {
+            try start()
+        } catch {
+            log.write("start failed: \(error)")
+            reportStatus("\(error)")
+            cleanUp()
+            return 1
+        }
+        reportStatus("ready")
+
+        while programExit == nil {
+            turn()
+        }
+
+        finish()
+        return 0
+    }
+
+    // MARK: - Start and end
+
+    private func start() throws {
+        try paths.prepare()
+        paths.removeLogs(olderThan: Limits.logAge)
+
+        signalPipe = try Signals.pipe()
+        Signals.ignore(SIGHUP)
+        Signals.ignore(SIGPIPE)
+        try Signals.watch(SIGTERM)
+        try Signals.watch(SIGINT)
+        try Signals.watch(SIGCHLD)
+
+        let environment = options.programEnvironment
+        let command = try ProgramCommand.resolve(options.command, environment: environment, workingDirectory: options.workingDirectory)
+
+        let screen = try ScreenCopy(columns: sessionSize.columns, rows: sessionSize.rows, scrollbackBytes: options.scrollbackBytes)
+        screen.resize(columns: sessionSize.columns, rows: sessionSize.rows, cellWidth: sessionSize.cellWidth, cellHeight: sessionSize.cellHeight)
+        screen.terminalVersion = options.terminalVersion
+        self.screen = screen
+
+        listener = try UnixSocket.listen(at: paths.socket(for: options.id))
+        program = try ProgramTerminal.start(command, environment: environment, workingDirectory: options.workingDirectory, size: sessionSize)
+
+        log.write("started session \(options.id) with program \(command.executable), process \(program?.processID ?? 0)")
+    }
+
+    private func finish() {
+        readProgramOutput(reads: Limits.lastReads)
+
+        if let programExit {
+            for client in clients where !client.isClosed && client.stage != .leaving && client.stage != .greeting {
+                sendLeaveSequence(to: client)
+                client.send(.programExit(programExit))
+            }
+        }
+        sendLastMessages()
+
+        log.write("ended session \(options.id), exit code \(programExit?.code.map(String.init) ?? "none"), signal \(programExit?.signal.map(String.init) ?? "none")")
+        cleanUp()
+    }
+
+    private func sendLastMessages() {
+        let deadline = clock.now + Limits.lastMessages
+        while clock.now < deadline {
+            let waiting = clients.filter { !$0.isClosed && !$0.outbox.isEmpty }
+            guard !waiting.isEmpty else {
+                return
+            }
+
+            var entries = waiting.map { pollfd(fd: $0.descriptor, events: Int16(POLLOUT), revents: 0) }
+            guard poll(&entries, nfds_t(entries.count), 100) >= 0 || errno == EINTR else {
+                return
+            }
+            for client in waiting where client.outbox.write(to: client.descriptor) == .failed {
+                client.close()
+            }
+        }
+    }
+
+    private func cleanUp() {
+        for client in clients {
+            client.close()
+        }
+        clients.removeAll()
+        program?.closeMaster()
+        if listener >= 0 {
+            Descriptor.close(listener)
+            listener = -1
+            unlink(paths.socket(for: options.id).path(percentEncoded: false))
+        }
+    }
+
+    private func reportStatus(_ line: String) {
+        guard let descriptor = options.statusDescriptor else {
+            return
+        }
+        try? Descriptor.writeAll(descriptor, Array("\(line)\n".utf8))
+        Descriptor.close(descriptor)
+    }
+
+    // MARK: - The loop
+
+    private func turn() {
+        let polled = clients
+        var entries = [
+            pollfd(fd: listener, events: Int16(POLLIN), revents: 0),
+            pollfd(fd: signalPipe, events: Int16(POLLIN), revents: 0),
+            pollfd(fd: program?.descriptor ?? -1, events: Int16(POLLIN) | (program?.hasPendingInput == true ? Int16(POLLOUT) : 0), revents: 0),
+        ]
+        for client in polled {
+            entries.append(pollfd(fd: client.descriptor, events: Int16(POLLIN) | (client.outbox.isEmpty ? 0 : Int16(POLLOUT)), revents: 0))
+        }
+
+        let ready = poll(&entries, nfds_t(entries.count), nextTimeout())
+        if ready < 0, errno != EINTR {
+            log.write("poll failed: \(String(cString: strerror(errno)))")
+            requestEnd()
+            return
+        }
+
+        if ready > 0 {
+            if entries[1].revents != 0 {
+                handleSignals()
+            }
+            if entries[2].revents & Int16(POLLOUT) != 0 {
+                program?.writePendingInput()
+            }
+            if entries[2].revents & Int16(POLLIN | POLLHUP | POLLERR) != 0 {
+                readProgramOutput(reads: Limits.readsPerTurn)
+            }
+            if entries[0].revents & Int16(POLLIN) != 0 {
+                acceptClients()
+            }
+            for (client, entry) in zip(polled, entries.dropFirst(3)) where !client.isClosed {
+                if entry.revents & Int16(POLLIN | POLLHUP | POLLERR) != 0 {
+                    read(from: client)
+                }
+            }
+        }
+
+        for client in clients where !client.isClosed && !client.outbox.isEmpty {
+            flush(client)
+        }
+
+        removeClosedClients()
+        admitWaitingClients()
+        updateFocus()
+        escalateEnd()
+    }
+
+    private func nextTimeout() -> Int32 {
+        var deadlines: [ContinuousClock.Instant] = []
+        for client in clients {
+            switch client.stage {
+            case .awaitingFirstScreen(let since):
+                deadlines.append(since + Limits.screenWait)
+            case .awaitingFreshScreen(let since) where client.outbox.isEmpty:
+                deadlines.append(since + Limits.screenWait)
+            default:
+                break
+            }
+        }
+        if let endRequestedAt, !killSent {
+            deadlines.append(endRequestedAt + Limits.hangupGrace)
+        }
+
+        guard let next = deadlines.min() else {
+            return -1
+        }
+        let remaining = next - clock.now
+        let milliseconds = remaining.components.seconds * 1000 + remaining.components.attoseconds / 1_000_000_000_000_000
+        return Int32(clamping: max(0, milliseconds + 1))
+    }
+
+    // MARK: - Signals and the end of the program
+
+    private func handleSignals() {
+        for signal in Signals.received(on: signalPipe) {
+            switch signal {
+            case SIGCHLD: reapProgram()
+            case SIGTERM, SIGINT: requestEnd()
+            default: break
+            }
+        }
+    }
+
+    private func reapProgram() {
+        guard let program, programExit == nil else {
+            return
+        }
+        var status: Int32 = 0
+        guard waitpid(program.processID, &status, WNOHANG) == program.processID else {
+            return
+        }
+
+        let terminatingSignal = status & 0x7F
+        programExit = terminatingSignal == 0
+            ? ProgramExit(code: (status >> 8) & 0xFF, signal: nil)
+            : ProgramExit(code: nil, signal: terminatingSignal)
+    }
+
+    private func requestEnd() {
+        guard endRequestedAt == nil else {
+            return
+        }
+        endRequestedAt = clock.now
+        log.write("end requested")
+        program?.signal(SIGHUP)
+    }
+
+    private func escalateEnd() {
+        guard let endRequestedAt, !killSent, clock.now >= endRequestedAt + Limits.hangupGrace else {
+            return
+        }
+        killSent = true
+        log.write("the program did not stop after SIGHUP, send SIGKILL")
+        program?.signal(SIGKILL)
+    }
+
+    // MARK: - Output of the program
+
+    private func readProgramOutput(reads: Int) {
+        guard let program else {
+            return
+        }
+        for _ in 0..<reads {
+            switch program.read(into: &readBuffer) {
+            case .bytes(let count):
+                readBuffer.withUnsafeBytes { handleOutput(UnsafeRawBufferPointer(rebasing: $0[..<count])) }
+            case .wouldBlock:
+                return
+            case .closed, .failed:
+                // The program closed the terminal. That is the end of the program in most cases,
+                // and the signal for its end can come a moment later.
+                program.closeMaster()
+                reapProgram()
+                return
+            }
+        }
+    }
+
+    private func handleOutput(_ bytes: UnsafeRawBufferPointer) {
+        guard let screen else {
+            return
+        }
+        screen.write(bytes)
+
+        // A connected terminal answers the questions of the program itself. The copy answers only
+        // when nobody else can, so the program never gets two answers.
+        let replies = screen.takeReplies()
+        let liveClients = clients.filter { $0.isLive && !$0.isClosed }
+        if liveClients.isEmpty {
+            program?.queueInput(replies)
+            return
+        }
+
+        let frame = WireFrame.encodeOutput(bytes)
+        for client in liveClients {
+            client.outbox.append(frame)
+            if client.waitingOutputBytes > Limits.outboxBytes {
+                client.dropWaitingOutput()
+                client.stage = .awaitingFreshScreen(since: clock.now)
+            }
+        }
+    }
+
+    // MARK: - Clients
+
+    private func acceptClients() {
+        while true {
+            let descriptor: Int32?
+            do {
+                descriptor = try UnixSocket.accept(listener)
+            } catch {
+                log.write("accept failed: \(error)")
+                return
+            }
+            guard let descriptor else {
+                return
+            }
+            guard UnixSocket.peerIsCurrentUser(descriptor), clients.count < Limits.clients else {
+                Descriptor.close(descriptor)
+                continue
+            }
+            clients.append(KeeperClient(descriptor: descriptor))
+        }
+    }
+
+    private func read(from client: KeeperClient) {
+        for _ in 0..<Limits.readsPerTurn {
+            switch Descriptor.read(client.descriptor, into: &clientBuffer) {
+            case .bytes(let count):
+                clientBuffer.withUnsafeBytes { client.decoder.append(UnsafeRawBufferPointer(rebasing: $0[..<count])) }
+                do {
+                    while !client.isClosed, let message = try client.decoder.next() {
+                        handle(message, from: client)
+                    }
+                } catch {
+                    log.write("a client sent a message that is not valid: \(error)")
+                    client.close()
+                }
+                if client.isClosed {
+                    return
+                }
+            case .wouldBlock:
+                return
+            case .closed, .failed:
+                client.close()
+                return
+            }
+        }
+    }
+
+    private func flush(_ client: KeeperClient) {
+        switch client.outbox.write(to: client.descriptor) {
+        case .empty:
+            if client.stage == .leaving {
+                client.close()
+            }
+        case .blocked:
+            break
+        case .failed:
+            client.close()
+        }
+    }
+
+    private func removeClosedClients() {
+        guard clients.contains(where: \.isClosed) else {
+            return
+        }
+        for client in clients where client.isClosed && client.gotScreen {
+            log.write("client \(client.descriptor) left")
+        }
+        clients.removeAll(where: \.isClosed)
+
+        if let activeClient, activeClient.isClosed || !activeClient.isTerminal {
+            self.activeClient = nil
+            chooseOldestClientAsActive()
+        }
+        updateFocus()
+    }
+
+    private func handle(_ message: WireMessage, from client: KeeperClient) {
+        switch message {
+        case .hello(let hello):
+            greet(client, hello)
+        case .input(let bytes):
+            guard client.isTerminal else {
+                return
+            }
+            if client !== activeClient {
+                makeActive(client)
+            }
+            program?.queueInput(bytes)
+        case .reply(let bytes):
+            guard client.isLive, client === activeClient else {
+                return
+            }
+            program?.queueInput(bytes)
+        case .focus(let focused):
+            guard client.isTerminal else {
+                return
+            }
+            client.isFocused = focused
+            updateFocus()
+        case .resize(let size):
+            guard client.isTerminal, size.isUsable else {
+                return
+            }
+            client.size = size
+            if client === activeClient, size != sessionSize {
+                changeSessionSize(to: size, alreadyFits: client)
+            }
+        case .detach:
+            dismiss(client)
+        case .infoRequest:
+            guard client.stage != .greeting else {
+                return
+            }
+            client.send(.info(sessionInfo()))
+        case .endProgram:
+            guard client.stage != .greeting else {
+                return
+            }
+            requestEnd()
+        case .detachClients:
+            guard client.stage != .greeting else {
+                return
+            }
+            for other in clients where other.isTerminal {
+                dismiss(other)
+            }
+        case .welcome, .output, .programExit, .info, .detached, .refused:
+            client.close()
+        }
+    }
+
+    private func greet(_ client: KeeperClient, _ hello: Hello) {
+        guard client.stage == .greeting else {
+            client.close()
+            return
+        }
+        guard hello.version == WireProtocol.version else {
+            refuse(client, "This keeper uses version \(WireProtocol.version) of the messages and the client uses version \(hello.version).")
+            return
+        }
+
+        switch hello.kind {
+        case .control:
+            client.stage = .control
+            client.send(.welcome(Welcome(session: sessionInfo())))
+        case .terminal:
+            guard let size = hello.size, size.isUsable else {
+                refuse(client, "A terminal client must give its size.")
+                return
+            }
+            client.size = size
+            client.stage = .awaitingFirstScreen(since: clock.now)
+            client.send(.welcome(Welcome(session: sessionInfo())))
+        }
+    }
+
+    private func refuse(_ client: KeeperClient, _ reason: String) {
+        client.send(.refused(reason))
+        client.stage = .leaving
+    }
+
+    // Puts the terminal of a client back in its normal state. A client that waits for a fresh
+    // screen can show another screen than the session does now, so it leaves the alternate screen
+    // in each case.
+    private func sendLeaveSequence(to client: KeeperClient) {
+        guard client.gotScreen, let screen else {
+            return
+        }
+        client.send(.output(client.isLive ? screen.leaveSequence() : Array(TerminalReset.fromAnyScreen.utf8)))
+    }
+
+    private func dismiss(_ client: KeeperClient) {
+        guard client.stage != .leaving else {
+            return
+        }
+        sendLeaveSequence(to: client)
+        client.send(.detached)
+        client.stage = .leaving
+
+        if client === activeClient {
+            activeClient = nil
+            chooseOldestClientAsActive()
+        }
+        updateFocus()
+    }
+
+    // MARK: - The screen for a client
+
+    private func admitWaitingClients() {
+        for client in clients where !client.isClosed {
+            switch client.stage {
+            case .awaitingFirstScreen(let since):
+                if let unfinished = unfinishedSequence(waitedSince: since) {
+                    attach(client, unfinished)
+                }
+            case .awaitingFreshScreen(let since):
+                // The fresh screen must come after the messages that are on their way to this client.
+                if client.outbox.isEmpty, let unfinished = unfinishedSequence(waitedSince: since) {
+                    sendFreshScreen(to: client, unfinished)
+                }
+            default:
+                break
+            }
+        }
+    }
+
+    // A client can only join the stream between two sequences of the program. In the middle of a
+    // sequence the client gets the start of that sequence after the screen, so its terminal reads
+    // the rest correctly. Nil means: wait a little longer.
+    private func unfinishedSequence(waitedSince since: ContinuousClock.Instant) -> [UInt8]? {
+        guard let screen else {
+            return []
+        }
+        if screen.isAtGround {
+            return []
+        }
+        if let unfinished = screen.unfinishedSequence() {
+            return unfinished
+        }
+        return clock.now >= since + Limits.screenWait ? [] : nil
+    }
+
+    private func attach(_ client: KeeperClient, _ unfinished: [UInt8]) {
+        guard let screen else {
+            return
+        }
+        client.stage = .live
+        client.gotScreen = true
+
+        // The copy takes the new size before the redraw, so the redraw has the layout for this client.
+        // The program gets the size after it, so its own redraw for the new size comes after ours.
+        let becomesActive = activeClient == nil
+        let needsNewSize = becomesActive && client.size != sessionSize
+        if becomesActive {
+            activeClient = client
+        }
+        if needsNewSize {
+            sessionSize = client.size
+            screen.resize(columns: sessionSize.columns, rows: sessionSize.rows, cellWidth: sessionSize.cellWidth, cellHeight: sessionSize.cellHeight)
+        }
+
+        client.sendScreen(screen.redraw() + unfinished)
+
+        if needsNewSize {
+            program?.resize(sessionSize)
+        }
+        log.write("client \(client.descriptor) attached with \(client.size.columns)x\(client.size.rows)\(becomesActive ? ", it is the active client" : "")")
+        updateFocus()
+    }
+
+    private func sendFreshScreen(to client: KeeperClient, _ unfinished: [UInt8]) {
+        guard let screen else {
+            return
+        }
+        client.sendScreen(screen.resynchronize() + unfinished)
+        client.stage = .live
+    }
+
+    // MARK: - Size and the active client
+
+    private func makeActive(_ client: KeeperClient) {
+        activeClient = client
+        log.write("client \(client.descriptor) is the active client")
+        if client.size != sessionSize {
+            changeSessionSize(to: client.size, alreadyFits: nil)
+        }
+    }
+
+    private func chooseOldestClientAsActive() {
+        guard let oldest = clients.first(where: { $0.isTerminal && !$0.isClosed }) else {
+            return
+        }
+        makeActive(oldest)
+    }
+
+    // The terminal of `alreadyFits` got this size from its own window, so its content has the new
+    // layout already. Each other client shows a layout for the old size and gets a fresh screen.
+    private func changeSessionSize(to size: TerminalSize, alreadyFits resized: KeeperClient?) {
+        sessionSize = size
+        screen?.resize(columns: size.columns, rows: size.rows, cellWidth: size.cellWidth, cellHeight: size.cellHeight)
+        program?.resize(size)
+        log.write("the session has the size \(size.columns)x\(size.rows)")
+
+        for client in clients where client.isLive && client !== resized {
+            client.stage = .awaitingFreshScreen(since: clock.now)
+        }
+    }
+
+    // MARK: - Focus
+
+    // The program must know when nobody looks at the session. Claude Code uses this to decide
+    // if it sends a notification.
+    private func updateFocus() {
+        let focused = clients.contains { $0.isTerminal && !$0.isClosed && $0.isFocused }
+        guard focused != programSeesFocus else {
+            return
+        }
+        programSeesFocus = focused
+        let programListens = screen?.isModeSet(.focusEvents) == true
+        if programListens {
+            program?.queueInput(focused ? Self.focusGained : Self.focusLost)
+        }
+        log.write("the session \(focused ? "has" : "lost") focus\(programListens ? ", the program is told" : "")")
+    }
+
+    // MARK: - Information
+
+    private func sessionInfo() -> SessionInfo {
+        SessionInfo(
+            id: options.id,
+            name: options.name,
+            command: options.command,
+            workingDirectory: options.workingDirectory,
+            keeperProcess: getpid(),
+            programProcess: program?.processID ?? 0,
+            startedAt: startedAt,
+            size: sessionSize,
+            terminalClients: clients.count { $0.isTerminal && !$0.isClosed },
+            title: screen?.title
+        )
+    }
+}

@@ -1,0 +1,139 @@
+import Darwin
+import Foundation
+import Testing
+@testable import HavenClient
+@testable import HavenCore
+@testable import HavenWire
+
+// A program asks the terminal a question and waits for the answer. These tests check who answers.
+struct KeeperQuestionTests {
+    private static let question = Array("\u{1B}[c".utf8)
+    private static let answerOfTheKeeper = "\u{1B}[?62;22"
+
+    private static let report = #"printf 'got=%s=\n' "$(printf '%s' "$reply" | od -An -tx1 | tr -d ' \n')""#
+
+    // Asks "which terminal are you?" and prints the answer in hex. The answer ends with the letter c.
+    private static let askAfterEnter = """
+    IFS= read -r go
+    stty raw -echo
+    printf '\\033[c'
+    IFS= read -r -d c -t 5 reply
+    stty sane
+    \(report)
+    sleep 60
+    """
+
+    private static let askAtOnce = """
+    stty raw -echo
+    printf '\\033[c'
+    IFS= read -r -d c -t 5 reply
+    stty sane
+    printf '%s' "$reply" | od -An -tx1 | tr -d ' \\n' > "$ANSWER_FILE"
+    sleep 60
+    """
+
+    // Waits for Enter first, so the program starts to listen while a window is connected.
+    private static let waitForFocusLost = """
+    IFS= read -r go
+    stty raw -echo
+    printf '\\033[?1004hready\\r\\n'
+    IFS= read -r -d O -t 10 reply
+    stty sane
+    \(report)
+    sleep 60
+    """
+
+    private func containsQuestion(_ bytes: [UInt8]) -> Bool {
+        bytes.count >= Self.question.count && bytes.indices.dropLast(Self.question.count - 1).contains { index in
+            Array(bytes[index..<index + Self.question.count]) == Self.question
+        }
+    }
+
+    @Test func theKeeperAnswersWhenNoClientIsConnected() throws {
+        let paths = TestSession.makeHome()
+        let answerFile = paths.home.appending(path: "answer.txt")
+        let session = try TestSession(command: ["/bin/bash", "-c", Self.askAtOnce], environment: ["ANSWER_FILE": answerFile.path(percentEncoded: false)], paths: paths)
+        defer { session.end() }
+
+        let deadline = Date.now.addingTimeInterval(10)
+        var answer = ""
+        while answer.isEmpty, Date.now < deadline {
+            usleep(50000)
+            answer = (try? String(contentsOf: answerFile, encoding: .utf8)) ?? ""
+        }
+
+        #expect(answer == Self.answerOfTheKeeper.hexOfUTF8)
+    }
+
+    @Test func aConnectedTerminalAnswersAndTheKeeperIsSilent() throws {
+        let session = try TestSession(command: ["/bin/bash", "-c", Self.askAfterEnter])
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+        terminal.answer = { [self] output in
+            containsQuestion(output) ? .reply(Array("\u{1B}[?1;2c".utf8)) : nil
+        }
+
+        try terminal.type("go\r")
+
+        #expect(terminal.waitForText("got=\("\u{1B}[?1;2".hexOfUTF8)="))
+    }
+
+    @Test func onlyTheAnswerOfTheActiveClientReachesTheProgram() throws {
+        let session = try TestSession(command: ["/bin/bash", "-c", Self.askAfterEnter])
+        defer { session.end() }
+        let active = try TestTerminal(session)
+        let viewer = try TestTerminal(session)
+        viewer.answer = { [self] output in
+            containsQuestion(output) ? .reply(Array("\u{1B}[?9;9c".utf8)) : nil
+        }
+        active.answer = { [self] output in
+            containsQuestion(output) ? .reply(Array("\u{1B}[?1;2c".utf8)) : nil
+        }
+
+        try active.type("go\r")
+        viewer.wait(seconds: 2) { viewer.screen.plainText().contains("got=") }
+
+        #expect(active.waitForText("got=\("\u{1B}[?1;2".hexOfUTF8)="))
+    }
+
+    @Test func theProgramHearsThatNobodyLooksAnymore() throws {
+        let session = try TestSession(command: ["/bin/bash", "-c", Self.waitForFocusLost])
+        defer { session.end() }
+        let first = try TestTerminal(session)
+        try first.type("go\r")
+        #expect(first.waitForText("ready"))
+
+        first.disappear()
+        #expect(session.waitUntilWindows(0))
+        let second = try TestTerminal(session)
+
+        #expect(second.waitForText("got=\("\u{1B}[".hexOfUTF8)="))
+    }
+
+    @Test func theProgramHearsNothingWhenANewWindowTakesOverAtOnce() throws {
+        let session = try TestSession(command: ["/bin/bash", "-c", Self.waitForFocusLost])
+        defer { session.end() }
+        let first = try TestTerminal(session)
+        try first.type("go\r")
+        #expect(first.waitForText("ready"))
+
+        let second = try TestTerminal(session)
+        #expect(session.waitUntilWindows(2))
+        first.disappear()
+        #expect(session.waitUntilWindows(1))
+
+        #expect(!second.waitForText("got=", seconds: 1))
+    }
+
+    @Test func theProgramHearsWhenAWindowLosesFocus() throws {
+        let session = try TestSession(command: ["/bin/bash", "-c", Self.waitForFocusLost])
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+        try terminal.type("go\r")
+        #expect(terminal.waitForText("ready"))
+
+        try terminal.send(.focus(false))
+
+        #expect(terminal.waitForText("got=\("\u{1B}[".hexOfUTF8)="))
+    }
+}

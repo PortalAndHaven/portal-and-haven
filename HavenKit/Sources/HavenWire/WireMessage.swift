@@ -1,0 +1,209 @@
+import Foundation
+
+package enum WireMessage: Equatable, Sendable {
+    // From a client.
+    case hello(Hello)
+    case input([UInt8])
+    case reply([UInt8])
+    case focus(Bool)
+    case resize(TerminalSize)
+    case detach
+    case infoRequest
+    case endProgram
+    case detachClients
+
+    // From the keeper.
+    case welcome(Welcome)
+    case output([UInt8])
+    case programExit(ProgramExit)
+    case info(SessionInfo)
+    case detached
+    case refused(String)
+}
+
+package enum WireError: Error, Equatable, CustomStringConvertible {
+    case unknownType(UInt8)
+    case payloadTooLarge(Int)
+    case badPayload(UInt8)
+
+    package var description: String {
+        switch self {
+        case .unknownType(let type): "The message type \(type) is not known."
+        case .payloadTooLarge(let size): "A message of \(size) bytes is larger than the limit."
+        case .badPayload(let type): "The content of a message of type \(type) is not valid."
+        }
+    }
+}
+
+enum WireType: UInt8 {
+    case hello = 1
+    case input = 2
+    case reply = 3
+    case focus = 4
+    case resize = 5
+    case detach = 6
+    case infoRequest = 7
+    case endProgram = 8
+    case detachClients = 9
+
+    case welcome = 64
+    case output = 65
+    case programExit = 66
+    case info = 67
+    case detached = 68
+    case refused = 69
+}
+
+package enum WireFrame {
+    // One byte for the type and four bytes for the length of the content.
+    package static let headerLength = 5
+    package static let maximumPayload = 16 * 1024 * 1024
+
+    package static func encode(_ message: WireMessage) -> [UInt8] {
+        switch message {
+        case .hello(let hello): frame(.hello, json(hello))
+        case .input(let bytes): frame(.input, bytes)
+        case .reply(let bytes): frame(.reply, bytes)
+        case .focus(let focused): frame(.focus, [focused ? 1 : 0])
+        case .resize(let size): frame(.resize, json(size))
+        case .detach: frame(.detach, [])
+        case .infoRequest: frame(.infoRequest, [])
+        case .endProgram: frame(.endProgram, [])
+        case .detachClients: frame(.detachClients, [])
+        case .welcome(let welcome): frame(.welcome, json(welcome))
+        case .output(let bytes): frame(.output, bytes)
+        case .programExit(let exit): frame(.programExit, json(exit))
+        case .info(let info): frame(.info, json(info))
+        case .detached: frame(.detached, [])
+        case .refused(let reason): frame(.refused, Array(reason.utf8))
+        }
+    }
+
+    package static func encodeOutput(_ bytes: UnsafeRawBufferPointer) -> [UInt8] {
+        var result = header(.output, length: bytes.count)
+        result.append(contentsOf: bytes)
+        return result
+    }
+
+    // The output messages for a large piece of output, such as the redraw of a long scrollback.
+    // One message has a maximum size, so the piece goes in more than one message.
+    package static func encodeOutput(_ bytes: [UInt8], piece: Int = largestOutputPiece) -> [[UInt8]] {
+        stride(from: 0, to: bytes.count, by: piece).map { start in
+            let end = min(start + piece, bytes.count)
+            return bytes[start..<end].withUnsafeBytes { encodeOutput($0) }
+        }
+    }
+
+    package static let largestOutputPiece = 256 * 1024
+
+    static func decode(type: UInt8, payload: [UInt8]) throws -> WireMessage {
+        guard let known = WireType(rawValue: type) else {
+            throw WireError.unknownType(type)
+        }
+
+        switch known {
+        case .hello: return .hello(try value(type, payload))
+        case .input: return .input(payload)
+        case .reply: return .reply(payload)
+        case .focus:
+            guard payload.count == 1 else {
+                throw WireError.badPayload(type)
+            }
+            return .focus(payload[0] != 0)
+        case .resize: return .resize(try value(type, payload))
+        case .detach: return .detach
+        case .infoRequest: return .infoRequest
+        case .endProgram: return .endProgram
+        case .detachClients: return .detachClients
+        case .welcome: return .welcome(try value(type, payload))
+        case .output: return .output(payload)
+        case .programExit: return .programExit(try value(type, payload))
+        case .info: return .info(try value(type, payload))
+        case .detached: return .detached
+        case .refused: return .refused(String(decoding: payload, as: UTF8.self))
+        }
+    }
+
+    private static func frame(_ type: WireType, _ payload: [UInt8]) -> [UInt8] {
+        var result = header(type, length: payload.count)
+        result.append(contentsOf: payload)
+        return result
+    }
+
+    private static func header(_ type: WireType, length: Int) -> [UInt8] {
+        var result: [UInt8] = []
+        result.reserveCapacity(headerLength + length)
+        result.append(type.rawValue)
+        withUnsafeBytes(of: UInt32(length).littleEndian) { result.append(contentsOf: $0) }
+        return result
+    }
+
+    private static func json<Value: Encodable>(_ value: Value) -> [UInt8] {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .millisecondsSince1970
+        encoder.outputFormatting = .sortedKeys
+        return Array((try? encoder.encode(value)) ?? Data())
+    }
+
+    private static func value<Value: Decodable>(_ type: UInt8, _ payload: [UInt8]) throws -> Value {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .millisecondsSince1970
+        do {
+            return try decoder.decode(Value.self, from: Data(payload))
+        } catch {
+            throw WireError.badPayload(type)
+        }
+    }
+}
+
+// Collects the bytes of a socket and gives back each complete message.
+package struct WireDecoder {
+    private var buffer: [UInt8] = []
+    private var consumed = 0
+
+    package init() {}
+
+    package mutating func append(_ bytes: UnsafeRawBufferPointer) {
+        buffer.append(contentsOf: bytes)
+    }
+
+    package mutating func append(_ bytes: [UInt8]) {
+        buffer.append(contentsOf: bytes)
+    }
+
+    package mutating func next() throws -> WireMessage? {
+        let available = buffer.count - consumed
+        guard available >= WireFrame.headerLength else {
+            compact()
+            return nil
+        }
+
+        let type = buffer[consumed]
+        let length = Int(
+            UInt32(buffer[consumed + 1])
+                | UInt32(buffer[consumed + 2]) << 8
+                | UInt32(buffer[consumed + 3]) << 16
+                | UInt32(buffer[consumed + 4]) << 24
+        )
+        guard length <= WireFrame.maximumPayload else {
+            throw WireError.payloadTooLarge(length)
+        }
+        guard available >= WireFrame.headerLength + length else {
+            compact()
+            return nil
+        }
+
+        let start = consumed + WireFrame.headerLength
+        let payload = Array(buffer[start..<start + length])
+        consumed = start + length
+        return try WireFrame.decode(type: type, payload: payload)
+    }
+
+    private mutating func compact() {
+        guard consumed > 0 else {
+            return
+        }
+        buffer.removeFirst(consumed)
+        consumed = 0
+    }
+}

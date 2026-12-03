@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in Portal or Haven does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for the report. Your answers help us find the cause.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version of the app, or the commit that you built, for example 1307f4b.
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      description: Apple menu > About This Mac shows it, for example 27.0.
+    validations:
+      required: true
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal and program
+      description: The terminal that you use and the program in the session, for example Ghostty 1.3 with Claude Code 2.1.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: Give the steps, one on each line.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened?
+      description: Give the exact text of each message. A screenshot also helps.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+  - type: textarea
+    id: log
+    attributes:
+      label: Log of the session
+      description: The folder ~/.haven/log has one file for each session. The file holds events only, and nothing from your terminal. Read it before you share it.

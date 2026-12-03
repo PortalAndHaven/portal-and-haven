@@ -19,7 +19,7 @@ the terminal of the client without a change. This is the difference from tmux.
 | Part | What it is |
 | --- | --- |
 | `haven-keeper` | One background process for each session. It holds the terminal and the program. |
-| `haven` | The command-line tool: `haven start`, `haven attach`, `haven list` and `haven end`. |
+| `haven` | The command-line tool: `haven start`, `haven attach`, `haven list`, `haven detach` and `haven end`. |
 | `HavenKit` | The shared Swift package. Phase 0 adds the messages, the copy of the screen and the keeper logic. |
 
 These names are a proposal. The layout follows Nexus: small programs on top of one Swift package.
@@ -97,55 +97,72 @@ terminal of the client. Then a redraw after a resize can differ from the real sc
 
 **The socket.** Each session has one socket: `~/.haven/run/<session id>.sock`. The folder is only
 readable for the user. The keeper also checks that the other side is the same macOS user. The path
-is short on purpose, because macOS permits only 104 bytes for a socket path.
+is short on purpose, because macOS permits only 104 bytes for a socket path. The log of a session
+is `~/.haven/log/<session id>.log`. The variable `HAVEN_HOME` gives another folder than `~/.haven`.
 
 **The messages.** Each message has a type, a length and the data. The first message carries a version
 number. Portal will use the same messages in a later phase.
 
 | From | Message | Content |
 | --- | --- | --- |
-| client | `hello` | version, kind of client, columns, rows, size of a cell in pixels |
+| client | `hello` | version, kind of client (terminal or control), columns, rows, size of a cell in pixels |
 | client | `input` | what the user typed, pasted or did with the mouse |
 | client | `reply` | an answer of the terminal of the client to a question of the program |
+| client | `focus` | the window of the client got or lost focus |
 | client | `resize` | new columns and rows |
 | client | `detach` | the client leaves, the session continues |
-| client | `info`, `end` | for `haven list` and `haven end` |
-| keeper | `welcome` | version, session id, name of the program |
+| client | `info request`, `end program`, `detach clients` | for `haven list`, `haven end` and `haven detach` |
+| keeper | `welcome` | version and the data of the session |
+| keeper | `refused` | the reason, for example another version of the messages |
 | keeper | `output` | bytes for the terminal of the client |
-| keeper | `exit` | the program stopped, with its exit code |
+| keeper | `info` | the data of the session |
+| keeper | `detached` | the client must leave, the session continues |
+| keeper | `program exit` | the program stopped, with its exit code or its signal |
+
+A control client gets answers and no output. `haven list` is a control client.
 
 **The steps of an attach.**
 
-1. The client connects and sends `hello` with its size.
-2. The keeper waits until the stream of the program is between two sequences.
-3. The keeper gives the copy of the screen the size of the client.
+1. `haven attach` moves the text of its window into the scrollback of the terminal. So the user does
+   not lose what the window showed, and the redraw starts in an empty window.
+2. The client connects and sends `hello` with its size.
+3. When no other client is connected, the copy of the screen takes the size of this client.
 4. The keeper writes the copy of the screen as terminal sequences and sends them as `output`.
-5. From the next byte, the client gets the live output.
-6. The keeper gives the pseudo-terminal the new size. The program then gets the usual resize signal.
+5. When the program is in the middle of a sequence, the keeper sends the start of that sequence
+   after the screen. So the terminal of the client reads the rest of the sequence correctly.
+6. From the next byte, the client gets the live output.
+7. The keeper gives the pseudo-terminal the new size. The program then gets the usual resize signal.
 
 **The redraw** has two parts, as in zmx:
 
 1. The scrollback, as text with colors and styles. It moves up into the scrollback of the client's
    own terminal. So the user scrolls with the normal scroll of the terminal. There is no copy mode.
 2. The visible screen, with the state that belongs to it: the alternate screen, the modes, the
-   keyboard protocol, the cursor, the title and the colors.
+   keyboard protocol, the position and the shape of the cursor, and the title.
 
 The redraw leaves out the "synchronized output" mode. zmx found that a client can stop its updates
 when a redraw sends this mode.
 
-**Detach.** The client leaves on a detach key, on `haven detach` or when its window closes. Before
-it exits, `haven attach` puts the terminal back: normal screen, normal keyboard, no mouse capture,
-visible cursor. The proposal for the detach key is `Ctrl+\`, the same as zmx.
+The redraw does not send the color palette. The colors belong to the terminal of the client.
 
-**A slow client.** Each client has a buffer with a limit. A client that is too far behind gets a
-fresh redraw in place of the missed bytes. So one slow client cannot stop the program or the other clients.
+**Detach.** The client leaves on the detach key `Ctrl+\`, on `haven detach` or when its window
+closes. The keeper then sends the sequences that put the terminal back: normal screen, normal
+keyboard, no mouse capture, visible cursor. The keeper sends them, because only the keeper knows
+if the program uses the alternate screen.
+
+**A slow client.** Each client has a buffer with a limit of 8 MB. A client that is too far behind
+gets the current screen in place of the missed bytes. So one slow client cannot stop the program or
+the other clients. The missed lines are not in the scrollback of that client.
 
 ## Size and more than one client
 
 - The session has one size at a time.
 - The active client is the client that typed last. The session takes its size.
-- The other clients show the same session at that size.
+- The other clients show the same session at that size. A window that is smaller than the session
+  cannot show it correctly.
 - When the active client leaves, the oldest client that is still connected becomes the active client.
+- When the session gets another size, each other client gets the current screen again. Its terminal
+  still has the layout for the old size.
 
 ## Questions from the program to the terminal
 
@@ -155,8 +172,14 @@ A program asks the terminal questions, for example "which keyboard protocol do y
   The keeper passes on only the answer of the active client. So the program gets one answer.
 - **No client is connected.** The keeper answers with libghostty-vt. This is the same engine as the
   real terminal, so the form of each answer is the same.
-- The answers that depend on the window (colors, pixel size, name and version) come from the last
-  client that was connected.
+- The name and the version in such an answer come from the terminal that started the session. The
+  pixel size comes from the last active client.
+- The keeper does not know the colors of the terminal. So a question about a color gets no answer
+  while no client is connected.
+
+Claude Code 2.1 asks these questions at its start: the name and version of the terminal, the
+keyboard protocol, the device attributes, synchronized output, the kitty graphics protocol, the
+size of a cell and the mouse mode with pixels.
 
 `haven attach` must tell `input` from `reply`. It uses the parser of the library for this. In a case
 of doubt it sends `input`. This only matters when two clients are connected at the same time.
@@ -171,9 +194,10 @@ the clipboard and notifications.
 
 Two additions:
 
-- When the last client leaves, the keeper tells the program that the window lost focus. When a
-  client connects, it tells the program that the window has focus again. It does this only when the
-  program asked for focus events.
+- The keeper tells the program if a window of the session has focus. The session has focus while
+  one connected window has it. When the last client leaves, the session loses focus. The keeper
+  does this only when the program asked for focus events. Claude Code uses it to decide if it sends
+  a notification.
 - The redraw must restore each of these modes. The acceptance checklist tests this for each feature.
 
 ## What the program sees
@@ -208,9 +232,27 @@ the memory of real sessions.
 
 - Unit tests: the messages, the split between `input` and `reply`, and the redraw. A redraw test
   feeds output to one copy of the screen, sends the redraw to a second copy and compares the two.
-- Integration tests: start a shell in a keeper, attach, detach, attach again, two clients, a client that is killed.
+- Session tests: they start a real keeper with a shell. A test client acts as a terminal window.
+  They cover attach, detach, two clients, sizes, questions of the program, focus, a slow client
+  and the end of the program.
+- Tool tests: they run the real `haven` in a pseudo-terminal of the test.
+- Claude Code tests: they start the real Claude Code in a keeper, for the two renderers. They
+  compare a window that stayed open with a window that connects later. They only run on request,
+  because they need a Mac with Claude Code.
 - By hand: the acceptance checklist of phase 0 in a Ghostty terminal, for the two renderers and
-  for a shell. The results go in `docs/keeper-test-notes.md`.
+  for a shell. The results are in `docs/keeper-test-notes.md`.
+
+## Known limits
+
+- When the program uses the alternate screen, a new client gets that screen only. It does not get
+  the text and the scrollback of the normal screen behind it.
+- A question about a color gets no answer while no client is connected.
+- `haven attach` cannot always tell an answer of the terminal from a key. The report of the cursor
+  position for row 1 has the same form as F3 with a modifier key. This only matters when two
+  clients are connected.
+- When `haven attach` is killed, it cannot put the terminal back. The command `reset` does that.
+- The keeper has no limit for the memory of all sessions together. Each session keeps a maximum
+  of 10 MB of scrollback.
 
 ## Order of the work
 

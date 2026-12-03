@@ -1,0 +1,90 @@
+# Portal and Haven
+
+**Work in your terminal sessions from any device, as if you sit at your Mac.**
+
+- **Haven** is a menu bar app for the Mac where your projects are. It keeps each session alive.
+- **Portal** is the terminal app for iPhone, iPad and Mac. It shows the sessions of a Haven and opens
+  them as the real terminal.
+
+Portal and Haven are made for people who run many sessions of a coding agent, such as Claude Code.
+A session is a real terminal session. So each terminal program works in it, and a plain shell too.
+
+Free and open source, under the MIT license.
+
+## Status
+
+This project is in early development. There is no app yet.
+
+The first part works: the **session keeper**. It is one small process for each session. It holds the
+terminal, remembers the screen and lets windows connect and leave. You use it with the command-line
+tool `haven` on one Mac.
+
+## What the session keeper does
+
+- A session continues when you close its window or quit the terminal app.
+- A new window shows the same screen, with the scrollback. You scroll with the normal scroll of your terminal.
+- More than one window can show the same session at the same time.
+- The bytes of the program go to your terminal without a change. So colors, links, the mouse and the
+  kitty keyboard protocol (Shift+Enter) work as in a direct start.
+- It does not use tmux.
+
+## Build
+
+You need a Mac with macOS 27 and Xcode 27. The first build also needs Zig 0.17, for the terminal
+engine of Ghostty.
+
+```sh
+brew install zig
+Config/ghostty-vt.sh
+swift build --package-path HavenKit -c release
+```
+
+The two programs are then in `HavenKit/.build/release`: `haven` and `haven-keeper`. Keep them in the
+same folder.
+
+## Use
+
+```sh
+haven start                 # start your shell in a new session
+haven start claude          # start Claude Code in a new session
+haven start --name ticket-12 -- claude --continue
+
+haven list                  # show the sessions that run
+haven attach ticket-12      # open a session in this window
+haven detach ticket-12      # close each window of a session
+haven end ticket-12         # stop the program and end the session
+```
+
+Press `Ctrl+\` to leave a session. The session continues.
+
+## How it works
+
+[docs/keeper-design.md](docs/keeper-design.md) describes the design of the session keeper.
+[docs/decisions.md](docs/decisions.md) lists the decisions of the project with their reasons.
+
+## Tests
+
+```sh
+swift test --package-path HavenKit
+```
+
+The tests start real sessions with a shell. A second group of tests starts the real Claude Code and
+compares what two windows show. That group only runs when you ask for it. See
+`HavenKit/Tests/HavenKeeperTests/ClaudeCodeTests.swift`.
+
+## Safety
+
+- A session is only reachable through a socket file on the same Mac. Only your own macOS user can
+  open it. The keeper does not listen on the network.
+- The keeper starts the unchanged program. It does not read, store or pass on a login of an AI tool.
+- The log of a keeper holds events only, and never a byte from the session.
+
+## Thanks
+
+- [Ghostty](https://github.com/ghostty-org/ghostty). The keeper uses libghostty-vt to remember the screen.
+- [zmx](https://github.com/neurosnap/zmx). It showed that a session can stay alive without a second
+  terminal in between. Its design was our main reference.
+
+## License
+
+MIT. See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

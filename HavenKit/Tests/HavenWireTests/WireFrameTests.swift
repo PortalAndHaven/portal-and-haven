@@ -1,0 +1,127 @@
+import Foundation
+import Testing
+@testable import HavenCore
+@testable import HavenWire
+
+struct WireFrameTests {
+    private static let info = SessionInfo(
+        id: SessionID("abcdefgh")!,
+        name: "ticket-1",
+        command: ["claude", "--continue"],
+        workingDirectory: "/tmp/project",
+        keeperProcess: 100,
+        programProcess: 101,
+        startedAt: Date(timeIntervalSince1970: 1_800_000_000),
+        size: TerminalSize(columns: 120, rows: 40, cellWidth: 8, cellHeight: 17),
+        terminalClients: 2,
+        title: "a title"
+    )
+
+    private static let messages: [WireMessage] = [
+        .hello(Hello(kind: .terminal, size: TerminalSize(columns: 80, rows: 24))),
+        .hello(Hello(kind: .control)),
+        .input(Array("ls\r".utf8)),
+        .input([]),
+        .reply(Array("\u{1B}[?62;22c".utf8)),
+        .focus(true),
+        .focus(false),
+        .resize(TerminalSize(columns: 100, rows: 30, cellWidth: 9, cellHeight: 18)),
+        .detach,
+        .infoRequest,
+        .endProgram,
+        .detachClients,
+        .welcome(Welcome(session: info)),
+        .output([0x00, 0xFF, 0x1B, 0x5B]),
+        .programExit(ProgramExit(code: 3, signal: nil)),
+        .programExit(ProgramExit(code: nil, signal: 9)),
+        .info(info),
+        .detached,
+        .refused("The version is too old."),
+    ]
+
+    @Test(arguments: messages)
+    func aMessageSurvivesTheWire(message: WireMessage) throws {
+        var decoder = WireDecoder()
+
+        decoder.append(WireFrame.encode(message))
+
+        #expect(try decoder.next() == message)
+        #expect(try decoder.next() == nil)
+    }
+
+    @Test func messagesArriveInOrderWhenTheBytesComeInSmallPieces() throws {
+        let bytes = Self.messages.flatMap(WireFrame.encode)
+        var decoder = WireDecoder()
+        var received: [WireMessage] = []
+
+        for byte in bytes {
+            decoder.append([byte])
+            while let message = try decoder.next() {
+                received.append(message)
+            }
+        }
+
+        #expect(received == Self.messages)
+    }
+
+    @Test func theOutputFrameIsTheSameAsTheOutputMessage() {
+        let bytes: [UInt8] = Array("some output".utf8)
+
+        let frame = bytes.withUnsafeBytes { WireFrame.encodeOutput($0) }
+
+        #expect(frame == WireFrame.encode(.output(bytes)))
+    }
+
+    @Test func aLargePieceOfOutputGoesInMoreThanOneMessage() throws {
+        let bytes = (0..<2500).map { UInt8(truncatingIfNeeded: $0) }
+        var decoder = WireDecoder()
+        var received: [UInt8] = []
+        var messages = 0
+
+        for frame in WireFrame.encodeOutput(bytes, piece: 1000) {
+            decoder.append(frame)
+            while case .output(let piece) = try decoder.next() {
+                received += piece
+                messages += 1
+            }
+        }
+
+        #expect(messages == 3)
+        #expect(received == bytes)
+        #expect(WireFrame.encodeOutput([], piece: 1000).isEmpty)
+        #expect(WireFrame.largestOutputPiece < WireFrame.maximumPayload)
+    }
+
+    @Test func anUnknownTypeIsAnError() {
+        var decoder = WireDecoder()
+        decoder.append([200, 0, 0, 0, 0])
+
+        #expect(throws: WireError.unknownType(200)) {
+            _ = try decoder.next()
+        }
+    }
+
+    @Test func aMessageThatIsTooLargeIsAnError() {
+        var decoder = WireDecoder()
+        decoder.append([65, 0xFF, 0xFF, 0xFF, 0x7F])
+
+        #expect(throws: WireError.payloadTooLarge(0x7FFF_FFFF)) {
+            _ = try decoder.next()
+        }
+    }
+
+    @Test func badJSONIsAnError() {
+        var decoder = WireDecoder()
+        decoder.append([1, 2, 0, 0, 0] + Array("{]".utf8))
+
+        #expect(throws: WireError.badPayload(1)) {
+            _ = try decoder.next()
+        }
+    }
+
+    @Test func theExitCodeFollowsTheShell() {
+        #expect(ProgramExit(code: 0, signal: nil).shellCode == 0)
+        #expect(ProgramExit(code: 7, signal: nil).shellCode == 7)
+        #expect(ProgramExit(code: nil, signal: 15).shellCode == 143)
+    }
+}

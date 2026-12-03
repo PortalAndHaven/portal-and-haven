@@ -1,0 +1,129 @@
+import Darwin
+import Foundation
+
+package enum UnixSocketError: Error, Equatable, CustomStringConvertible {
+    case pathTooLong(String)
+
+    package var description: String {
+        switch self {
+        case .pathTooLong(let path): "The socket path \(path) is longer than the 103 bytes that macOS permits."
+        }
+    }
+}
+
+package enum UnixSocket {
+    // A Unix socket path has room for 104 bytes with the end byte.
+    package static let maximumPathLength = 103
+
+    package static func listen(at url: URL, backlog: Int32 = 16) throws -> Int32 {
+        let path = url.path(percentEncoded: false)
+        var address = try address(of: path)
+
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            throw SystemError("socket")
+        }
+
+        do {
+            try Descriptor.setCloseOnExec(fd)
+            try Descriptor.setNonBlocking(fd)
+            unlink(path)
+
+            let bound = withUnsafePointer(to: &address) { pointer in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+                }
+            }
+            guard bound == 0 else {
+                throw SystemError("bind")
+            }
+            // Only the user may connect. The folder of the socket is closed for others too, so
+            // nobody else can connect in the moment between bind and chmod.
+            guard chmod(path, 0o600) == 0 else {
+                throw SystemError("chmod")
+            }
+            guard Darwin.listen(fd, backlog) == 0 else {
+                throw SystemError("listen")
+            }
+            return fd
+        } catch {
+            Descriptor.close(fd)
+            throw error
+        }
+    }
+
+    package static func connect(to url: URL) throws -> Int32 {
+        var address = try address(of: url.path(percentEncoded: false))
+
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            throw SystemError("socket")
+        }
+
+        do {
+            try Descriptor.setCloseOnExec(fd)
+            let connected = withUnsafePointer(to: &address) { pointer in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+                }
+            }
+            guard connected == 0 else {
+                throw SystemError("connect")
+            }
+            disableSigpipe(fd)
+            return fd
+        } catch {
+            Descriptor.close(fd)
+            throw error
+        }
+    }
+
+    // Returns nil when no client waits.
+    package static func accept(_ listener: Int32) throws -> Int32? {
+        while true {
+            let fd = Darwin.accept(listener, nil, nil)
+            if fd >= 0 {
+                try Descriptor.setCloseOnExec(fd)
+                try Descriptor.setNonBlocking(fd)
+                disableSigpipe(fd)
+                return fd
+            }
+            if errno == EINTR {
+                continue
+            }
+            if errno == EAGAIN || errno == EWOULDBLOCK || errno == ECONNABORTED {
+                return nil
+            }
+            throw SystemError("accept")
+        }
+    }
+
+    package static func peerIsCurrentUser(_ fd: Int32) -> Bool {
+        var user: uid_t = 0
+        var group: gid_t = 0
+        guard getpeereid(fd, &user, &group) == 0 else {
+            return false
+        }
+        return user == getuid()
+    }
+
+    // A write to a socket that the other side closed must give an error, not end the process.
+    private static func disableSigpipe(_ fd: Int32) {
+        var enabled: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout<Int32>.size))
+    }
+
+    private static func address(of path: String) throws -> sockaddr_un {
+        guard path.utf8.count <= maximumPathLength else {
+            throw UnixSocketError.pathTooLong(path)
+        }
+
+        var address = sockaddr_un()
+        address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
+        address.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &address.sun_path) { buffer in
+            buffer.copyBytes(from: path.utf8)
+        }
+        return address
+    }
+}

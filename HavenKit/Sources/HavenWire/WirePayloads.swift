@@ -1,0 +1,116 @@
+import Foundation
+import HavenCore
+
+package enum WireProtocol {
+    package static let version: UInt16 = 1
+}
+
+package enum ClientKind: String, Codable, Sendable {
+    // Shows the session and types in it.
+    case terminal
+    // Asks a question or gives a command, for example for `haven list`. It gets no output.
+    case control
+}
+
+package struct TerminalSize: Codable, Equatable, Sendable {
+    package var columns: UInt16
+    package var rows: UInt16
+    // The size of one cell in pixels. Zero means that the client does not know it.
+    package var cellWidth: UInt16
+    package var cellHeight: UInt16
+
+    package init(columns: UInt16, rows: UInt16, cellWidth: UInt16 = 0, cellHeight: UInt16 = 0) {
+        self.columns = columns
+        self.rows = rows
+        self.cellWidth = cellWidth
+        self.cellHeight = cellHeight
+    }
+
+    package static let fallback = TerminalSize(columns: 80, rows: 24)
+
+    package var isUsable: Bool { columns > 0 && rows > 0 }
+
+    package var widthInPixels: UInt16 { UInt16(clamping: UInt32(columns) * UInt32(cellWidth)) }
+
+    package var heightInPixels: UInt16 { UInt16(clamping: UInt32(rows) * UInt32(cellHeight)) }
+}
+
+package struct Hello: Codable, Equatable, Sendable {
+    package var version: UInt16
+    package var kind: ClientKind
+    package var size: TerminalSize?
+
+    package init(kind: ClientKind, size: TerminalSize? = nil, version: UInt16 = WireProtocol.version) {
+        self.version = version
+        self.kind = kind
+        self.size = size
+    }
+}
+
+package struct SessionInfo: Codable, Equatable, Sendable {
+    package var id: SessionID
+    package var name: String?
+    package var command: [String]
+    package var workingDirectory: String
+    package var keeperProcess: Int32
+    package var programProcess: Int32
+    package var startedAt: Date
+    package var size: TerminalSize
+    package var terminalClients: Int
+    package var title: String?
+
+    package init(
+        id: SessionID,
+        name: String?,
+        command: [String],
+        workingDirectory: String,
+        keeperProcess: Int32,
+        programProcess: Int32,
+        startedAt: Date,
+        size: TerminalSize,
+        terminalClients: Int,
+        title: String?
+    ) {
+        self.id = id
+        self.name = name
+        self.command = command
+        self.workingDirectory = workingDirectory
+        self.keeperProcess = keeperProcess
+        self.programProcess = programProcess
+        self.startedAt = startedAt
+        self.size = size
+        self.terminalClients = terminalClients
+        self.title = title
+    }
+}
+
+package struct Welcome: Codable, Equatable, Sendable {
+    package var version: UInt16
+    package var session: SessionInfo
+
+    package init(session: SessionInfo, version: UInt16 = WireProtocol.version) {
+        self.version = version
+        self.session = session
+    }
+}
+
+package struct ProgramExit: Codable, Equatable, Sendable {
+    package var code: Int32?
+    package var signal: Int32?
+
+    package init(code: Int32?, signal: Int32?) {
+        self.code = code
+        self.signal = signal
+    }
+
+    // The exit code that a shell gives for the same end of a program.
+    package var shellCode: Int32 {
+        if let code {
+            return code
+        }
+        if let signal {
+            return 128 + signal
+        }
+        return 1
+    }
+}

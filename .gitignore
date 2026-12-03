@@ -1,0 +1,10 @@
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
+.build/
+.swiftpm/
+Config/Signing.local.xcconfig
+HavenKit/Vendor/
+designs/
+CLAUDE.local.md
