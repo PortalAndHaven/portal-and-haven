@@ -87,3 +87,7 @@ Each line is one decision with its reason. The newest decision is at the bottom.
 | 2026-12-04 | On the Mac, a button in the main view is at the right side. | Tim's choice. A button is then always in the same place. |
 | 2026-12-04 | Portal on a Mac pairs with a code of 6 numbers that Haven shows. The user types the code in six fields, one for each number. | A Mac cannot scan a QR code on another Mac easily. Users know the six fields from the codes of other logins. |
 | 2026-12-04 | Portal cannot remove a device while it cannot reach the Haven. "Remove" is gray then. A line of text gives the reason. | Haven keeps the list of devices. So only Haven can remove a device from it. |
+| 2026-12-04 | A QR code or a pairing code of Haven works for 5 minutes. | Tim's choice. A code that works for a short time is safer. |
+| 2026-12-04 | The menu bar panel of Haven lists each session. The list can be long, so the panel must scroll. | The plan wants the memory use of each session in the panel. |
+| 2026-12-04 | The first-run setup of Haven is one window with its steps in a sidebar at the left, as in Nexus. | Tim likes the first-run setup of Nexus. The two apps then work in the same way. |
+| 2026-12-04 | The Haven app has no button to start a session. A session starts in Portal or with the `haven` command-line tool. | Haven stays small. Portal also runs on the Mac with Haven. |
