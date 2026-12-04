@@ -82,3 +82,8 @@ Each line is one decision with its reason. The newest decision is at the bottom.
 | 2026-12-04 | The GitHub avatar of the organization shows the gate of Portal with the lighthouse of Haven behind it. A path goes from the gate to the lighthouse. | One image shows the two apps and how they belong together. |
 | 2026-12-04 | The Brand designs are approved. | Tim reviewed them. |
 | 2026-12-04 | Portal on the Mac gets an item in the menu bar. The design of the Mac screens will decide what the item shows. | Tim's choice. The menu bar icon of Portal is on the `Brand` page. |
+| 2026-12-04 | The lock screen, the first start screen and the notifications of Portal show the app icon of Portal. | The user sees at once which app it is. |
+| 2026-12-04 | The Lock and notifications designs of Portal are approved. The Havens designs for the iPhone are approved. | Tim reviewed them. |
+| 2026-12-04 | On the Mac, a button in the main view is at the right side. | Tim's choice. A button is then always in the same place. |
+| 2026-12-04 | Portal on a Mac pairs with a code of 6 numbers that Haven shows. The user types the code in six fields, one for each number. | A Mac cannot scan a QR code on another Mac easily. Users know the six fields from the codes of other logins. |
+| 2026-12-04 | Portal cannot remove a device while it cannot reach the Haven. "Remove" is gray then. A line of text gives the reason. | Haven keeps the list of devices. So only Haven can remove a device from it. |
