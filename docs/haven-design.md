@@ -75,7 +75,7 @@ state. The file has a version number.
 | --- | --- |
 | The Haven | An id and a name. |
 | A project | An id, a name, a folder and a position in the list. |
-| A session | The id of its keeper, the project, the program, the folder, the name, the earlier names, the switch "Allow the session to change its name", the id of the conversation of Claude Code, the start time, and for an ended session the end time and the exit code. |
+| A session | The id of its keeper, the project, the program, the folder, the name, the earlier names, the switch "Allow the session to change its name", the start time, and for an ended session the end time and the exit code. |
 | Settings | "Show ended sessions for". |
 
 At the first start, the daemon makes the project "Home folder" for the home folder of the user.
@@ -103,8 +103,7 @@ folder that contains the folder of the session. When no project fits, it goes to
 So the daemon starts each program through the login shell of the user, as a terminal app does for a
 new window. The program then finds the same tools as in a terminal. For Terminal, the program is
 the login shell itself. For Claude Code, the login shell runs `claude`. It is the unmodified
-program. Haven adds one argument, `--session-id`, with an id that Haven makes. So Haven knows the
-conversation of the session and does not have to read the files of Claude Code.
+program, and Haven adds no argument.
 
 The daemon sets the variables that name the terminal: `TERM`, `TERM_PROGRAM`,
 `TERM_PROGRAM_VERSION`, `COLORTERM` and `TERMINFO`. They name Ghostty, because Portal draws with
@@ -134,9 +133,9 @@ Haven and the program each keep a different thing.
 
 | | Haven | Claude Code |
 | --- | --- | --- |
-| What it keeps | The line in the list: the names, the project, the folder, the times, the exit code and the id of the conversation. | The conversation: each message and each action. |
+| What it keeps | The line in the list: the names, the project, the folder, the times and the exit code. From phase 3 also the id of the conversation. | The conversation: each message and each action. |
 | The text of the screen | Only in memory, while the session runs. | Not the screen, but the conversation that made it. |
-| How long | As long as Claude Code has the conversation, with a minimum of 30 days after the end. | 30 days after the last use, unless the user changed that in the settings of Claude Code. |
+| How long | 30 days after the end. From phase 3: after that, as long as Claude Code has the conversation. | 30 days after the last use, unless the user changed that in the settings of Claude Code. |
 
 **How long Haven keeps an ended session.** A session without its conversation cannot be
 continued. So Haven follows Claude Code:
@@ -145,24 +144,28 @@ continued. So Haven follows Claude Code:
 2. After that, it stays as long as Claude Code still has its conversation.
 3. When the conversation is gone, Haven removes the session.
 
-Haven has no setting for this time. The user changes it in the settings of Claude Code. A session
-without a conversation, such as a plain terminal, leaves after the 30 days.
-
-The daemon looks one time each day if the file of the conversation still exists. Claude Code
-documents the place of that file. The daemon never reads what is in it.
+Phase 1 has rule 1 only, because Haven does not know the conversation yet. Rules 2 and 3 come in
+phase 3. Haven has no setting for this time. The user changes it in the settings of Claude Code.
+A session without a conversation, such as a plain terminal, leaves after the 30 days.
 
 The setting "Show ended sessions for" only decides how long an ended session stays in the list.
 After that time, a search still finds it, until Haven removes it.
 
-**The id of the conversation.** Haven makes the id and gives it to Claude Code at the start. In
-phase 1 this has two limits:
+**The id of the conversation.** Haven does not set the id. Claude Code has an option for that,
+`--session-id`, and a test showed that it works. It is not used, for three reasons:
 
-- After `/clear` or `/resume` in Claude Code, the session has a different conversation. Haven
-  still has the first id.
-- Haven does not know the conversation of a session from the `haven` tool.
+- Haven then changes the start command of Claude Code. A later change to that option breaks each
+  start from Portal.
+- The id is only correct until the first `/clear` or `/resume` in the session.
+- It does nothing for a session from the `haven` tool.
 
-For these sessions, only the 30 days of rule 1 are sure. Phase 3 takes the limits away: a hook of
-Claude Code tells Haven the id each time the conversation changes.
+In phase 3, a hook of Claude Code tells Haven the id and the place of the file of the
+conversation. The hook runs at the start and after each `/clear` and `/resume`.
+
+**How Haven knows that a conversation is gone.** Claude Code keeps each conversation as one file.
+From phase 3, the daemon looks one time each day if that file still exists. It never reads what is
+in it. Claude Code gives no signal when it deletes a conversation. A session without a message
+has no file at all, so it leaves after the 30 days.
 
 **Continue.** Claude Code can continue a conversation by its id or by its name. A "Continue"
 action for an ended session comes in phase 3, when Haven knows the conversation for sure. In
@@ -263,7 +266,7 @@ keeper drew for a different size shows as empty or broken.
 - The state file and the logs never hold bytes from a session.
 - Haven starts the unmodified program. It does not read the output to make a different interface.
 - Haven does not read or store a login of an AI tool.
-- Haven looks only if the file of a conversation of Claude Code exists. It does not read the file.
+- From phase 3, Haven looks only if the file of a conversation of Claude Code exists. It does not read the file.
 
 ## Tests
 
@@ -284,8 +287,6 @@ Each point gets a test before other work depends on it.
 | The file access that the user gives to Haven also applies to a program in a session. | Step 7. | The setup explains which app needs the access. |
 | The start through the login shell works for zsh, bash and fish. | Step 4. | The daemon reads the environment of the login shell one time and starts the program directly. |
 | The title that Claude Code sets is equal to the name of its conversation, without an extra sign. | Step 4. | Haven removes the extra sign from the name that it stores. |
-| Claude Code accepts `--session-id` for a start through the login shell and uses that id for the file of the conversation. | Step 4. | Haven does not know the conversation in phase 1. Only the 30 days apply. |
-
 ## Not in this design
 
 - Pairing, encryption, the device list and the addresses of Haven: phase 2.
