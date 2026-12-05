@@ -60,7 +60,6 @@ Press `Ctrl+\` to leave a session. The session continues.
 ## How it works
 
 [docs/keeper-design.md](docs/keeper-design.md) describes the design of the session keeper.
-[docs/decisions.md](docs/decisions.md) lists the decisions of the project with their reasons.
 
 ## Tests
 
