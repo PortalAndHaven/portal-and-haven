@@ -91,3 +91,7 @@ Write the result of each item in the table: "Pass", or what was wrong.
   same form as Ghostty when no window is connected. `docs/keeper-design.md` lists the questions.
 - Claude Code changes small parts of its screen a moment after a resize. A test that compares two
   windows must read the two windows until the two are quiet.
+- Claude Code changes its hints by itself. One hint goes away after some seconds. Another hint
+  comes when the session gets focus and the clipboard holds an image. The hints are in the row
+  above the prompt box and in the rows below it. A test that compares the screen before and after
+  a pause must leave these rows out.

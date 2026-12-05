@@ -67,6 +67,17 @@ struct ClaudeCodeTests {
         terminal.screen.visibleText().replacingOccurrences(of: "\u{A0}", with: " ")
     }
 
+    // Claude Code changes its hints by itself, also while no window is open. The hints are in the
+    // row above the prompt box and in the rows below it.
+    private func screenWithoutTheHints(_ text: String) -> String {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let borders = lines.indices.filter { lines[$0].trimmingCharacters(in: .whitespaces).hasPrefix("─") }
+        guard let top = borders.first, let bottom = borders.last, top > 0 else {
+            return text
+        }
+        return (lines[..<(top - 1)] + lines[top...bottom]).joined(separator: "\n")
+    }
+
     private func expectSameScreen(_ new: TestTerminal, as open: TestTerminal) {
         #expect(new.screen.visibleText() == open.screen.visibleText())
         #expect(new.screen.styledText() == open.screen.styledText())
@@ -159,7 +170,8 @@ struct ClaudeCodeTests {
         let back = try window(on: session)
         #expect(back.waitUntilQuiet())
 
-        #expect(back.screen.visibleText() == textBefore)
+        #expect(screenWithoutTheHints(back.screen.visibleText()) == screenWithoutTheHints(textBefore))
+        #expect(screenWithoutTheHints(textBefore).contains("text that stays in the prompt"))
         #expect(back.screen.isAlternateScreen == (renderer == "1"))
         #expect(back.screen.kittyKeyboardFlags == open.screen.kittyKeyboardFlags)
     }
