@@ -60,6 +60,7 @@ Press `Ctrl+\` to leave a session. The session continues.
 ## How it works
 
 [docs/keeper-design.md](docs/keeper-design.md) describes the design of the session keeper.
+[docs/haven-design.md](docs/haven-design.md) describes the design of Haven for phase 1.
 
 ## Tests
 

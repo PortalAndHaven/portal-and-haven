@@ -1,0 +1,304 @@
+# Design of Haven for phase 1
+
+Status: approved on 5 December 2026.
+Scope: phase 1 only. Haven and Portal run on one Mac. No network, no pairing and no iPhone.
+
+## The job
+
+In phase 1 Haven does four things:
+
+1. It keeps the list of projects and the list of sessions.
+2. It starts a session, follows it and ends it.
+3. It gives Portal on the same Mac the lists, the live changes and the terminal of each session.
+4. It shows the sessions and their memory use in the menu bar.
+
+The session keeper of phase 0 does not change its job. One keeper holds one session. Haven is the
+part around the keepers.
+
+## The parts
+
+| Part | What it is |
+| --- | --- |
+| `Haven.app` | The menu bar app. It has the first-run setup, the menu bar panel and the settings. It holds no state of its own. |
+| `havend` | The daemon. One background process for each macOS user. It owns the state, it starts the keepers and it serves the clients. |
+| `haven-keeper` | One background process for each session, as in phase 0. |
+| `haven` | The command-line tool of phase 0. It also works when `havend` does not run. |
+| `Portal.app` | The terminal app. It runs in the App Sandbox, because the App Store needs that. |
+| `HavenKit` | The shared Swift package. Phase 1 adds the state, the logic of the daemon and the messages between a client and the daemon. |
+
+The layout follows Nexus: one Xcode project with the apps and the tools as targets, on top of one
+Swift package. The daemon and the tools are inside `Haven.app`. Portal is an app of its own.
+
+A debug build is a different app, as in Nexus. It has the name "Haven Dev", its own daemon and its
+own folders. So work on the code never touches the sessions of the installed app.
+
+## The daemon
+
+`Haven.app` registers `havend` as a background service of the user, in the same way as Nexus
+registers its daemon. macOS starts `havend` at login and starts it again when it stops.
+
+At its start, `havend` does this:
+
+1. It reads the state file.
+2. It looks for the keepers that are alive. Each keeper has a socket in `~/.haven/run`.
+3. It connects to each keeper and reads the data of its session.
+4. It marks a session as ended when the state says that it runs and no keeper is there.
+5. It opens its sockets for the clients.
+
+A restart or an update of `havend` must never end a session. A keeper is the leader of a session
+of its own, so it is not a part of the process group of the daemon. The launchd job also tells
+macOS to leave other processes alone when the daemon stops. A test must prove this (see "Points to
+verify").
+
+A new version of `havend` must work with a keeper that an older version started. So the messages
+of the keeper only get additions. They never change in a way that an older keeper does not
+understand.
+
+## Where things are
+
+| What | Where | Why there |
+| --- | --- | --- |
+| The state file | `~/Library/Application Support/Haven/state.json` | The usual place on a Mac, as in Nexus. |
+| The log of the daemon | `~/Library/Application Support/Haven/logs` | As in Nexus. The log never holds bytes from a session. |
+| The sockets of the keepers | `~/.haven/run` | As in phase 0. The path of a socket must be short. |
+| The socket of the daemon for the app and the tool | `~/.haven/havend.sock` | Same reason. |
+| The socket of the daemon for Portal | In the app group folder that Haven and Portal share | The App Sandbox blocks each other folder for Portal. |
+
+## What Haven stores
+
+One JSON file holds the state. One part of the daemon owns each read and each write. A write goes
+to a new file first and then replaces the old file, so a crash cannot leave half a file. A file
+that the daemon cannot read is kept under a different name, and the daemon starts with an empty
+state. The file has a version number.
+
+| Item | Fields in phase 1 |
+| --- | --- |
+| The Haven | An id and a name. |
+| A project | An id, a name, a folder and a position in the list. |
+| A session | The id of its keeper, the project, the program, the folder, the name, the earlier names, the switch "Allow the session to change its name", the id of the conversation of Claude Code, the start time, and for an ended session the end time and the exit code. |
+| Settings | "Show ended sessions for". |
+
+At the first start, the daemon makes the project "Home folder" for the home folder of the user.
+
+The state holds no text from a terminal. Live facts are not in the file: the size, the number of
+windows and the memory use come from the keeper and from macOS.
+
+The ended sessions are in a file of their own, with one line for each session. So the state file
+stays small when the history gets long.
+
+Groups, templates of the user and the six session states are not in phase 1. The version number of
+the file makes a later change possible.
+
+## How a session starts
+
+**From Portal.** Portal sends the project, the program (Terminal or Claude Code) and the size of
+its terminal view. The daemon starts a keeper in the folder of the project. The program gets the
+size of Portal at once, so it does not draw first for a wrong size.
+
+**From the `haven` tool.** The tool starts the keeper by itself, as in phase 0. The daemon sees the
+new socket and adds the session to its list. The session goes to the project with the deepest
+folder that contains the folder of the session. When no project fits, it goes to "Home folder".
+
+**The environment.** A daemon has almost no environment: no `PATH` of the user and no language.
+So the daemon starts each program through the login shell of the user, as a terminal app does for a
+new window. The program then finds the same tools as in a terminal. For Terminal, the program is
+the login shell itself. For Claude Code, the login shell runs `claude`. It is the unmodified
+program. Haven adds one argument, `--session-id`, with an id that Haven makes. So Haven knows the
+conversation of the session and does not have to read the files of Claude Code.
+
+The daemon sets the variables that name the terminal: `TERM`, `TERM_PROGRAM`,
+`TERM_PROGRAM_VERSION`, `COLORTERM` and `TERMINFO`. They name Ghostty, because Portal draws with
+the engine of Ghostty. Haven brings the terminfo file of Ghostty, because Ghostty is not installed
+on each Mac. A session from the `haven` tool keeps the environment of its terminal, as in phase 0.
+
+## How Haven follows a session
+
+The daemon keeps one connection to each keeper. It is a new kind of client: a watcher. A watcher
+gets no terminal output. The keeper sends it the data of the session when the title, the size or
+the number of windows changes, and when the program ends.
+
+- **The name.** The name of a session is the title that the program sets. A name that the user
+  gave wins. The switch "Allow the session to change its name" gives the title back. The daemon
+  stores the name each time it changes. It also keeps the earlier names, with a maximum of 20. So
+  a search finds a session by each name that it had, also after its end.
+- **The end.** When the program ends, the daemon stores the end time and the exit code. The
+  session stays in the list as ended, for the time of the setting "Show ended sessions for".
+- **The memory.** The memory of a session is the sum for the keeper, the program and each process
+  that the program started. The daemon measures it only while a client asks for it.
+- **The title changes often.** Some programs change the title many times in a second. The daemon
+  sends a maximum of four changes for one session in a second.
+
+## A session that ended
+
+Haven and the program each keep a different thing.
+
+| | Haven | Claude Code |
+| --- | --- | --- |
+| What it keeps | The line in the list: the names, the project, the folder, the times, the exit code and the id of the conversation. | The conversation: each message and each action. |
+| The text of the screen | Only in memory, while the session runs. | Not the screen, but the conversation that made it. |
+| How long | As long as Claude Code has the conversation, with a minimum of 30 days after the end. | 30 days after the last use, unless the user changed that in the settings of Claude Code. |
+
+**How long Haven keeps an ended session.** A session without its conversation cannot be
+continued. So Haven follows Claude Code:
+
+1. An ended session stays for 30 days after its end.
+2. After that, it stays as long as Claude Code still has its conversation.
+3. When the conversation is gone, Haven removes the session.
+
+Haven has no setting for this time. The user changes it in the settings of Claude Code. A session
+without a conversation, such as a plain terminal, leaves after the 30 days.
+
+The daemon looks one time each day if the file of the conversation still exists. Claude Code
+documents the place of that file. The daemon never reads what is in it.
+
+The setting "Show ended sessions for" only decides how long an ended session stays in the list.
+After that time, a search still finds it, until Haven removes it.
+
+**The id of the conversation.** Haven makes the id and gives it to Claude Code at the start. In
+phase 1 this has two limits:
+
+- After `/clear` or `/resume` in Claude Code, the session has a different conversation. Haven
+  still has the first id.
+- Haven does not know the conversation of a session from the `haven` tool.
+
+For these sessions, only the 30 days of rule 1 are sure. Phase 3 takes the limits away: a hook of
+Claude Code tells Haven the id each time the conversation changes.
+
+**Continue.** Claude Code can continue a conversation by its id or by its name. A "Continue"
+action for an ended session comes in phase 3, when Haven knows the conversation for sure. In
+phase 1, the user starts a new session and uses `/resume` of Claude Code, as in a terminal.
+
+## The connection between a client and the daemon
+
+**One kind of connection for each client.** Portal, `Haven.app` and the `haven` tool use the same
+messages. On one Mac they go through a local socket. In phase 2, the same messages go through an
+encrypted connection to a paired device.
+
+**Who can connect.** The sockets are local, so nothing leaves the Mac. The daemon accepts only a
+client of the same macOS user. When the daemon is a signed build, it also accepts only a client
+that the same developer team signed. There is no pairing and no encryption in phase 1. Phase 2
+adds the two for each connection that goes over a network.
+
+**Portal on the same Mac needs no pairing.** It finds the socket by itself. Haven shows it in its
+list of devices as the Portal on this Mac. "Remove" blocks it. Portal on a different Mac pairs with
+the 6-digit code, in phase 2.
+
+**Why a local socket.** These ways were compared:
+
+| Way | Good | Not good |
+| --- | --- | --- |
+| A local socket in the app group folder of Haven and Portal (chosen) | macOS checks who connects: the user and the code signature. No key exists that can leak. No other app on the Mac can reach the socket. The user does nothing. Apple documents this way for a sandboxed app and a normal app of one team. | It only works on one Mac. It needs code signing by one team. |
+| A network connection inside the Mac (127.0.0.1) | One way for each device. | Each app on the Mac can try to connect. So it needs the pairing and the encryption of phase 2 at once. The user must type a code from one window in a different window on the same screen. |
+| XPC, the way that macOS gives an app and its own background program | macOS checks who connects. | Only on a Mac. The iPhone needs a different way, so the messages get two forms. |
+
+A build without a developer team cannot use the app group. Such a build of Portal runs without
+the App Sandbox and uses the socket in `~/.haven`.
+
+**The messages.** They use the frame of phase 0: one byte for the type, four bytes for the length
+and then the content. The content of a control message is JSON.
+
+A client opens one control connection:
+
+| From | Message | Content |
+| --- | --- | --- |
+| client | `hello` | The version of the messages, the kind of client and its name. |
+| daemon | `welcome` or `refused` | The version and the id of the Haven, or the reason. |
+| client | `watch` | The client wants the state and each change. |
+| daemon | `state` | Each project and each session. It comes one time after `watch`. |
+| daemon | `project changed`, `session changed`, `removed` | One item with all its fields, or the id of an item that is gone. |
+| client | `add project`, `rename project`, `remove project` | The daemon answers `done` or `failed` with a reason. |
+| client | `start session`, `end session`, `rename session` | Same. |
+| client | `appearance request` | The daemon answers with the colors and the font (see below). |
+| client | `memory request` | The daemon answers with the memory of each session. |
+
+`remove project` ends the sessions of that project. Portal asks the user first, and a second time
+when a session is active.
+
+A client opens one more connection for each session that it shows:
+
+1. The client sends `open session` with the id.
+2. The daemon connects to the keeper of that session.
+3. From then on, the daemon passes each byte on in the two directions. It does not read them.
+
+So Portal talks to the keeper with the messages of phase 0: `hello`, `input`, `reply`, `focus`,
+`resize` and `detach`. Nothing changes in how a keeper draws the screen for a new window.
+
+When `havend` starts again, each connection of Portal closes. Portal connects again by itself. A
+session that Portal shows then draws its screen again. The session itself continues.
+
+## The colors and the font
+
+Portal cannot read the Ghostty config of the user, because the App Sandbox blocks that folder. So
+the daemon reads the config and sends Portal the lines about the look: the font, the theme, the
+colors and the cursor. Portal gives these lines to its engine. A theme with a name comes from the
+list of themes that Portal has built in. A theme file of the user comes with the lines.
+
+Portal sets the key bindings of its engine itself. The engine otherwise takes keys such as Cmd+Q
+and Cmd+W for actions of the Ghostty app.
+
+Portal connects a session only when its engine has the real size of the view. A screen that the
+keeper drew for a different size shows as empty or broken.
+
+## The Haven app
+
+`Haven.app` is a client of the daemon, as Portal is. It shows what the daemon reports.
+
+- **The menu bar panel** lists each session with its memory. A click on a session opens it in
+  Portal through a link of the form `portal://`. Portal must be installed for that.
+- **The first-run setup** has the steps Permissions and Ready in phase 1. The steps Connection
+  and Devices come in phase 2.
+- **The settings** have the tab General in phase 1.
+
+## What changes in the code of phase 0
+
+- The keeper gets the watcher client and sends it the changes of the session.
+- `haven list` asks the daemon when it runs, and shows the project and the memory. Without a
+  daemon it works as in phase 0.
+- `haven start` does not change.
+
+## Safety
+
+- The daemon listens only on local sockets in phase 1.
+- Only the same macOS user can connect. A signed daemon also checks the developer team of the client.
+- The state file and the logs never hold bytes from a session.
+- Haven starts the unmodified program. It does not read the output to make a different interface.
+- Haven does not read or store a login of an AI tool.
+- Haven looks only if the file of a conversation of Claude Code exists. It does not read the file.
+
+## Tests
+
+- **The state.** Unit tests for a write, a file that cannot be read and a file of an older version.
+- **The daemon.** Tests with real keepers in a temporary folder: start, list, end, a restart of the
+  daemon, a session from the `haven` tool and the removal of a project.
+- **The connection.** A test client on the socket: the state, the changes and the terminal of a session.
+- **The apps.** By hand, with the approved designs next to the screen.
+
+## Points to verify
+
+Each point gets a test before other work depends on it.
+
+| Point | When | If it fails |
+| --- | --- | --- |
+| Haven comes from GitHub and Portal comes from the App Store. Can the two share an app group folder with a socket in it? | First task of step 3, with real code signing. | The daemon listens on the address of the Mac itself (127.0.0.1). Portal then pairs with the 6-digit code that phase 2 needs anyway. |
+| macOS leaves the keepers alone when `havend` stops or starts again. | Step 4. | The keepers start through a small launchd job of their own. |
+| The file access that the user gives to Haven also applies to a program in a session. | Step 7. | The setup explains which app needs the access. |
+| The start through the login shell works for zsh, bash and fish. | Step 4. | The daemon reads the environment of the login shell one time and starts the program directly. |
+| The title that Claude Code sets is equal to the name of its conversation, without an extra sign. | Step 4. | Haven removes the extra sign from the name that it stores. |
+| Claude Code accepts `--session-id` for a start through the login shell and uses that id for the file of the conversation. | Step 4. | Haven does not know the conversation in phase 1. Only the 30 days apply. |
+
+## Not in this design
+
+- Pairing, encryption, the device list and the addresses of Haven: phase 2.
+- The six session states, notifications and templates of the user: phase 3.
+- Groups, "Move to", Overview and search: phase 4.
+- Updates of Haven and crash reports: before the release.
+
+## Order of the work
+
+1. The Xcode project with the targets, the code signing and the app group. Test the shared socket first.
+2. The state and the logic of the daemon in `HavenKit`, with tests.
+3. The watcher client in the keeper.
+4. The sockets of the daemon and the messages, with tests.
+5. `havend` as a background service of `Haven.app`.
+6. Portal for the Mac.
+7. The Haven app: first-run setup, menu bar panel and settings.
