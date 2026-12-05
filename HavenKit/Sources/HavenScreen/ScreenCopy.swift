@@ -212,10 +212,28 @@ package final class ScreenCopy {
 
     // The scrollback as text with styles. The empty lines after it push the last rows out of the
     // window of the client and into its own scrollback. Then the visible part starts on an empty window.
+    //
+    // A long line can start in the scrollback and end in the window. The client must get such a
+    // line in one piece. If it gets two pieces, they stay apart when the client gets another width.
     private func scrollbackPart() -> [UInt8] {
+        let allRows = scrollbackRows
+        let rowsOfTheLineThatReachesTheWindow = wrappedRows(before: allRows, limit: allRows)
+        let rowsOfCompleteLines = allRows - rowsOfTheLineThatReachesTheWindow
+
+        var output: [UInt8] = []
+        if rowsOfCompleteLines > 0 {
+            output += completeLinesPart(rows: rowsOfCompleteLines)
+        }
+        if rowsOfTheLineThatReachesTheWindow > 0 {
+            output += lineThatReachesTheWindowPart(firstRow: rowsOfCompleteLines, scrollbackRows: rowsOfTheLineThatReachesTheWindow)
+        }
+        return output
+    }
+
+    private func completeLinesPart(rows count: Int) -> [UInt8] {
         guard
             let start = gridReference(tag: GHOSTTY_POINT_TAG_SCREEN, column: 0, row: 0),
-            let end = gridReference(tag: GHOSTTY_POINT_TAG_HISTORY, column: columns - 1, row: UInt32(scrollbackRows - 1))
+            let end = gridReference(tag: GHOSTTY_POINT_TAG_HISTORY, column: columns - 1, row: UInt32(count - 1))
         else {
             return []
         }
@@ -224,6 +242,59 @@ package final class ScreenCopy {
         output += Array(repeating: Array("\r\n".utf8), count: Int(rows)).joined()
         output += Array("\u{1B}[2J\u{1B}[H\u{1B}[0m".utf8)
         return output
+    }
+
+    // Writes the whole line in the empty window of the client, so the terminal of the client wraps
+    // it by itself. Then the rows that belong to the scrollback move out of the window. The rows
+    // of the line that stay are the first rows of the visible part, which draws them again.
+    private func lineThatReachesTheWindowPart(firstRow: Int, scrollbackRows count: Int) -> [UInt8] {
+        let windowRows = Int(rows)
+        let rowsInTheWindow = min(windowRows, 1 + wrappedRows(from: 0, limit: windowRows))
+
+        guard
+            let start = gridReference(tag: GHOSTTY_POINT_TAG_HISTORY, column: 0, row: UInt32(firstRow)),
+            let end = gridReference(tag: GHOSTTY_POINT_TAG_ACTIVE, column: columns - 1, row: UInt32(rowsInTheWindow - 1))
+        else {
+            return []
+        }
+
+        let rowsThatLeftTheWindow = max(0, count + rowsInTheWindow - windowRows)
+        var output = format(.vt, extras: FormatterExtras.none, selection: GhosttySelection(start: start, end: end, rectangle: false), unwrap: true)
+        output += Array("\u{1B}[\(windowRows);1H".utf8)
+        output += Array(repeating: UInt8(ascii: "\n"), count: count - rowsThatLeftTheWindow)
+        output += Array("\u{1B}[H\u{1B}[0m".utf8)
+        return output
+    }
+
+    // How many rows of the scrollback, directly before the given row, continue on their next row.
+    private func wrappedRows(before row: Int, limit: Int) -> Int {
+        var count = 0
+        while count < limit, continuesOnTheNextRow(tag: GHOSTTY_POINT_TAG_HISTORY, row: row - 1 - count) {
+            count += 1
+        }
+        return count
+    }
+
+    // How many rows of the window, from the given row, continue on their next row.
+    private func wrappedRows(from row: Int, limit: Int) -> Int {
+        var count = 0
+        while count < limit, continuesOnTheNextRow(tag: GHOSTTY_POINT_TAG_ACTIVE, row: row + count) {
+            count += 1
+        }
+        return count
+    }
+
+    private func continuesOnTheNextRow(tag: GhosttyPointTag, row: Int) -> Bool {
+        guard row >= 0, var reference = gridReference(tag: tag, column: 0, row: UInt32(row)) else {
+            return false
+        }
+        var gridRow: GhosttyRow = 0
+        guard ghostty_grid_ref_row(&reference, &gridRow) == GHOSTTY_SUCCESS else {
+            return false
+        }
+        var wraps = false
+        ghostty_row_get(gridRow, GHOSTTY_ROW_DATA_WRAP, &wraps)
+        return wraps
     }
 
     private func visiblePart() -> [UInt8] {

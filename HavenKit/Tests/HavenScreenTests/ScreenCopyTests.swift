@@ -69,6 +69,41 @@ struct ScreenCopyTests {
         #expect(client.plainText() == "a long line that is wider than the window of the terminal")
     }
 
+    private static let lineOfElevenRows = (1...30).map { "word\($0) " }.joined()
+    private static let lineOfThreeRows = (1...8).map { "part\($0) " }.joined()
+
+    @Test(arguments: [
+        "first\r\n" + lineOfElevenRows,
+        "first\r\n" + lineOfThreeRows + "\r\n" + (1...6).map { "short \($0)\r\n" }.joined() + "> ",
+        lineOfElevenRows,
+    ])
+    func aRedrawOfALineThatStartsInTheScrollbackGivesTheSameScreen(output: String) throws {
+        let session = try screen(columns: 20, rows: 8, output)
+
+        let client = try clientTerminal(after: session.redraw(), columns: 20, rows: 8)
+
+        #expect(session.scrollbackRows > 0)
+        #expect(client.scrollbackRows == session.scrollbackRows)
+        #expect(client.plainText() == session.plainText())
+        #expect(client.styledText() == session.styledText())
+        #expect(client.cursor == session.cursor)
+    }
+
+    @Test(arguments: [
+        "first\r\n" + lineOfElevenRows,
+        "first\r\n" + lineOfThreeRows + "\r\n" + (1...6).map { "short \($0)\r\n" }.joined() + "> ",
+        lineOfElevenRows,
+    ])
+    func aLineThatStartsInTheScrollbackStaysOneLineAfterAResizeOfTheClient(output: String) throws {
+        let session = try screen(columns: 20, rows: 8, output)
+        let client = try clientTerminal(after: session.redraw(), columns: 20, rows: 8)
+
+        client.resize(columns: 50, rows: 8, cellWidth: 0, cellHeight: 0)
+        session.resize(columns: 50, rows: 8, cellWidth: 0, cellHeight: 0)
+
+        #expect(client.plainText() == session.plainText())
+    }
+
     @Test func aRedrawRestoresTheAlternateScreen() throws {
         let session = try screen("shell prompt\r\n\(escape)[?1049h\(escape)[2J\(escape)[3;5Hfull screen program")
 

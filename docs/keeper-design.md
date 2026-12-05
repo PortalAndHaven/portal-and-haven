@@ -140,6 +140,9 @@ A control client gets answers and no output. `haven list` is a control client.
 2. The visible screen, with the state that belongs to it: the alternate screen, the modes, the
    keyboard protocol, the position and the shape of the cursor, and the title.
 
+A long line can start in the scrollback and end on the visible screen. The keeper sends such a line
+in one piece, so the terminal of the client wraps it again as one line after a resize.
+
 The redraw leaves out the "synchronized output" mode. zmx found that a client can stop its updates
 when a redraw sends this mode.
 
