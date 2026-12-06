@@ -31,18 +31,21 @@ let package = Package(
         // pseudo-terminal is in C. The signal handlers are in C for the same reason.
         .target(name: "CHavenSystem"),
         .target(name: "HavenCore", dependencies: ["CHavenSystem"]),
-        // The messages between a keeper and a client. Portal uses the same messages later.
-        .target(name: "HavenWire", dependencies: ["HavenCore"]),
+        // The models that a client and the daemon share. Portal and the Haven app use them too.
+        .target(name: "HavenLink", dependencies: ["HavenCore"]),
+        // The messages of a keeper and of the daemon with their clients.
+        .target(name: "HavenWire", dependencies: ["HavenCore", "HavenLink"]),
         // The copy of the screen that the keeper uses for a redraw.
         .target(name: "HavenScreen", dependencies: ["GhosttyVt", "HavenCore"]),
         .target(name: "HavenKeeper", dependencies: ["CHavenSystem", "HavenCore", "HavenWire", "HavenScreen"]),
         // The client does not use the terminal engine. The terminal of the user draws the session.
-        .target(name: "HavenClient", dependencies: ["CHavenSystem", "HavenCore", "HavenWire"]),
+        .target(name: "HavenClient", dependencies: ["CHavenSystem", "HavenCore", "HavenWire", "HavenLink"]),
         // Each program is one line that calls its library. So a target of the Xcode project and a
         // build with `swift build` use the same code.
         .target(name: "HavenCommands", dependencies: [
             "HavenCore",
             "HavenWire",
+            "HavenLink",
             "HavenClient",
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
         ]),
@@ -54,16 +57,14 @@ let package = Package(
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
         ]),
         .executableTarget(name: "haven-keeper", dependencies: ["HavenKeeperTool"]),
-        // The models that a client and the daemon share. Portal and the Haven app use them too.
-        .target(name: "HavenLink"),
         .target(name: "HavenDaemon", dependencies: ["HavenCore", "HavenWire", "HavenClient", "HavenLink"]),
         .executableTarget(name: "havend", dependencies: ["HavenDaemon"]),
         // The places of the programs of this build and of a home folder for a test.
         .target(name: "HavenTestSupport", dependencies: ["HavenCore"], path: "Tests/HavenTestSupport"),
         .testTarget(name: "HavenCoreTests", dependencies: ["HavenCore"]),
-        // These tests start real sessions and the daemon, so they need the two programs.
-        .testTarget(name: "HavenDaemonTests", dependencies: ["HavenDaemon", "HavenLink", "HavenCore", "HavenWire", "HavenClient", "HavenTestSupport", "haven-keeper", "havend"]),
-        .testTarget(name: "HavenWireTests", dependencies: ["HavenWire", "HavenCore"]),
+        // These tests start real sessions, the daemon and the haven tool. So they need the three programs.
+        .testTarget(name: "HavenDaemonTests", dependencies: ["HavenDaemon", "HavenLink", "HavenCore", "HavenWire", "HavenClient", "HavenTestSupport", "haven", "haven-keeper", "havend"]),
+        .testTarget(name: "HavenWireTests", dependencies: ["HavenWire", "HavenLink", "HavenCore"]),
         .testTarget(name: "HavenScreenTests", dependencies: ["HavenScreen"]),
         .testTarget(name: "HavenClientTests", dependencies: ["HavenClient", "HavenWire", "HavenCore"]),
         // These tests start real sessions, so they need the two programs.

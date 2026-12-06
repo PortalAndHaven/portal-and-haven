@@ -1,5 +1,6 @@
 import Foundation
 import HavenCore
+import HavenLink
 import HavenWire
 
 extension Date {
@@ -7,13 +8,6 @@ extension Date {
     var toTheSecond: Date {
         Date(timeIntervalSince1970: timeIntervalSince1970.rounded(.down))
     }
-}
-
-enum SessionProgram: String, Codable, Sendable {
-    case terminal
-    case claudeCode = "claude_code"
-    // A program that the user gave to the haven tool.
-    case other
 }
 
 // What the daemon keeps of one session. The size, the number of windows and the memory use are

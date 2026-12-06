@@ -15,14 +15,15 @@ package enum ClientKind: String, Codable, Sendable {
     case watcher
 }
 
-package struct TerminalSize: Codable, Equatable, Sendable {
-    package var columns: UInt16
-    package var rows: UInt16
+// Portal gives this size when it starts a session. So it is public.
+public struct TerminalSize: Codable, Equatable, Sendable {
+    public var columns: UInt16
+    public var rows: UInt16
     // The size of one cell in pixels. Zero means that the client does not know it.
-    package var cellWidth: UInt16
-    package var cellHeight: UInt16
+    public var cellWidth: UInt16
+    public var cellHeight: UInt16
 
-    package init(columns: UInt16, rows: UInt16, cellWidth: UInt16 = 0, cellHeight: UInt16 = 0) {
+    public init(columns: UInt16, rows: UInt16, cellWidth: UInt16 = 0, cellHeight: UInt16 = 0) {
         self.columns = columns
         self.rows = rows
         self.cellWidth = cellWidth

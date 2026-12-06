@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import HavenCore
 @testable import HavenDaemon
+@testable import HavenLink
 
 struct StoredSessionTests {
     private func session() -> StoredSession {

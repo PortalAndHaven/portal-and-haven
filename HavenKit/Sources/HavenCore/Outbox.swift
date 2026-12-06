@@ -1,6 +1,4 @@
-import HavenCore
-
-enum OutboxResult: Equatable {
+package enum OutboxResult: Equatable {
     case empty
     case blocked
     case failed
@@ -8,20 +6,22 @@ enum OutboxResult: Equatable {
 
 // The messages that wait for one client. A message is written whole or not at all, because the
 // client cannot read half a message.
-struct Outbox {
+package struct Outbox {
     private var frames: [[UInt8]] = []
     private var first = 0
     private var offsetInFirst = 0
 
     // The number of bytes that ever came in and that ever went out. The difference waits.
-    private(set) var appendedBytes = 0
-    private(set) var writtenBytes = 0
+    package private(set) var appendedBytes = 0
+    package private(set) var writtenBytes = 0
 
-    var byteCount: Int { appendedBytes - writtenBytes }
+    package init() {}
 
-    var isEmpty: Bool { byteCount == 0 }
+    package var byteCount: Int { appendedBytes - writtenBytes }
 
-    mutating func append(_ frame: [UInt8]) {
+    package var isEmpty: Bool { byteCount == 0 }
+
+    package mutating func append(_ frame: [UInt8]) {
         guard !frame.isEmpty else {
             return
         }
@@ -29,7 +29,7 @@ struct Outbox {
         appendedBytes += frame.count
     }
 
-    mutating func write(to descriptor: Int32) -> OutboxResult {
+    package mutating func write(to descriptor: Int32) -> OutboxResult {
         while first < frames.count {
             let result = frames[first].withUnsafeBytes { buffer in
                 Descriptor.write(descriptor, UnsafeRawBufferPointer(rebasing: buffer[offsetInFirst...]))
@@ -47,7 +47,7 @@ struct Outbox {
     }
 
     // Drops what waits, except a message of which a part is already on its way.
-    mutating func keepOnlyStartedFrame() {
+    package mutating func keepOnlyStartedFrame() {
         guard first < frames.count, offsetInFirst > 0 else {
             frames.removeAll()
             first = 0

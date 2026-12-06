@@ -210,21 +210,34 @@ Portal for the Mac goes to the Mac App Store later, it must run in the sandbox. 
 the socket then works in the folder of an app group, when one developer team signs the two apps.
 
 **The messages.** They use the frame of phase 0: one byte for the type, four bytes for the length
-and then the content. The content of a control message is JSON.
+and then the content. The content of a control message is JSON. The keeper messages use the types
+below 128 and the messages of the daemon use the types from 128. So a message on the wrong socket
+is a message of an unknown type. The connection then closes.
 
 A client opens one control connection:
 
 | From | Message | Content |
 | --- | --- | --- |
 | client | `hello` | The version of the messages, the kind of client and its name. |
-| daemon | `welcome` or `refused` | The version and the id of the Haven, or the reason. |
+| daemon | `welcome` or `refused` | The version, the id and the name of the Haven, or the reason. |
 | client | `watch` | The client wants the state and each change. |
-| daemon | `state` | Each project and each session. It comes one time after `watch`. |
+| daemon | `state` | Each project, each session and the setting "Show ended sessions for". It comes one time after `watch`. |
 | daemon | `project changed`, `session changed`, `removed` | One item with all its fields, or the id of an item that is gone. |
 | client | `add project`, `rename project`, `remove project` | The daemon answers `done` or `failed` with a reason. |
 | client | `start session`, `end session`, `rename session` | Same. |
-| client | `appearance request` | The daemon answers with the colors and the font (see below). |
-| client | `memory request` | The daemon answers with the memory of each session. |
+| client | `allow name change` | The switch "Allow the session to change its name". Same answer. |
+| client | `appearance request` | The daemon answers with the colors and the font (see below). Step 6. |
+| client | `memory request` | The daemon answers `memory` with the memory of each session that runs. |
+
+Each request has a number that the client chooses. The answer has the same number. So the client
+knows which request it answers. Changes can arrive between a request and its answer. A change that
+comes from a request arrives before the answer. `done` gives the id of a new project or a new
+session.
+
+The sessions in `state` are the sessions that run and the ended sessions that Haven keeps. Portal
+uses the setting to decide which ended sessions its list shows. An ended session is not removed: it
+comes as `session changed` with its end time. `removed` is for a removed project and its sessions,
+and for an ended session that Haven deletes after 30 days.
 
 `remove project` ends the sessions of that project. Portal asks the user first, and a second time
 when a session is active.
@@ -232,8 +245,16 @@ when a session is active.
 A client opens one more connection for each session that it shows:
 
 1. The client sends `open session` with the id.
-2. The daemon connects to the keeper of that session.
+2. The daemon connects to the keeper of that session and answers `session opened`, or `refused`
+   with the reason.
 3. From then on, the daemon passes each byte on in the two directions. It does not read them.
+
+The client sends the `hello` of the keeper only after `session opened`. A client that closes with
+bytes that the other side did not read can make the other side lose its last message.
+
+When one side is slower, the daemon stops to read from the other side until the slow side has
+taken its bytes. So the memory of the daemon does not grow. The keeper then sends a fresh screen to a window that
+missed output, as in phase 0.
 
 So Portal talks to the keeper with the messages of phase 0: `hello`, `input`, `reply`, `focus`,
 `resize` and `detach`. Nothing changes in how a keeper draws the screen for a new window.

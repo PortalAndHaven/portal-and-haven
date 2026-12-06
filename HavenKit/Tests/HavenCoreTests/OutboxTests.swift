@@ -1,7 +1,6 @@
 import Darwin
 import Testing
 @testable import HavenCore
-@testable import HavenKeeper
 
 struct OutboxTests {
     private func socketPair() throws -> (Int32, Int32) {

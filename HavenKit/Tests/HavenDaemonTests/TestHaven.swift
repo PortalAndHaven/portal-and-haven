@@ -93,15 +93,45 @@ final class TestHaven {
         return id
     }
 
-    // Starts the real daemon program on the folders of this test.
+    // Starts the real daemon program on the folders of this test and waits until its socket for
+    // the clients takes a connection. The socket file of a daemon that was killed can still be
+    // there. So the file alone is not enough. A session of this daemon runs /bin/sh, not the shell
+    // of the user.
     func startDaemon() throws -> Process {
         let daemon = Process()
         daemon.executableURL = URL(filePath: TestProducts.daemon)
-        daemon.environment = [HavenVariable.home: paths.home.path(percentEncoded: false), "PATH": "/usr/bin:/bin"]
+        daemon.environment = [
+            HavenVariable.home: paths.home.path(percentEncoded: false),
+            HavenVariable.keeper: TestProducts.keeper,
+            "PATH": "/usr/bin:/bin",
+            "SHELL": "/bin/sh",
+        ]
         daemon.standardOutput = FileHandle.nullDevice
         daemon.standardError = FileHandle.nullDevice
         try daemon.run()
+
+        _ = try wait {
+            guard let probe = try? UnixSocket.connect(to: paths.daemonSocket) else {
+                return false
+            }
+            Descriptor.close(probe)
+            return true
+        }
         return daemon
+    }
+
+    func stop(_ daemon: Process) {
+        guard daemon.isRunning else {
+            return
+        }
+        daemon.terminate()
+        if (try? wait { !daemon.isRunning }) != true {
+            kill(daemon.processIdentifier, SIGKILL)
+        }
+    }
+
+    func client(_ name: String = "test") throws -> TestClient {
+        try TestClient(socket: paths.daemonSocket, name: name)
     }
 
     // Types in the session as a window does, and closes the window again. A keeper can drop what

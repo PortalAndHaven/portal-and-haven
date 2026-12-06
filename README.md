@@ -65,7 +65,7 @@ haven start                 # start your shell in a new session
 haven start claude          # start Claude Code in a new session
 haven start --name ticket-12 -- claude --continue
 
-haven list                  # show the sessions that run
+haven list                  # show the sessions that run, with project and memory when Haven runs
 haven attach ticket-12      # open a session in this window
 haven detach ticket-12      # close each window of a session
 haven end ticket-12         # stop the program and end the session

@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import HavenCore
+import HavenLink
 
 // What a program gets in a session that the daemon starts. A daemon has almost no environment.
 // So the session keeps only the variables that a new terminal window also has, and it names the

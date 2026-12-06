@@ -2,8 +2,18 @@ import Darwin
 import Foundation
 import HavenCore
 
-// The start of havend, the daemon of Haven. One loop on one thread follows the keepers. The
-// sockets for the clients come next.
+enum DaemonError: Error, Equatable, CustomStringConvertible {
+    case alreadyRuns(String)
+
+    var description: String {
+        switch self {
+        case .alreadyRuns(let socket): "A different havend runs already and answers on \(socket)."
+        }
+    }
+}
+
+// The start of havend, the daemon of Haven. One loop on one thread follows the keepers and serves
+// the clients.
 public enum DaemonTool {
     private static let refreshTime = Duration.seconds(1)
     private static let cleanTime = Duration.seconds(24 * 3600)
@@ -25,9 +35,20 @@ public enum DaemonTool {
         // The daemon starts each keeper and never waits for its end. With this, macOS keeps no
         // ended keeper in the process list.
         Signals.ignore(SIGCHLD)
+        // A write to a client that already closed must give an error, not stop the daemon. The
+        // setting for this on each socket does not apply when the client closed before the
+        // daemon took the connection.
+        Signals.ignore(SIGPIPE)
 
         let paths = HavenPaths.standard(environment: environment)
         try paths.prepare()
+
+        // Only one daemon may own the state file and the socket. macOS starts one daemon. But a
+        // person can start a second one by hand.
+        if let other = try? UnixSocket.connect(to: paths.daemonSocket) {
+            Descriptor.close(other)
+            throw DaemonError.alreadyRuns(paths.daemonSocket.path(percentEncoded: false))
+        }
 
         let store = try HavenStore(
             folder: paths.support,
@@ -40,6 +61,10 @@ public enum DaemonTool {
             environment: environment,
             terminfoFolder: SessionEnvironment.terminfoFolder(forExecutable: Bundle.main.executableURL)
         )
+        // The socket for the clients opens after the engine found the keepers. So the first
+        // client gets each session that runs.
+        let server = try LinkServer(engine: engine, paths: paths, check: .ofThisProgram(), log: report)
+        defer { server.stop() }
 
         let clock = ContinuousClock()
         var nextRefresh = clock.now + refreshTime
@@ -58,23 +83,26 @@ public enum DaemonTool {
 
             var entries = [pollfd(fd: signals, events: Int16(POLLIN), revents: 0)]
             entries += engine.descriptors.map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
-            let ready = poll(&entries, nfds_t(entries.count), milliseconds(until: nextRefresh, on: clock))
+            let serverStart = entries.count
+            entries += server.pollEntries()
+
+            let wake = min(nextRefresh, server.nextDeadline ?? nextRefresh)
+            let ready = poll(&entries, nfds_t(entries.count), milliseconds(until: wake, on: clock))
             // The stop has no risk for a session. So after an error of poll, the daemon stops and
             // macOS starts it again.
             if ready < 0, errno != EINTR {
                 throw SystemError("poll")
             }
-            guard ready > 0 else {
-                continue
-            }
 
-            if entries[0].revents != 0, Signals.received(on: signals).contains(SIGTERM) {
+            if ready > 0, entries[0].revents != 0, Signals.received(on: signals).contains(SIGTERM) {
                 attempt { try engine.save() }
                 return
             }
-            for entry in entries.dropFirst() where entry.revents != 0 {
+            for entry in entries[1..<serverStart] where entry.revents != 0 {
                 attempt { try engine.readable(entry.fd) }
             }
+            // The server also has work when no socket is ready, such as a change that waited.
+            server.handle(entries[serverStart...], now: clock.now)
         }
     }
 
@@ -94,6 +122,10 @@ public enum DaemonTool {
     }
 
     private static func report(_ error: Error) {
-        FileHandle.standardError.write(Data("havend: \(error)\n".utf8))
+        report("\(error)")
+    }
+
+    private static func report(_ line: String) {
+        FileHandle.standardError.write(Data("havend: \(line)\n".utf8))
     }
 }

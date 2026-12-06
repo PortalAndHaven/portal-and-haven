@@ -125,27 +125,35 @@ package enum WireFrame {
     }
 
     private static func frame(_ type: WireType, _ payload: [UInt8]) -> [UInt8] {
-        var result = header(type, length: payload.count)
+        frame(type: type.rawValue, payload)
+    }
+
+    static func frame(type: UInt8, _ payload: [UInt8]) -> [UInt8] {
+        var result = header(type: type, length: payload.count)
         result.append(contentsOf: payload)
         return result
     }
 
     private static func header(_ type: WireType, length: Int) -> [UInt8] {
+        header(type: type.rawValue, length: length)
+    }
+
+    private static func header(type: UInt8, length: Int) -> [UInt8] {
         var result: [UInt8] = []
         result.reserveCapacity(headerLength + length)
-        result.append(type.rawValue)
+        result.append(type)
         withUnsafeBytes(of: UInt32(length).littleEndian) { result.append(contentsOf: $0) }
         return result
     }
 
-    private static func json<Value: Encodable>(_ value: Value) -> [UInt8] {
+    static func json<Value: Encodable>(_ value: Value) -> [UInt8] {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .millisecondsSince1970
         encoder.outputFormatting = .sortedKeys
         return Array((try? encoder.encode(value)) ?? Data())
     }
 
-    private static func value<Value: Decodable>(_ type: UInt8, _ payload: [UInt8]) throws -> Value {
+    static func value<Value: Decodable>(_ type: UInt8, _ payload: [UInt8]) throws -> Value {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .millisecondsSince1970
         do {
@@ -156,8 +164,39 @@ package enum WireFrame {
     }
 }
 
+// Collects the bytes of a socket and gives back each complete message of one kind.
+package protocol MessageDecoder {
+    associatedtype Message
+
+    mutating func append(_ bytes: UnsafeRawBufferPointer)
+    mutating func next() throws -> Message?
+}
+
 // Collects the bytes of a socket and gives back each complete message.
-package struct WireDecoder {
+package struct WireDecoder: MessageDecoder {
+    private var frames = FrameReader()
+
+    package init() {}
+
+    package mutating func append(_ bytes: UnsafeRawBufferPointer) {
+        frames.append(bytes)
+    }
+
+    package mutating func append(_ bytes: [UInt8]) {
+        frames.append(bytes)
+    }
+
+    package mutating func next() throws -> WireMessage? {
+        guard let frame = try frames.next() else {
+            return nil
+        }
+        return try WireFrame.decode(type: frame.type, payload: frame.payload)
+    }
+}
+
+// Collects the bytes of a socket and gives back each complete frame, without a look at its type.
+// The keeper and the daemon use the same frame for their messages.
+package struct FrameReader {
     private var buffer: [UInt8] = []
     private var consumed = 0
 
@@ -171,7 +210,7 @@ package struct WireDecoder {
         buffer.append(contentsOf: bytes)
     }
 
-    package mutating func next() throws -> WireMessage? {
+    package mutating func next() throws -> (type: UInt8, payload: [UInt8])? {
         let available = buffer.count - consumed
         guard available >= WireFrame.headerLength else {
             compact()
@@ -196,7 +235,16 @@ package struct WireDecoder {
         let start = consumed + WireFrame.headerLength
         let payload = Array(buffer[start..<start + length])
         consumed = start + length
-        return try WireFrame.decode(type: type, payload: payload)
+        return (type, payload)
+    }
+
+    // The bytes after the last complete frame. The daemon passes them on to a keeper when a client
+    // sent them after `open session`.
+    package mutating func takeRest() -> [UInt8] {
+        let rest = Array(buffer[consumed...])
+        buffer.removeAll()
+        consumed = 0
+        return rest
     }
 
     private mutating func compact() {

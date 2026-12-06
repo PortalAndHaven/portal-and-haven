@@ -1,0 +1,156 @@
+import Foundation
+import HavenCore
+import HavenLink
+
+// The messages between a client and the daemon. Portal, the Haven app and the haven tool use them,
+// so they are public. They use the frame of the keeper messages, with JSON as the content.
+//
+// A client opens one control connection that starts with `hello`. For each session that it shows,
+// it opens one more connection that starts with `open session`. After `session opened`, the daemon
+// passes each byte on to the keeper of the session and back. Then the keeper messages apply.
+public enum LinkMessage: Equatable, Sendable {
+    // From a client.
+    case hello(LinkHello)
+    case watch
+    case addProject(AddProject)
+    case renameProject(RenameProject)
+    case removeProject(RemoveProject)
+    case startSession(StartSession)
+    case endSession(EndSession)
+    case renameSession(RenameSession)
+    case allowNameChange(AllowNameChange)
+    case memoryRequest(MemoryRequest)
+    case openSession(OpenSession)
+
+    // From the daemon.
+    case welcome(LinkWelcome)
+    case refused(LinkRefusal)
+    case state(LinkState)
+    case projectChanged(Project)
+    case sessionChanged(SessionSummary)
+    case removed(LinkRemoval)
+    case done(LinkDone)
+    case failed(LinkFailure)
+    case memory(LinkMemory)
+    case sessionOpened
+}
+
+public enum LinkProtocol {
+    public static let version: UInt16 = 1
+}
+
+// The keeper messages use the types below 128. So a keeper message on the socket of the daemon,
+// or the reverse, is a message of an unknown type.
+enum LinkType: UInt8 {
+    case hello = 128
+    case watch = 129
+    case addProject = 130
+    case renameProject = 131
+    case removeProject = 132
+    case startSession = 133
+    case endSession = 134
+    case renameSession = 135
+    case allowNameChange = 136
+    case memoryRequest = 137
+    case openSession = 138
+
+    case welcome = 192
+    case refused = 193
+    case state = 194
+    case projectChanged = 195
+    case sessionChanged = 196
+    case removed = 197
+    case done = 198
+    case failed = 199
+    case memory = 200
+    case sessionOpened = 201
+}
+
+public enum LinkFrame {
+    public static func encode(_ message: LinkMessage) -> [UInt8] {
+        switch message {
+        case .hello(let hello): frame(.hello, hello)
+        case .watch: WireFrame.frame(type: LinkType.watch.rawValue, [])
+        case .addProject(let request): frame(.addProject, request)
+        case .renameProject(let request): frame(.renameProject, request)
+        case .removeProject(let request): frame(.removeProject, request)
+        case .startSession(let request): frame(.startSession, request)
+        case .endSession(let request): frame(.endSession, request)
+        case .renameSession(let request): frame(.renameSession, request)
+        case .allowNameChange(let request): frame(.allowNameChange, request)
+        case .memoryRequest(let request): frame(.memoryRequest, request)
+        case .openSession(let request): frame(.openSession, request)
+        case .welcome(let welcome): frame(.welcome, welcome)
+        case .refused(let refusal): frame(.refused, refusal)
+        case .state(let state): frame(.state, state)
+        case .projectChanged(let project): frame(.projectChanged, project)
+        case .sessionChanged(let session): frame(.sessionChanged, session)
+        case .removed(let removal): frame(.removed, removal)
+        case .done(let done): frame(.done, done)
+        case .failed(let failure): frame(.failed, failure)
+        case .memory(let memory): frame(.memory, memory)
+        case .sessionOpened: WireFrame.frame(type: LinkType.sessionOpened.rawValue, [])
+        }
+    }
+
+    static func decode(type: UInt8, payload: [UInt8]) throws -> LinkMessage {
+        guard let known = LinkType(rawValue: type) else {
+            throw WireError.unknownType(type)
+        }
+
+        switch known {
+        case .hello: return .hello(try WireFrame.value(type, payload))
+        case .watch: return .watch
+        case .addProject: return .addProject(try WireFrame.value(type, payload))
+        case .renameProject: return .renameProject(try WireFrame.value(type, payload))
+        case .removeProject: return .removeProject(try WireFrame.value(type, payload))
+        case .startSession: return .startSession(try WireFrame.value(type, payload))
+        case .endSession: return .endSession(try WireFrame.value(type, payload))
+        case .renameSession: return .renameSession(try WireFrame.value(type, payload))
+        case .allowNameChange: return .allowNameChange(try WireFrame.value(type, payload))
+        case .memoryRequest: return .memoryRequest(try WireFrame.value(type, payload))
+        case .openSession: return .openSession(try WireFrame.value(type, payload))
+        case .welcome: return .welcome(try WireFrame.value(type, payload))
+        case .refused: return .refused(try WireFrame.value(type, payload))
+        case .state: return .state(try WireFrame.value(type, payload))
+        case .projectChanged: return .projectChanged(try WireFrame.value(type, payload))
+        case .sessionChanged: return .sessionChanged(try WireFrame.value(type, payload))
+        case .removed: return .removed(try WireFrame.value(type, payload))
+        case .done: return .done(try WireFrame.value(type, payload))
+        case .failed: return .failed(try WireFrame.value(type, payload))
+        case .memory: return .memory(try WireFrame.value(type, payload))
+        case .sessionOpened: return .sessionOpened
+        }
+    }
+
+    private static func frame<Value: Encodable>(_ type: LinkType, _ value: Value) -> [UInt8] {
+        WireFrame.frame(type: type.rawValue, WireFrame.json(value))
+    }
+}
+
+// Collects the bytes of a socket and gives back each complete message.
+public struct LinkDecoder: MessageDecoder {
+    private var frames = FrameReader()
+
+    public init() {}
+
+    public mutating func append(_ bytes: UnsafeRawBufferPointer) {
+        frames.append(bytes)
+    }
+
+    public mutating func append(_ bytes: [UInt8]) {
+        frames.append(bytes)
+    }
+
+    public mutating func next() throws -> LinkMessage? {
+        guard let frame = try frames.next() else {
+            return nil
+        }
+        return try LinkFrame.decode(type: frame.type, payload: frame.payload)
+    }
+
+    // The bytes after the last complete message. After `open session` they belong to the keeper.
+    package mutating func takeRest() -> [UInt8] {
+        frames.takeRest()
+    }
+}

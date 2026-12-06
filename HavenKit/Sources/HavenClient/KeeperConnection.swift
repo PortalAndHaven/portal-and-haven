@@ -3,12 +3,12 @@ import Foundation
 import HavenCore
 import HavenWire
 
-package enum ConnectionError: Error, Equatable, CustomStringConvertible {
+public enum ConnectionError: Error, Equatable, CustomStringConvertible {
     case refused(String)
     case noAnswer
     case closed
 
-    package var description: String {
+    public var description: String {
         switch self {
         case .refused(let reason): reason
         case .noAnswer: "The session did not answer in time."
@@ -37,20 +37,49 @@ package final class KeeperConnection {
     package static func open(socket: URL, hello: Hello, timeout: Int32 = 2000) throws -> KeeperConnection {
         let descriptor = try UnixSocket.connect(to: socket)
         do {
-            try Descriptor.writeAll(descriptor, WireFrame.encode(.hello(hello)))
-
-            var decoder = WireDecoder()
-            switch try nextMessage(from: descriptor, &decoder, timeout: timeout) {
-            case .welcome(let welcome):
-                return KeeperConnection(descriptor: descriptor, session: welcome.session, decoder: decoder)
-            case .refused(let reason):
-                throw ConnectionError.refused(reason)
-            default:
-                throw ConnectionError.closed
-            }
+            return try greet(descriptor, hello: hello, timeout: timeout)
         } catch {
             Descriptor.close(descriptor)
             throw error
+        }
+    }
+
+    // A connection to the keeper through the socket of the daemon. After `session opened`, the
+    // daemon passes each byte on. So from then on, this is the same as a direct connection.
+    package static func open(session id: SessionID, throughDaemon socket: URL, hello: Hello, timeout: Int32 = 2000) throws -> KeeperConnection {
+        let descriptor = try UnixSocket.connect(to: socket)
+        do {
+            try Descriptor.writeAll(descriptor, LinkFrame.encode(.openSession(OpenSession(session: id))))
+
+            // The keeper must get the hello only after the answer of the daemon. A refused client
+            // that closes with bytes that the daemon did not read can lose the reason.
+            var linkDecoder = LinkDecoder()
+            switch try SocketReading.nextMessage(from: descriptor, &linkDecoder, timeout: timeout) {
+            case .sessionOpened:
+                break
+            case .refused(let refusal):
+                throw ConnectionError.refused(refusal.reason)
+            default:
+                throw ConnectionError.closed
+            }
+            return try greet(descriptor, hello: hello, timeout: timeout)
+        } catch {
+            Descriptor.close(descriptor)
+            throw error
+        }
+    }
+
+    private static func greet(_ descriptor: Int32, hello: Hello, timeout: Int32) throws -> KeeperConnection {
+        try Descriptor.writeAll(descriptor, WireFrame.encode(.hello(hello)))
+
+        var decoder = WireDecoder()
+        switch try SocketReading.nextMessage(from: descriptor, &decoder, timeout: timeout) {
+        case .welcome(let welcome):
+            return KeeperConnection(descriptor: descriptor, session: welcome.session, decoder: decoder)
+        case .refused(let reason):
+            throw ConnectionError.refused(reason)
+        default:
+            throw ConnectionError.closed
         }
     }
 
@@ -61,16 +90,32 @@ package final class KeeperConnection {
     // The messages that arrived together with an earlier message and wait in memory. A caller that
     // waits for the socket with poll must take these first, because poll does not know about them.
     package func takeBufferedMessages() throws -> [WireMessage] {
-        var messages: [WireMessage] = []
+        try SocketReading.bufferedMessages(in: &decoder)
+    }
+
+    // Reads what the socket has now. Call it when poll says that the socket is readable.
+    // Throws when the keeper closed the connection.
+    package func receiveAvailable() throws -> [WireMessage] {
+        try SocketReading.availableMessages(from: descriptor, &decoder)
+    }
+
+    package func nextMessage(timeout: Int32) throws -> WireMessage {
+        try SocketReading.nextMessage(from: descriptor, &decoder, timeout: timeout)
+    }
+}
+
+// How a client reads messages from a socket. The keeper connection and the daemon connection
+// read in the same way. Only the kind of message differs.
+enum SocketReading {
+    static func bufferedMessages<Decoder: MessageDecoder>(in decoder: inout Decoder) throws -> [Decoder.Message] {
+        var messages: [Decoder.Message] = []
         while let message = try decoder.next() {
             messages.append(message)
         }
         return messages
     }
 
-    // Reads what the socket has now. Call it when poll says that the socket is readable.
-    // Throws when the keeper closed the connection.
-    package func receiveAvailable() throws -> [WireMessage] {
+    static func availableMessages<Decoder: MessageDecoder>(from descriptor: Int32, _ decoder: inout Decoder) throws -> [Decoder.Message] {
         var buffer = [UInt8](repeating: 0, count: 64 * 1024)
         switch Descriptor.read(descriptor, into: &buffer) {
         case .bytes(let count):
@@ -80,14 +125,10 @@ package final class KeeperConnection {
         case .closed, .failed:
             throw ConnectionError.closed
         }
-        return try takeBufferedMessages()
+        return try bufferedMessages(in: &decoder)
     }
 
-    package func nextMessage(timeout: Int32) throws -> WireMessage {
-        try Self.nextMessage(from: descriptor, &decoder, timeout: timeout)
-    }
-
-    private static func nextMessage(from descriptor: Int32, _ decoder: inout WireDecoder, timeout: Int32) throws -> WireMessage {
+    static func nextMessage<Decoder: MessageDecoder>(from descriptor: Int32, _ decoder: inout Decoder, timeout: Int32) throws -> Decoder.Message {
         var buffer = [UInt8](repeating: 0, count: 16 * 1024)
         while true {
             if let message = try decoder.next() {

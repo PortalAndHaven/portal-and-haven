@@ -1,0 +1,123 @@
+import Foundation
+import Testing
+@testable import HavenCore
+@testable import HavenLink
+@testable import HavenWire
+
+struct LinkFrameTests {
+    private static let id = SessionID("abcdefgh")!
+    private static let project = Project(id: UUID(), name: "Shop", folder: "/Users/someone/shop")
+
+    private static let session = SessionSummary(
+        id: id,
+        project: project.id,
+        program: .claudeCode,
+        command: ["/bin/zsh", "-l", "-i", "-c", "claude"],
+        folder: "/Users/someone/shop",
+        name: "Fix the login",
+        earlierNames: ["Claude Code"],
+        programCanChangeTheName: false,
+        startedAt: Date(timeIntervalSince1970: 1_800_000_000),
+        endedAt: Date(timeIntervalSince1970: 1_800_000_600),
+        exitCode: 0,
+        windows: nil
+    )
+
+    private static let messages: [LinkMessage] = [
+        .hello(LinkHello(client: .portal, name: "Portal on this Mac")),
+        .watch,
+        .addProject(AddProject(request: 1, name: "Shop", folder: "/Users/someone/shop")),
+        .renameProject(RenameProject(request: 2, project: project.id, name: "Webshop")),
+        .removeProject(RemoveProject(request: 3, project: project.id)),
+        .startSession(StartSession(request: 4, project: project.id, program: .terminal, size: TerminalSize(columns: 120, rows: 40, cellWidth: 8, cellHeight: 17))),
+        .endSession(EndSession(request: 5, session: id)),
+        .renameSession(RenameSession(request: 6, session: id, name: "Release notes")),
+        .allowNameChange(AllowNameChange(request: 7, session: id, allowed: true)),
+        .memoryRequest(MemoryRequest(request: 8)),
+        .openSession(OpenSession(session: id)),
+        .welcome(LinkWelcome(haven: HavenInfo(id: UUID(), name: "MacBook"))),
+        .refused(LinkRefusal(reason: "Haven accepts only programs of its own developer.")),
+        .state(LinkState(projects: [project], sessions: [session], showEndedSessionsFor: .oneDay)),
+        .projectChanged(project),
+        .sessionChanged(session),
+        .removed(LinkRemoval(projects: [project.id], sessions: [id])),
+        .done(LinkDone(request: 4, session: id)),
+        .failed(LinkFailure(request: 3, reason: "The project for the home folder cannot be removed.")),
+        .memory(LinkMemory(request: 8, sessions: [SessionMemory(session: id, bytes: 123_456_789)])),
+        .sessionOpened,
+    ]
+
+    @Test(arguments: messages)
+    func aMessageSurvivesTheSocket(message: LinkMessage) throws {
+        var decoder = LinkDecoder()
+
+        decoder.append(LinkFrame.encode(message))
+
+        #expect(try decoder.next() == message)
+        #expect(try decoder.next() == nil)
+    }
+
+    @Test func messagesArriveInOrderWhenTheBytesComeInSmallPieces() throws {
+        let bytes = Self.messages.flatMap(LinkFrame.encode)
+        var decoder = LinkDecoder()
+        var received: [LinkMessage] = []
+
+        for byte in bytes {
+            decoder.append([byte])
+            while let message = try decoder.next() {
+                received.append(message)
+            }
+        }
+
+        #expect(received == Self.messages)
+    }
+
+    @Test func aKeeperMessageIsAnErrorOnTheSocketOfTheDaemon() {
+        var decoder = LinkDecoder()
+        decoder.append(WireFrame.encode(.hello(Hello(kind: .control))))
+
+        #expect(throws: WireError.unknownType(1)) {
+            _ = try decoder.next()
+        }
+    }
+
+    @Test func aMessageOfTheDaemonIsAnErrorForAKeeperClient() {
+        var decoder = WireDecoder()
+        decoder.append(LinkFrame.encode(.sessionOpened))
+
+        #expect(throws: WireError.unknownType(201)) {
+            _ = try decoder.next()
+        }
+    }
+
+    @Test func theBytesAfterOpenSessionStayForTheKeeper() throws {
+        let keeperBytes = WireFrame.encode(.hello(Hello(kind: .terminal, size: TerminalSize(columns: 80, rows: 24))))
+        var decoder = LinkDecoder()
+        decoder.append(LinkFrame.encode(.openSession(OpenSession(session: Self.id))) + keeperBytes.prefix(3))
+
+        let first = try decoder.next()
+        let rest = decoder.takeRest()
+
+        #expect(first == .openSession(OpenSession(session: Self.id)))
+        #expect(rest == Array(keeperBytes.prefix(3)))
+        #expect(decoder.takeRest().isEmpty)
+    }
+
+    @Test func badJSONIsAnError() {
+        var decoder = LinkDecoder()
+        decoder.append([130, 2, 0, 0, 0] + Array("{]".utf8))
+
+        #expect(throws: WireError.badPayload(130)) {
+            _ = try decoder.next()
+        }
+    }
+
+    @Test func theNamesInTheJSONAreStable() throws {
+        let frame = LinkFrame.encode(.startSession(StartSession(request: 4, project: Self.project.id, program: .claudeCode, size: TerminalSize(columns: 80, rows: 24))))
+
+        let json = String(decoding: frame.dropFirst(WireFrame.headerLength), as: UTF8.self)
+
+        #expect(frame.first == 133)
+        #expect(json == "{\"program\":\"claude_code\",\"project\":\"\(Self.project.id.uuidString)\",\"request\":4,\"size\":{\"cellHeight\":0,\"cellWidth\":0,\"columns\":80,\"rows\":24}}")
+    }
+}
