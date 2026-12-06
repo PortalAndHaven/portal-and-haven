@@ -11,6 +11,8 @@ final class ProgramTerminal {
     private var pendingInput: [UInt8] = []
     private var pendingOffset = 0
 
+    private static let startAttempts = 3
+
     private init(master: Int32, processID: pid_t) {
         self.master = master
         self.processID = processID
@@ -30,18 +32,27 @@ final class ProgramTerminal {
 
         var master: Int32 = -1
         var processID: pid_t = 0
-        let code = haven_spawn_on_pty(
-            command.executable,
-            arguments,
-            variables,
-            workingDirectory,
-            size.columns,
-            size.rows,
-            size.widthInPixels,
-            size.heightInPixels,
-            &master,
-            &processID
-        )
+        var code: Int32 = 0
+
+        // A real error code of macOS is positive. Under load, a start once failed with the code -6,
+        // and the next start of the same program worked. So a negative code gets a new try.
+        for _ in 0..<Self.startAttempts {
+            code = haven_spawn_on_pty(
+                command.executable,
+                arguments,
+                variables,
+                workingDirectory,
+                size.columns,
+                size.rows,
+                size.widthInPixels,
+                size.heightInPixels,
+                &master,
+                &processID
+            )
+            if code >= 0 {
+                break
+            }
+        }
         guard code == 0 else {
             throw KeeperError.cannotStartProgram(command.executable, code)
         }
