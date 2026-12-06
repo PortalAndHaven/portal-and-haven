@@ -10,11 +10,19 @@ struct HavenSnapshotTests {
     private let home = Project(id: UUID(), name: "Home folder", folder: "/Users/someone", isHomeFolder: true)
     private let shop = Project(id: UUID(), name: "Shop", folder: "/Users/someone/shop")
 
-    private func session(_ id: String, in project: Project, startedAt: TimeInterval, endedAt: TimeInterval? = nil) -> SessionSummary {
+    private func session(
+        _ id: String,
+        in project: Project,
+        startedAt: TimeInterval,
+        endedAt: TimeInterval? = nil,
+        program: SessionProgram = .claudeCode,
+        exitCode: Int32? = 0,
+        closedAt: TimeInterval? = nil
+    ) -> SessionSummary {
         SessionSummary(
             id: SessionID(id)!,
             project: project.id,
-            program: .terminal,
+            program: program,
             command: [],
             folder: project.folder,
             name: id,
@@ -22,9 +30,16 @@ struct HavenSnapshotTests {
             programCanChangeTheName: true,
             startedAt: now.addingTimeInterval(startedAt),
             endedAt: endedAt.map { now.addingTimeInterval($0) },
-            exitCode: endedAt == nil ? nil : 0,
+            exitCode: endedAt == nil ? nil : exitCode,
+            closedAt: closedAt.map { now.addingTimeInterval($0) },
             windows: endedAt == nil ? 0 : nil
         )
+    }
+
+    private func snapshot(of sessions: [SessionSummary], projects: [Project]? = nil) -> HavenSnapshot {
+        var snapshot = HavenSnapshot()
+        snapshot.apply(.state(LinkState(projects: projects ?? [home], sessions: sessions)))
+        return snapshot
     }
 
     @Test func theStateReplacesEverythingAndEachChangeReplacesOneItem() {
@@ -33,7 +48,7 @@ struct HavenSnapshotTests {
         var renamed = shop
         renamed.name = "Webshop"
 
-        snapshot.apply(.state(LinkState(projects: [home], sessions: [first], showEndedSessionsFor: .oneHour)))
+        snapshot.apply(.state(LinkState(projects: [home], sessions: [first])))
         snapshot.apply(.projectChanged(shop))
         snapshot.apply(.projectChanged(renamed))
         snapshot.apply(.sessionChanged(session("bbbbbbbb", in: shop, startedAt: -30)))
@@ -41,16 +56,13 @@ struct HavenSnapshotTests {
         #expect(snapshot.isLoaded)
         #expect(snapshot.projects.map(\.name) == ["Home folder", "Webshop"])
         #expect(snapshot.sessions.map(\.id.rawValue) == ["aaaaaaaa", "bbbbbbbb"])
-        #expect(snapshot.showEndedSessionsFor == .oneHour)
     }
 
     @Test func aRemovedProjectTakesItsSessionsWithIt() {
-        var snapshot = HavenSnapshot()
-        snapshot.apply(.state(LinkState(
-            projects: [home, shop],
-            sessions: [session("aaaaaaaa", in: home, startedAt: -60), session("bbbbbbbb", in: shop, startedAt: -30)],
-            showEndedSessionsFor: .oneDay
-        )))
+        var snapshot = snapshot(
+            of: [session("aaaaaaaa", in: home, startedAt: -60), session("bbbbbbbb", in: shop, startedAt: -30)],
+            projects: [home, shop]
+        )
 
         snapshot.apply(.removed(LinkRemoval(projects: [shop.id])))
 
@@ -58,32 +70,62 @@ struct HavenSnapshotTests {
         #expect(snapshot.sessions.map(\.id.rawValue) == ["aaaaaaaa"])
     }
 
-    @Test func anEndedSessionLeavesTheListAfterTheTimeOfTheSetting() {
-        var snapshot = HavenSnapshot()
-        snapshot.apply(.state(LinkState(
-            projects: [home],
-            sessions: [
-                session("cccccccc", in: home, startedAt: -100),
-                session("aaaaaaaa", in: home, startedAt: -7200, endedAt: -3700),
-                session("bbbbbbbb", in: home, startedAt: -7000, endedAt: -600),
-            ],
-            showEndedSessionsFor: .oneHour
-        )))
+    @Test func theSidebarShowsEachSessionThatRunsAndEachCrashUntilTheUserClosesIt() {
+        let snapshot = snapshot(of: [
+            session("aaaaaaaa", in: home, startedAt: -600),
+            session("bbbbbbbb", in: home, startedAt: -500, endedAt: -10),
+            session("cccccccc", in: home, startedAt: -400, endedAt: -10, exitCode: 1),
+            session("dddddddd", in: home, startedAt: -300, endedAt: -10, exitCode: nil),
+            session("eeeeeeee", in: home, startedAt: -200, endedAt: -10, exitCode: 1, closedAt: -5),
+            session("ffffffff", in: home, startedAt: -100, endedAt: -10, program: .terminal, exitCode: nil),
+        ])
 
-        let listed = snapshot.listedSessions(of: home.id, now: now)
+        let listed = snapshot.listedSessions(of: home.id)
 
-        #expect(listed.map(\.id.rawValue) == ["bbbbbbbb", "cccccccc"])
+        #expect(listed.map(\.id.rawValue) == ["aaaaaaaa", "cccccccc", "dddddddd"])
+        #expect(snapshot.session(SessionID("bbbbbbbb")!) != nil)
     }
 
-    @Test func asLongAsPossibleKeepsEachEndedSessionInTheList() {
-        var snapshot = HavenSnapshot()
-        snapshot.apply(.state(LinkState(
-            projects: [home],
-            sessions: [session("aaaaaaaa", in: home, startedAt: -900_000, endedAt: -800_000)],
-            showEndedSessionsFor: .asLongAsPossible
-        )))
+    @Test(arguments: [
+        (program: SessionProgram.terminal, code: Int32?.some(1), signal: Int32?.none, isError: false),
+        (program: .terminal, code: nil, signal: SIGSEGV, isError: true),
+        (program: .other, code: 1, signal: nil, isError: true),
+        (program: .other, code: 130, signal: nil, isError: false),
+        (program: .other, code: nil, signal: SIGINT, isError: false),
+        (program: .claudeCode, code: 1, signal: nil, isError: true),
+    ])
+    func neitherTheExitCodeOfAShellNorCtrlCIsACrash(program: SessionProgram, code: Int32?, signal: Int32?, isError: Bool) {
+        var ended = session("aaaaaaaa", in: home, startedAt: -60, endedAt: -10, program: program, exitCode: code)
+        ended.exitSignal = signal
+        ended.endedOnRequest = false
 
-        #expect(snapshot.listedSessions(of: home.id, now: now).count == 1)
+        #expect(ended.endedWithError == isError)
+        #expect(ended.isInSidebar == isError)
+    }
+
+    @Test func theNextSessionBelowFollowsASessionThatLeftAndElseTheNearestOneAbove() {
+        let all = snapshot(
+            of: [
+                session("aaaaaaaa", in: home, startedAt: -600),
+                session("bbbbbbbb", in: home, startedAt: -500),
+                session("cccccccc", in: shop, startedAt: -400),
+                session("dddddddd", in: shop, startedAt: -300),
+            ],
+            projects: [home, shop]
+        )
+        var withoutB = all
+        withoutB.apply(.removed(LinkRemoval(sessions: [SessionID("bbbbbbbb")!])))
+        var withoutD = all
+        withoutD.apply(.removed(LinkRemoval(sessions: [SessionID("dddddddd")!])))
+        var empty = snapshot(of: [session("aaaaaaaa", in: home, startedAt: -600)])
+        let onlyOne = empty
+        empty.apply(.removed(LinkRemoval(sessions: [SessionID("aaaaaaaa")!])))
+
+        #expect(withoutB.neighbor(of: SessionID("bbbbbbbb")!, in: all)?.rawValue == "cccccccc")
+        #expect(withoutB.neighbor(of: SessionID("bbbbbbbb")!, in: all, collapsed: [shop.id])?.rawValue == "aaaaaaaa")
+        #expect(withoutD.neighbor(of: SessionID("dddddddd")!, in: all)?.rawValue == "cccccccc")
+        #expect(withoutD.neighbor(of: SessionID("dddddddd")!, in: all, collapsed: [shop.id])?.rawValue == "bbbbbbbb")
+        #expect(empty.neighbor(of: SessionID("aaaaaaaa")!, in: onlyOne) == nil)
     }
 
     @Test(arguments: [

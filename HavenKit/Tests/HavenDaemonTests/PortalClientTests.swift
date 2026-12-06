@@ -90,6 +90,31 @@ struct PortalClientTests {
         }
     }
 
+    @Test func aCrashedTerminalThatTheUserClosesLeavesEachClient() async throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let (first, _, firstSnapshots) = connection(to: haven)
+        let (other, _, otherSnapshots) = connection(to: haven)
+        defer {
+            first.stop()
+            other.stop()
+        }
+        first.start()
+        other.start()
+        _ = try haven.wait { firstSnapshots.last?.isLoaded == true && otherSnapshots.last?.isLoaded == true }
+        let home = try #require(firstSnapshots.last?.projects.first?.id)
+        let id = try #require(try await first.startSession(in: home, program: .terminal, size: haven.size))
+        try haven.type("kill -SEGV $$\r", in: id)
+        let crashed = try haven.wait { otherSnapshots.last?.session(id)?.needsClose == true }
+
+        try await first.closeSession(id)
+
+        #expect(crashed)
+        #expect(try haven.wait { otherSnapshots.last?.isLoaded == true && otherSnapshots.last?.session(id) == nil })
+    }
+
     @Test func havenAnswersWithTheLinesOfTheLook() async throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }

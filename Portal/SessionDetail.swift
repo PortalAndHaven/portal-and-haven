@@ -150,12 +150,18 @@ private struct EndedPanel: View {
     let hasScreen: Bool
 
     private var title: String {
-        session.endedWithError ? "Session ended with an error" : "Session ended"
+        if session.wasLost {
+            return "Haven lost this session"
+        }
+        return session.endedWithError ? "Session ended with an error" : "Session ended"
     }
 
     private var detail: String {
         let program = session.programName
         let screen = hasScreen ? " The last screen stays visible." : ""
+        if session.wasLost {
+            return "Haven did not see the end of \(program), for example because the Mac restarted.\(screen)"
+        }
         if let code = session.exitCode, session.endedWithError {
             return "\(program) stopped with exit code \(code).\(screen)"
         }
@@ -177,12 +183,12 @@ private struct EndedPanel: View {
             }
             Spacer()
             Button("Close") {
-                model.selection = nil
+                model.close(session)
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(session.endedWithError ? Palette.error.opacity(0.1) : Palette.neutralFill, in: RoundedRectangle(cornerRadius: 10))
+        .background(session.stoppedUnexpectedly ? Palette.error.opacity(0.1) : Palette.neutralFill, in: RoundedRectangle(cornerRadius: 10))
     }
 }
 

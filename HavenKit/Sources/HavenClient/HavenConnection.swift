@@ -171,6 +171,8 @@ public final class HavenConnection: @unchecked Sendable {
                 waiting.removeValue(forKey: appearance.request)?(.success(message))
             case .folders(let folders):
                 waiting.removeValue(forKey: folders.request)?(.success(message))
+            case .programChecked(let check):
+                waiting.removeValue(forKey: check.request)?(.success(message))
             case .failed(let failure):
                 waiting.removeValue(forKey: failure.request)?(.failure(.failed(failure.reason)))
             default:
@@ -211,6 +213,19 @@ extension HavenConnection {
 
     public func allowNameChange(of session: SessionID, _ allowed: Bool) async throws {
         _ = try await done { .allowNameChange(AllowNameChange(request: $0, session: session, allowed: allowed)) }
+    }
+
+    public func closeSession(_ session: SessionID) async throws {
+        _ = try await done { .closeSession(CloseSession(request: $0, session: session)) }
+    }
+
+    // Also true for a program in the background and for a program after Ctrl+Z, because the end of
+    // the shell stops them.
+    public func programRuns(in session: SessionID) async throws -> Bool {
+        guard case .programChecked(let check) = try await perform({ .programCheck(ProgramCheck(request: $0, session: session)) }) else {
+            throw HavenRequestError.failed("Haven gave a different answer.")
+        }
+        return check.programRuns
     }
 
     public func appearance() async throws -> [String] {

@@ -33,7 +33,8 @@ final class HavenStore {
 
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
 
-        if let stored = try Self.read(stateFile, setAsideAt: now) {
+        if var stored = try Self.read(stateFile, setAsideAt: now) {
+            stored.version = HavenState.currentVersion
             state = stored
         } else {
             state = HavenState(havenName: havenName(), homeFolder: homeFolder)
@@ -70,16 +71,39 @@ final class HavenStore {
 
     // MARK: - Ended sessions
 
+    // A session of Claude Code goes to the history, so a search finds it later. A terminal goes to
+    // the history only when it crashed, so the sidebar can show the crash. Each other terminal is
+    // gone. Nil means that the session is gone.
     @discardableResult
-    func endSession(_ id: SessionID, at time: Date, exit: ProgramExit?) throws -> StoredSession {
+    func endSession(_ id: SessionID, at time: Date, exit: ProgramExit?) throws -> StoredSession? {
         guard var session = state.sessions.first(where: { $0.id == id }) else {
             throw StateError.sessionNotFound
         }
         session.endedAt = time.toTheSecond
         session.exit = exit
+        let staysInTheHistory = session.program == .claudeCode || SessionSummary(session, live: nil).needsClose
 
-        try append(session)
+        if staysInTheHistory {
+            try append(session)
+        }
         try update { $0.sessions.removeAll { $0.id == id } }
+        return staysInTheHistory ? session : nil
+    }
+
+    // The user closed a session that crashed or that Haven lost. A terminal leaves the history. A
+    // session of Claude Code stays, so a search finds it later. Nil means that the session is gone.
+    @discardableResult
+    func closeEndedSession(_ id: SessionID, at time: Date) throws -> StoredSession? {
+        guard var session = endedSessions().first(where: { $0.id == id }) else {
+            throw StateError.sessionNotFound
+        }
+        guard session.program == .claudeCode else {
+            try rewriteHistory { $0.id == id ? .remove : .keep }
+            return nil
+        }
+
+        session.closedAt = time.toTheSecond
+        try rewriteHistory { $0.id == id ? .replace(session) : .keep }
         return session
     }
 
@@ -94,15 +118,44 @@ final class HavenStore {
 
     @discardableResult
     func removeEndedSessions(where isOld: (StoredSession) -> Bool) throws -> [StoredSession] {
-        let all = endedSessions()
-        let removed = all.filter(isOld)
+        let removed = endedSessions().filter(isOld)
         guard !removed.isEmpty else {
             return []
         }
 
-        let lines = try all.filter { !isOld($0) }.map { try Self.line(of: $0) }
-        try Self.write(Data(lines.joined().utf8), to: endedFile)
+        try rewriteHistory { isOld($0) ? .remove : .keep }
         return removed
+    }
+
+    private enum HistoryChange {
+        case keep
+        case remove
+        case replace(StoredSession)
+    }
+
+    // Writes the history again with one change for each session. A line that this version cannot
+    // read, for example a line of a newer Haven, stays as it is.
+    private func rewriteHistory(_ change: (StoredSession) -> HistoryChange) throws {
+        guard let text = try? String(contentsOf: endedFile, encoding: .utf8) else {
+            return
+        }
+
+        var lines: [String] = []
+        for line in text.split(separator: "\n") {
+            guard let session = try? Self.decoder.decode(StoredSession.self, from: Data(line.utf8)) else {
+                lines.append(line + "\n")
+                continue
+            }
+            switch change(session) {
+            case .keep:
+                lines.append(line + "\n")
+            case .remove:
+                break
+            case .replace(let changed):
+                lines.append(try Self.line(of: changed))
+            }
+        }
+        try Self.write(Data(lines.joined().utf8), to: endedFile)
     }
 
     private func append(_ session: StoredSession) throws {

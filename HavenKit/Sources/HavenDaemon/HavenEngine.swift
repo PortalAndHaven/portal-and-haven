@@ -9,12 +9,14 @@ enum EngineError: Error, Equatable, CustomStringConvertible {
     case cannotStartProgram
     case emptySessionName
     case noConnection
+    case sessionRuns
 
     var description: String {
         switch self {
         case .cannotStartProgram: "Haven can only start a terminal or Claude Code."
         case .emptySessionName: "A session needs a name."
         case .noConnection: "Haven has no connection to this session at the moment."
+        case .sessionRuns: "This session still runs. End it first."
         }
     }
 }
@@ -233,7 +235,10 @@ final class HavenEngine {
 
     private func end(_ id: SessionID, exit: ProgramExit?, now: Date) throws {
         watchers[id] = nil
-        let ended = try store.endSession(id, at: now, exit: exit)
+        guard let ended = try store.endSession(id, at: now, exit: exit) else {
+            changed(.sessionsRemoved([id]))
+            return
+        }
         changed(.sessionEnded(ended))
     }
 
@@ -306,6 +311,27 @@ final class HavenEngine {
         if !removed.isEmpty {
             changed(.sessionsRemoved(removed.map(\.id)))
         }
+    }
+
+    // Only an ended session can be closed. A session that runs must end first.
+    func closeSession(_ id: SessionID, now: Date = .now) throws {
+        guard !store.state.sessions.contains(where: { $0.id == id }) else {
+            throw EngineError.sessionRuns
+        }
+        guard let closed = try store.closeEndedSession(id, at: now) else {
+            changed(.sessionsRemoved([id]))
+            return
+        }
+        changed(.sessionEnded(closed))
+    }
+
+    // True when the shell of a session holds a program that its end would stop, for example
+    // `npm run dev`, a program in the background or an editor after Ctrl+Z.
+    func programRuns(in id: SessionID, table: ProcessTable = .current()) throws -> Bool {
+        guard let info = watchers[id]?.info else {
+            throw EngineError.noConnection
+        }
+        return table.holdsAProgram(info.programProcess)
     }
 
     // MARK: - Projects

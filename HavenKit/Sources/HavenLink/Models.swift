@@ -58,6 +58,8 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
     // True when the program ended because the user or Haven asked for it. Nil when the keeper or
     // the daemon is of an older version, which does not report it.
     public var endedOnRequest: Bool?
+    // When the user closed a session that crashed or that Haven lost.
+    public var closedAt: Date?
     // The number of windows that show the session. Nil for an ended session, and while Haven has
     // no connection to the session.
     public var windows: Int?
@@ -76,6 +78,7 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         exitCode: Int32?,
         exitSignal: Int32? = nil,
         endedOnRequest: Bool? = nil,
+        closedAt: Date? = nil,
         windows: Int?
     ) {
         self.id = id
@@ -91,6 +94,7 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         self.exitCode = exitCode
         self.exitSignal = exitSignal
         self.endedOnRequest = endedOnRequest
+        self.closedAt = closedAt
         self.windows = windows
     }
 
@@ -104,23 +108,49 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
     // An end on request is no error, whatever code the program gives then. Without a request, each
     // signal and each exit code other than 0 is an error, for example when macOS stops a program.
     //
+    // The exit code of the shell of a terminal is not an error. A shell exits with the code of its
+    // last command, also when the user ends it with Ctrl+D. Ctrl+C is no error either: only the user
+    // sends SIGINT from the keyboard.
+    //
     // An older keeper does not report the request. Then a signal that Haven sends counts as a normal
     // end. A shell such as zsh catches a signal and exits with 128 plus the number of the signal.
     // That code means the same as the signal.
     public var endedWithError: Bool {
-        guard isEnded else {
+        guard isEnded, endedOnRequest != true else {
             return false
-        }
-        if let endedOnRequest {
-            return !endedOnRequest && (exitSignal != nil || (exitCode ?? 0) != 0)
         }
         if let exitSignal {
-            return !Self.signalsOfAnEnd.contains(exitSignal)
+            return isError(signal: exitSignal)
         }
-        guard let exitCode, exitCode != 0 else {
+        guard program != .terminal, let exitCode, exitCode != 0 else {
             return false
         }
-        return !Self.signalsOfAnEnd.contains(exitCode - 128)
+        return isError(signal: exitCode - 128)
+    }
+
+    private func isError(signal: Int32) -> Bool {
+        guard signal != SIGINT else {
+            return false
+        }
+        return endedOnRequest == false || !Self.signalsOfAnEnd.contains(signal)
+    }
+
+    // Haven did not see the end of the program, for example after a restart of the Mac.
+    public var wasLost: Bool {
+        isEnded && exitCode == nil && exitSignal == nil
+    }
+
+    // A session that crashed, or a session of Claude Code that Haven lost. It stays in the sidebar
+    // until the user closes it. A terminal that Haven lost has nothing to continue.
+    public var needsClose: Bool {
+        guard isEnded, closedAt == nil else {
+            return false
+        }
+        return endedWithError || (wasLost && program == .claudeCode)
+    }
+
+    public var isInSidebar: Bool {
+        !isEnded || needsClose
     }
 }
 
@@ -132,29 +162,5 @@ public struct SessionMemory: Codable, Equatable, Sendable {
     public init(session: SessionID, bytes: UInt64) {
         self.session = session
         self.bytes = bytes
-    }
-}
-
-// How long an ended session stays in the list. After that time, a search still finds it, until
-// Haven removes the session. The last option keeps the session in the list for all that time.
-public enum EndedSessionTime: String, Codable, CaseIterable, Sendable {
-    case oneHour = "one_hour"
-    case sixHours = "six_hours"
-    case twelveHours = "twelve_hours"
-    case oneDay = "one_day"
-    case threeDays = "three_days"
-    case sevenDays = "seven_days"
-    case asLongAsPossible = "as_long_as_possible"
-
-    public var seconds: TimeInterval? {
-        switch self {
-        case .oneHour: 3600
-        case .sixHours: 6 * 3600
-        case .twelveHours: 12 * 3600
-        case .oneDay: 24 * 3600
-        case .threeDays: 3 * 24 * 3600
-        case .sevenDays: 7 * 24 * 3600
-        case .asLongAsPossible: nil
-        }
     }
 }

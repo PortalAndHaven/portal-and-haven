@@ -46,20 +46,19 @@ public struct LinkRefusal: Codable, Equatable, Sendable {
 }
 
 // The answer to `watch`. The sessions are the sessions that run and the ended sessions that Haven
-// still keeps. The client decides with `showEndedSessionsFor` which ended sessions the list shows.
+// still keeps. The sidebar shows an ended session only while it needs a close.
 public struct LinkState: Codable, Equatable, Sendable {
     public var projects: [Project]
     public var sessions: [SessionSummary]
-    public var showEndedSessionsFor: EndedSessionTime
 
-    public init(projects: [Project], sessions: [SessionSummary], showEndedSessionsFor: EndedSessionTime) {
+    public init(projects: [Project], sessions: [SessionSummary]) {
         self.projects = projects
         self.sessions = sessions
-        self.showEndedSessionsFor = showEndedSessionsFor
     }
 }
 
-// Items that are gone. An ended session is not gone: it comes as `session changed` with its end time.
+// Items that are gone, such as a terminal that ended. An ended session that Haven keeps is not
+// gone: it comes as `session changed` with its end time.
 public struct LinkRemoval: Codable, Equatable, Sendable {
     public var projects: [UUID]
     public var sessions: [SessionID]
@@ -246,6 +245,40 @@ public struct LinkFolders: Codable, Equatable, Sendable {
         self.path = path
         self.home = home
         self.folders = folders
+    }
+}
+
+// The user closes a session that crashed or that Haven lost. A terminal goes away. A session of
+// Claude Code leaves the sidebar, and a search still finds it.
+public struct CloseSession: Codable, Equatable, Sendable {
+    public var request: Int
+    public var session: SessionID
+
+    public init(request: Int, session: SessionID) {
+        self.request = request
+        self.session = session
+    }
+}
+
+// Asks if a program other than the shell runs in the foreground of a terminal. Portal asks before
+// it ends a terminal without a question.
+public struct ProgramCheck: Codable, Equatable, Sendable {
+    public var request: Int
+    public var session: SessionID
+
+    public init(request: Int, session: SessionID) {
+        self.request = request
+        self.session = session
+    }
+}
+
+public struct LinkProgramCheck: Codable, Equatable, Sendable {
+    public var request: Int
+    public var programRuns: Bool
+
+    public init(request: Int, programRuns: Bool) {
+        self.request = request
+        self.programRuns = programRuns
     }
 }
 

@@ -59,6 +59,7 @@ struct Sidebar: View {
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
             }
 
@@ -141,7 +142,10 @@ struct SessionMenuItems: View {
     var body: some View {
         Button("Rename…") { model.sheet = .renameSession(session) }
             .disabled(session.isEnded)
-        Button("End session…") { model.sheet = .endSession(session) }
-            .disabled(session.isEnded)
+        if session.isEnded {
+            Button("Close") { model.close(session) }
+        } else {
+            Button("End session…") { model.sheet = .endSession(session) }
+        }
     }
 }

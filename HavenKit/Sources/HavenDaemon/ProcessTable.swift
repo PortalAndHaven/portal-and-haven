@@ -35,6 +35,16 @@ struct ProcessTable {
         parents[process] != nil
     }
 
+    // Each program that the shell started counts: in the foreground, in the background, and after
+    // Ctrl+Z. The end of the shell stops each one. The Terminal app of macOS uses the same rule.
+    // When macOS gives no answer, the answer is yes, so Portal asks before it ends the session.
+    func holdsAProgram(_ shell: pid_t) -> Bool {
+        guard contains(shell) else {
+            return true
+        }
+        return family(of: shell).count > 1
+    }
+
     // The process and each process that descends from it. A process that left its parent does not
     // count. A program that makes itself a background service does that.
     func family(of process: pid_t) -> [pid_t] {

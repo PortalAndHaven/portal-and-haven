@@ -334,6 +334,17 @@ final class LinkServer {
             client.send(.appearance(LinkAppearance(request: request.request, lines: appearance.lines())))
         case (.control, .folderRequest(let request)):
             client.send(folders(request))
+        case (.control, .closeSession(let request)):
+            answer(client, request.request) {
+                try engine.closeSession(request.session)
+                return LinkDone(request: request.request)
+            }
+        case (.control, .programCheck(let request)):
+            do {
+                client.send(.programChecked(LinkProgramCheck(request: request.request, programRuns: try engine.programRuns(in: request.session))))
+            } catch {
+                client.send(.failed(LinkFailure(request: request.request, reason: "\(error)")))
+            }
         default:
             // The client does not follow the order of the messages. Nothing that it sends next can
             // be trusted. So the connection ends.
@@ -398,7 +409,7 @@ final class LinkServer {
     private func state() -> LinkState {
         let running = engine.sessions().map(SessionSummary.init)
         let ended = engine.endedSessions().map { SessionSummary($0, live: nil) }
-        return LinkState(projects: engine.state.projects, sessions: running + ended, showEndedSessionsFor: engine.state.showEndedSessionsFor)
+        return LinkState(projects: engine.state.projects, sessions: running + ended)
     }
 
     // The folders that a client can choose for a new project. A hidden folder and an app are left
@@ -496,6 +507,7 @@ extension SessionSummary {
             exitCode: stored.exit?.code,
             exitSignal: stored.exit?.signal,
             endedOnRequest: stored.exit?.requested,
+            closedAt: stored.closedAt,
             windows: live?.terminalClients
         )
     }

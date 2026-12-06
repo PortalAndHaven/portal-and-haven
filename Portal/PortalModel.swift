@@ -51,6 +51,8 @@ final class PortalModel {
     var problem: String?
     // The size of the last terminal view. A new session starts with it.
     var lastTerminalSize: TerminalSize?
+    // The sessions that Cmd+W ends or closes now. A second Cmd+W for such a session does nothing.
+    private var sessionsThatClose: Set<SessionID> = []
 
     var selection: SessionID? {
         didSet {
@@ -106,11 +108,28 @@ final class PortalModel {
         return folder.hasPrefix(home + "/") ? "~" + folder.dropFirst(home.count) : folder
     }
 
-    // A session that Haven removed, for example with its project, is not chosen anymore.
+    // A session that left the sidebar also leaves the right side. The next session of the sidebar
+    // takes its place, as the next tab does in a terminal app.
     private func changed(_ newSnapshot: HavenSnapshot) {
+        let earlier = snapshot
         snapshot = newSnapshot
-        if let selection, newSnapshot.isLoaded, newSnapshot.session(selection) == nil {
-            self.selection = nil
+        sessionsThatClose = sessionsThatClose.filter(newSnapshot.listsSession)
+        closeQuestionOfASessionThatEnded()
+        guard let selection, newSnapshot.isLoaded, !newSnapshot.listsSession(selection) else {
+            return
+        }
+        self.selection = newSnapshot.neighbor(of: selection, in: earlier, collapsed: collapsedProjects)
+    }
+
+    // The question "End session?" and the rename sheet have no use after the end of their session.
+    private func closeQuestionOfASessionThatEnded() {
+        switch sheet {
+        case .endSession(let session), .renameSession(let session):
+            if snapshot.session(session.id)?.isEnded != false {
+                sheet = nil
+            }
+        default:
+            break
         }
     }
 
@@ -190,6 +209,63 @@ final class PortalModel {
         }
     }
 
+    // For a session that crashed or that Haven lost.
+    func close(_ session: SessionSummary) {
+        run { [self] in
+            try await connection.closeSession(session.id)
+        }
+    }
+
+    // Cmd+W, as in a terminal app on the Mac. A terminal with only its shell ends at once. Claude
+    // Code, and a terminal in which a program runs, ask first. A crashed session closes. False
+    // when no session is chosen, so the window can close.
+    @discardableResult
+    func closeSelectedSession() -> Bool {
+        guard let session = selectedSession else {
+            return false
+        }
+        guard !sessionsThatClose.contains(session.id) else {
+            return true
+        }
+        guard !session.isEnded else {
+            closeOnce(session) { [self] in try await connection.closeSession(session.id) }
+            return true
+        }
+        guard session.program == .terminal else {
+            sheet = .endSession(session)
+            return true
+        }
+
+        sessionsThatClose.insert(session.id)
+        Task {
+            let programRuns = (try? await connection.programRuns(in: session.id)) ?? true
+            sessionsThatClose.remove(session.id)
+            // The session can end during the question to Haven, and the user can open a sheet.
+            guard snapshot.session(session.id)?.isEnded == false, sheet == nil else {
+                return
+            }
+            if programRuns {
+                sheet = .endSession(session)
+            } else {
+                closeOnce(session) { [self] in try await connection.endSession(session.id) }
+            }
+        }
+        return true
+    }
+
+    // The session leaves the set when it leaves the sidebar, or here when the request fails.
+    private func closeOnce(_ session: SessionSummary, _ request: @escaping () async throws -> Void) {
+        sessionsThatClose.insert(session.id)
+        run { [self] in
+            do {
+                try await request()
+            } catch {
+                sessionsThatClose.remove(session.id)
+                throw error
+            }
+        }
+    }
+
     // A name from the user turns the switch off. A switch that the user turns on gives the
     // session the title of its program again.
     func rename(_ session: SessionSummary, to name: String, programCanChangeTheName: Bool) {
@@ -233,5 +309,10 @@ extension SessionSummary {
     // Phase 1 knows only this: a Claude Code session that runs is active. A terminal can be idle.
     var isActive: Bool {
         !isEnded && program == .claudeCode
+    }
+
+    // A crash, or a session that Haven lost. Both show the red cross.
+    var stoppedUnexpectedly: Bool {
+        endedWithError || wasLost
     }
 }

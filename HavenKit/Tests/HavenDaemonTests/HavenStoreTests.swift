@@ -15,8 +15,8 @@ struct HavenStoreTests {
         try HavenStore(folder: folder, havenName: "Test Mac", homeFolder: "/Users/someone")
     }
 
-    private func session(in store: HavenStore, startedAt: Date = .now) -> StoredSession {
-        StoredSession(id: .random(), project: store.state.homeFolderProject.id, program: .terminal, command: [], folder: "/Users/someone", startedAt: startedAt)
+    private func session(in store: HavenStore, program: SessionProgram = .claudeCode, startedAt: Date = .now) -> StoredSession {
+        StoredSession(id: .random(), project: store.state.homeFolderProject.id, program: program, command: [], folder: "/Users/someone", startedAt: startedAt)
     }
 
     private func permissions(of file: URL) throws -> Int? {
@@ -73,6 +73,20 @@ struct HavenStoreTests {
         #expect(try String(contentsOf: stateFile, encoding: .utf8).contains("99"))
     }
 
+    @Test func aFileOfAnOlderVersionGetsTheNewVersionAtTheNextChange() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        _ = try store()
+        let newFile = try String(contentsOf: stateFile, encoding: .utf8)
+        let oldFile = newFile.replacingOccurrences(of: "\"version\" : \(HavenState.currentVersion)", with: "\"version\" : 1")
+        try #require(oldFile != newFile)
+        try oldFile.write(to: stateFile, atomically: true, encoding: .utf8)
+        let store = try store()
+
+        try store.update { try $0.addProject(name: "Shop", folder: "/tmp") }
+
+        #expect(try String(contentsOf: stateFile, encoding: .utf8).contains("\"version\" : \(HavenState.currentVersion)"))
+    }
+
     @Test func aChangeThatFailsLeavesTheStateAsItWas() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = try store()
@@ -121,6 +135,71 @@ struct HavenStoreTests {
         #expect(ended.endedAt == end)
         #expect(ended.exit == ProgramExit(code: 0, signal: nil))
         #expect(try permissions(of: folder.appending(path: "ended-sessions.jsonl")) == 0o600)
+    }
+
+    @Test func aTerminalThatEndsOrThatHavenLostLeavesNoHistory() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try store()
+        let ended = session(in: store, program: .terminal)
+        let lost = session(in: store, program: .terminal)
+        for session in [ended, lost] {
+            store.updateWithoutError { $0.addSession(session) }
+        }
+
+        let endedLine = try store.endSession(ended.id, at: .now, exit: ProgramExit(code: 1, signal: nil, requested: false))
+        let lostLine = try store.endSession(lost.id, at: .now, exit: nil)
+
+        #expect(endedLine == nil)
+        #expect(lostLine == nil)
+        #expect(store.state.sessions.isEmpty)
+        #expect(store.endedSessions().isEmpty)
+    }
+
+    @Test func aCrashedTerminalStaysInTheHistoryUntilTheUserClosesIt() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try store()
+        let crashed = session(in: store, program: .terminal)
+        store.updateWithoutError { $0.addSession(crashed) }
+        try store.endSession(crashed.id, at: .now, exit: ProgramExit(code: nil, signal: SIGSEGV, requested: false))
+        let beforeTheClose = store.endedSessions().map(\.id)
+
+        let closed = try store.closeEndedSession(crashed.id, at: .now)
+
+        #expect(beforeTheClose == [crashed.id])
+        #expect(closed == nil)
+        #expect(store.endedSessions().isEmpty)
+    }
+
+    @Test func aCloseKeepsALineOfTheHistoryThatThisVersionCannotRead() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try store()
+        let crashed = session(in: store, program: .terminal)
+        store.updateWithoutError { $0.addSession(crashed) }
+        try store.endSession(crashed.id, at: .now, exit: ProgramExit(code: nil, signal: SIGSEGV, requested: false))
+        let historyFile = folder.appending(path: "ended-sessions.jsonl")
+        let unknownLine = #"{"id":"zzzzzzzz","program":"a_program_of_a_newer_haven"}"#
+        let handle = try FileHandle(forWritingTo: historyFile)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data((unknownLine + "\n").utf8))
+        try handle.close()
+
+        try store.closeEndedSession(crashed.id, at: .now)
+
+        #expect(try String(contentsOf: historyFile, encoding: .utf8) == unknownLine + "\n")
+    }
+
+    @Test func aClosedSessionOfClaudeCodeStaysInTheHistory() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try store()
+        let lost = session(in: store)
+        store.updateWithoutError { $0.addSession(lost) }
+        try store.endSession(lost.id, at: .now, exit: nil)
+        let close = Date(timeIntervalSince1970: 1_800_000_000)
+
+        let closed = try store.closeEndedSession(lost.id, at: close)
+
+        #expect(closed?.closedAt == close)
+        #expect(store.endedSessions().map(\.closedAt) == [close])
     }
 
     @Test func theHistoryKeepsEachEndedSessionAfterANewStart() throws {

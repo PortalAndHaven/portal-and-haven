@@ -24,7 +24,6 @@ struct LinkServerTests {
         #expect(state.projects == stored.projects)
         #expect(state.projects.map(\.isHomeFolder) == [true])
         #expect(state.sessions.isEmpty)
-        #expect(state.showEndedSessionsFor == .oneDay)
     }
 
     @Test func aClientOfADifferentVersionIsRefused() throws {
@@ -33,7 +32,7 @@ struct LinkServerTests {
         let daemon = try haven.startDaemon()
         defer { haven.stop(daemon) }
 
-        #expect(throws: ConnectionError.refused("This Haven uses version 1 of the messages and the client uses version 99.")) {
+        #expect(throws: ConnectionError.refused("This Haven uses version \(LinkProtocol.version) of the messages and the client uses version 99.")) {
             try DaemonConnection.open(socket: haven.paths.daemonSocket, hello: LinkHello(client: .portal, name: "old", version: 99))
         }
     }
@@ -148,7 +147,7 @@ struct LinkServerTests {
         #expect(!reported.isEnded)
     }
 
-    @Test func anEndedSessionReachesTheWatcherAndItsWindowGetsTheEnd() throws {
+    @Test func anEndedTerminalLeavesTheWatcherAndItsWindowGetsTheEnd() throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }
         let daemon = try haven.startDaemon()
@@ -162,11 +161,8 @@ struct LinkServerTests {
         try client.send(.endSession(EndSession(request: 20, session: id)))
 
         #expect(try client.done(20) != nil)
-        let ended = try #require(try client.session(id) { $0.isEnded })
-        #expect(ended.windows == nil)
-        #expect(ended.exitCode != nil || ended.exitSignal != nil)
-        #expect(ended.endedOnRequest == true)
-        #expect(!ended.endedWithError)
+        #expect(try client.removal(of: id) != nil)
+        #expect(try client.session(id, seconds: 0.5) { $0.isEnded } == nil)
         var lastMessages: [WireMessage] = []
         do {
             while true {
@@ -175,6 +171,45 @@ struct LinkServerTests {
         } catch ConnectionError.closed {
         }
         #expect(lastMessages.contains { if case .programExit = $0 { true } else { false } })
+    }
+
+    @Test func aCrashedTerminalStaysUntilTheClientClosesIt() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let client = try haven.client()
+        try client.send(.watch)
+        let home = try #require(try client.state()?.projects.first)
+        let id = try #require(try client.startSession(in: home.id, size: haven.size))
+        try haven.type("kill -SEGV $$\r", in: id)
+        let crashed = try #require(try client.session(id) { $0.isEnded })
+
+        try client.send(.closeSession(CloseSession(request: 30, session: id)))
+
+        #expect(crashed.needsClose)
+        #expect(try client.done(30) != nil)
+        #expect(try client.removal(of: id) != nil)
+    }
+
+    @Test func aClientLearnsIfAProgramRunsInATerminal() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let client = try haven.client()
+        try client.send(.watch)
+        let home = try #require(try client.state()?.projects.first)
+        let id = try #require(try client.startSession(in: home.id, size: haven.size))
+        let started = haven.file("sleep-started")
+
+        let whileIdle = try client.programRuns(in: id)
+        try haven.type("touch \(started); sleep 30\r", in: id)
+        _ = try haven.wait { FileManager.default.fileExists(atPath: started) }
+        let whileSleeping = try client.programRuns(in: id)
+
+        #expect(whileIdle == false)
+        #expect(whileSleeping == true)
     }
 
     @Test func aSessionOfTheHavenToolReachesAWatcher() throws {

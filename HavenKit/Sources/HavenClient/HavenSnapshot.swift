@@ -3,12 +3,11 @@ import HavenCore
 import HavenLink
 import HavenWire
 
-// What a client knows of one Haven: the projects, the sessions and the setting "Show ended sessions
-// for". It follows the messages of the daemon. Portal shows it, so it is public.
+// What a client knows of one Haven: the projects and the sessions. It follows the messages of the
+// daemon. Portal shows it, so it is public.
 public struct HavenSnapshot: Equatable, Sendable {
     public private(set) var projects: [Project] = []
     public private(set) var sessions: [SessionSummary] = []
-    public private(set) var showEndedSessionsFor = EndedSessionTime.oneDay
     // False until the first `state` arrives.
     public private(set) var isLoaded = false
 
@@ -21,7 +20,6 @@ public struct HavenSnapshot: Equatable, Sendable {
         case .state(let state):
             projects = state.projects
             sessions = state.sessions
-            showEndedSessionsFor = state.showEndedSessionsFor
             isLoaded = true
         case .projectChanged(let project):
             if let index = projects.firstIndex(where: { $0.id == project.id }) {
@@ -52,18 +50,36 @@ public struct HavenSnapshot: Equatable, Sendable {
         projects.first { $0.id == id }
     }
 
-    // The sessions that the list shows for a project, in the order of their start. An ended session
-    // stays in the list for the time of the setting.
-    public func listedSessions(of project: UUID, now: Date = .now) -> [SessionSummary] {
+    // The sessions that the sidebar shows for a project, in the order of their start: each session
+    // that runs, and each session that crashed or that Haven lost until the user closes it.
+    public func listedSessions(of project: UUID) -> [SessionSummary] {
         sessions
-            .filter { $0.project == project && isListed($0, now: now) }
+            .filter { $0.project == project && $0.isInSidebar }
             .sorted { $0.startedAt < $1.startedAt }
     }
 
-    public func isListed(_ session: SessionSummary, now: Date = .now) -> Bool {
-        guard let endedAt = session.endedAt, let time = showEndedSessionsFor.seconds else {
-            return true
+    public func listsSession(_ id: SessionID) -> Bool {
+        session(id)?.isInSidebar ?? false
+    }
+
+    // The sessions of the sidebar from top to bottom. A collapsed project shows no sessions.
+    public func sidebarSessions(collapsed: Set<UUID> = []) -> [SessionID] {
+        projects
+            .filter { !collapsed.contains($0.id) }
+            .flatMap { listedSessions(of: $0.id).map(\.id) }
+    }
+
+    // The session to show after a session left the sidebar: the next one below it, or else the
+    // nearest one above it. The session that left can be in a collapsed project, but the next one
+    // must be visible. Nil when no other session is left.
+    public func neighbor(of leaving: SessionID, in earlier: HavenSnapshot, collapsed: Set<UUID> = []) -> SessionID? {
+        let before = earlier.sidebarSessions()
+        let remaining = Set(sidebarSessions(collapsed: collapsed))
+        guard let index = before.firstIndex(of: leaving) else {
+            return nil
         }
-        return now.timeIntervalSince(endedAt) < time
+        let below = before[(index + 1)...].first { remaining.contains($0) }
+        let above = before[..<index].last { remaining.contains($0) }
+        return below ?? above
     }
 }

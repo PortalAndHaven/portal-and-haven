@@ -23,6 +23,8 @@ struct StoredSession: Codable, Equatable, Sendable {
     var startedAt: Date
     var endedAt: Date?
     var exit: ProgramExit?
+    // When the user closed a session that crashed or that Haven lost.
+    var closedAt: Date?
 
     // The title that the program set for its terminal.
     private(set) var title: String?

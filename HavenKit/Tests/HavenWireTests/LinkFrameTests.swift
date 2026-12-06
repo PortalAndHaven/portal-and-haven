@@ -20,6 +20,7 @@ struct LinkFrameTests {
         startedAt: Date(timeIntervalSince1970: 1_800_000_000),
         endedAt: Date(timeIntervalSince1970: 1_800_000_600),
         exitCode: 0,
+        closedAt: Date(timeIntervalSince1970: 1_800_000_700),
         windows: nil
     )
 
@@ -38,9 +39,11 @@ struct LinkFrameTests {
         .appearanceRequest(AppearanceRequest(request: 9)),
         .folderRequest(FolderRequest(request: 10, path: "/Users/someone/Development")),
         .folderRequest(FolderRequest(request: 11)),
+        .closeSession(CloseSession(request: 12, session: id)),
+        .programCheck(ProgramCheck(request: 13, session: id)),
         .welcome(LinkWelcome(haven: HavenInfo(id: UUID(), name: "MacBook"))),
         .refused(LinkRefusal(reason: "Haven accepts only programs of its own developer.")),
-        .state(LinkState(projects: [project], sessions: [session], showEndedSessionsFor: .oneDay)),
+        .state(LinkState(projects: [project], sessions: [session])),
         .projectChanged(project),
         .sessionChanged(session),
         .removed(LinkRemoval(projects: [project.id], sessions: [id])),
@@ -50,6 +53,7 @@ struct LinkFrameTests {
         .sessionOpened,
         .appearance(LinkAppearance(request: 9, lines: ["font-family = Inconsolata", "palette = 0=#24292e"])),
         .folders(LinkFolders(request: 10, path: "/Users/someone/Development", home: "/Users/someone", folders: ["acme", "northwind"])),
+        .programChecked(LinkProgramCheck(request: 13, programRuns: true)),
     ]
 
     @Test(arguments: messages)

@@ -23,6 +23,8 @@ public enum LinkMessage: Equatable, Sendable {
     case openSession(OpenSession)
     case appearanceRequest(AppearanceRequest)
     case folderRequest(FolderRequest)
+    case closeSession(CloseSession)
+    case programCheck(ProgramCheck)
 
     // From the daemon.
     case welcome(LinkWelcome)
@@ -37,10 +39,11 @@ public enum LinkMessage: Equatable, Sendable {
     case sessionOpened
     case appearance(LinkAppearance)
     case folders(LinkFolders)
+    case programChecked(LinkProgramCheck)
 }
 
 public enum LinkProtocol {
-    public static let version: UInt16 = 1
+    public static let version: UInt16 = 2
 }
 
 // The keeper messages use the types below 128. So a keeper message on the socket of the daemon,
@@ -59,6 +62,8 @@ enum LinkType: UInt8 {
     case openSession = 138
     case appearanceRequest = 139
     case folderRequest = 140
+    case closeSession = 141
+    case programCheck = 142
 
     case welcome = 192
     case refused = 193
@@ -72,6 +77,7 @@ enum LinkType: UInt8 {
     case sessionOpened = 201
     case appearance = 202
     case folders = 203
+    case programChecked = 204
 }
 
 public enum LinkFrame {
@@ -90,6 +96,8 @@ public enum LinkFrame {
         case .openSession(let request): frame(.openSession, request)
         case .appearanceRequest(let request): frame(.appearanceRequest, request)
         case .folderRequest(let request): frame(.folderRequest, request)
+        case .closeSession(let request): frame(.closeSession, request)
+        case .programCheck(let request): frame(.programCheck, request)
         case .welcome(let welcome): frame(.welcome, welcome)
         case .refused(let refusal): frame(.refused, refusal)
         case .state(let state): frame(.state, state)
@@ -102,6 +110,7 @@ public enum LinkFrame {
         case .sessionOpened: WireFrame.frame(type: LinkType.sessionOpened.rawValue, [])
         case .appearance(let appearance): frame(.appearance, appearance)
         case .folders(let folders): frame(.folders, folders)
+        case .programChecked(let check): frame(.programChecked, check)
         }
     }
 
@@ -124,6 +133,8 @@ public enum LinkFrame {
         case .openSession: return .openSession(try WireFrame.value(type, payload))
         case .appearanceRequest: return .appearanceRequest(try WireFrame.value(type, payload))
         case .folderRequest: return .folderRequest(try WireFrame.value(type, payload))
+        case .closeSession: return .closeSession(try WireFrame.value(type, payload))
+        case .programCheck: return .programCheck(try WireFrame.value(type, payload))
         case .welcome: return .welcome(try WireFrame.value(type, payload))
         case .refused: return .refused(try WireFrame.value(type, payload))
         case .state: return .state(try WireFrame.value(type, payload))
@@ -136,6 +147,7 @@ public enum LinkFrame {
         case .sessionOpened: return .sessionOpened
         case .appearance: return .appearance(try WireFrame.value(type, payload))
         case .folders: return .folders(try WireFrame.value(type, payload))
+        case .programChecked: return .programChecked(try WireFrame.value(type, payload))
         }
     }
 

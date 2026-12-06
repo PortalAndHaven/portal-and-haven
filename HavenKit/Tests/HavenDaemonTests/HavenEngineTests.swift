@@ -10,8 +10,8 @@ import Testing
 struct HavenEngineTests {
     private static let day: TimeInterval = 24 * 3600
 
-    private func session(in store: HavenStore, folder: String) -> StoredSession {
-        StoredSession(id: .random(), project: store.state.homeFolderProject.id, program: .terminal, command: [], folder: folder, startedAt: .now)
+    private func session(in store: HavenStore, folder: String, program: SessionProgram = .claudeCode) -> StoredSession {
+        StoredSession(id: .random(), project: store.state.homeFolderProject.id, program: program, command: [], folder: folder, startedAt: .now)
     }
 
     @Test func aNewSessionRunsInTheFolderOfItsProjectAndTheStoreHasIt() throws {
@@ -104,21 +104,55 @@ struct HavenEngineTests {
         }
     }
 
-    @Test func whenTheProgramEndsTheSessionGoesToTheHistoryWithItsExitCode() throws {
+    @Test func aTerminalThatTheUserEndsIsGoneWithItsErrorCode() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        var changes: [HavenChange] = []
+        engine.onChange = { changes.append($0) }
+        let id = try engine.startSession(project: store.state.homeFolderProject.id, program: .terminal, size: haven.size)
+
+        try haven.type("exit 3\r", in: id)
+
+        #expect(try haven.wait(engine) { store.state.sessions.isEmpty })
+        #expect(store.endedSessions().isEmpty)
+        #expect(changes.last == .sessionsRemoved([id]))
+        #expect(engine.descriptors.isEmpty)
+    }
+
+    @Test func aTerminalThatCrashesGoesToTheHistoryWithItsSignal() throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }
         let store = try haven.store()
         let engine = try haven.engine(store)
         let id = try engine.startSession(project: store.state.homeFolderProject.id, program: .terminal, size: haven.size)
 
-        try haven.type("exit 3\r", in: id)
+        try haven.type("kill -SEGV $$\r", in: id)
 
         #expect(try haven.wait(engine) { store.state.sessions.isEmpty })
         let ended = try #require(store.endedSessions().first)
         #expect(ended.id == id)
-        #expect(ended.exit == ProgramExit(code: 3, signal: nil, requested: false))
+        #expect(ended.exit == ProgramExit(code: nil, signal: SIGSEGV, requested: false))
         #expect(ended.endedAt != nil)
-        #expect(engine.descriptors.isEmpty)
+    }
+
+    @Test func closeSessionTakesACrashedTerminalAwayAndRefusesASessionThatRuns() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        let crashed = try engine.startSession(project: store.state.homeFolderProject.id, program: .terminal, size: haven.size)
+        let running = try engine.startSession(project: store.state.homeFolderProject.id, program: .terminal, size: haven.size)
+        try haven.type("kill -SEGV $$\r", in: crashed)
+        #expect(try haven.wait(engine) { store.endedSessions().map(\.id) == [crashed] })
+
+        try engine.closeSession(crashed)
+
+        #expect(store.endedSessions().isEmpty)
+        #expect(throws: EngineError.sessionRuns) {
+            try engine.closeSession(running)
+        }
     }
 
     @Test func endSessionEndsTheProgram() throws {
@@ -132,14 +166,13 @@ struct HavenEngineTests {
 
         #expect(try haven.wait(engine) { store.state.sessions.isEmpty })
         #expect(try haven.wait { !haven.hasSocket(id) })
-        #expect(store.endedSessions().first?.id == id)
-        #expect(store.endedSessions().first?.exit?.signal == SIGHUP)
+        #expect(store.endedSessions().isEmpty)
         #expect(throws: StateError.sessionNotFound) {
             try engine.endSession(id)
         }
     }
 
-    @Test func aKeeperThatStopsWithoutAnExitEndsTheSessionWithNoExitCode() throws {
+    @Test func aTerminalWhoseKeeperStopsWithoutAnExitIsGone() throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }
         let store = try haven.store()
@@ -150,9 +183,50 @@ struct HavenEngineTests {
         kill(keeper, SIGKILL)
 
         #expect(try haven.wait(engine) { store.state.sessions.isEmpty })
-        let ended = try #require(store.endedSessions().first)
-        #expect(ended.id == id)
-        #expect(ended.exit == nil)
+        #expect(store.endedSessions().isEmpty)
+    }
+
+    @Test func programRunsSeesAProgramInTheForegroundAndAProgramAfterCtrlZ() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        let id = try engine.startSession(project: store.state.homeFolderProject.id, program: .terminal, size: haven.size)
+        let started = haven.file("sleep-started")
+        let promptIsBack = haven.file("prompt-is-back")
+        let whileIdle = try engine.programRuns(in: id)
+
+        try haven.type("touch \(started); sleep 30\r", in: id)
+        let sleepStarted = try haven.wait { FileManager.default.fileExists(atPath: started) }
+        let whileSleeping = try engine.programRuns(in: id)
+        try haven.type("\u{1A}", in: id)
+        try haven.type("touch \(promptIsBack)\r", in: id)
+        let promptCameBack = try haven.wait { FileManager.default.fileExists(atPath: promptIsBack) }
+
+        #expect(!whileIdle)
+        #expect(sleepStarted)
+        #expect(whileSleeping)
+        #expect(promptCameBack)
+        #expect(try engine.programRuns(in: id))
+    }
+
+    @Test func programRunsSeesAProgramInTheBackground() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        let id = try engine.startSession(project: store.state.homeFolderProject.id, program: .terminal, size: haven.size)
+        let promptIsBack = haven.file("prompt-is-back")
+
+        try haven.type("sleep 30 &\r", in: id)
+        try haven.type("touch \(promptIsBack)\r", in: id)
+
+        #expect(try haven.wait { FileManager.default.fileExists(atPath: promptIsBack) })
+        #expect(try engine.programRuns(in: id))
+    }
+
+    @Test func aProcessTableWithoutTheShellAnswersThatAProgramRuns() {
+        #expect(ProcessTable(parents: [:]).holdsAProgram(4242))
     }
 
     @Test func aSecondEngineOnTheSameFoldersFindsTheKeeperAgainAndTheSessionStillRuns() throws {
@@ -178,7 +252,20 @@ struct HavenEngineTests {
         #expect(kill(live.programProcess, 0) == 0)
     }
 
-    @Test func aSessionInTheStateWithNoKeeperIsEndedAtTheStart() throws {
+    @Test func aLostTerminalInTheStateIsGoneAtTheStart() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let lost = session(in: store, folder: haven.userHome, program: .terminal)
+        try store.update { $0.addSession(lost) }
+
+        _ = try haven.engine(store)
+
+        #expect(store.state.sessions.isEmpty)
+        #expect(store.endedSessions().isEmpty)
+    }
+
+    @Test func aSessionOfClaudeCodeInTheStateWithNoKeeperIsEndedAtTheStart() throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }
         let store = try haven.store()
@@ -250,7 +337,7 @@ struct HavenEngineTests {
         let engine = try haven.engine(store)
         let project = try engine.addProject(name: "Shop", folder: haven.folder("user/shop"))
         let ended = try engine.startSession(project: project.id, program: .terminal, size: haven.size)
-        try engine.endSession(ended)
+        try haven.type("kill -SEGV $$\r", in: ended)
         #expect(try haven.wait(engine) { store.endedSessions().map(\.id) == [ended] })
         let running = try engine.startSession(project: project.id, program: .terminal, size: haven.size)
         let other = try engine.startSession(project: store.state.homeFolderProject.id, program: .terminal, size: haven.size)
@@ -346,7 +433,7 @@ struct HavenEngineTests {
         let project = try engine.addProject(name: "Shop", folder: haven.folder("user/shop"))
         try engine.renameProject(project.id, to: "Web shop")
         let id = try engine.startSession(project: project.id, program: .terminal, size: haven.size)
-        try engine.endSession(id)
+        try haven.type("kill -SEGV $$\r", in: id)
         let hasEnded = try haven.wait(engine) { store.state.sessions.isEmpty }
         let ended = try #require(store.endedSessions().first)
         try engine.removeProject(project.id)

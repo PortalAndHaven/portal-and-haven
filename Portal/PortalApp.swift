@@ -23,6 +23,17 @@ struct PortalApp: App {
                 Button("Add Project…") { model.sheet = .addProject }
                     .disabled(!model.isConnected)
             }
+            // Cmd+W works on the chosen session, as it works on a tab in a terminal app. Without a
+            // chosen session, it closes the window.
+            CommandGroup(replacing: .saveItem) {
+                Button(model.selectedSession == nil ? "Close Window" : "Close Session") {
+                    if !model.closeSelectedSession() {
+                        NSApp.keyWindow?.performClose(nil)
+                    }
+                }
+                .keyboardShortcut("w")
+                .disabled(model.sheet != nil)
+            }
         }
     }
 }

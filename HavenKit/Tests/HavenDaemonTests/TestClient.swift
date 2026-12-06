@@ -90,6 +90,26 @@ final class TestClient {
         }
     }
 
+    func removal(of id: SessionID) throws -> LinkRemoval? {
+        try wait { message -> LinkRemoval? in
+            guard case .removed(let removal) = message, removal.sessions.contains(id) else {
+                return nil
+            }
+            return removal
+        }
+    }
+
+    func programRuns(in id: SessionID) throws -> Bool? {
+        let request = nextRequest()
+        try send(.programCheck(ProgramCheck(request: request, session: id)))
+        return try wait { message -> Bool? in
+            guard case .programChecked(let check) = message, check.request == request else {
+                return nil
+            }
+            return check.programRuns
+        }
+    }
+
     func reports(of id: SessionID) -> [SessionSummary] {
         received.compactMap { message in
             guard case .sessionChanged(let session) = message, session.id == id else {

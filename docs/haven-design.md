@@ -83,8 +83,7 @@ state. The file has a version number.
 | --- | --- |
 | The Haven | An id and a name. |
 | A project | An id, a name, a folder and a position in the list. |
-| A session | The id of its keeper, the project, the program, the folder, the name, the earlier names, the switch "Allow the session to change its name", the start time, and for an ended session the end time and the exit code. |
-| Settings | "Show ended sessions for". |
+| A session | The id of its keeper, the project, the program, the folder, the name, the earlier names, the switch "Allow the session to change its name", the start time, and for an ended session the end time, the exit code and the time when the user closed it. |
 
 At the first start, the daemon makes the project "Home folder" for the home folder of the user.
 
@@ -128,14 +127,42 @@ the number of windows changes, and when the program ends.
   gave wins. The switch "Allow the session to change its name" gives the title back. The daemon
   stores the name each time it changes. It also keeps the earlier names, with a maximum of 20. So
   a search finds a session by each name that it had, also after its end.
-- **The end.** When the program ends, the daemon stores the end time and the exit code. The
-  session stays in the list as ended, for the time of the setting "Show ended sessions for".
+- **The end.** When the program ends, the daemon stores the end time and the exit code. What
+  happens next depends on the kind of session and on the kind of end (see "A session that ended").
 - **The memory.** The memory of a session is the sum for the keeper, the program and each process
   that the program started. The daemon measures it only while a client asks for it.
 - **The title changes often.** Some programs change the title many times in a second. The daemon
   sends a maximum of four changes for one session in a second.
 
 ## A session that ended
+
+A CLAUDE session runs Claude Code. A TERMINAL session runs a shell, or a program that the user gave
+to the `haven` tool. In phase 1, Haven knows a CLAUDE session from the choice in "New session" or
+from the command `claude`. From phase 3, the hook of Claude Code also marks a TERMINAL session in
+which the user started `claude` by hand.
+
+| The end | TERMINAL session | CLAUDE session |
+| --- | --- | --- |
+| The user ends it: Ctrl+D, `exit`, Cmd+W or "End session…" | It leaves the sidebar and the right side. Haven deletes it. | It leaves the sidebar and the right side. Haven keeps it, so a search finds it. |
+| The program crashes | It stays in the sidebar with the red cross until the user clicks "Close". Then Haven deletes it. | It stays in the sidebar with the red cross until the user clicks "Close". Then Haven keeps it for search. |
+| Haven loses it, for example after a restart of the Mac | Haven deletes it. | It stays in the sidebar with the red cross until the user clicks "Close". Then Haven keeps it for search. |
+
+**A crash.** An end on request is never a crash. Without a request, a signal or an exit code other
+than 0 is a crash. The exit code of the shell of a TERMINAL session does not count, because a shell
+exits with the code of its last command, also after Ctrl+D. Ctrl+C is not a crash, because only the
+user sends it from the keyboard. Claude Code exits with code 0 after a normal quit: Ctrl+C twice,
+Ctrl+D twice and `/exit`.
+
+**Cmd+W** works on the chosen session, as on a tab in a terminal app. A TERMINAL session with only
+its shell ends at once. A CLAUDE session, and a TERMINAL session in which a program runs in the
+foreground, in the background or after Ctrl+Z, ask "End session?" first. Portal asks the daemon
+with `program check`. The daemon looks for a process that the shell started, as the Terminal app of
+macOS does. When it cannot see the processes, the answer is yes. A crashed or lost session closes.
+Without a chosen session, Cmd+W closes the window.
+
+**The next session.** When the chosen session leaves the sidebar, Portal shows the next session
+below it. Without one, it shows the nearest session above it. Without any session, it shows
+"Choose a session, or start a new one."
 
 Haven and the program each keep a different thing.
 
@@ -154,10 +181,11 @@ continued. So Haven follows Claude Code:
 
 Phase 1 has rule 1 only, because Haven does not know the conversation yet. Rules 2 and 3 come in
 phase 3. Haven has no setting for this time. The user changes it in the settings of Claude Code.
-A session without a conversation, such as a plain terminal, leaves after the 30 days.
+A session without a conversation, such as a crashed TERMINAL session that the user did not close,
+leaves after the 30 days.
 
-The setting "Show ended sessions for" only decides how long an ended session stays in the list.
-After that time, a search still finds it, until Haven removes it.
+Haven deletes a TERMINAL session at its end, so these rules apply to a CLAUDE session and to a
+crashed TERMINAL session that the user did not close yet.
 
 **The id of the conversation.** Haven does not set the id. Claude Code has an option for that,
 `--session-id`, and a test showed that it works. It is not used, for three reasons:
@@ -221,7 +249,7 @@ A client opens one control connection:
 | client | `hello` | The version of the messages, the kind of client and its name. |
 | daemon | `welcome` or `refused` | The version, the id and the name of the Haven, or the reason. |
 | client | `watch` | The client wants the state and each change. |
-| daemon | `state` | Each project, each session and the setting "Show ended sessions for". It comes one time after `watch`. |
+| daemon | `state` | Each project and each session. It comes one time after `watch`. |
 | daemon | `project changed`, `session changed`, `removed` | One item with all its fields, or the id of an item that is gone. |
 | client | `add project`, `rename project`, `remove project` | The daemon answers `done` or `failed` with a reason. |
 | client | `start session`, `end session`, `rename session` | Same. |
@@ -229,16 +257,19 @@ A client opens one control connection:
 | client | `appearance request` | The daemon answers `appearance` with the lines of the Ghostty config (see below). |
 | client | `memory request` | The daemon answers `memory` with the memory of each session that runs. |
 | client | `folder request` | The daemon answers `folders` with the folders inside one folder on the Mac with Haven. "Add project" shows them. |
+| client | `close session` | "Close" for a session that crashed or that Haven lost. The daemon answers `done` or `failed`. |
+| client | `program check` | The daemon answers `program checked`: true when a program other than the shell runs in the foreground of a TERMINAL session. |
 
 Each request has a number that the client chooses. The answer has the same number. So the client
 knows which request it answers. Changes can arrive between a request and its answer. A change that
 comes from a request arrives before the answer. `done` gives the id of a new project or a new
 session.
 
-The sessions in `state` are the sessions that run and the ended sessions that Haven keeps. Portal
-uses the setting to decide which ended sessions its list shows. An ended session is not removed: it
-comes as `session changed` with its end time. `removed` is for a removed project and its sessions,
-and for an ended session that Haven deletes after 30 days.
+The sessions in `state` are the sessions that run and the ended sessions that Haven keeps. The
+sidebar shows an ended session only while it waits for "Close". An ended session that Haven keeps
+comes as `session changed` with its end time. `removed` is for a TERMINAL session that Haven
+deletes at its end or at its close, for a removed project and its sessions, and for an ended
+session that Haven deletes after 30 days.
 
 `remove project` ends the sessions of that project. Portal asks the user first, and a second time
 when a session is active.

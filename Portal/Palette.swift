@@ -34,7 +34,8 @@ enum Palette {
 }
 
 // Phase 1 has two states: the session runs, or it ended. A running session has the gray dot with
-// a prompt. An end with an error has the red dot with a cross. A normal end has the ring.
+// a prompt. A crash, and a session that Haven lost, have the red dot with a cross. A normal end has
+// the ring.
 struct StateIcon: View {
     let session: SessionSummary
 
@@ -44,7 +45,7 @@ struct StateIcon: View {
                 Circle().fill(Palette.idle).frame(width: 14, height: 14)
                 Mark(lines: Mark.prompt).stroke(.white, style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
                     .frame(width: 14, height: 14)
-            } else if session.endedWithError {
+            } else if session.stoppedUnexpectedly {
                 Circle().fill(Palette.error).frame(width: 14, height: 14)
                 Mark(lines: Mark.cross).stroke(.white, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
                     .frame(width: 14, height: 14)
@@ -88,6 +89,9 @@ struct StateBadge: View {
         guard session.isEnded else {
             return nil
         }
+        if session.wasLost {
+            return "Lost"
+        }
         return session.endedWithError ? "Ended with an error" : "Ended"
     }
 
@@ -97,12 +101,12 @@ struct StateBadge: View {
                 StateIcon(session: session)
                 Text(label)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(session.endedWithError ? Palette.errorText : .secondary)
+                    .foregroundStyle(session.stoppedUnexpectedly ? Palette.errorText : .secondary)
             }
             .padding(.leading, 4)
             .padding(.trailing, 10)
             .padding(.vertical, 3)
-            .background(session.endedWithError ? Palette.error.opacity(0.15) : Palette.neutralFill, in: Capsule())
+            .background(session.stoppedUnexpectedly ? Palette.error.opacity(0.15) : Palette.neutralFill, in: Capsule())
         }
     }
 }

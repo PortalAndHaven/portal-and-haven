@@ -25,14 +25,13 @@ enum StateError: Error, Equatable, CustomStringConvertible {
 // Everything that the daemon keeps between two starts, except the ended sessions. The order of
 // the projects is the order in the list.
 struct HavenState: Codable, Equatable {
-    static let currentVersion = 1
+    static let currentVersion = 2
     static let homeFolderName = "Home folder"
 
     var version = currentVersion
     var haven: HavenInfo
     var projects: [Project]
     var sessions: [StoredSession] = []
-    var showEndedSessionsFor = EndedSessionTime.oneDay
 
     init(havenName: String, homeFolder: String) {
         haven = HavenInfo(id: UUID(), name: havenName)

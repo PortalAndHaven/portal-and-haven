@@ -17,7 +17,8 @@ enum HavenChange: Equatable, Sendable {
     case projectRemoved(UUID)
     // A new session, or a session with new stored data or new live data.
     case sessionChanged(SessionID)
-    // The session left the state and went to the history. This is its line in the history.
+    // The session left the state and went to the history, or its line in the history changed. This
+    // is its line in the history.
     case sessionEnded(StoredSession)
     // These sessions are gone from the state and from the history.
     case sessionsRemoved([SessionID])
