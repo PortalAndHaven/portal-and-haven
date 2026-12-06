@@ -1,0 +1,125 @@
+import Foundation
+import HavenCore
+import HavenLink
+
+enum StateError: Error, Equatable, CustomStringConvertible {
+    case emptyName
+    case folderNotFound(String)
+    case projectNotFound
+    case homeFolderStays
+    case sessionNotFound
+
+    var description: String {
+        switch self {
+        case .emptyName: "A project needs a name."
+        case .folderNotFound(let folder): "The folder \(folder) does not exist."
+        case .projectNotFound: "This project does not exist anymore."
+        case .homeFolderStays: "The project for the home folder cannot be removed."
+        case .sessionNotFound: "This session does not exist anymore."
+        }
+    }
+}
+
+// Everything that the daemon keeps between two starts, except the ended sessions. The order of
+// the projects is the order in the list.
+struct HavenState: Codable, Equatable {
+    static let currentVersion = 1
+    static let homeFolderName = "Home folder"
+
+    var version = currentVersion
+    var haven: HavenInfo
+    var projects: [Project]
+    var sessions: [StoredSession] = []
+    var showEndedSessionsFor = EndedSessionTime.oneDay
+
+    init(havenName: String, homeFolder: String) {
+        haven = HavenInfo(id: UUID(), name: havenName)
+        projects = [Project(id: UUID(), name: Self.homeFolderName, folder: Self.clean(homeFolder), isHomeFolder: true)]
+    }
+
+    var homeFolderProject: Project {
+        projects.first { $0.isHomeFolder } ?? projects[0]
+    }
+
+    // MARK: - Projects
+
+    @discardableResult
+    mutating func addProject(name: String, folder: String, folderExists: (String) -> Bool = HavenState.isFolder) throws -> Project {
+        let name = try Self.checked(name)
+        let folder = Self.clean(folder)
+        guard folderExists(folder) else {
+            throw StateError.folderNotFound(folder)
+        }
+
+        let project = Project(id: UUID(), name: name, folder: folder)
+        projects.append(project)
+        return project
+    }
+
+    mutating func renameProject(_ id: UUID, to name: String) throws {
+        let name = try Self.checked(name)
+        guard let index = projects.firstIndex(where: { $0.id == id }) else {
+            throw StateError.projectNotFound
+        }
+        projects[index].name = name
+    }
+
+    // Gives the sessions of the project. The caller ends them, because a removed project must not
+    // keep a session.
+    mutating func removeProject(_ id: UUID) throws -> [StoredSession] {
+        guard let project = projects.first(where: { $0.id == id }) else {
+            throw StateError.projectNotFound
+        }
+        guard !project.isHomeFolder else {
+            throw StateError.homeFolderStays
+        }
+
+        projects.removeAll { $0.id == id }
+        return sessions.filter { $0.project == id }
+    }
+
+    // A session from the haven tool goes to the project with the deepest folder that contains the
+    // folder of the session. When no project fits, it goes to the project for the home folder.
+    // Two projects can have the same folder. Then the first of them in the list gets the session.
+    func project(forFolder folder: String) -> Project {
+        let folder = Self.clean(folder)
+        let fits = projects.filter { folder == $0.folder || folder.hasPrefix($0.folder == "/" ? "/" : "\($0.folder)/") }
+        return fits.max { $0.folder.count < $1.folder.count } ?? homeFolderProject
+    }
+
+    // MARK: - Sessions
+
+    mutating func addSession(_ session: StoredSession) {
+        sessions.removeAll { $0.id == session.id }
+        sessions.append(session)
+    }
+
+    mutating func changeSession(_ id: SessionID, _ change: (inout StoredSession) -> Void) throws {
+        guard let index = sessions.firstIndex(where: { $0.id == id }) else {
+            throw StateError.sessionNotFound
+        }
+        change(&sessions[index])
+    }
+
+    // MARK: - Checks
+
+    private static func checked(_ name: String) throws -> String {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            throw StateError.emptyName
+        }
+        return name
+    }
+
+    // One form for each folder, so two ways to write the same folder are equal: no link in the
+    // path, no dots and no slash at the end.
+    static func clean(_ folder: String) -> String {
+        let path = URL(filePath: folder, directoryHint: .isDirectory).resolvingSymlinksInPath().standardizedFileURL.path(percentEncoded: false)
+        return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+    }
+
+    static func isFolder(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+}
