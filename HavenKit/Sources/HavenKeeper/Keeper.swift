@@ -102,6 +102,9 @@ package final class Keeper {
     private func finish() {
         readProgramOutput(reads: Limits.lastReads)
         tellWatchers()
+        // A client that gets `program exit` must not find the session in the list anymore. So the
+        // socket goes before that message.
+        removeSocket()
 
         if let programExit {
             for client in clients where !client.isClosed && client.stage != .leaving && client.stage != .greeting {
@@ -139,11 +142,16 @@ package final class Keeper {
         }
         clients.removeAll()
         program?.closeMaster()
-        if listener >= 0 {
-            Descriptor.close(listener)
-            listener = -1
-            unlink(paths.socket(for: options.id).path(percentEncoded: false))
+        removeSocket()
+    }
+
+    private func removeSocket() {
+        guard listener >= 0 else {
+            return
         }
+        Descriptor.close(listener)
+        listener = -1
+        unlink(paths.socket(for: options.id).path(percentEncoded: false))
     }
 
     private func reportStatus(_ line: String) {
