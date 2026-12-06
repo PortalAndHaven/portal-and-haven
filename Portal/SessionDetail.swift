@@ -1,0 +1,220 @@
+import HavenClient
+import HavenLink
+import SwiftUI
+
+// The session that the user chose: its terminal, and for an ended session the panel below it.
+struct SessionDetail: View {
+    @Environment(PortalModel.self) private var model
+    let session: SessionSummary
+
+    // A session that ended before this view opened has no screen. Haven does not keep the text of
+    // a terminal.
+    @State private var hasScreen: Bool
+    // One more for each new terminal view of the session. A new view connects again.
+    @State private var paneNumber = 0
+    // Why the terminal view has no connection, while the session still runs.
+    @State private var streamProblem: String?
+
+    init(session: SessionSummary) {
+        self.session = session
+        _hasScreen = State(initialValue: !session.isEnded)
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if !model.isConnected {
+                ConnectionBanner(havenName: model.havenName)
+            }
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 10).fill(.black)
+                if hasScreen {
+                    TerminalPane(
+                        session: session.id,
+                        configFile: model.engineConfig,
+                        onSize: { model.lastTerminalSize = $0 },
+                        onEnd: ended
+                    )
+                    .id(paneNumber)
+                    .padding(4)
+                }
+                if let streamProblem, !session.isEnded, model.isConnected {
+                    StreamProblem(reason: streamProblem) {
+                        openAgain()
+                    }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            // After a lost connection to Haven, and with a new config for the engine, the view
+            // connects again. The last screen of an ended session stays.
+            .onChange(of: model.connectionCount) {
+                openAgain()
+            }
+            .onChange(of: model.engineConfig) {
+                openAgain()
+            }
+
+            if session.isEnded {
+                EndedPanel(session: session, hasScreen: hasScreen)
+            }
+        }
+        .padding([.horizontal, .bottom], 8)
+        .navigationTitle(session.displayName)
+        .navigationSubtitle(model.projectName(of: session))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                if !model.isConnected {
+                    Text("Offline")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Palette.neutralFill, in: Capsule())
+                } else {
+                    StateBadge(session: session)
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    SessionMenuItems(session: session)
+                } label: {
+                    Label("Session", systemImage: "ellipsis")
+                }
+                .menuIndicator(.hidden)
+                .help("Session")
+            }
+        }
+    }
+
+    private func openAgain() {
+        guard !session.isEnded else {
+            return
+        }
+        streamProblem = nil
+        paneNumber += 1
+    }
+
+    // The end of the program shows in the panel below the terminal. Each other end leaves the view
+    // without a connection while the session continues.
+    private func ended(_ end: SessionStream.End) {
+        switch end {
+        case .programEnded:
+            streamProblem = nil
+        case .detached:
+            streamProblem = "Another program closed this view of the session. The session continues."
+        case .refused(let reason):
+            streamProblem = reason
+        case .connectionLost:
+            streamProblem = "The connection to the session closed. The session continues."
+        }
+    }
+}
+
+private struct StreamProblem: View {
+    let reason: String
+    let openAgain: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(reason)
+                .multilineTextAlignment(.center)
+            Button("Open again", action: openAgain)
+                .buttonStyle(.borderedProminent)
+        }
+        .padding(20)
+        .frame(maxWidth: 420)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+private struct ConnectionBanner: View {
+    let havenName: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+            Text("Portal lost the connection to \(havenName). It tries again every 2 seconds.")
+            Spacer()
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(Palette.warningText)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(Palette.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+private struct EndedPanel: View {
+    @Environment(PortalModel.self) private var model
+    let session: SessionSummary
+    let hasScreen: Bool
+
+    private var title: String {
+        session.endedWithError ? "Session ended with an error" : "Session ended"
+    }
+
+    private var detail: String {
+        let program = session.programName
+        let screen = hasScreen ? " The last screen stays visible." : ""
+        if let code = session.exitCode, session.endedWithError {
+            return "\(program) stopped with exit code \(code).\(screen)"
+        }
+        if let signal = session.exitSignal, session.endedWithError {
+            return "\(program) stopped with signal \(signal).\(screen)"
+        }
+        return "\(program) stopped.\(screen)"
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            StateIcon(session: session)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                Text(detail)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Close") {
+                model.selection = nil
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(session.endedWithError ? Palette.error.opacity(0.1) : Palette.neutralFill, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+// The main area without a chosen session.
+struct EmptyDetail: View {
+    @Environment(PortalModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 12) {
+            switch model.status {
+            case .connecting:
+                ProgressView()
+                Text("Portal connects to Haven.")
+                    .foregroundStyle(.secondary)
+            case .offline(let reason):
+                Image(systemName: "bolt.horizontal.circle")
+                    .font(.system(size: 32))
+                    .foregroundStyle(.secondary)
+                Text("Portal has no connection to Haven.")
+                    .font(.headline)
+                Text("\(reason) Portal tries again every 2 seconds.")
+                    .foregroundStyle(.secondary)
+            case .connected:
+                Text("Choose a session, or start a new one.")
+                    .foregroundStyle(.secondary)
+                Button("New session…") {
+                    model.sheet = .newSession(project: nil)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle(model.havenName)
+    }
+}

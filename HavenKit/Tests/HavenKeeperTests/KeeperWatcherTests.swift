@@ -57,7 +57,7 @@ struct KeeperWatcherTests {
         try terminal.type("\r")
 
         #expect(watcher.wait { watcher.connectionClosed })
-        #expect(watcher.programExit == ProgramExit(code: 3, signal: nil))
+        #expect(watcher.programExit == ProgramExit(code: 3, signal: nil, requested: false))
         #expect(session.waitUntilGone())
     }
 

@@ -170,7 +170,7 @@ struct KeeperSessionTests {
         try terminal.type("\r")
 
         #expect(terminal.wait { terminal.programExit != nil })
-        #expect(terminal.programExit == ProgramExit(code: 3, signal: nil))
+        #expect(terminal.programExit == ProgramExit(code: 3, signal: nil, requested: false))
         #expect(session.waitUntilGone())
     }
 
@@ -184,6 +184,7 @@ struct KeeperSessionTests {
 
         #expect(terminal.wait { terminal.programExit != nil })
         #expect(terminal.programExit?.signal == SIGHUP)
+        #expect(terminal.programExit?.requested == true)
         #expect(session.waitUntilGone())
     }
 
@@ -197,6 +198,7 @@ struct KeeperSessionTests {
 
         #expect(terminal.wait(seconds: 15) { terminal.programExit != nil })
         #expect(terminal.programExit?.signal == SIGKILL)
+        #expect(terminal.programExit?.requested == true)
     }
 
     @Test func aDetachPutsTheTerminalBackAndKeepsTheSession() throws {

@@ -1,0 +1,244 @@
+import Darwin
+import Foundation
+import HavenCore
+import HavenLink
+import HavenWire
+
+public enum HavenRequestError: Error, Equatable, LocalizedError {
+    // Haven did the request and it did not work.
+    case failed(String)
+    // Haven did not get the request, or the connection closed before the answer.
+    case offline
+
+    public var errorDescription: String? {
+        switch self {
+        case .failed(let reason): reason
+        case .offline: "Portal has no connection to Haven at the moment."
+        }
+    }
+}
+
+// The control connection of Portal to Haven. It follows the projects and the sessions, and it
+// sends the requests of the user. When Haven stops, it connects again by itself.
+//
+// All work is on one queue. The callbacks come on that queue.
+public final class HavenConnection: @unchecked Sendable {
+    public enum Status: Equatable, Sendable {
+        case connecting
+        case connected(HavenInfo)
+        case offline(String)
+    }
+
+    public var onStatus: @Sendable (Status) -> Void = { _ in }
+    public var onChange: @Sendable (HavenSnapshot) -> Void = { _ in }
+
+    private typealias Answer = @Sendable (Result<LinkMessage, HavenRequestError>) -> Void
+
+    private let socket: URL
+    private let hello: LinkHello
+    private let retryDelay: TimeInterval
+    private let queue = DispatchQueue(label: "haven.connection")
+    private var connection: DaemonConnection?
+    private var readSource: DispatchSourceRead?
+    private var snapshot = HavenSnapshot()
+    private var lastRequest = 0
+    private var waiting: [Int: Answer] = [:]
+    private var isStarted = false
+    private var status: Status?
+
+    public init(socket: URL = DaemonConnection.standardSocket, client: ClientApp, name: String, retryDelay: TimeInterval = 2) {
+        self.socket = socket
+        hello = LinkHello(client: client, name: name)
+        self.retryDelay = retryDelay
+    }
+
+    public func start() {
+        queue.async { [self] in
+            guard !isStarted else {
+                return
+            }
+            isStarted = true
+            connect()
+        }
+    }
+
+    public func stop() {
+        queue.sync {
+            isStarted = false
+            status = nil
+            disconnect()
+        }
+    }
+
+    // Sends a request with a new number. The answer is `done`, `memory`, `appearance` or `folders`.
+    // A `failed` answer throws its reason.
+    public func perform(_ request: @escaping @Sendable (Int) -> LinkMessage) async throws -> LinkMessage {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.async { [self] in
+                guard let connection else {
+                    continuation.resume(throwing: HavenRequestError.offline)
+                    return
+                }
+                lastRequest += 1
+                let number = lastRequest
+                waiting[number] = { continuation.resume(with: $0) }
+                do {
+                    try connection.send(request(number))
+                } catch {
+                    waiting[number] = nil
+                    continuation.resume(throwing: HavenRequestError.offline)
+                }
+            }
+        }
+    }
+
+    // MARK: - The connection
+
+    private func connect() {
+        guard isStarted, connection == nil else {
+            return
+        }
+        // A new try after a lost connection keeps the status offline until it works.
+        if status == nil {
+            report(.connecting)
+        }
+
+        do {
+            let opened = try DaemonConnection.open(socket: socket, hello: hello)
+            try opened.send(.watch)
+            connection = opened
+
+            let source = DispatchSource.makeReadSource(fileDescriptor: opened.descriptor, queue: queue)
+            source.setEventHandler { [self] in
+                do {
+                    handle(try opened.receiveAvailable())
+                } catch {
+                    lose("Haven closed the connection.")
+                }
+            }
+            source.resume()
+            readSource = source
+
+            report(.connected(opened.haven))
+            handle(try opened.takeBufferedMessages())
+        } catch let error as SystemError where error.code == ENOENT || error.code == ECONNREFUSED {
+            lose("Haven does not run.")
+        } catch {
+            lose("\(error)")
+        }
+    }
+
+    private func lose(_ reason: String) {
+        disconnect()
+        guard isStarted else {
+            return
+        }
+        report(.offline(reason))
+        queue.asyncAfter(deadline: .now() + retryDelay) { [self] in
+            connect()
+        }
+    }
+
+    private func report(_ newStatus: Status) {
+        guard newStatus != status else {
+            return
+        }
+        status = newStatus
+        onStatus(newStatus)
+    }
+
+    private func disconnect() {
+        readSource?.cancel()
+        readSource = nil
+        connection = nil
+
+        let answers = waiting.values
+        waiting.removeAll()
+        for answer in answers {
+            answer(.failure(.offline))
+        }
+    }
+
+    private func handle(_ messages: [LinkMessage]) {
+        var changed = false
+        for message in messages {
+            switch message {
+            case .done(let done):
+                waiting.removeValue(forKey: done.request)?(.success(message))
+            case .memory(let memory):
+                waiting.removeValue(forKey: memory.request)?(.success(message))
+            case .appearance(let appearance):
+                waiting.removeValue(forKey: appearance.request)?(.success(message))
+            case .folders(let folders):
+                waiting.removeValue(forKey: folders.request)?(.success(message))
+            case .failed(let failure):
+                waiting.removeValue(forKey: failure.request)?(.failure(.failed(failure.reason)))
+            default:
+                changed = snapshot.apply(message) || changed
+            }
+        }
+        if changed {
+            onChange(snapshot)
+        }
+    }
+}
+
+// The requests of Portal, with the answer that each one gives.
+extension HavenConnection {
+    public func addProject(name: String, folder: String) async throws -> UUID? {
+        try await done { .addProject(AddProject(request: $0, name: name, folder: folder)) }.project
+    }
+
+    public func renameProject(_ project: UUID, to name: String) async throws {
+        _ = try await done { .renameProject(RenameProject(request: $0, project: project, name: name)) }
+    }
+
+    public func removeProject(_ project: UUID) async throws {
+        _ = try await done { .removeProject(RemoveProject(request: $0, project: project)) }
+    }
+
+    public func startSession(in project: UUID, program: SessionProgram, size: TerminalSize) async throws -> SessionID? {
+        try await done { .startSession(StartSession(request: $0, project: project, program: program, size: size)) }.session
+    }
+
+    public func endSession(_ session: SessionID) async throws {
+        _ = try await done { .endSession(EndSession(request: $0, session: session)) }
+    }
+
+    public func renameSession(_ session: SessionID, to name: String) async throws {
+        _ = try await done { .renameSession(RenameSession(request: $0, session: session, name: name)) }
+    }
+
+    public func allowNameChange(of session: SessionID, _ allowed: Bool) async throws {
+        _ = try await done { .allowNameChange(AllowNameChange(request: $0, session: session, allowed: allowed)) }
+    }
+
+    public func appearance() async throws -> [String] {
+        guard case .appearance(let appearance) = try await perform({ .appearanceRequest(AppearanceRequest(request: $0)) }) else {
+            throw HavenRequestError.failed("Haven gave a different answer.")
+        }
+        return appearance.lines
+    }
+
+    // The folders inside a folder on the Mac with Haven. Without a path, the home folder of the user.
+    public func folders(in path: String? = nil) async throws -> LinkFolders {
+        guard case .folders(let folders) = try await perform({ .folderRequest(FolderRequest(request: $0, path: path)) }) else {
+            throw HavenRequestError.failed("Haven gave a different answer.")
+        }
+        return folders
+    }
+
+    public func memory() async throws -> [SessionMemory] {
+        guard case .memory(let memory) = try await perform({ .memoryRequest(MemoryRequest(request: $0)) }) else {
+            throw HavenRequestError.failed("Haven gave a different answer.")
+        }
+        return memory.sessions
+    }
+
+    private func done(_ request: @escaping @Sendable (Int) -> LinkMessage) async throws -> LinkDone {
+        guard case .done(let done) = try await perform(request) else {
+            throw HavenRequestError.failed("Haven gave a different answer.")
+        }
+        return done
+    }
+}

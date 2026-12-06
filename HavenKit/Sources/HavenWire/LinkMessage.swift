@@ -21,6 +21,8 @@ public enum LinkMessage: Equatable, Sendable {
     case allowNameChange(AllowNameChange)
     case memoryRequest(MemoryRequest)
     case openSession(OpenSession)
+    case appearanceRequest(AppearanceRequest)
+    case folderRequest(FolderRequest)
 
     // From the daemon.
     case welcome(LinkWelcome)
@@ -33,6 +35,8 @@ public enum LinkMessage: Equatable, Sendable {
     case failed(LinkFailure)
     case memory(LinkMemory)
     case sessionOpened
+    case appearance(LinkAppearance)
+    case folders(LinkFolders)
 }
 
 public enum LinkProtocol {
@@ -53,6 +57,8 @@ enum LinkType: UInt8 {
     case allowNameChange = 136
     case memoryRequest = 137
     case openSession = 138
+    case appearanceRequest = 139
+    case folderRequest = 140
 
     case welcome = 192
     case refused = 193
@@ -64,6 +70,8 @@ enum LinkType: UInt8 {
     case failed = 199
     case memory = 200
     case sessionOpened = 201
+    case appearance = 202
+    case folders = 203
 }
 
 public enum LinkFrame {
@@ -80,6 +88,8 @@ public enum LinkFrame {
         case .allowNameChange(let request): frame(.allowNameChange, request)
         case .memoryRequest(let request): frame(.memoryRequest, request)
         case .openSession(let request): frame(.openSession, request)
+        case .appearanceRequest(let request): frame(.appearanceRequest, request)
+        case .folderRequest(let request): frame(.folderRequest, request)
         case .welcome(let welcome): frame(.welcome, welcome)
         case .refused(let refusal): frame(.refused, refusal)
         case .state(let state): frame(.state, state)
@@ -90,6 +100,8 @@ public enum LinkFrame {
         case .failed(let failure): frame(.failed, failure)
         case .memory(let memory): frame(.memory, memory)
         case .sessionOpened: WireFrame.frame(type: LinkType.sessionOpened.rawValue, [])
+        case .appearance(let appearance): frame(.appearance, appearance)
+        case .folders(let folders): frame(.folders, folders)
         }
     }
 
@@ -110,6 +122,8 @@ public enum LinkFrame {
         case .allowNameChange: return .allowNameChange(try WireFrame.value(type, payload))
         case .memoryRequest: return .memoryRequest(try WireFrame.value(type, payload))
         case .openSession: return .openSession(try WireFrame.value(type, payload))
+        case .appearanceRequest: return .appearanceRequest(try WireFrame.value(type, payload))
+        case .folderRequest: return .folderRequest(try WireFrame.value(type, payload))
         case .welcome: return .welcome(try WireFrame.value(type, payload))
         case .refused: return .refused(try WireFrame.value(type, payload))
         case .state: return .state(try WireFrame.value(type, payload))
@@ -120,6 +134,8 @@ public enum LinkFrame {
         case .failed: return .failed(try WireFrame.value(type, payload))
         case .memory: return .memory(try WireFrame.value(type, payload))
         case .sessionOpened: return .sessionOpened
+        case .appearance: return .appearance(try WireFrame.value(type, payload))
+        case .folders: return .folders(try WireFrame.value(type, payload))
         }
     }
 

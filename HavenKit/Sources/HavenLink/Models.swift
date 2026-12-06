@@ -51,7 +51,13 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
     public var programCanChangeTheName: Bool
     public var startedAt: Date
     public var endedAt: Date?
+    // The exit code of the program, or the signal that stopped it. Both are nil when Haven did not
+    // see the end, for example after a restart of the Mac.
     public var exitCode: Int32?
+    public var exitSignal: Int32?
+    // True when the program ended because the user or Haven asked for it. Nil when the keeper or
+    // the daemon is of an older version, which does not report it.
+    public var endedOnRequest: Bool?
     // The number of windows that show the session. Nil for an ended session, and while Haven has
     // no connection to the session.
     public var windows: Int?
@@ -68,6 +74,8 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         startedAt: Date,
         endedAt: Date?,
         exitCode: Int32?,
+        exitSignal: Int32? = nil,
+        endedOnRequest: Bool? = nil,
         windows: Int?
     ) {
         self.id = id
@@ -81,11 +89,38 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         self.startedAt = startedAt
         self.endedAt = endedAt
         self.exitCode = exitCode
+        self.exitSignal = exitSignal
+        self.endedOnRequest = endedOnRequest
         self.windows = windows
     }
 
     public var isEnded: Bool {
         endedAt != nil
+    }
+
+    // Haven and the haven tool end a program with one of these signals. Such an end is no error.
+    private static let signalsOfAnEnd: Set<Int32> = [SIGHUP, SIGINT, SIGTERM, SIGKILL]
+
+    // An end on request is no error, whatever code the program gives then. Without a request, each
+    // signal and each exit code other than 0 is an error, for example when macOS stops a program.
+    //
+    // An older keeper does not report the request. Then a signal that Haven sends counts as a normal
+    // end. A shell such as zsh catches a signal and exits with 128 plus the number of the signal.
+    // That code means the same as the signal.
+    public var endedWithError: Bool {
+        guard isEnded else {
+            return false
+        }
+        if let endedOnRequest {
+            return !endedOnRequest && (exitSignal != nil || (exitCode ?? 0) != 0)
+        }
+        if let exitSignal {
+            return !Self.signalsOfAnEnd.contains(exitSignal)
+        }
+        guard let exitCode, exitCode != 0 else {
+            return false
+        }
+        return !Self.signalsOfAnEnd.contains(exitCode - 128)
     }
 }
 

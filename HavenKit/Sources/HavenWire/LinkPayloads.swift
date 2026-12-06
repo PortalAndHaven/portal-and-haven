@@ -201,6 +201,54 @@ public struct MemoryRequest: Codable, Equatable, Sendable {
     }
 }
 
+public struct AppearanceRequest: Codable, Equatable, Sendable {
+    public var request: Int
+
+    public init(request: Int) {
+        self.request = request
+    }
+}
+
+// The lines of the Ghostty config of the user for the engine of Portal: the font, the colors, the
+// cursor and the settings for the keyboard and the mouse. The lines of the theme come first.
+public struct LinkAppearance: Codable, Equatable, Sendable {
+    public var request: Int
+    public var lines: [String]
+
+    public init(request: Int, lines: [String]) {
+        self.request = request
+        self.lines = lines
+    }
+}
+
+// The folders inside one folder on the Mac with Haven, for "Add project". Without a path, the
+// folder is the home folder of the user.
+public struct FolderRequest: Codable, Equatable, Sendable {
+    public var request: Int
+    public var path: String?
+
+    public init(request: Int, path: String? = nil) {
+        self.request = request
+        self.path = path
+    }
+}
+
+public struct LinkFolders: Codable, Equatable, Sendable {
+    public var request: Int
+    // The folder in its clean form, without a link and without a slash at the end.
+    public var path: String
+    public var home: String
+    // The names of the folders inside it, without the hidden folders.
+    public var folders: [String]
+
+    public init(request: Int, path: String, home: String, folders: [String]) {
+        self.request = request
+        self.path = path
+        self.home = home
+        self.folders = folders
+    }
+}
+
 // The first and only message of a client on a session connection.
 public struct OpenSession: Codable, Equatable, Sendable {
     public var version: UInt16

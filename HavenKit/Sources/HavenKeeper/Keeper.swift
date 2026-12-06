@@ -259,9 +259,10 @@ package final class Keeper {
         }
 
         let terminatingSignal = status & 0x7F
+        let requested = endRequestedAt != nil
         programExit = terminatingSignal == 0
-            ? ProgramExit(code: (status >> 8) & 0xFF, signal: nil)
-            : ProgramExit(code: nil, signal: terminatingSignal)
+            ? ProgramExit(code: (status >> 8) & 0xFF, signal: nil, requested: requested)
+            : ProgramExit(code: nil, signal: terminatingSignal, requested: requested)
     }
 
     private func requestEnd() {

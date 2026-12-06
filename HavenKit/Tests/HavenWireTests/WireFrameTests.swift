@@ -35,6 +35,7 @@ struct WireFrameTests {
         .output([0x00, 0xFF, 0x1B, 0x5B]),
         .programExit(ProgramExit(code: 3, signal: nil)),
         .programExit(ProgramExit(code: nil, signal: 9)),
+        .programExit(ProgramExit(code: 1, signal: nil, requested: true)),
         .info(info),
         .detached,
         .refused("The version is too old."),
@@ -118,6 +119,14 @@ struct WireFrameTests {
         #expect(throws: WireError.badPayload(1)) {
             _ = try decoder.next()
         }
+    }
+
+    @Test func theEndOfAnOlderKeeperCanBeRead() throws {
+        var decoder = WireDecoder()
+        let json = Array("{\"code\":0,\"signal\":2}".utf8)
+        decoder.append([66, UInt8(json.count), 0, 0, 0] + json)
+
+        #expect(try decoder.next() == .programExit(ProgramExit(code: 0, signal: 2)))
     }
 
     @Test func theExitCodeFollowsTheShell() {

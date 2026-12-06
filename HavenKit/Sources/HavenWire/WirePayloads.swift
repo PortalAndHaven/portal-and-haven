@@ -101,10 +101,14 @@ package struct Welcome: Codable, Equatable, Sendable {
 package struct ProgramExit: Codable, Equatable, Sendable {
     package var code: Int32?
     package var signal: Int32?
+    // True when the program ended after a request to end it, from Haven or from `haven end`. False
+    // when the program ended by itself. A keeper of an older version does not send it.
+    package var requested: Bool?
 
-    package init(code: Int32?, signal: Int32?) {
+    package init(code: Int32?, signal: Int32?, requested: Bool? = nil) {
         self.code = code
         self.signal = signal
+        self.requested = requested
     }
 
     // The exit code that a shell gives for the same end of a program.

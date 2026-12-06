@@ -63,7 +63,7 @@ public enum DaemonTool {
         )
         // The socket for the clients opens after the engine found the keepers. So the first
         // client gets each session that runs.
-        let server = try LinkServer(engine: engine, paths: paths, check: .ofThisProgram(), log: report)
+        let server = try LinkServer(engine: engine, paths: paths, check: .ofThisProgram(), appearance: .standard(), log: report)
         defer { server.stop() }
 
         let clock = ContinuousClock()

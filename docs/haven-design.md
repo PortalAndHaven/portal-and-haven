@@ -226,8 +226,9 @@ A client opens one control connection:
 | client | `add project`, `rename project`, `remove project` | The daemon answers `done` or `failed` with a reason. |
 | client | `start session`, `end session`, `rename session` | Same. |
 | client | `allow name change` | The switch "Allow the session to change its name". Same answer. |
-| client | `appearance request` | The daemon answers with the colors and the font (see below). Step 6. |
+| client | `appearance request` | The daemon answers `appearance` with the lines of the Ghostty config (see below). |
 | client | `memory request` | The daemon answers `memory` with the memory of each session that runs. |
+| client | `folder request` | The daemon answers `folders` with the folders inside one folder on the Mac with Haven. "Add project" shows them. |
 
 Each request has a number that the client chooses. The answer has the same number. So the client
 knows which request it answers. Changes can arrive between a request and its answer. A change that
@@ -266,8 +267,19 @@ session that Portal shows then draws its screen again. The session itself contin
 
 The Ghostty config of the user is on the Mac with Haven. Portal can run on a different device. So
 the daemon reads the config and sends Portal the lines about the look: the font, the theme, the
-colors and the cursor. This is the same for Portal on the same Mac. Portal gives these lines to its engine. A theme with a name comes from the
-list of themes that Portal has built in. A theme file of the user comes with the lines.
+colors and the cursor. This is the same for Portal on the same Mac. Portal gives these lines to its
+engine and keeps the last lines for a start without Haven.
+
+The daemon also sends three settings that change how the keyboard and the mouse work in the
+terminal: `macos-option-as-alt`, `copy-on-select` and `mouse-hide-while-typing`. Without the first
+one, an Alt key in Portal does not work as in the terminal of the user. The window settings and the
+key bindings of the user stay out.
+
+The theme is a file of Ghostty or of another app with the engine of Ghostty, such as Macterm. The
+daemon sends the lines of that file in place of the name. So Portal needs no list of themes. The
+lines of the theme come first, because a line of the user wins over a line of the theme. A pair of
+themes for light and dark gives the dark theme, because the terminal of Portal is dark in each
+design.
 
 Portal sets the key bindings of its engine itself. The engine otherwise takes keys such as Cmd+Q
 and Cmd+W for actions of the Ghostty app.

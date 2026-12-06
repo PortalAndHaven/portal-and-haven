@@ -117,7 +117,7 @@ number. Portal will use the same messages in a later phase.
 | keeper | `output` | bytes for the terminal of the client, only for a terminal client |
 | keeper | `info` | the data of the session, as the answer to `info request` or for a watcher after a change |
 | keeper | `detached` | the client must leave, the session continues |
-| keeper | `program exit` | the program stopped, with its exit code or its signal |
+| keeper | `program exit` | the program stopped, with its exit code or its signal, and whether a client asked for the end |
 
 There are three kinds of client:
 

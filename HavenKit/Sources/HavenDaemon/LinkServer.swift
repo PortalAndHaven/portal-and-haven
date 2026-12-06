@@ -29,6 +29,7 @@ final class LinkServer {
     private let engine: HavenEngine
     private let paths: HavenPaths
     private let check: ClientCheck
+    private let appearance: GhosttyAppearance
     private let log: (String) -> Void
     private var listener: Int32
     // The file of the socket of this daemon. A different daemon can put its own socket at the same path.
@@ -41,10 +42,11 @@ final class LinkServer {
     private var polled: [Polled] = []
     private var buffer = [UInt8](repeating: 0, count: Limits.readBufferSize)
 
-    init(engine: HavenEngine, paths: HavenPaths, check: ClientCheck, log: @escaping (String) -> Void) throws {
+    init(engine: HavenEngine, paths: HavenPaths, check: ClientCheck, appearance: GhosttyAppearance, log: @escaping (String) -> Void) throws {
         self.engine = engine
         self.paths = paths
         self.check = check
+        self.appearance = appearance
         self.log = log
         // After a restart of the daemon, Portal connects each window again at the same moment.
         // macOS refuses a connection when more connections wait than the backlog permits.
@@ -328,6 +330,10 @@ final class LinkServer {
             }
         case (.control, .memoryRequest(let request)):
             client.send(.memory(LinkMemory(request: request.request, sessions: memory())))
+        case (.control, .appearanceRequest(let request)):
+            client.send(.appearance(LinkAppearance(request: request.request, lines: appearance.lines())))
+        case (.control, .folderRequest(let request)):
+            client.send(folders(request))
         default:
             // The client does not follow the order of the messages. Nothing that it sends next can
             // be trusted. So the connection ends.
@@ -393,6 +399,26 @@ final class LinkServer {
         let running = engine.sessions().map(SessionSummary.init)
         let ended = engine.endedSessions().map { SessionSummary($0, live: nil) }
         return LinkState(projects: engine.state.projects, sessions: running + ended, showEndedSessionsFor: engine.state.showEndedSessionsFor)
+    }
+
+    // The folders that a client can choose for a new project. A hidden folder and an app are left
+    // out. The list never looks inside a folder of the list. macOS asks the user for permission
+    // when a program looks inside a folder such as Documents.
+    private func folders(_ request: FolderRequest) -> LinkMessage {
+        let home = engine.state.homeFolderProject.folder
+        let path = HavenState.clean(request.path ?? home)
+        guard HavenState.isFolder(path) else {
+            return .failed(LinkFailure(request: request.request, reason: StateError.folderNotFound(path).description))
+        }
+        guard let items = try? FileManager.default.contentsOfDirectory(at: URL(filePath: path, directoryHint: .isDirectory), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else {
+            return .failed(LinkFailure(request: request.request, reason: StateError.folderNotReadable(path).description))
+        }
+
+        let names = items
+            .filter { $0.pathExtension != "app" && HavenState.isFolder($0.path(percentEncoded: false)) }
+            .map(\.lastPathComponent)
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        return .folders(LinkFolders(request: request.request, path: path, home: home, folders: names))
     }
 
     private func memory() -> [SessionMemory] {
@@ -467,7 +493,9 @@ extension SessionSummary {
             programCanChangeTheName: stored.programCanChangeTheName,
             startedAt: stored.startedAt,
             endedAt: stored.endedAt,
-            exitCode: stored.exit?.shellCode,
+            exitCode: stored.exit?.code,
+            exitSignal: stored.exit?.signal,
+            endedOnRequest: stored.exit?.requested,
             windows: live?.terminalClients
         )
     }

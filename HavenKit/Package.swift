@@ -66,7 +66,7 @@ let package = Package(
         .testTarget(name: "HavenDaemonTests", dependencies: ["HavenDaemon", "HavenLink", "HavenCore", "HavenWire", "HavenClient", "HavenTestSupport", "haven", "haven-keeper", "havend"]),
         .testTarget(name: "HavenWireTests", dependencies: ["HavenWire", "HavenLink", "HavenCore"]),
         .testTarget(name: "HavenScreenTests", dependencies: ["HavenScreen"]),
-        .testTarget(name: "HavenClientTests", dependencies: ["HavenClient", "HavenWire", "HavenCore"]),
+        .testTarget(name: "HavenClientTests", dependencies: ["HavenClient", "HavenWire", "HavenLink", "HavenCore"]),
         // These tests start real sessions, so they need the two programs.
         .testTarget(name: "HavenKeeperTests", dependencies: ["HavenKeeper", "HavenClient", "HavenWire", "HavenCore", "HavenScreen", "HavenTestSupport", "haven", "haven-keeper"]),
     ]

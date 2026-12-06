@@ -5,6 +5,7 @@ import HavenLink
 enum StateError: Error, Equatable, CustomStringConvertible {
     case emptyName
     case folderNotFound(String)
+    case folderNotReadable(String)
     case projectNotFound
     case homeFolderStays
     case sessionNotFound
@@ -13,6 +14,7 @@ enum StateError: Error, Equatable, CustomStringConvertible {
         switch self {
         case .emptyName: "A project needs a name."
         case .folderNotFound(let folder): "The folder \(folder) does not exist."
+        case .folderNotReadable(let folder): "Haven has no permission to read the folder \(folder)."
         case .projectNotFound: "This project does not exist anymore."
         case .homeFolderStays: "The project for the home folder cannot be removed."
         case .sessionNotFound: "This session does not exist anymore."

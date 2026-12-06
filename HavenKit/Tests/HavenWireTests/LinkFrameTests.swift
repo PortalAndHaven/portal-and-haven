@@ -35,6 +35,9 @@ struct LinkFrameTests {
         .allowNameChange(AllowNameChange(request: 7, session: id, allowed: true)),
         .memoryRequest(MemoryRequest(request: 8)),
         .openSession(OpenSession(session: id)),
+        .appearanceRequest(AppearanceRequest(request: 9)),
+        .folderRequest(FolderRequest(request: 10, path: "/Users/someone/Development")),
+        .folderRequest(FolderRequest(request: 11)),
         .welcome(LinkWelcome(haven: HavenInfo(id: UUID(), name: "MacBook"))),
         .refused(LinkRefusal(reason: "Haven accepts only programs of its own developer.")),
         .state(LinkState(projects: [project], sessions: [session], showEndedSessionsFor: .oneDay)),
@@ -45,6 +48,8 @@ struct LinkFrameTests {
         .failed(LinkFailure(request: 3, reason: "The project for the home folder cannot be removed.")),
         .memory(LinkMemory(request: 8, sessions: [SessionMemory(session: id, bytes: 123_456_789)])),
         .sessionOpened,
+        .appearance(LinkAppearance(request: 9, lines: ["font-family = Inconsolata", "palette = 0=#24292e"])),
+        .folders(LinkFolders(request: 10, path: "/Users/someone/Development", home: "/Users/someone", folders: ["acme", "northwind"])),
     ]
 
     @Test(arguments: messages)

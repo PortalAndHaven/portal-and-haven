@@ -34,8 +34,6 @@ struct ClientCheckTests {
         #expect(refusal == "Haven accepts only programs of its own developer.")
     }
 
-    // The test runner of the toolchain is signed by a team of Apple. So the check of a client of
-    // the same team can run here, with the test process at the two ends of the socket.
     @Test(.enabled(if: ClientCheck.ofThisProgram().team != nil, "The test runner has no team."))
     func aSignedBuildAcceptsAProgramOfItsOwnTeam() throws {
         let (daemonEnd, clientEnd) = try socketPair()

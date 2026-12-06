@@ -116,7 +116,7 @@ struct HavenEngineTests {
         #expect(try haven.wait(engine) { store.state.sessions.isEmpty })
         let ended = try #require(store.endedSessions().first)
         #expect(ended.id == id)
-        #expect(ended.exit == ProgramExit(code: 3, signal: nil))
+        #expect(ended.exit == ProgramExit(code: 3, signal: nil, requested: false))
         #expect(ended.endedAt != nil)
         #expect(engine.descriptors.isEmpty)
     }

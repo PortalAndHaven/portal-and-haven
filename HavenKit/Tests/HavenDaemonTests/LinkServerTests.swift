@@ -8,7 +8,6 @@ import Testing
 @testable import HavenLink
 @testable import HavenWire
 
-// Each test starts the real daemon program and uses its socket as Portal does.
 struct LinkServerTests {
     @Test func aClientGetsTheHavenAndTheStateWithTheHomeFolder() throws {
         let haven = try TestHaven()
@@ -165,7 +164,9 @@ struct LinkServerTests {
         #expect(try client.done(20) != nil)
         let ended = try #require(try client.session(id) { $0.isEnded })
         #expect(ended.windows == nil)
-        #expect(ended.exitCode != nil)
+        #expect(ended.exitCode != nil || ended.exitSignal != nil)
+        #expect(ended.endedOnRequest == true)
+        #expect(!ended.endedWithError)
         var lastMessages: [WireMessage] = []
         do {
             while true {
@@ -249,16 +250,12 @@ struct LinkServerTests {
         defer { haven.stop(daemon) }
         let client = try haven.client()
         try client.send(.watch)
-        // About 50 titles in a second or more. Each pause is a process of its own. So it takes some time.
         let script = "i=0; while [ $i -lt 50 ]; do printf '\\033]0;title-%d\\007' $i; i=$((i + 1)); sleep 0.02; done; exec sleep 60"
 
         let start = Date.now
         let id = try haven.launchKeeper(command: ["/bin/sh", "-c", script], in: haven.userHome)
 
         let last = try client.session(id, seconds: 30) { $0.name == "title-49" }
-        // A slow Mac needs more time for the 50 titles. So the limit follows the time: one report
-        // at the start and one report each 250 milliseconds after it. One more report is for the
-        // moment when the daemon takes the session.
         let mostReports = Int(Date.now.timeIntervalSince(start) / 0.25) + 2
         #expect(last != nil)
         #expect(client.reports(of: id).count <= mostReports)
@@ -334,7 +331,6 @@ struct LinkServerTests {
         let table = try runTool(["list"], haven)
         let json = try runTool(["list", "--json"], haven)
 
-        // The columns have two spaces or more between them. A value has one space at most.
         let rows = table.output.split(separator: "\n").map { line in
             line.components(separatedBy: "  ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
