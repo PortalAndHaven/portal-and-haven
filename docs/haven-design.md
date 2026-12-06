@@ -23,14 +23,23 @@ part around the keepers.
 | `havend` | The daemon. One background process for each macOS user. It owns the state, it starts the keepers and it serves the clients. |
 | `haven-keeper` | One background process for each session, as in phase 0. |
 | `haven` | The command-line tool of phase 0. It also works when `havend` does not run. |
-| `Portal.app` | The terminal app. It runs in the App Sandbox, because the App Store needs that. |
+| `Portal.app` | The terminal app. For the Mac it is a signed download, as Haven is. It does not run in the App Sandbox. |
 | `HavenKit` | The shared Swift package. Phase 1 adds the state, the logic of the daemon and the messages between a client and the daemon. |
 
 The layout follows Nexus: one Xcode project with the apps and the tools as targets, on top of one
 Swift package. The daemon and the tools are inside `Haven.app`. Portal is an app of its own.
 
-A debug build is a different app, as in Nexus. It has the name "Haven Dev", its own daemon and its
-own folders. So work on the code never touches the sessions of the installed app.
+A debug build is a different app, as in Nexus. The debug builds have the names "Haven Dev" and
+"Portal Dev". They can be on the same Mac as the installed Haven and Portal.
+
+- Haven Dev has its own daemon, its own sessions and its own folders: `~/.haven-dev` and
+  `Haven Dev` in Application Support.
+- Portal Dev connects only to Haven Dev. Portal connects only to Haven.
+- Each app has its own settings and its own link form.
+- A program without a bundle id, such as a build with `swift build`, uses the folders of the dev
+  apps.
+
+So work on the code never touches a session of the installed apps.
 
 ## The daemon
 
@@ -61,8 +70,7 @@ understand.
 | The state file | `~/Library/Application Support/Haven/state.json` | The usual place on a Mac, as in Nexus. |
 | The log of the daemon | `~/Library/Application Support/Haven/logs` | As in Nexus. The log never holds bytes from a session. |
 | The sockets of the keepers | `~/.haven/run` | As in phase 0. The path of a socket must be short. |
-| The socket of the daemon for the app and the tool | `~/.haven/havend.sock` | Same reason. |
-| The socket of the daemon for Portal | In the app group folder that Haven and Portal share | The App Sandbox blocks each other folder for Portal. |
+| The socket of the daemon for each client | `~/.haven/havend.sock` | Same reason. |
 
 ## What Haven stores
 
@@ -190,12 +198,16 @@ the 6-digit code, in phase 2.
 
 | Way | Good | Not good |
 | --- | --- | --- |
-| A local socket in the app group folder of Haven and Portal (chosen) | macOS checks who connects: the user and the code signature. No key exists that can leak. No other app on the Mac can reach the socket. The user does nothing. Apple documents this way for a sandboxed app and a normal app of one team. | It only works on one Mac. It needs code signing by one team. |
+| A local socket in `~/.haven` (chosen) | macOS checks who connects: the user and the code signature. No key exists that can leak. The daemon refuses each program without the signature of our team. The user does nothing. | It only works on one Mac. |
 | A network connection inside the Mac (127.0.0.1) | One way for each device. | Each app on the Mac can try to connect. So it needs the pairing and the encryption of phase 2 at once. The user must type a code from one window in a different window on the same screen. |
 | XPC, the way that macOS gives an app and its own background program | macOS checks who connects. | Only on a Mac. The iPhone needs a different way, so the messages get two forms. |
 
-A build without a developer team cannot use the app group. Such a build of Portal runs without
-the App Sandbox and uses the socket in `~/.haven`.
+A build without a developer team has no signature that the daemon can check. For such a build,
+the daemon checks only the user.
+
+Portal for the Mac does not run in the App Sandbox, so it can reach the socket in `~/.haven`. If
+Portal for the Mac goes to the Mac App Store later, it must run in the sandbox. A test showed that
+the socket then works in the folder of an app group, when one developer team signs the two apps.
 
 **The messages.** They use the frame of phase 0: one byte for the type, four bytes for the length
 and then the content. The content of a control message is JSON.
@@ -231,9 +243,9 @@ session that Portal shows then draws its screen again. The session itself contin
 
 ## The colors and the font
 
-Portal cannot read the Ghostty config of the user, because the App Sandbox blocks that folder. So
+The Ghostty config of the user is on the Mac with Haven. Portal can run on a different device. So
 the daemon reads the config and sends Portal the lines about the look: the font, the theme, the
-colors and the cursor. Portal gives these lines to its engine. A theme with a name comes from the
+colors and the cursor. This is the same for Portal on the same Mac. Portal gives these lines to its engine. A theme with a name comes from the
 list of themes that Portal has built in. A theme file of the user comes with the lines.
 
 Portal sets the key bindings of its engine itself. The engine otherwise takes keys such as Cmd+Q
@@ -282,7 +294,6 @@ Each point gets a test before other work depends on it.
 
 | Point | When | If it fails |
 | --- | --- | --- |
-| Haven comes from GitHub and Portal comes from the App Store. Can the two share an app group folder with a socket in it? | First task of step 3, with real code signing. | The daemon listens on the address of the Mac itself (127.0.0.1). Portal then pairs with the 6-digit code that phase 2 needs anyway. |
 | macOS leaves the keepers alone when `havend` stops or starts again. | Step 4. | The keepers start through a small launchd job of their own. |
 | The file access that the user gives to Haven also applies to a program in a session. | Step 7. | The setup explains which app needs the access. |
 | The start through the login shell works for zsh, bash and fish. | Step 4. | The daemon reads the environment of the login shell one time and starts the program directly. |
@@ -290,13 +301,15 @@ Each point gets a test before other work depends on it.
 ## Not in this design
 
 - Pairing, encryption, the device list and the addresses of Haven: phase 2.
+- Portal for iPhone and iPad: phase 2. Apple permits an iPhone app only through TestFlight or the
+  App Store.
 - The six session states, notifications and templates of the user: phase 3.
 - Groups, "Move to", Overview and search: phase 4.
 - Updates of Haven and crash reports: before the release.
 
 ## Order of the work
 
-1. The Xcode project with the targets, the code signing and the app group. Test the shared socket first.
+1. The Xcode project with the targets and the code signing, for the installed apps and for the dev apps.
 2. The state and the logic of the daemon in `HavenKit`, with tests.
 3. The watcher client in the keeper.
 4. The sockets of the daemon and the messages, with tests.
