@@ -40,6 +40,30 @@ struct UnixSocketTests {
         #expect(attributes[.posixPermissions] as? Int == 0o600)
     }
 
+    @Test func aSocketThatListensLeavesOnlyItsOwnFile() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let listener = try UnixSocket.listen(at: socket)
+        defer { Descriptor.close(listener) }
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) == [socket.lastPathComponent])
+    }
+
+    @Test func aNewSocketTakesThePlaceOfAnOldFile() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let old = try UnixSocket.listen(at: socket)
+        Descriptor.close(old)
+
+        let listener = try UnixSocket.listen(at: socket)
+        defer { Descriptor.close(listener) }
+        let client = try UnixSocket.connect(to: socket)
+        defer { Descriptor.close(client) }
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) == [socket.lastPathComponent])
+    }
+
     @Test func noWaitingClientGivesNil() throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -17,7 +17,14 @@ package enum UnixSocket {
 
     package static func listen(at url: URL, backlog: Int32 = 16) throws -> Int32 {
         let path = url.path(percentEncoded: false)
-        var address = try address(of: path)
+        _ = try address(of: path)
+
+        // A socket refuses each connection between bind and listen. A client takes a socket that
+        // refuses as the rest of a dead program and removes the file. So the socket starts under
+        // a different name of the same length and gets its real name when it listens.
+        let firstName = "." + String(url.lastPathComponent.dropLast())
+        let firstPath = url.deletingLastPathComponent().appending(path: firstName, directoryHint: .notDirectory).path(percentEncoded: false)
+        var address = try address(of: firstPath)
 
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else {
@@ -27,7 +34,7 @@ package enum UnixSocket {
         do {
             try Descriptor.setCloseOnExec(fd)
             try Descriptor.setNonBlocking(fd)
-            unlink(path)
+            unlink(firstPath)
 
             let bound = withUnsafePointer(to: &address) { pointer in
                 pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
@@ -39,14 +46,18 @@ package enum UnixSocket {
             }
             // Only the user may connect. The folder of the socket is closed for others too, so
             // nobody else can connect in the moment between bind and chmod.
-            guard chmod(path, 0o600) == 0 else {
+            guard chmod(firstPath, 0o600) == 0 else {
                 throw SystemError("chmod")
             }
             guard Darwin.listen(fd, backlog) == 0 else {
                 throw SystemError("listen")
             }
+            guard rename(firstPath, path) == 0 else {
+                throw SystemError("rename")
+            }
             return fd
         } catch {
+            unlink(firstPath)
             Descriptor.close(fd)
             throw error
         }
