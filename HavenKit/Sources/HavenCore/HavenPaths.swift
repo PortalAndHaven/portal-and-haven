@@ -2,9 +2,13 @@ import Foundation
 
 package struct HavenPaths: Sendable, Equatable {
     package let home: URL
+    // The folder of the state of the daemon. Without a folder of its own, it is inside the home.
+    // So a test with its own home also has its own state.
+    package let support: URL
 
-    package init(home: URL) {
+    package init(home: URL, support: URL? = nil) {
         self.home = home
+        self.support = support ?? home.appending(path: "support", directoryHint: .isDirectory)
     }
 
     package static func standard(
@@ -14,7 +18,12 @@ package struct HavenPaths: Sendable, Equatable {
         if let override = environment[HavenVariable.home], !override.isEmpty {
             return HavenPaths(home: URL(filePath: override, directoryHint: .isDirectory))
         }
-        return HavenPaths(home: FileManager.default.homeDirectoryForCurrentUser.appending(path: variant.homeFolderName, directoryHint: .isDirectory))
+
+        let user = FileManager.default.homeDirectoryForCurrentUser
+        return HavenPaths(
+            home: user.appending(path: variant.homeFolderName, directoryHint: .isDirectory),
+            support: user.appending(path: "Library/Application Support/\(variant.supportFolderName)", directoryHint: .isDirectory)
+        )
     }
 
     package var run: URL { home.appending(path: "run", directoryHint: .isDirectory) }

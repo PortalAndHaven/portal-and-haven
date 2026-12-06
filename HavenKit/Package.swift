@@ -58,12 +58,15 @@ let package = Package(
         .target(name: "HavenLink"),
         .target(name: "HavenDaemon", dependencies: ["HavenCore", "HavenWire", "HavenClient", "HavenLink"]),
         .executableTarget(name: "havend", dependencies: ["HavenDaemon"]),
+        // The places of the programs of this build and of a home folder for a test.
+        .target(name: "HavenTestSupport", dependencies: ["HavenCore"], path: "Tests/HavenTestSupport"),
         .testTarget(name: "HavenCoreTests", dependencies: ["HavenCore"]),
-        .testTarget(name: "HavenDaemonTests", dependencies: ["HavenDaemon", "HavenLink", "HavenCore", "HavenWire"]),
+        // These tests start real sessions and the daemon, so they need the two programs.
+        .testTarget(name: "HavenDaemonTests", dependencies: ["HavenDaemon", "HavenLink", "HavenCore", "HavenWire", "HavenClient", "HavenTestSupport", "haven-keeper", "havend"]),
         .testTarget(name: "HavenWireTests", dependencies: ["HavenWire", "HavenCore"]),
         .testTarget(name: "HavenScreenTests", dependencies: ["HavenScreen"]),
         .testTarget(name: "HavenClientTests", dependencies: ["HavenClient", "HavenWire", "HavenCore"]),
         // These tests start real sessions, so they need the two programs.
-        .testTarget(name: "HavenKeeperTests", dependencies: ["HavenKeeper", "HavenClient", "HavenWire", "HavenCore", "HavenScreen", "haven", "haven-keeper"]),
+        .testTarget(name: "HavenKeeperTests", dependencies: ["HavenKeeper", "HavenClient", "HavenWire", "HavenCore", "HavenScreen", "HavenTestSupport", "haven", "haven-keeper"]),
     ]
 )

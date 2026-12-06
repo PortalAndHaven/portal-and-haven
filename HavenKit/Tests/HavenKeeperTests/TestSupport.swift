@@ -1,38 +1,19 @@
 import Darwin
 import Foundation
+import HavenTestSupport
 import Testing
 @testable import HavenClient
 @testable import HavenCore
 @testable import HavenScreen
 @testable import HavenWire
 
-enum TestProducts {
-    // The folder with the programs that this build made. The test bundle is in the same folder.
-    static var folder: URL {
-        if let bundle = Bundle.allBundles.first(where: { $0.bundlePath.hasSuffix(".xctest") }) {
-            return bundle.bundleURL.deletingLastPathComponent()
-        }
-        return URL(filePath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appending(path: ".build/debug", directoryHint: .isDirectory)
-    }
-
-    static var keeper: String { folder.appending(path: "haven-keeper").path(percentEncoded: false) }
-
-    static var haven: String { folder.appending(path: "haven").path(percentEncoded: false) }
-}
-
 // One real session with its own keeper process and its own home folder.
 final class TestSession {
     let paths: HavenPaths
     let id: SessionID
 
-    // The home is in /tmp, because the folder for temporary files of macOS has a path that is too
-    // long for a socket.
     static func makeHome() -> HavenPaths {
-        HavenPaths(home: URL(filePath: "/tmp/hv-\(SessionID.random().rawValue)", directoryHint: .isDirectory))
+        TestHome.make()
     }
 
     init(

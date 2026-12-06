@@ -19,6 +19,20 @@ struct HavenPathsTests {
         #expect(paths.home.path(percentEncoded: false) == "/tmp/other/")
     }
 
+    @Test(arguments: [(HavenVariant.release, "Haven"), (HavenVariant.dev, "Haven Dev")])
+    func theStandardStateFolderIsInApplicationSupport(variant: HavenVariant, folder: String) {
+        let paths = HavenPaths.standard(environment: [:], variant: variant)
+
+        #expect(paths.support.path(percentEncoded: false) == FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/\(folder)").path(percentEncoded: false) + "/")
+    }
+
+    @Test func theVariableGivesAStateFolderInsideTheOtherHome() {
+        let paths = HavenPaths.standard(environment: [HavenVariable.home: "/tmp/other"])
+
+        #expect(paths.support.path(percentEncoded: false) == "/tmp/other/support/")
+        #expect(paths == HavenPaths(home: URL(filePath: "/tmp/other", directoryHint: .isDirectory)))
+    }
+
     @Test func aSocketPathGivesItsSessionBack() {
         let paths = HavenPaths(home: root)
         let id = SessionID.random()

@@ -24,6 +24,7 @@ final class HavenStore {
     private let stateFile: URL
     private let endedFile: URL
     private let folder: URL
+    private var hasUnsavedChanges = false
 
     init(folder: URL, havenName: @autoclosure () -> String, homeFolder: String, now: Date = .now) throws {
         self.folder = folder
@@ -40,22 +41,37 @@ final class HavenStore {
         }
     }
 
-    // Each change goes through here, so the file always has the state of the daemon.
+    // Each change goes through here, so the file has the state of the daemon.
+    //
+    // A program can change its title many times in a second. Such a change can wait for
+    // `saveIfNeeded`, so the file is not written each time.
     @discardableResult
-    func update<Result>(_ change: (inout HavenState) throws -> Result) throws -> Result {
+    func update<Result>(savingLater: Bool = false, _ change: (inout HavenState) throws -> Result) throws -> Result {
         var changed = state
         let result = try change(&changed)
 
-        if changed != state {
-            state = changed
+        guard changed != state else {
+            return result
+        }
+        state = changed
+        if savingLater {
+            hasUnsavedChanges = true
+        } else {
             try save()
         }
         return result
     }
 
+    func saveIfNeeded() throws {
+        if hasUnsavedChanges {
+            try save()
+        }
+    }
+
     // MARK: - Ended sessions
 
-    func endSession(_ id: SessionID, at time: Date, exit: ProgramExit?) throws {
+    @discardableResult
+    func endSession(_ id: SessionID, at time: Date, exit: ProgramExit?) throws -> StoredSession {
         guard var session = state.sessions.first(where: { $0.id == id }) else {
             throw StateError.sessionNotFound
         }
@@ -64,6 +80,7 @@ final class HavenStore {
 
         try append(session)
         try update { $0.sessions.removeAll { $0.id == id } }
+        return session
     }
 
     func endedSessions() -> [StoredSession] {
@@ -108,6 +125,7 @@ final class HavenStore {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         try Self.write(try encoder.encode(state), to: stateFile)
+        hasUnsavedChanges = false
     }
 
     // A file that cannot be read stays under a different name. So a person can look at it later,

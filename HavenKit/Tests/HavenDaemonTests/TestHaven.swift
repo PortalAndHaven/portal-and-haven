@@ -1,0 +1,150 @@
+import Darwin
+import Foundation
+import HavenTestSupport
+import Testing
+@testable import HavenClient
+@testable import HavenCore
+@testable import HavenDaemon
+@testable import HavenLink
+@testable import HavenWire
+
+// The folders of one daemon for a test: a home for the keepers, the state folder inside it and a
+// home folder for the user of the sessions. Each test must call `cleanUp`, so no keeper stays.
+final class TestHaven {
+    let paths = TestHome.make()
+    let size = TerminalSize(columns: 80, rows: 24)
+
+    init() throws {
+        try paths.prepare()
+        try FileManager.default.createDirectory(atPath: userHome, withIntermediateDirectories: true)
+    }
+
+    var userHome: String { paths.home.appending(path: "user").path(percentEncoded: false) }
+
+    // What the daemon of the test has as its environment. A session gets a part of it.
+    var environment: [String: String] {
+        [
+            "PATH": "/usr/bin:/bin",
+            "SHELL": "/bin/sh",
+            "HOME": userHome,
+            HavenVariable.keeper: TestProducts.keeper,
+        ]
+    }
+
+    func store() throws -> HavenStore {
+        try HavenStore(folder: paths.support, havenName: "Test Mac", homeFolder: userHome)
+    }
+
+    func engine(_ store: HavenStore, now: Date = .now) throws -> HavenEngine {
+        try HavenEngine(store: store, paths: paths, environment: environment, terminfoFolder: nil, now: now)
+    }
+
+    func folder(_ name: String) throws -> String {
+        let path = paths.home.appending(path: name).path(percentEncoded: false)
+        try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+        return path
+    }
+
+    func file(_ name: String) -> String {
+        paths.home.appending(path: name).path(percentEncoded: false)
+    }
+
+    func text(in file: String) -> String? {
+        (try? String(contentsOfFile: file, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func number(in file: String) -> Int32? {
+        text(in: file).flatMap { Int32($0) }
+    }
+
+    func makeProgram(_ path: String, script: String) throws {
+        try Data(script.utf8).write(to: URL(filePath: path))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+    }
+
+    // The path as the system call `getcwd` gives it to a program, without a link in it.
+    func physicalPath(of folder: String) -> String? {
+        guard let resolved = realpath(folder, nil) else {
+            return nil
+        }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
+    func hasSocket(_ id: SessionID) -> Bool {
+        FileManager.default.fileExists(atPath: paths.socket(for: id).path(percentEncoded: false))
+    }
+
+    // What the state file has now. It shows that a change is stored and not only in memory.
+    func storedState() -> HavenState? {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let data = try? Data(contentsOf: paths.support.appending(path: "state.json")) else {
+            return nil
+        }
+        return try? decoder.decode(HavenState.self, from: data)
+    }
+
+    // Starts a keeper without the engine, as the haven tool does.
+    func launchKeeper(command: [String] = ["/bin/sh"], name: String? = nil, in folder: String) throws -> SessionID {
+        let id = SessionID.random()
+        let request = LaunchRequest(id: id, name: name, command: command, workingDirectory: folder, size: size, environment: environment)
+        try KeeperLauncher.launch(request, paths: paths)
+        return id
+    }
+
+    // Starts the real daemon program on the folders of this test.
+    func startDaemon() throws -> Process {
+        let daemon = Process()
+        daemon.executableURL = URL(filePath: TestProducts.daemon)
+        daemon.environment = [HavenVariable.home: paths.home.path(percentEncoded: false), "PATH": "/usr/bin:/bin"]
+        daemon.standardOutput = FileHandle.nullDevice
+        daemon.standardError = FileHandle.nullDevice
+        try daemon.run()
+        return daemon
+    }
+
+    // Types in the session as a window does, and closes the window again. A keeper can drop what
+    // a client sent just before its close. So the window asks for the data of the session, and
+    // the answer shows that the keeper read the text.
+    func type(_ text: String, in id: SessionID) throws {
+        let window = try KeeperConnection.open(socket: paths.socket(for: id), hello: Hello(kind: .terminal, size: size))
+        try window.send(.input(Array(text.utf8)))
+        try window.send(.infoRequest)
+
+        while true {
+            if case .info = try window.nextMessage(timeout: 2000) {
+                return
+            }
+        }
+    }
+
+    // Waits for the condition. With an engine, it does the work of the loop of the daemon in that
+    // time: it gives the engine each message of a keeper.
+    func wait(_ engine: HavenEngine? = nil, seconds: Double = 10, until condition: () throws -> Bool) throws -> Bool {
+        let deadline = Date.now.addingTimeInterval(seconds)
+        while try !condition() {
+            guard Date.now < deadline else {
+                return false
+            }
+
+            var entries = (engine?.descriptors ?? []).map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
+            guard poll(&entries, nfds_t(entries.count), 20) > 0 else {
+                continue
+            }
+            for entry in entries where entry.revents != 0 {
+                try engine?.readable(entry.fd)
+            }
+        }
+        return true
+    }
+
+    func cleanUp() {
+        for session in SessionDirectory(paths: paths).sessions() {
+            let control = try? KeeperConnection.open(socket: paths.socket(for: session.id), hello: Hello(kind: .control))
+            try? control?.send(.endProgram)
+        }
+        _ = try? wait { SessionDirectory(paths: paths).sessions().isEmpty }
+        try? FileManager.default.removeItem(at: paths.home)
+    }
+}

@@ -88,6 +88,22 @@ struct HavenStoreTests {
         #expect(store.state == before)
     }
 
+    @Test func aChangeThatWaitsIsInTheFileAfterTheNextSave() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = try store()
+        let running = session(in: first)
+        first.updateWithoutError { $0.addSession(running) }
+
+        try first.update(savingLater: true) { try $0.changeSession(running.id) { $0.setTitle("FCT-12") } }
+        let beforeTheSave = try store().state.sessions.first?.name
+        try first.saveIfNeeded()
+        let afterTheSave = try store().state.sessions.first?.name
+
+        #expect(first.state.sessions.first?.name == "FCT-12")
+        #expect(beforeTheSave == nil)
+        #expect(afterTheSave == "FCT-12")
+    }
+
     @Test func anEndedSessionLeavesTheStateAndGoesToTheHistory() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = try store()

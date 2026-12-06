@@ -1,0 +1,380 @@
+import Darwin
+import Foundation
+import HavenClient
+import HavenCore
+import HavenLink
+import HavenWire
+
+enum EngineError: Error, Equatable, CustomStringConvertible {
+    case cannotStartProgram
+    case emptySessionName
+    case noConnection
+
+    var description: String {
+        switch self {
+        case .cannotStartProgram: "Haven can only start a terminal or Claude Code."
+        case .emptySessionName: "A session needs a name."
+        case .noConnection: "Haven has no connection to this session at the moment."
+        }
+    }
+}
+
+// The logic of the daemon: it follows each keeper as a watcher and keeps the store correct. It
+// works on one thread, as the keeper does. The loop of the daemon calls each function, so no state
+// is shared between threads.
+//
+// The engine never ends a keeper at its start or at its stop. So a restart of the daemon does not
+// end a session.
+final class HavenEngine {
+    static let endedSessionAge: TimeInterval = 30 * 24 * 3600
+
+    // The daemon does nothing else while it waits for the first answer of a keeper. So the wait is
+    // short, and a keeper that gave no answer gets its next try only after some time.
+    private static let keeperWait: Int32 = 1000
+    private static let waitAfterNoAnswer: TimeInterval = 30
+    private static let deadSocketAge: TimeInterval = 10
+
+    private struct Watcher {
+        let connection: KeeperConnection
+        var info: SessionInfo
+    }
+
+    private enum Keeper {
+        case connected(KeeperConnection)
+        case gone
+        case silent
+    }
+
+    // The engine calls this after each change. The start of the engine comes before a client can
+    // listen, so the changes of the start are not reported.
+    var onChange: ((HavenChange) -> Void)?
+
+    private let store: HavenStore
+    private let paths: HavenPaths
+    private let environment: [String: String]
+    private let terminfoFolder: String?
+
+    private var watchers: [SessionID: Watcher] = [:]
+    // The connections to the keepers of the sessions of a removed project. A keeper can drop a
+    // message when the connection closes directly after it. So each connection stays open until
+    // the keeper closes it.
+    private var removedSessions: [SessionID: KeeperConnection] = [:]
+    // Keepers that end now. Their sockets are there for a moment more, and the engine must not
+    // take such a keeper as a new session.
+    private var ending: Set<SessionID> = []
+    private var silentUntil: [SessionID: Date] = [:]
+
+    init(store: HavenStore, paths: HavenPaths, environment: [String: String], terminfoFolder: String?, now: Date = .now) throws {
+        self.store = store
+        self.paths = paths
+        self.environment = environment
+        self.terminfoFolder = terminfoFolder
+
+        try refresh(now: now)
+    }
+
+    // MARK: - The current state
+
+    var state: HavenState { store.state }
+
+    func sessions() -> [EngineSession] {
+        store.state.sessions.map { EngineSession(stored: $0, live: watchers[$0.id]?.info) }
+    }
+
+    func session(_ id: SessionID) -> EngineSession? {
+        sessions().first { $0.stored.id == id }
+    }
+
+    func endedSessions() -> [StoredSession] {
+        store.endedSessions()
+    }
+
+    // MARK: - The keepers
+
+    // Takes each keeper that is new in the run folder. A session from the haven tool arrives this
+    // way. It also ends each session of the state that has no keeper anymore.
+    func refresh(now: Date = .now) throws {
+        let sockets = keeperSockets()
+        ending.formIntersection(sockets)
+        silentUntil = silentUntil.filter { sockets.contains($0.key) && $0.value > now }
+
+        var found: [KeeperConnection] = []
+        var gone: Set<SessionID> = []
+        for id in sockets where watchers[id] == nil && !ending.contains(id) && silentUntil[id] == nil {
+            switch keeper(of: id) {
+            case .connected(let connection):
+                found.append(connection)
+            case .gone:
+                gone.insert(id)
+                removeOldSocket(of: id, now: now)
+            case .silent:
+                silentUntil[id] = now.addingTimeInterval(Self.waitAfterNoAnswer)
+            }
+        }
+
+        for connection in found.sorted(by: { $0.session.startedAt < $1.session.startedAt }) {
+            try take(connection, now: now)
+        }
+
+        let withoutKeeper = store.state.sessions.map(\.id).filter { watchers[$0] == nil && (gone.contains($0) || !sockets.contains($0)) }
+        for id in withoutKeeper {
+            try end(id, exit: nil, now: now)
+        }
+    }
+
+    var descriptors: [Int32] {
+        watchers.values.map(\.connection.descriptor) + removedSessions.values.map(\.descriptor)
+    }
+
+    // Writes the changes that waited, such as a new title. The loop of the daemon calls this each
+    // second and at its stop.
+    func save() throws {
+        try store.saveIfNeeded()
+    }
+
+    // The loop of the daemon calls this when poll says that a descriptor of `descriptors` is readable.
+    func readable(_ descriptor: Int32, now: Date = .now) throws {
+        if let (id, connection) = removedSessions.first(where: { $0.value.descriptor == descriptor }) {
+            // The engine ignores each message of this keeper, also `program exit`. Only the close
+            // of the connection matters.
+            if (try? connection.receiveAvailable()) == nil {
+                removedSessions[id] = nil
+            }
+            return
+        }
+        guard let (id, watcher) = watchers.first(where: { $0.value.connection.descriptor == descriptor }) else {
+            return
+        }
+
+        let messages: [WireMessage]
+        do {
+            messages = try watcher.connection.receiveAvailable()
+        } catch {
+            try end(id, exit: nil, now: now)
+            return
+        }
+        try handle(messages, from: id, now: now)
+    }
+
+    private func keeperSockets() -> Set<SessionID> {
+        let files = (try? FileManager.default.contentsOfDirectory(at: paths.run, includingPropertiesForKeys: nil)) ?? []
+        return Set(files.compactMap { paths.sessionID(ofSocket: $0) })
+    }
+
+    private func keeper(of id: SessionID) -> Keeper {
+        do {
+            return .connected(try KeeperConnection.open(socket: paths.socket(for: id), hello: Hello(kind: .watcher), timeout: Self.keeperWait))
+        } catch let error as SystemError where error.code == ECONNREFUSED || error.code == ENOENT {
+            return .gone
+        } catch {
+            return .silent
+        }
+    }
+
+    // A socket file stays behind when a keeper is killed. A new keeper also refuses a connection
+    // for a moment at its start, so only a file that is not new goes.
+    private func removeOldSocket(of id: SessionID, now: Date) {
+        let path = paths.socket(for: id).path(percentEncoded: false)
+        guard let made = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date else {
+            return
+        }
+        if now.timeIntervalSince(made) > Self.deadSocketAge {
+            unlink(path)
+        }
+    }
+
+    private func take(_ connection: KeeperConnection, now: Date) throws {
+        let info = connection.session
+        // The loop must never wait in a read. So a read gives nothing back when there is nothing to read.
+        try Descriptor.setNonBlocking(connection.descriptor)
+
+        try store.update { state in
+            if !state.sessions.contains(where: { $0.id == info.id }) {
+                var session = StoredSession(
+                    id: info.id,
+                    project: state.project(forFolder: info.workingDirectory).id,
+                    program: SessionProgram(ofCommand: info.command),
+                    command: info.command,
+                    folder: info.workingDirectory,
+                    startedAt: info.startedAt
+                )
+                // The user gave this name to the haven tool, so it is a name of the user.
+                if let name = info.name, !name.isEmpty {
+                    session.rename(to: name)
+                }
+                state.addSession(session)
+            }
+            try state.changeSession(info.id) { $0.setTitle(info.title) }
+        }
+        watchers[info.id] = Watcher(connection: connection, info: info)
+        silentUntil[info.id] = nil
+        changed(.sessionChanged(info.id))
+
+        try handle(connection.takeBufferedMessages(), from: info.id, now: now)
+    }
+
+    private func handle(_ messages: [WireMessage], from id: SessionID, now: Date) throws {
+        for message in messages {
+            switch message {
+            case .info(let info):
+                watchers[id]?.info = info
+                // A title can change many times in a second. So the file gets it at the next save.
+                try store.update(savingLater: true) { try $0.changeSession(id) { $0.setTitle(info.title) } }
+                changed(.sessionChanged(id))
+            case .programExit(let exit):
+                ending.insert(id)
+                try end(id, exit: exit, now: now)
+                return
+            default:
+                break
+            }
+        }
+    }
+
+    private func end(_ id: SessionID, exit: ProgramExit?, now: Date) throws {
+        watchers[id] = nil
+        let ended = try store.endSession(id, at: now, exit: exit)
+        changed(.sessionEnded(ended))
+    }
+
+    // MARK: - Sessions
+
+    @discardableResult
+    func startSession(project: UUID, program: SessionProgram, size: TerminalSize, now: Date = .now) throws -> SessionID {
+        guard let project = store.state.projects.first(where: { $0.id == project }) else {
+            throw StateError.projectNotFound
+        }
+        guard HavenState.isFolder(project.folder) else {
+            throw StateError.folderNotFound(project.folder)
+        }
+
+        let sessionEnvironment = SessionEnvironment.make(from: environment, terminfoFolder: terminfoFolder)
+        guard let command = program.command(shell: sessionEnvironment["SHELL"] ?? SessionEnvironment.fallbackShell) else {
+            throw EngineError.cannotStartProgram
+        }
+
+        let id = SessionID.random()
+        let request = LaunchRequest(id: id, name: nil, command: command, workingDirectory: project.folder, size: size, environment: sessionEnvironment)
+        try KeeperLauncher.launch(request, paths: paths)
+
+        try store.update { state in
+            state.addSession(StoredSession(id: id, project: project.id, program: program, command: command, folder: project.folder, startedAt: now))
+        }
+        guard case .connected(let connection) = keeper(of: id) else {
+            changed(.sessionChanged(id))
+            return id
+        }
+        try take(connection, now: now)
+        return id
+    }
+
+    // The session ends in the store when the keeper reports the end of the program.
+    func endSession(_ id: SessionID) throws {
+        guard store.state.sessions.contains(where: { $0.id == id }) else {
+            throw StateError.sessionNotFound
+        }
+        guard let watcher = watchers[id] else {
+            throw EngineError.noConnection
+        }
+
+        do {
+            try watcher.connection.send(.endProgram)
+        } catch {
+            throw EngineError.noConnection
+        }
+    }
+
+    func renameSession(_ id: SessionID, to name: String) throws {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            throw EngineError.emptySessionName
+        }
+
+        try store.update { try $0.changeSession(id) { $0.rename(to: name) } }
+        changed(.sessionChanged(id))
+    }
+
+    func letTheProgramChangeTheName(of id: SessionID, _ allowed: Bool) throws {
+        try store.update { try $0.changeSession(id) { $0.letTheProgramChangeTheName(allowed) } }
+        changed(.sessionChanged(id))
+    }
+
+    func removeOldEndedSessions(now: Date = .now) throws {
+        let removed = try store.removeEndedSessions { session in
+            session.endedAt.map { now.timeIntervalSince($0) > Self.endedSessionAge } ?? false
+        }
+        if !removed.isEmpty {
+            changed(.sessionsRemoved(removed.map(\.id)))
+        }
+    }
+
+    // MARK: - Projects
+
+    @discardableResult
+    func addProject(name: String, folder: String) throws -> Project {
+        let project = try store.update { try $0.addProject(name: name, folder: folder) }
+        changed(.projectChanged(project.id))
+        return project
+    }
+
+    func renameProject(_ id: UUID, to name: String) throws {
+        try store.update { try $0.renameProject(id, to: name) }
+        changed(.projectChanged(id))
+    }
+
+    // The sessions of the project leave the state at once and do not go to the history. Each
+    // keeper gets `end program`. The `program exit` that arrives later is ignored.
+    func removeProject(_ id: UUID) throws {
+        let running = try store.update { state in
+            let sessions = try state.removeProject(id)
+            state.sessions.removeAll { $0.project == id }
+            return sessions.map(\.id)
+        }
+        for session in running {
+            ending.insert(session)
+            askToEnd(session)
+        }
+        let ended = try store.removeEndedSessions { $0.project == id }.map(\.id)
+
+        if !running.isEmpty || !ended.isEmpty {
+            changed(.sessionsRemoved(running + ended))
+        }
+        changed(.projectRemoved(id))
+    }
+
+    private func askToEnd(_ id: SessionID) {
+        guard let connection = watchers.removeValue(forKey: id)?.connection else {
+            // The keeper has nothing to send to a new control client. So it reads this request,
+            // also when the connection closes directly after it.
+            let control = try? KeeperConnection.open(socket: paths.socket(for: id), hello: Hello(kind: .control), timeout: Self.keeperWait)
+            try? control?.send(.endProgram)
+            return
+        }
+
+        removedSessions[id] = connection
+        try? connection.send(.endProgram)
+    }
+
+    // MARK: - Memory
+
+    // The processes that count for the memory of a session: the keeper, the program and each
+    // process that descends from the program.
+    func processes(of id: SessionID, in table: ProcessTable = .current()) -> [pid_t] {
+        guard let info = watchers[id]?.info else {
+            return []
+        }
+        return [info.keeperProcess].filter(table.contains) + table.family(of: info.programProcess)
+    }
+
+    // The memory of a session in bytes. Nil when the daemon has no connection to its keeper.
+    func memory(of id: SessionID, in table: ProcessTable = .current()) -> UInt64? {
+        guard watchers[id] != nil else {
+            return nil
+        }
+        return processes(of: id, in: table).reduce(0) { $0 + ProcessTable.footprint(of: $1) }
+    }
+
+    private func changed(_ change: HavenChange) {
+        onChange?(change)
+    }
+}

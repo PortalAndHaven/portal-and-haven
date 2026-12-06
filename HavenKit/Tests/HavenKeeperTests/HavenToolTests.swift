@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import HavenTestSupport
 import Testing
 @testable import HavenClient
 @testable import HavenCore
