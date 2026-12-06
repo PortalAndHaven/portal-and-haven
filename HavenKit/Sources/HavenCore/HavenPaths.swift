@@ -7,11 +7,14 @@ package struct HavenPaths: Sendable, Equatable {
         self.home = home
     }
 
-    package static func standard(environment: [String: String] = ProcessInfo.processInfo.environment) -> HavenPaths {
+    package static func standard(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        variant: HavenVariant = .current
+    ) -> HavenPaths {
         if let override = environment[HavenVariable.home], !override.isEmpty {
             return HavenPaths(home: URL(filePath: override, directoryHint: .isDirectory))
         }
-        return HavenPaths(home: FileManager.default.homeDirectoryForCurrentUser.appending(path: ".haven", directoryHint: .isDirectory))
+        return HavenPaths(home: FileManager.default.homeDirectoryForCurrentUser.appending(path: variant.homeFolderName, directoryHint: .isDirectory))
     }
 
     package var run: URL { home.appending(path: "run", directoryHint: .isDirectory) }

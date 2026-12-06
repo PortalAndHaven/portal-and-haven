@@ -4,7 +4,14 @@ import HavenClient
 import HavenCore
 import HavenWire
 
-@main
+// The start of the haven tool. The program itself is one line, so an Xcode target and a build
+// with `swift build` use the same code.
+public enum HavenTool {
+    public static func main() {
+        HavenCommand.main()
+    }
+}
+
 struct HavenCommand: ParsableCommand {
     static var configuration: CommandConfiguration {
         CommandConfiguration(

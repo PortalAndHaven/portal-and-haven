@@ -5,7 +5,14 @@ import HavenCore
 import HavenKeeper
 import HavenWire
 
-@main
+// The start of the keeper program. The program itself is one line, so an Xcode target and a build
+// with `swift build` use the same code.
+public enum KeeperTool {
+    public static func main() {
+        KeeperCommand.main()
+    }
+}
+
 struct KeeperCommand: ParsableCommand {
     static var configuration: CommandConfiguration {
         CommandConfiguration(

@@ -13,8 +13,12 @@ let package = Package(
         .library(name: "HavenScreen", targets: ["HavenScreen"]),
         .library(name: "HavenKeeper", targets: ["HavenKeeper"]),
         .library(name: "HavenClient", targets: ["HavenClient"]),
+        .library(name: "HavenCommands", targets: ["HavenCommands"]),
+        .library(name: "HavenKeeperTool", targets: ["HavenKeeperTool"]),
+        .library(name: "HavenDaemon", targets: ["HavenDaemon"]),
         .executable(name: "haven", targets: ["haven"]),
         .executable(name: "haven-keeper", targets: ["haven-keeper"]),
+        .executable(name: "havend", targets: ["havend"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
@@ -33,18 +37,24 @@ let package = Package(
         .target(name: "HavenKeeper", dependencies: ["CHavenSystem", "HavenCore", "HavenWire", "HavenScreen"]),
         // The client does not use the terminal engine. The terminal of the user draws the session.
         .target(name: "HavenClient", dependencies: ["CHavenSystem", "HavenCore", "HavenWire"]),
-        .executableTarget(name: "haven", dependencies: [
+        // Each program is one line that calls its library. So a target of the Xcode project and a
+        // build with `swift build` use the same code.
+        .target(name: "HavenCommands", dependencies: [
             "HavenCore",
             "HavenWire",
             "HavenClient",
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
         ]),
-        .executableTarget(name: "haven-keeper", dependencies: [
+        .executableTarget(name: "haven", dependencies: ["HavenCommands"]),
+        .target(name: "HavenKeeperTool", dependencies: [
             "HavenCore",
             "HavenWire",
             "HavenKeeper",
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
         ]),
+        .executableTarget(name: "haven-keeper", dependencies: ["HavenKeeperTool"]),
+        .target(name: "HavenDaemon", dependencies: ["HavenCore"]),
+        .executableTarget(name: "havend", dependencies: ["HavenDaemon"]),
         .testTarget(name: "HavenCoreTests", dependencies: ["HavenCore"]),
         .testTarget(name: "HavenWireTests", dependencies: ["HavenWire", "HavenCore"]),
         .testTarget(name: "HavenScreenTests", dependencies: ["HavenScreen"]),

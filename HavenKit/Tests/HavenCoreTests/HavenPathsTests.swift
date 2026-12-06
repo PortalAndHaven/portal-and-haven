@@ -6,10 +6,11 @@ struct HavenPathsTests {
     private let root = URL(filePath: "/tmp", directoryHint: .isDirectory)
         .appending(path: "haven-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
 
-    @Test func theStandardHomeIsInTheHomeFolderOfTheUser() {
-        let paths = HavenPaths.standard(environment: [:])
+    @Test(arguments: [(HavenVariant.release, ".haven"), (HavenVariant.dev, ".haven-dev")])
+    func theStandardHomeIsInTheHomeFolderOfTheUser(variant: HavenVariant, folder: String) {
+        let paths = HavenPaths.standard(environment: [:], variant: variant)
 
-        #expect(paths.home.path(percentEncoded: false) == FileManager.default.homeDirectoryForCurrentUser.appending(path: ".haven").path(percentEncoded: false) + "/")
+        #expect(paths.home.path(percentEncoded: false) == FileManager.default.homeDirectoryForCurrentUser.appending(path: folder).path(percentEncoded: false) + "/")
     }
 
     @Test func theVariableGivesAnotherHome() {

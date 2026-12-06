@@ -1,6 +1,6 @@
 // The environment variables of Haven.
 package enum HavenVariable {
-    // Another folder than ~/.haven for the sockets and the logs. A test uses it to stay away from the real sessions.
+    // Another folder than ~/.haven or ~/.haven-dev for the sockets and the logs. A test uses it to stay away from the real sessions.
     package static let home = "HAVEN_HOME"
     // The id of the session that a program runs in. The keeper sets it for the program.
     package static let session = "HAVEN_SESSION"
