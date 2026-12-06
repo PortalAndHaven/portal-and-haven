@@ -252,11 +252,17 @@ struct LinkServerTests {
         // About 50 titles in a second or more. Each pause is a process of its own. So it takes some time.
         let script = "i=0; while [ $i -lt 50 ]; do printf '\\033]0;title-%d\\007' $i; i=$((i + 1)); sleep 0.02; done; exec sleep 60"
 
+        let start = Date.now
         let id = try haven.launchKeeper(command: ["/bin/sh", "-c", script], in: haven.userHome)
 
-        let last = try client.session(id) { $0.name == "title-49" }
+        let last = try client.session(id, seconds: 30) { $0.name == "title-49" }
+        // A slow Mac needs more time for the 50 titles. So the limit follows the time: one report
+        // at the start and one report each 250 milliseconds after it. One more report is for the
+        // moment when the daemon takes the session.
+        let mostReports = Int(Date.now.timeIntervalSince(start) / 0.25) + 2
         #expect(last != nil)
-        #expect(client.reports(of: id).count < 15)
+        #expect(client.reports(of: id).count <= mostReports)
+        #expect(client.reports(of: id).count < 50)
     }
 
     @Test func aSecondDaemonOnTheSameFoldersStopsAndTheFirstKeepsItsSocket() throws {
