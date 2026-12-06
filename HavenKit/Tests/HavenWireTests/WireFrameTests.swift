@@ -20,6 +20,7 @@ struct WireFrameTests {
     private static let messages: [WireMessage] = [
         .hello(Hello(kind: .terminal, size: TerminalSize(columns: 80, rows: 24))),
         .hello(Hello(kind: .control)),
+        .hello(Hello(kind: .watcher)),
         .input(Array("ls\r".utf8)),
         .input([]),
         .reply(Array("\u{1B}[?62;22c".utf8)),

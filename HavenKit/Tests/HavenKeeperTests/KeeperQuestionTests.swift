@@ -32,6 +32,12 @@ struct KeeperQuestionTests {
     sleep 60
     """
 
+    // Waits for a file first. So a test can connect a client that does not type before the question.
+    private static let askWhenTheFileExists = """
+    until [ -e "$GO_FILE" ]; do sleep 0.1; done
+    \(askAtOnce)
+    """
+
     // Waits for Enter first, so the program starts to listen while a window is connected.
     private static let waitForFocusLost = """
     IFS= read -r go
@@ -63,6 +69,26 @@ struct KeeperQuestionTests {
         }
 
         #expect(answer == Self.answerOfTheKeeper.hexOfUTF8)
+    }
+
+    @Test func theKeeperAnswersWhenOnlyAWatcherIsConnected() throws {
+        let paths = TestSession.makeHome()
+        let answerFile = paths.home.appending(path: "answer.txt")
+        let goFile = paths.home.appending(path: "go.txt")
+        let environment = ["ANSWER_FILE": answerFile.path(percentEncoded: false), "GO_FILE": goFile.path(percentEncoded: false)]
+        let session = try TestSession(command: ["/bin/bash", "-c", Self.askWhenTheFileExists], environment: environment, paths: paths)
+        defer { session.end() }
+        let watcher = try TestWatcher(session)
+
+        try Data().write(to: goFile)
+        var answer = ""
+        watcher.wait {
+            answer = (try? String(contentsOf: answerFile, encoding: .utf8)) ?? ""
+            return !answer.isEmpty
+        }
+
+        #expect(answer == Self.answerOfTheKeeper.hexOfUTF8)
+        #expect(watcher.outputMessages == 0)
     }
 
     @Test func aConnectedTerminalAnswersAndTheKeeperIsSilent() throws {
@@ -105,6 +131,22 @@ struct KeeperQuestionTests {
 
         first.disappear()
         #expect(session.waitUntilWindows(0))
+        let second = try TestTerminal(session)
+
+        #expect(second.waitForText("got=\("\u{1B}[".hexOfUTF8)="))
+    }
+
+    @Test func aWatcherDoesNotGiveTheSessionFocus() throws {
+        let session = try TestSession(command: ["/bin/bash", "-c", Self.waitForFocusLost])
+        defer { session.end() }
+        let watcher = try TestWatcher(session)
+        let first = try TestTerminal(session)
+        try first.type("go\r")
+        #expect(first.waitForText("ready"))
+
+        try watcher.send(.focus(true))
+        first.disappear()
+        #expect(watcher.waitForInfo { $0.terminalClients == 0 })
         let second = try TestTerminal(session)
 
         #expect(second.waitForText("got=\("\u{1B}[".hexOfUTF8)="))

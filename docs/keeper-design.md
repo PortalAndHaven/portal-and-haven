@@ -105,21 +105,41 @@ number. Portal will use the same messages in a later phase.
 
 | From | Message | Content |
 | --- | --- | --- |
-| client | `hello` | version, kind of client (terminal or control), columns, rows, size of a cell in pixels |
+| client | `hello` | version, kind of client (terminal, control or watcher), columns, rows, size of a cell in pixels |
 | client | `input` | what the user typed, pasted or did with the mouse |
 | client | `reply` | an answer of the terminal of the client to a question of the program |
 | client | `focus` | the window of the client got or lost focus |
 | client | `resize` | new columns and rows |
 | client | `detach` | the client leaves, the session continues |
-| client | `info request`, `end program`, `detach clients` | for `haven list`, `haven end` and `haven detach` |
+| client | `info request`, `end program`, `detach clients` | for `haven list`, `haven end`, `haven detach` and a watcher |
 | keeper | `welcome` | version and the data of the session |
 | keeper | `refused` | the reason, for example another version of the messages |
-| keeper | `output` | bytes for the terminal of the client |
-| keeper | `info` | the data of the session |
+| keeper | `output` | bytes for the terminal of the client, only for a terminal client |
+| keeper | `info` | the data of the session, as the answer to `info request` or for a watcher after a change |
 | keeper | `detached` | the client must leave, the session continues |
 | keeper | `program exit` | the program stopped, with its exit code or its signal |
 
-A control client gets answers and no output. `haven list` is a control client.
+There are three kinds of client:
+
+- A **terminal** client is a window. It shows the session and types in it.
+- A **control** client gets answers and no output. `haven list` is a control client.
+- A **watcher** follows the session. It gets no output. The daemon of Haven is a watcher.
+
+**The watcher.** A watcher must not ask the keeper again and again. So the keeper sends it `info`
+with the data of the session each time that data changes. The data that changes is the title that
+the program set, the size and the number of terminal clients.
+
+- The data in `welcome` is the first data that a watcher gets.
+- The keeper compares the data at the end of each turn of its loop. It sends `info` only when the
+  data differs from the data that this watcher got last.
+- Changes that come in the same turn of the loop arrive as one `info`.
+- A watcher can send `info request`, `end program` and `detach clients`, as a control client can.
+- A watcher is not a window. It does not count in the number of terminal clients. The keeper
+  ignores its `input`, its `resize` and its `focus`.
+- `detach clients` makes each terminal client leave. A watcher stays connected.
+- When the program ends, a watcher gets `program exit` before the keeper closes the connection.
+- The messages keep version 1. An older keeper does not know the watcher. It closes the connection
+  of a watcher without `refused`.
 
 **The steps of an attach.**
 
@@ -157,6 +177,9 @@ if the program uses the alternate screen.
 gets the current screen in place of the missed bytes. So one slow client cannot stop the program or
 the other clients. The missed lines are not in the scrollback of that client.
 
+A watcher has the same limit. A watcher that is too far behind gets the newest data of the session
+in place of the `info` messages that wait for it.
+
 ## Size and more than one client
 
 - The session has one size at a time.
@@ -175,6 +198,7 @@ A program asks the terminal questions, for example "which keyboard protocol do y
   The keeper passes on only the answer of the active client. So the program gets one answer.
 - **No client is connected.** The keeper answers with libghostty-vt. This is the same engine as the
   real terminal, so the form of each answer is the same.
+- **Only a watcher is connected.** A watcher has no terminal. So the keeper answers, as with no client.
 - The name and the version in such an answer come from the terminal that started the session. The
   pixel size comes from the last active client.
 - The keeper does not know the colors of the terminal. So a question about a color gets no answer
@@ -236,8 +260,8 @@ the memory of real sessions.
 - Unit tests: the messages, the split between `input` and `reply`, and the redraw. A redraw test
   feeds output to one copy of the screen, sends the redraw to a second copy and compares the two.
 - Session tests: they start a real keeper with a shell. A test client acts as a terminal window.
-  They cover attach, detach, two clients, sizes, questions of the program, focus, a slow client
-  and the end of the program.
+  They cover attach, detach, two clients, sizes, questions of the program, focus, a slow client,
+  a watcher and the end of the program.
 - Tool tests: they run the real `haven` in a pseudo-terminal of the test.
 - Claude Code tests: they start the real Claude Code in a keeper, for the two renderers. They
   compare a window that stayed open with a window that connects later. They only run on request,

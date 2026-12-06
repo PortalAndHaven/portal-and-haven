@@ -101,6 +101,7 @@ package final class Keeper {
 
     private func finish() {
         readProgramOutput(reads: Limits.lastReads)
+        tellWatchers()
 
         if let programExit {
             for client in clients where !client.isClosed && client.stage != .leaving && client.stage != .greeting {
@@ -201,6 +202,7 @@ package final class Keeper {
         admitWaitingClients()
         updateFocus()
         escalateEnd()
+        tellWatchers()
     }
 
     private func nextTimeout() -> Int32 {
@@ -432,7 +434,11 @@ package final class Keeper {
             guard client.stage != .greeting else {
                 return
             }
-            client.send(.info(sessionInfo()))
+            guard client.isWatcher else {
+                client.answer(with: sessionInfo(), limit: Limits.outboxBytes)
+                return
+            }
+            client.sendSession(sessionInfo(), limit: Limits.outboxBytes)
         case .endProgram:
             guard client.stage != .greeting else {
                 return
@@ -464,6 +470,11 @@ package final class Keeper {
         case .control:
             client.stage = .control
             client.send(.welcome(Welcome(session: sessionInfo())))
+        case .watcher:
+            let session = sessionInfo()
+            client.stage = .watcher
+            client.knownSession = session
+            client.send(.welcome(Welcome(session: session)))
         case .terminal:
             guard let size = hello.size, size.isUsable else {
                 refuse(client, "A terminal client must give its size.")
@@ -625,6 +636,20 @@ package final class Keeper {
     }
 
     // MARK: - Information
+
+    // A watcher must not ask for the data again and again. So the loop compares the data at the
+    // end of each turn. A watcher gets the data only when it differs from the data that it got last.
+    private func tellWatchers() {
+        let watchers = clients.filter { $0.isWatcher && !$0.isClosed }
+        guard !watchers.isEmpty else {
+            return
+        }
+
+        let session = sessionInfo()
+        for watcher in watchers where watcher.knownSession != session {
+            watcher.sendSession(session, limit: Limits.outboxBytes)
+        }
+    }
 
     private func sessionInfo() -> SessionInfo {
         SessionInfo(

@@ -239,6 +239,76 @@ final class TestTerminal {
     }
 }
 
+// A client that follows the session, as the daemon does. It keeps each message of the keeper.
+// So a test can read what a watcher got and in which order.
+final class TestWatcher {
+    let welcome: SessionInfo
+    private(set) var infos: [SessionInfo] = []
+    private(set) var programExit: ProgramExit?
+    private(set) var outputMessages = 0
+    private(set) var connectionClosed = false
+
+    private let connection: KeeperConnection
+
+    init(_ session: TestSession) throws {
+        connection = try KeeperConnection.open(socket: session.socket, hello: Hello(kind: .watcher))
+        welcome = connection.session
+    }
+
+    func send(_ message: WireMessage) throws {
+        try connection.send(message)
+    }
+
+    @discardableResult
+    func wait(seconds: Double = 10, until condition: () -> Bool) -> Bool {
+        let deadline = Date.now.addingTimeInterval(seconds)
+        while !condition() {
+            guard Date.now < deadline else {
+                return false
+            }
+            readMessages(milliseconds: 20)
+        }
+        return true
+    }
+
+    func waitForInfo(seconds: Double = 10, where matches: (SessionInfo) -> Bool) -> Bool {
+        wait(seconds: seconds) { infos.contains(where: matches) }
+    }
+
+    private func readMessages(milliseconds: Int32) {
+        guard !connectionClosed else {
+            usleep(useconds_t(milliseconds) * 1000)
+            return
+        }
+        do {
+            let buffered = try connection.takeBufferedMessages()
+            guard buffered.isEmpty else {
+                buffered.forEach(handle)
+                return
+            }
+            guard Descriptor.waitUntilReadable(connection.descriptor, milliseconds: milliseconds) else {
+                return
+            }
+            try connection.receiveAvailable().forEach(handle)
+        } catch {
+            connectionClosed = true
+        }
+    }
+
+    private func handle(_ message: WireMessage) {
+        switch message {
+        case .info(let info):
+            infos.append(info)
+        case .output:
+            outputMessages += 1
+        case .programExit(let exit):
+            programExit = exit
+        default:
+            break
+        }
+    }
+}
+
 extension String {
     var hexOfUTF8: String {
         utf8.map { String(format: "%02x", $0) }.joined()

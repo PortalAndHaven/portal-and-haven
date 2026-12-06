@@ -10,6 +10,9 @@ package enum ClientKind: String, Codable, Sendable {
     case terminal
     // Asks a question or gives a command, for example for `haven list`. It gets no output.
     case control
+    // Follows the session, as the daemon does. It gets the data of the session after each change
+    // and no output.
+    case watcher
 }
 
 package struct TerminalSize: Codable, Equatable, Sendable {
