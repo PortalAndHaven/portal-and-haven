@@ -1,0 +1,855 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0000000000000000000000E1 /* HavenCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000D1 /* HavenCore */; };
+		0000000000000000000000E2 /* HavenDaemon in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000D2 /* HavenDaemon */; };
+		0000000000000000000000E3 /* HavenKeeperTool in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000D3 /* HavenKeeperTool */; };
+		0000000000000000000000E4 /* HavenCommands in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000D4 /* HavenCommands */; };
+		0000000000000000000000E5 /* HavenCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000D5 /* HavenCore */; };
+		0000000000000000000000FA /* GhosttyTerminal in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000FC /* GhosttyTerminal */; };
+		0000000000000000000000F2 /* havend in Embed Command Line Tools */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000B2 /* havend */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		0000000000000000000000F3 /* haven-keeper in Embed Command Line Tools */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000B3 /* haven-keeper */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		0000000000000000000000F4 /* haven in Embed Command Line Tools */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000B4 /* haven */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		000000000000000000000702 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000000000200;
+			remoteInfo = havend;
+		};
+		000000000000000000000703 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000000000300;
+			remoteInfo = "haven-keeper";
+		};
+		000000000000000000000704 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000000000400;
+			remoteInfo = HavenCLI;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		000000000000000000000107 /* Embed Command Line Tools */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (
+				0000000000000000000000F2 /* havend in Embed Command Line Tools */,
+				0000000000000000000000F3 /* haven-keeper in Embed Command Line Tools */,
+				0000000000000000000000F4 /* haven in Embed Command Line Tools */,
+			);
+			name = "Embed Command Line Tools";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0000000000000000000000B1 /* Haven.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Haven.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0000000000000000000000B2 /* havend */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = havend; sourceTree = BUILT_PRODUCTS_DIR; };
+		0000000000000000000000B3 /* haven-keeper */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "haven-keeper"; sourceTree = BUILT_PRODUCTS_DIR; };
+		0000000000000000000000B4 /* haven */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = haven; sourceTree = BUILT_PRODUCTS_DIR; };
+		0000000000000000000000B5 /* Portal.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Portal.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0000000000000000000000C1 /* daemon.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = daemon.plist; sourceTree = "<group>"; };
+		0000000000000000000000C3 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		0000000000000000000000C4 /* Portal-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Portal-Info.plist"; sourceTree = "<group>"; };
+		0000000000000000000000C5 /* launchd-jobs.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "launchd-jobs.sh"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		0000000000000000000000A1 /* Haven */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Haven;
+			sourceTree = "<group>";
+		};
+		0000000000000000000000A2 /* HavenDaemon */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = HavenDaemon;
+			sourceTree = "<group>";
+		};
+		0000000000000000000000A3 /* HavenKeeper */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = HavenKeeper;
+			sourceTree = "<group>";
+		};
+		0000000000000000000000A4 /* HavenCLI */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = HavenCLI;
+			sourceTree = "<group>";
+		};
+		0000000000000000000000A5 /* Portal */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Portal;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		000000000000000000000105 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0000000000000000000000E1 /* HavenCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000205 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0000000000000000000000E2 /* HavenDaemon in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000305 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0000000000000000000000E3 /* HavenKeeperTool in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000405 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0000000000000000000000E4 /* HavenCommands in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000505 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0000000000000000000000E5 /* HavenCore in Frameworks */,
+				0000000000000000000000FA /* GhosttyTerminal in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		000000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				0000000000000000000000A1 /* Haven */,
+				0000000000000000000000A2 /* HavenDaemon */,
+				0000000000000000000000A3 /* HavenKeeper */,
+				0000000000000000000000A4 /* HavenCLI */,
+				0000000000000000000000A5 /* Portal */,
+				000000000000000000000003 /* LaunchServices */,
+				000000000000000000000004 /* Config */,
+				000000000000000000000002 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		000000000000000000000002 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0000000000000000000000B1 /* Haven.app */,
+				0000000000000000000000B2 /* havend */,
+				0000000000000000000000B3 /* haven-keeper */,
+				0000000000000000000000B4 /* haven */,
+				0000000000000000000000B5 /* Portal.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		000000000000000000000003 /* LaunchServices */ = {
+			isa = PBXGroup;
+			children = (
+				0000000000000000000000C1 /* daemon.plist */,
+			);
+			path = LaunchServices;
+			sourceTree = "<group>";
+		};
+		000000000000000000000004 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				0000000000000000000000C3 /* Signing.xcconfig */,
+				0000000000000000000000C4 /* Portal-Info.plist */,
+				0000000000000000000000C5 /* launchd-jobs.sh */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		000000000000000000000100 /* Haven */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000101 /* Build configuration list for PBXNativeTarget "Haven" */;
+			buildPhases = (
+				000000000000000000000104 /* Sources */,
+				000000000000000000000105 /* Frameworks */,
+				000000000000000000000106 /* Resources */,
+				000000000000000000000107 /* Embed Command Line Tools */,
+				00000000000000000000010C /* Write the launchd job */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				000000000000000000000802 /* PBXTargetDependency */,
+				000000000000000000000803 /* PBXTargetDependency */,
+				000000000000000000000804 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				0000000000000000000000A1 /* Haven */,
+			);
+			name = Haven;
+			packageProductDependencies = (
+				0000000000000000000000D1 /* HavenCore */,
+			);
+			productName = Haven;
+			productReference = 0000000000000000000000B1 /* Haven.app */;
+			productType = "com.apple.product-type.application";
+		};
+		000000000000000000000200 /* havend */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000201 /* Build configuration list for PBXNativeTarget "havend" */;
+			buildPhases = (
+				000000000000000000000204 /* Sources */,
+				000000000000000000000205 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0000000000000000000000A2 /* HavenDaemon */,
+			);
+			name = havend;
+			packageProductDependencies = (
+				0000000000000000000000D2 /* HavenDaemon */,
+			);
+			productName = havend;
+			productReference = 0000000000000000000000B2 /* havend */;
+			productType = "com.apple.product-type.tool";
+		};
+		000000000000000000000300 /* haven-keeper */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000301 /* Build configuration list for PBXNativeTarget "haven-keeper" */;
+			buildPhases = (
+				000000000000000000000304 /* Sources */,
+				000000000000000000000305 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0000000000000000000000A3 /* HavenKeeper */,
+			);
+			name = "haven-keeper";
+			packageProductDependencies = (
+				0000000000000000000000D3 /* HavenKeeperTool */,
+			);
+			productName = "haven-keeper";
+			productReference = 0000000000000000000000B3 /* haven-keeper */;
+			productType = "com.apple.product-type.tool";
+		};
+		000000000000000000000400 /* HavenCLI */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000401 /* Build configuration list for PBXNativeTarget "HavenCLI" */;
+			buildPhases = (
+				000000000000000000000404 /* Sources */,
+				000000000000000000000405 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0000000000000000000000A4 /* HavenCLI */,
+			);
+			name = HavenCLI;
+			packageProductDependencies = (
+				0000000000000000000000D4 /* HavenCommands */,
+			);
+			productName = haven;
+			productReference = 0000000000000000000000B4 /* haven */;
+			productType = "com.apple.product-type.tool";
+		};
+		000000000000000000000500 /* Portal */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000501 /* Build configuration list for PBXNativeTarget "Portal" */;
+			buildPhases = (
+				000000000000000000000504 /* Sources */,
+				000000000000000000000505 /* Frameworks */,
+				000000000000000000000506 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0000000000000000000000A5 /* Portal */,
+			);
+			name = Portal;
+			packageProductDependencies = (
+				0000000000000000000000D5 /* HavenCore */,
+				0000000000000000000000FC /* GhosttyTerminal */,
+			);
+			productName = Portal;
+			productReference = 0000000000000000000000B5 /* Portal.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		000000000000000000000000 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					000000000000000000000100 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					000000000000000000000200 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					000000000000000000000300 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					000000000000000000000400 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					000000000000000000000500 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+				};
+			};
+			buildConfigurationList = 000000000000000000000010 /* Build configuration list for PBXProject "PortalAndHaven" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 000000000000000000000001;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				0000000000000000000000D0 /* XCLocalSwiftPackageReference "HavenKit" */,
+				0000000000000000000000FB /* XCRemoteSwiftPackageReference "libghostty-spm" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 000000000000000000000002 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				000000000000000000000100 /* Haven */,
+				000000000000000000000200 /* havend */,
+				000000000000000000000300 /* haven-keeper */,
+				000000000000000000000400 /* HavenCLI */,
+				000000000000000000000500 /* Portal */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		000000000000000000000106 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000506 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		00000000000000000000010C /* Write the launchd job */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Config/launchd-jobs.sh",
+				"$(SRCROOT)/LaunchServices/daemon.plist",
+			);
+			name = "Write the launchd job";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/Config/launchd-jobs.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		000000000000000000000104 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000204 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000304 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000404 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000504 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		000000000000000000000802 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 000000000000000000000200 /* havend */;
+			targetProxy = 000000000000000000000702 /* PBXContainerItemProxy */;
+		};
+		000000000000000000000803 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 000000000000000000000300 /* haven-keeper */;
+			targetProxy = 000000000000000000000703 /* PBXContainerItemProxy */;
+		};
+		000000000000000000000804 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 000000000000000000000400 /* HavenCLI */;
+			targetProxy = 000000000000000000000704 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		000000000000000000000011 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0000000000000000000000C3 /* Signing.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				HAVEN_APP_NAME = "Haven Dev";
+				HAVEN_BUNDLE_ID = nl.roodfruit.haven.dev;
+				PORTAL_APP_NAME = "Portal Dev";
+				PORTAL_BUNDLE_ID = nl.roodfruit.portal.dev;
+				PORTAL_LINK_SCHEME = "portal-dev";
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 0.1.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		000000000000000000000012 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0000000000000000000000C3 /* Signing.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				HAVEN_APP_NAME = Haven;
+				HAVEN_BUNDLE_ID = nl.roodfruit.haven;
+				PORTAL_APP_NAME = Portal;
+				PORTAL_BUNDLE_ID = nl.roodfruit.portal;
+				PORTAL_LINK_SCHEME = portal;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 0.1.0;
+				SDKROOT = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		000000000000000000000102 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(HAVEN_APP_NAME)";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Rood Fruit B.V.";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HAVEN_BUNDLE_ID)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		000000000000000000000103 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(HAVEN_APP_NAME)";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Rood Fruit B.V.";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HAVEN_BUNDLE_ID)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+		000000000000000000000202 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HAVEN_BUNDLE_ID).daemon";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		000000000000000000000203 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HAVEN_BUNDLE_ID).daemon";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		000000000000000000000302 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HAVEN_BUNDLE_ID).keeper";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		000000000000000000000303 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HAVEN_BUNDLE_ID).keeper";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		000000000000000000000402 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HAVEN_BUNDLE_ID).cli";
+				PRODUCT_MODULE_NAME = HavenCLI;
+				PRODUCT_NAME = haven;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		000000000000000000000403 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HAVEN_BUNDLE_ID).cli";
+				PRODUCT_MODULE_NAME = HavenCLI;
+				PRODUCT_NAME = haven;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		000000000000000000000502 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Portal-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PORTAL_APP_NAME)";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Rood Fruit B.V.";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PORTAL_BUNDLE_ID)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		000000000000000000000503 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Portal-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PORTAL_APP_NAME)";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Rood Fruit B.V.";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PORTAL_BUNDLE_ID)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		000000000000000000000010 /* Build configuration list for PBXProject "PortalAndHaven" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000011 /* Debug */,
+				000000000000000000000012 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000101 /* Build configuration list for PBXNativeTarget "Haven" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000102 /* Debug */,
+				000000000000000000000103 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000201 /* Build configuration list for PBXNativeTarget "havend" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000202 /* Debug */,
+				000000000000000000000203 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000301 /* Build configuration list for PBXNativeTarget "haven-keeper" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000302 /* Debug */,
+				000000000000000000000303 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000401 /* Build configuration list for PBXNativeTarget "HavenCLI" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000402 /* Debug */,
+				000000000000000000000403 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000501 /* Build configuration list for PBXNativeTarget "Portal" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000502 /* Debug */,
+				000000000000000000000503 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		0000000000000000000000D0 /* XCLocalSwiftPackageReference "HavenKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = HavenKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		0000000000000000000000FB /* XCRemoteSwiftPackageReference "libghostty-spm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Lakr233/libghostty-spm.git";
+			requirement = {
+				kind = exactVersion;
+				version = 2.2.2026113001;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		0000000000000000000000FC /* GhosttyTerminal */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 0000000000000000000000FB /* XCRemoteSwiftPackageReference "libghostty-spm" */;
+			productName = GhosttyTerminal;
+		};
+		0000000000000000000000D1 /* HavenCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HavenCore;
+		};
+		0000000000000000000000D2 /* HavenDaemon */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HavenDaemon;
+		};
+		0000000000000000000000D3 /* HavenKeeperTool */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HavenKeeperTool;
+		};
+		0000000000000000000000D4 /* HavenCommands */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HavenCommands;
+		};
+		0000000000000000000000D5 /* HavenCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HavenCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 000000000000000000000000 /* Project object */;
+}

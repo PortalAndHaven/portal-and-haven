@@ -30,3 +30,21 @@ jobs:
 
       - name: Test HavenKit
         run: swift test --package-path HavenKit
+
+      - name: Build Haven
+        run: >
+          xcodebuild build
+          -project PortalAndHaven.xcodeproj
+          -scheme Haven
+          -configuration Debug
+          -destination 'platform=macOS'
+          CODE_SIGNING_ALLOWED=NO
+
+      - name: Build Portal
+        run: >
+          xcodebuild build
+          -project PortalAndHaven.xcodeproj
+          -scheme Portal
+          -configuration Debug
+          -destination 'platform=macOS'
+          CODE_SIGNING_ALLOWED=NO

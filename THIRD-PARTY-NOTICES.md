@@ -4,12 +4,15 @@ Portal and Haven include software of other projects. This file names each of the
 gives its license. Each row says which part includes the software.
 
 There is no release yet, so nobody gets a built program from us. Before the first release, this file
-gets the full text of each license, also for the projects that libghostty-vt includes itself.
+gets the full text of each license, also for the projects that libghostty-vt and GhosttyKit include
+themselves.
 
 | Project | Version | License | Use |
 | --- | --- | --- | --- |
 | [libghostty-vt](#libghostty-vt) | 1.0.2 | MIT | The copy of the screen in `haven-keeper` |
 | [Swift Argument Parser](#swift-argument-parser) | 1.8.2 | Apache 2.0 | The arguments of `haven` and `haven-keeper` |
+| [GhosttyKit](#ghosttykit) | 2.2.2026113001 | MIT | The terminal view of Portal |
+| [DisplayLink](#displaylink) | 3.0.1 | MIT | GhosttyKit uses it to draw |
 
 ## libghostty-vt
 
@@ -47,3 +50,17 @@ SOFTWARE.
 [Swift Argument Parser](https://github.com/apple/swift-argument-parser) of Apple Inc. and the Swift
 project authors. The license is the Apache License 2.0 with the Runtime Library Exception:
 https://github.com/apple/swift-argument-parser/blob/main/LICENSE.txt
+
+## GhosttyKit
+
+[GhosttyKit](https://github.com/Lakr233/libghostty-spm) of Lakr233 is a Swift package with a built
+copy of the terminal engine of [Ghostty](https://github.com/ghostty-org/ghostty). Portal uses one
+exact version of it. The license of the package is the MIT License, copyright (c) 2026 @Lakr233.
+
+The built copy includes Ghostty and software of other projects. Ghostty has the MIT License above.
+The repository of the package names each other project with its license.
+
+## DisplayLink
+
+[DisplayLink](https://github.com/Lakr233/DisplayLink) of Lakr Aream. The license is the MIT License,
+copyright (c) 2024 Lakr Aream.

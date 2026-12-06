@@ -13,7 +13,7 @@ Free and open source, under the MIT license.
 
 ## Status
 
-This project is in early development. There is no app yet.
+This project is in early development. The two apps start, but they do not show a session yet.
 
 The first part works: the **session keeper**. It is one small process for each session. It holds the
 terminal, remembers the screen and lets windows connect and leave. You use it with the command-line
@@ -41,6 +41,22 @@ swift build --package-path HavenKit -c release
 
 The two programs are then in `HavenKit/.build/release`: `haven` and `haven-keeper`. Keep them in the
 same folder.
+
+A build from the source is a dev build. Its sessions are in `~/.haven-dev`. So it stays away from
+the sessions of an installed Haven, which are in `~/.haven`.
+
+### The apps
+
+```sh
+xcodebuild -project PortalAndHaven.xcodeproj -scheme Haven -configuration Debug build
+xcodebuild -project PortalAndHaven.xcodeproj -scheme Portal -configuration Debug build
+```
+
+A Debug build gives the apps Haven Dev and Portal Dev. They have their own background program and
+their own folders, so they can be on the same Mac as the installed Haven and Portal.
+
+To sign the apps with your own developer team, copy `Config/Signing.local.xcconfig.example` to
+`Config/Signing.local.xcconfig` and put your team id in it. Git ignores that file.
 
 ## Use
 

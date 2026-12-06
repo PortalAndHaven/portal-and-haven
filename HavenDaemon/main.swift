@@ -1,0 +1,3 @@
+import HavenDaemon
+
+DaemonTool.main()
