@@ -4,12 +4,25 @@ import HavenCore
 // The models that a client and the daemon share. Portal and the Haven app use them too.
 
 public struct HavenInfo: Codable, Equatable, Sendable {
+    // The daemon cuts a longer name. The field for the name takes no more characters.
+    public static let longestName = 64
+
     public var id: UUID
     public var name: String
 
     public init(id: UUID, name: String) {
         self.id = id
         self.name = name
+    }
+}
+
+// The settings of one Haven. The daemon stores them and the Haven app shows them.
+public struct HavenSettings: Codable, Equatable, Sendable {
+    // On: the Mac does not go to sleep by itself while a session works.
+    public var keepsMacAwake: Bool
+
+    public init(keepsMacAwake: Bool = true) {
+        self.keepsMacAwake = keepsMacAwake
     }
 }
 
@@ -162,5 +175,18 @@ public struct SessionMemory: Codable, Equatable, Sendable {
     public init(session: SessionID, bytes: UInt64) {
         self.session = session
         self.bytes = bytes
+    }
+
+    // The text for a list. Below 1000 MB it gives whole megabytes. From there it gives gigabytes
+    // with one decimal. One megabyte is 1024 times 1024 bytes, as in Activity Monitor.
+    public static func text(forBytes bytes: UInt64) -> String {
+        let megabyte = 1024.0 * 1024.0
+        let megabytes = (Double(bytes) / megabyte).rounded()
+        guard megabytes >= 1000 else {
+            return "\(Int(megabytes)) MB"
+        }
+
+        let tenthsOfAGigabyte = Int((Double(bytes) / (megabyte * 1024) * 10).rounded())
+        return "\(tenthsOfAGigabyte / 10).\(tenthsOfAGigabyte % 10) GB"
     }
 }

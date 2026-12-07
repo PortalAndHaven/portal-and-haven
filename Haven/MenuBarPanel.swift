@@ -1,0 +1,251 @@
+import AppKit
+import HavenClient
+import HavenCore
+import HavenLink
+import SwiftUI
+
+// The panel of the menu bar icon. It shows the state of Haven and each session with its memory.
+// A click on a session opens it in Portal.
+struct MenuBarPanel: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openSettings) private var openSettings
+    @Environment(HavenModel.self) private var model
+    @State private var listHeight: CGFloat = 0
+    @State private var window: NSWindow?
+
+    private static let memoryTime = Duration.seconds(3)
+    // Above this height the list scrolls, as in the design "Menu bar panel · Many sessions".
+    private static let tallestList: CGFloat = 380
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+
+            if model.isOffline {
+                problem
+            } else {
+                sessions
+            }
+
+            footer
+        }
+        .padding(12)
+        .frame(width: 340)
+        .background(Palette.windowBackground)
+        .background(WindowReader(window: $window))
+        .tint(Palette.primaryButton)
+        .task {
+            while !Task.isCancelled {
+                await refreshWhileVisible()
+                try? await Task.sleep(for: Self.memoryTime)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { change in
+            if let window, change.object as? NSWindow === window {
+                Task { await refreshWhileVisible() }
+            }
+        }
+    }
+
+    // macOS keeps the panel after it closes. So the panel asks for the memory only while a person
+    // sees it. The user can also turn Haven off in Login Items or remove Portal in that time.
+    private func refreshWhileVisible() async {
+        guard window?.isVisible == true else {
+            return
+        }
+        model.daemon.refresh()
+        model.refreshPortal()
+        await model.loadMemory()
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            AppIconImage(size: 30)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: HavenVariant.current.havenName)
+                    .font(.system(size: 13, weight: .bold))
+
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(statusColor)
+                        .frame(width: 6, height: 6)
+                    Text(statusText)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var statusColor: Color {
+        switch model.status {
+        case .connected: Palette.green
+        case .connecting: Palette.idle
+        case .offline, .refused: Palette.red
+        }
+    }
+
+    private var statusText: String {
+        switch model.status {
+        case .connecting:
+            return "Haven starts"
+        case .offline, .refused:
+            return "Haven does not run"
+        case .connected:
+            let count = model.runningSessionCount
+            let sessions = count == 0 ? "No sessions" : count == 1 ? "1 session" : "\(count) sessions"
+            return "Haven runs · \(sessions)"
+        }
+    }
+
+    @ViewBuilder
+    private var problem: some View {
+        if model.daemon.needsApproval {
+            ProblemBox(
+                title: "Haven does not run",
+                text: "Click Open Login Items. Then turn on the switch next to Haven. Your sessions still run. Portal can reach them again after this.",
+                buttonTitle: "Open Login Items"
+            ) {
+                model.daemon.openLoginItemsSettings()
+            }
+        } else {
+            ProblemBox(
+                title: "Haven does not run",
+                text: "Haven cannot reach its background program. It tries again every 2 seconds."
+            )
+        }
+    }
+
+    private var sessions: some View {
+        let listed = model.listedSessions
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Sessions")
+                    .font(.system(size: 11, weight: .semibold))
+                Spacer()
+                if !listed.isEmpty, model.totalMemory > 0 {
+                    Text("\(SessionMemory.text(forBytes: model.totalMemory)) of memory")
+                        .font(.system(size: 11))
+                }
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 2)
+
+            Group {
+                if listed.isEmpty {
+                    emptyList
+                } else {
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(listed) { session in
+                                PanelSessionRow(session: session) {
+                                    model.open(session)
+                                    close()
+                                }
+                            }
+                        }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
+                    }
+                    .frame(height: min(listHeight, Self.tallestList))
+                    .scrollBounceBehavior(.basedOnSize)
+                }
+            }
+            .background(Palette.groupBackground, in: .rect(cornerRadius: 8))
+            .clipShape(.rect(cornerRadius: 8))
+        }
+    }
+
+    private var emptyList: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("No sessions on this Mac")
+                .font(.system(size: 13, weight: .medium))
+            Text("Start a session in Portal or with the haven command.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            Button("Settings…") {
+                NSApplication.shared.activate()
+                openSettings()
+                close()
+            }
+            .buttonStyle(.havenWide)
+
+            Button("Quit Haven") {
+                NSApplication.shared.terminate(nil)
+            }
+            .buttonStyle(.havenWide)
+            .keyboardShortcut("q")
+        }
+    }
+
+    // macOS closes the panel only after a click outside it. An action that opens a different
+    // window has no such click. So the panel closes itself then, as a menu does.
+    private func close() {
+        dismiss()
+
+        DispatchQueue.main.async {
+            if let window, window.isVisible {
+                window.close()
+            }
+        }
+    }
+}
+
+// One session of the panel. Without Portal on this Mac the row has no arrow and a click does
+// nothing, as in the design "Menu bar panel · No Portal on this Mac".
+private struct PanelSessionRow: View {
+    @Environment(HavenModel.self) private var model
+    let session: SessionSummary
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 8) {
+                StateIcon(session: session)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(session.displayName)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(session.isEnded ? .secondary : .primary)
+                        .lineLimit(1)
+                    Text(model.projectName(of: session))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                if let bytes = model.memory[session.id] {
+                    Text(SessionMemory.text(forBytes: bytes))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+
+                if model.portalIsInstalled {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 40)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(model.portalIsInstalled)
+    }
+}

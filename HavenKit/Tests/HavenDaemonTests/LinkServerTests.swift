@@ -107,6 +107,97 @@ struct LinkServerTests {
         #expect(other.received.contains { if case .projectChanged = $0 { true } else { false } } == false)
     }
 
+    @Test func aWatcherGetsTheNewNameOfTheHavenAndANewClientGetsItToo() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let watcher = try haven.client("watcher")
+        try watcher.send(.watch)
+        _ = try watcher.state()
+        let other = try haven.client("other")
+
+        try other.send(.renameHaven(RenameHaven(request: 1, name: " Mac in the office ")))
+        let done = try other.done(1)
+        let changed = try watcher.wait { message -> HavenInfo? in
+            guard case .havenChanged(let changed) = message else {
+                return nil
+            }
+            return changed
+        }
+        let later = try haven.client("later")
+
+        #expect(done != nil)
+        #expect(changed == HavenInfo(id: watcher.haven.id, name: "Mac in the office"))
+        #expect(later.haven == changed)
+        #expect(haven.storedState()?.haven == changed)
+    }
+
+    @Test func aHavenWithoutANameGetsTheReason() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let client = try haven.client()
+
+        try client.send(.renameHaven(RenameHaven(request: 1, name: "  ")))
+
+        #expect(try client.failure(1)?.reason == "Haven needs a name.")
+        #expect(haven.storedState()?.haven.name == client.haven.name)
+    }
+
+    @Test func theSettingsThatAClientChangesAreStoredAndComeBack() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let client = try haven.client()
+        let settings: (Int) throws -> HavenSettings? = { request in
+            try client.send(.settingsRequest(SettingsRequest(request: request)))
+            return try client.wait { message -> HavenSettings? in
+                guard case .settings(let answer) = message, answer.request == request else {
+                    return nil
+                }
+                return answer.settings
+            }
+        }
+        let atTheStart = try settings(1)
+
+        try client.send(.changeSettings(ChangeSettings(request: 2, settings: HavenSettings(keepsMacAwake: false))))
+        let done = try client.done(2)
+
+        #expect(atTheStart == HavenSettings(keepsMacAwake: true))
+        #expect(done != nil)
+        #expect(try settings(3) == HavenSettings(keepsMacAwake: false))
+        #expect(haven.storedState()?.settings == HavenSettings(keepsMacAwake: false))
+    }
+
+    @Test func aClientGetsAnAnswerAboutTheAccessToAllFilesWhileASessionOfTheDaemonRuns() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let client = try haven.client()
+        try client.send(.watch)
+        let home = try #require(try client.state()?.projects.first)
+        let session = try #require(try client.startSession(in: home.id, size: haven.size))
+
+        try client.send(.accessRequest(AccessRequest(request: 7)))
+        try client.send(.accessRequest(AccessRequest(request: 8)))
+
+        let answers = try [7, 8].map { request in
+            try client.wait(seconds: 5) { message -> LinkAccess? in
+                guard case .access(let access) = message, access.request == request else {
+                    return nil
+                }
+                return access
+            }
+        }
+        #expect(answers.map { $0?.request } == [7, 8])
+        #expect(answers.map { $0?.canOpenAllFiles } == [FileAccess.canOpenAllFiles(), FileAccess.canOpenAllFiles()])
+        #expect(try client.programRuns(in: session) == false)
+    }
+
     @Test func aRequestThatCannotWorkGetsTheReason() throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }

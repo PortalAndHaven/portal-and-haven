@@ -225,6 +225,73 @@ struct HavenEngineTests {
         #expect(try engine.programRuns(in: id))
     }
 
+    @Test func aHavenWithoutSessionsLetsTheMacSleep() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let engine = try haven.engine(try haven.store())
+
+        #expect(!engine.keepsTheMacAwake())
+    }
+
+    @Test func aTerminalKeepsTheMacAwakeOnlyWhileItsShellHoldsAProgram() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        let id = try engine.startSession(project: store.state.homeFolderProject.id, program: .terminal, size: haven.size)
+        let started = haven.file("sleep-started")
+        let whileIdle = engine.keepsTheMacAwake()
+
+        try haven.type("touch \(started); sleep 30\r", in: id)
+        let sleepStarted = try haven.wait { FileManager.default.fileExists(atPath: started) }
+
+        #expect(!whileIdle)
+        #expect(sleepStarted)
+        #expect(engine.keepsTheMacAwake())
+    }
+
+    @Test(arguments: [SessionProgram.claudeCode, SessionProgram.other])
+    func aSessionThatIsNoTerminalKeepsTheMacAwake(program: SessionProgram) throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        let session = session(in: store, folder: haven.userHome, program: program)
+
+        try store.update { $0.addSession(session) }
+
+        #expect(engine.keepsTheMacAwake(table: { ProcessTable(parents: [:]) }))
+    }
+
+    @Test func noSessionKeepsTheMacAwakeWhenTheSettingIsOff() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        try store.update { $0.addSession(session(in: store, folder: haven.userHome)) }
+        let withTheSettingOn = engine.keepsTheMacAwake()
+
+        try engine.changeSettings(to: HavenSettings(keepsMacAwake: false))
+
+        #expect(withTheSettingOn)
+        #expect(!engine.keepsTheMacAwake())
+        #expect(haven.storedState()?.settings == HavenSettings(keepsMacAwake: false))
+    }
+
+    @Test func aNewNameOfTheHavenIsInTheStateFileAndTheCallbackGetsIt() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        var changes: [HavenChange] = []
+        engine.onChange = { changes.append($0) }
+
+        try engine.renameHaven(to: "Mac in the office")
+
+        #expect(haven.storedState()?.haven.name == "Mac in the office")
+        #expect(changes == [.havenChanged])
+    }
+
     @Test func aProcessTableWithoutTheShellAnswersThatAProgramRuns() {
         #expect(ProcessTable(parents: [:]).holdsAProgram(4242))
     }

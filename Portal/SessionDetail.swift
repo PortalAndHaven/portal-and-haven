@@ -203,7 +203,7 @@ struct EmptyDetail: View {
                 ProgressView()
                 Text("Portal connects to Haven.")
                     .foregroundStyle(.secondary)
-            case .offline(let reason):
+            case .offline(let reason), .refused(let reason):
                 Image(systemName: "bolt.horizontal.circle")
                     .font(.system(size: 32))
                     .foregroundStyle(.secondary)

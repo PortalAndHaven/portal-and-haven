@@ -81,7 +81,7 @@ state. The file has a version number.
 
 | Item | Fields in phase 1 |
 | --- | --- |
-| The Haven | An id and a name. |
+| The Haven | An id, a name and the setting "Keep this Mac awake while sessions run". |
 | A project | An id, a name, a folder and a position in the list. |
 | A session | The id of its keeper, the project, the program, the folder, the name, the earlier names, the switch "Allow the session to change its name", the start time, and for an ended session the end time, the exit code and the time when the user closed it. |
 
@@ -259,6 +259,11 @@ A client opens one control connection:
 | client | `folder request` | The daemon answers `folders` with the folders inside one folder on the Mac with Haven. "Add project" shows them. |
 | client | `close session` | "Close" for a session that crashed or that Haven lost. The daemon answers `done` or `failed`. |
 | client | `program check` | The daemon answers `program checked`: true when a program other than the shell runs in the foreground of a TERMINAL session. |
+| client | `rename haven` | The new name of the Haven. The daemon answers `done` or `failed`. |
+| daemon | `haven changed` | The id and the new name of the Haven. Each client that watches gets it. |
+| client | `settings request` | The daemon answers `settings` with the settings of the Haven. |
+| client | `change settings` | The new settings of the Haven. The daemon answers `done` or `failed`. |
+| client | `access request` | The daemon answers `access`: true when a session of this Haven can open each file on the Mac. |
 
 Each request has a number that the client chooses. The answer has the same number. So the client
 knows which request it answers. Changes can arrive between a request and its answer. A change that
@@ -320,13 +325,50 @@ keeper drew for a different size shows as empty or broken.
 
 ## The Haven app
 
-`Haven.app` is a client of the daemon, as Portal is. It shows what the daemon reports.
+`Haven.app` is a client of the daemon, as Portal is. It shows what the daemon reports. It lives in
+the menu bar and has no Dock icon.
 
-- **The menu bar panel** lists each session with its memory. A click on a session opens it in
-  Portal through a link of the form `portal://`. Portal must be installed for that.
+- **The menu bar panel** lists each session with its memory, in the order of the sidebar of
+  Portal. It asks for the memory only while a person sees the panel. A click on a session opens it
+  in Portal through a link of the form `portal://session/<id>`. Without Portal on the Mac, a row
+  has no arrow and a click does nothing. The debug apps use `portal-dev://`. So a link of Haven
+  Dev never opens the installed Portal.
+- **When the app has no answer of the daemon**, the panel shows a red box in place of the
+  sessions. When the user turned Haven off in Login Items, the box has the button "Open Login
+  Items". For each other reason, the box says that Haven tries again every 2 seconds.
+- **When the daemon refuses the app**, the daemon that runs does not fit the app. That happens
+  after an update, when the old daemon still runs with a different version of the messages. The
+  app then starts the daemon again one time. Each session continues.
 - **The first-run setup** has the steps Permissions and Ready in phase 1. The steps Connection
-  and Devices come in phase 2.
-- **The settings** have the tab General in phase 1.
+  and Devices come in phase 2. It shows at each start of the app until the user clicks "Done".
+- **The settings** have the tab General in phase 1. It has the name of the Haven, "Start Haven at
+  login" and "Keep this Mac awake while sessions run". The tab Devices and the other settings of
+  the approved design come with the phase that needs them.
+
+**The permissions.** The step Permissions asks for two things in phase 1. "Show notifications"
+comes with the notifications of phase 2.
+
+- *Run in the background.* The app registers `havend` in Login Items of macOS.
+- *Open all files on this Mac.* macOS calls this Full Disk Access. The user turns it on for Haven
+  in System Settings. A session gets the access of the daemon. So the daemon gives the answer. It
+  starts a new process that reads one byte of a file that macOS protects. A daemon that already
+  runs gets the access at once when the user turns it on. macOS still asks the user to quit and
+  reopen the app. The setup then opens again at this step, with the two rows on "Allowed". A test
+  on 2026-12-06 showed that a shell in a session of the daemon can then read such a file.
+
+**Start Haven at login.** The daemon starts at login when "Run in the background" is on. This
+setting only decides if the app opens too. The menu bar icon is then there.
+
+**Keep this Mac awake while sessions run.** The daemon asks macOS to keep the Mac awake. So the
+request also holds when the app does not run. It asks only while a session works:
+
+- each CLAUDE session that runs,
+- each session with a program that the user gave to the `haven` tool,
+- a TERMINAL session whose shell holds a program, for example a long build.
+
+A TERMINAL session that shows only its prompt lets the Mac sleep. The display can still go off. A
+MacBook still sleeps when the user closes the lid, unless it has power and an external display.
+The daemon checks this every 5 seconds.
 
 ## What changes in the code of phase 0
 

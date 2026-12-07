@@ -17,6 +17,8 @@ enum DaemonError: Error, Equatable, CustomStringConvertible {
 public enum DaemonTool {
     private static let refreshTime = Duration.seconds(1)
     private static let cleanTime = Duration.seconds(24 * 3600)
+    // macOS waits minutes before it lets the Mac sleep. So a check each few seconds is enough.
+    private static let awakeCheckTime = Duration.seconds(5)
 
     public static func main() {
         do {
@@ -66,14 +68,24 @@ public enum DaemonTool {
         let server = try LinkServer(engine: engine, paths: paths, check: .ofThisProgram(), appearance: .standard(), log: report)
         defer { server.stop() }
 
+        let awake = AwakeHold()
+        server.onSettingsChange = {
+            awake.set(engine.keepsTheMacAwake())
+        }
+
         let clock = ContinuousClock()
         var nextRefresh = clock.now + refreshTime
         var nextClean = clock.now
+        var nextAwakeCheck = clock.now
 
         while true {
             if clock.now >= nextClean {
                 attempt { try engine.removeOldEndedSessions() }
                 nextClean = clock.now + cleanTime
+            }
+            if clock.now >= nextAwakeCheck {
+                awake.set(engine.keepsTheMacAwake())
+                nextAwakeCheck = clock.now + awakeCheckTime
             }
             if clock.now >= nextRefresh {
                 attempt { try engine.refresh() }

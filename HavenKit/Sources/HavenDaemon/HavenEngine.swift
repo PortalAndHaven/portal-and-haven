@@ -334,6 +334,38 @@ final class HavenEngine {
         return table.holdsAProgram(info.programProcess)
     }
 
+    // MARK: - The Haven
+
+    func renameHaven(to name: String) throws {
+        try store.update { try $0.renameHaven(to: name) }
+        changed(.havenChanged)
+    }
+
+    func changeSettings(to settings: HavenSettings) throws {
+        try store.update { $0.settings = settings }
+    }
+
+    // True when the setting is on and a session works. A session of Claude Code and a program from
+    // the haven tool always work. A terminal works while its shell holds a program, for example a
+    // long build. A terminal that shows only its prompt lets the Mac sleep.
+    func keepsTheMacAwake(table: () -> ProcessTable = { .current() }) -> Bool {
+        guard store.state.settings.keepsMacAwake else {
+            return false
+        }
+
+        let sessions = store.state.sessions
+        guard sessions.allSatisfy({ $0.program == .terminal }) else {
+            return true
+        }
+
+        let shells = sessions.compactMap { watchers[$0.id]?.info.programProcess }
+        guard !shells.isEmpty else {
+            return false
+        }
+        let table = table()
+        return shells.contains { table.family(of: $0).count > 1 }
+    }
+
     // MARK: - Projects
 
     @discardableResult

@@ -25,6 +25,10 @@ public enum LinkMessage: Equatable, Sendable {
     case folderRequest(FolderRequest)
     case closeSession(CloseSession)
     case programCheck(ProgramCheck)
+    case renameHaven(RenameHaven)
+    case settingsRequest(SettingsRequest)
+    case changeSettings(ChangeSettings)
+    case accessRequest(AccessRequest)
 
     // From the daemon.
     case welcome(LinkWelcome)
@@ -40,10 +44,13 @@ public enum LinkMessage: Equatable, Sendable {
     case appearance(LinkAppearance)
     case folders(LinkFolders)
     case programChecked(LinkProgramCheck)
+    case havenChanged(HavenInfo)
+    case settings(LinkSettings)
+    case access(LinkAccess)
 }
 
 public enum LinkProtocol {
-    public static let version: UInt16 = 2
+    public static let version: UInt16 = 3
 }
 
 // The keeper messages use the types below 128. So a keeper message on the socket of the daemon,
@@ -64,6 +71,10 @@ enum LinkType: UInt8 {
     case folderRequest = 140
     case closeSession = 141
     case programCheck = 142
+    case renameHaven = 143
+    case settingsRequest = 144
+    case changeSettings = 145
+    case accessRequest = 146
 
     case welcome = 192
     case refused = 193
@@ -78,6 +89,9 @@ enum LinkType: UInt8 {
     case appearance = 202
     case folders = 203
     case programChecked = 204
+    case havenChanged = 205
+    case settings = 206
+    case access = 207
 }
 
 public enum LinkFrame {
@@ -98,6 +112,10 @@ public enum LinkFrame {
         case .folderRequest(let request): frame(.folderRequest, request)
         case .closeSession(let request): frame(.closeSession, request)
         case .programCheck(let request): frame(.programCheck, request)
+        case .renameHaven(let request): frame(.renameHaven, request)
+        case .settingsRequest(let request): frame(.settingsRequest, request)
+        case .changeSettings(let request): frame(.changeSettings, request)
+        case .accessRequest(let request): frame(.accessRequest, request)
         case .welcome(let welcome): frame(.welcome, welcome)
         case .refused(let refusal): frame(.refused, refusal)
         case .state(let state): frame(.state, state)
@@ -111,6 +129,9 @@ public enum LinkFrame {
         case .appearance(let appearance): frame(.appearance, appearance)
         case .folders(let folders): frame(.folders, folders)
         case .programChecked(let check): frame(.programChecked, check)
+        case .havenChanged(let haven): frame(.havenChanged, haven)
+        case .settings(let settings): frame(.settings, settings)
+        case .access(let access): frame(.access, access)
         }
     }
 
@@ -135,6 +156,10 @@ public enum LinkFrame {
         case .folderRequest: return .folderRequest(try WireFrame.value(type, payload))
         case .closeSession: return .closeSession(try WireFrame.value(type, payload))
         case .programCheck: return .programCheck(try WireFrame.value(type, payload))
+        case .renameHaven: return .renameHaven(try WireFrame.value(type, payload))
+        case .settingsRequest: return .settingsRequest(try WireFrame.value(type, payload))
+        case .changeSettings: return .changeSettings(try WireFrame.value(type, payload))
+        case .accessRequest: return .accessRequest(try WireFrame.value(type, payload))
         case .welcome: return .welcome(try WireFrame.value(type, payload))
         case .refused: return .refused(try WireFrame.value(type, payload))
         case .state: return .state(try WireFrame.value(type, payload))
@@ -148,6 +173,9 @@ public enum LinkFrame {
         case .appearance: return .appearance(try WireFrame.value(type, payload))
         case .folders: return .folders(try WireFrame.value(type, payload))
         case .programChecked: return .programChecked(try WireFrame.value(type, payload))
+        case .havenChanged: return .havenChanged(try WireFrame.value(type, payload))
+        case .settings: return .settings(try WireFrame.value(type, payload))
+        case .access: return .access(try WireFrame.value(type, payload))
         }
     }
 

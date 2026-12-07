@@ -23,6 +23,57 @@ struct HavenStateTests {
         #expect(state.haven.name == "Test Mac")
     }
 
+    @Test func aNewStateKeepsTheMacAwake() {
+        #expect(state().settings == HavenSettings(keepsMacAwake: true))
+    }
+
+    @Test func theHavenGetsANewNameWithoutTheSpacesAroundIt() throws {
+        var state = state()
+        let id = state.haven.id
+
+        try state.renameHaven(to: "  Mac in the office \n")
+
+        #expect(state.haven == HavenInfo(id: id, name: "Mac in the office"))
+    }
+
+    @Test func theHavenNeedsAName() {
+        var state = state()
+
+        #expect(throws: StateError.emptyHavenName) {
+            try state.renameHaven(to: "   ")
+        }
+        #expect(state.haven.name == "Test Mac")
+    }
+
+    @Test func aNameOfTheHavenThatIsTooLongIsCut() throws {
+        var state = state()
+
+        try state.renameHaven(to: String(repeating: "a", count: HavenInfo.longestName + 10))
+
+        #expect(state.haven.name == String(repeating: "a", count: HavenInfo.longestName))
+    }
+
+    @Test func aStateWithoutSettingsGetsTheSettingsOfANewHaven() throws {
+        let stored = try JSONEncoder().encode(state())
+        var fields = try #require(try JSONSerialization.jsonObject(with: stored) as? [String: Any])
+        fields["settings"] = nil
+        let withoutSettings = try JSONSerialization.data(withJSONObject: fields)
+
+        let read = try JSONDecoder().decode(HavenState.self, from: withoutSettings)
+
+        #expect(read.settings == HavenSettings())
+        #expect(read.projects.map(\.name) == ["Home folder"])
+    }
+
+    @Test func theSettingsSurviveTheFile() throws {
+        var state = state()
+        state.settings.keepsMacAwake = false
+
+        let read = try JSONDecoder().decode(HavenState.self, from: try JSONEncoder().encode(state))
+
+        #expect(read == state)
+    }
+
     @Test func aNewProjectGoesToTheEndOfTheList() throws {
         var state = state()
 

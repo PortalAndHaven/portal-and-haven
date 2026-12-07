@@ -3,9 +3,11 @@ import HavenCore
 import HavenLink
 import HavenWire
 
-// What a client knows of one Haven: the projects and the sessions. It follows the messages of the
-// daemon. Portal shows it, so it is public.
+// What a client knows of one Haven: its name, the projects and the sessions. It follows the
+// messages of the daemon. Portal and the Haven app show it. So it is public.
 public struct HavenSnapshot: Equatable, Sendable {
+    // Nil until the first connection to the Haven.
+    public private(set) var haven: HavenInfo?
     public private(set) var projects: [Project] = []
     public private(set) var sessions: [SessionSummary] = []
     // False until the first `state` arrives.
@@ -17,6 +19,10 @@ public struct HavenSnapshot: Equatable, Sendable {
     @discardableResult
     public mutating func apply(_ message: LinkMessage) -> Bool {
         switch message {
+        case .welcome(let welcome):
+            haven = welcome.haven
+        case .havenChanged(let changed):
+            haven = changed
         case .state(let state):
             projects = state.projects
             sessions = state.sessions

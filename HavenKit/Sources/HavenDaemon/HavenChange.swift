@@ -12,6 +12,8 @@ struct EngineSession: Equatable, Sendable {
 // What the engine reports after each change. The part of the daemon that serves the clients
 // reads the new data from the engine and sends it on.
 enum HavenChange: Equatable, Sendable {
+    // The Haven has a new name.
+    case havenChanged
     // A new project, or a project with a new name.
     case projectChanged(UUID)
     case projectRemoved(UUID)

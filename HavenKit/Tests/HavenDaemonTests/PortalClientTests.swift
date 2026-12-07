@@ -61,6 +61,48 @@ struct PortalClientTests {
         #expect(try haven.wait { snapshots.last?.project(project)?.name == "Shop" })
     }
 
+    @Test func theConnectionFollowsTheNameOfTheHavenAndReadsAndChangesItsSettings() async throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let (connection, _, snapshots) = connection(to: haven)
+        defer { connection.stop() }
+        connection.start()
+        _ = try haven.wait { snapshots.last?.isLoaded == true }
+        let nameAtTheStart = snapshots.last?.haven?.name
+        let storedNameAtTheStart = haven.storedState()?.haven.name
+
+        try await connection.renameHaven(to: "Mac in the office")
+        let settingsAtTheStart = try await connection.settings()
+        try await connection.changeSettings(to: HavenSettings(keepsMacAwake: false))
+        let canOpenAllFiles = try await connection.canOpenAllFiles()
+
+        #expect(nameAtTheStart != nil)
+        #expect(nameAtTheStart == storedNameAtTheStart)
+        #expect(try haven.wait { snapshots.last?.haven?.name == "Mac in the office" })
+        #expect(settingsAtTheStart == HavenSettings(keepsMacAwake: true))
+        #expect(try await connection.settings() == HavenSettings(keepsMacAwake: false))
+        #expect(canOpenAllFiles == FileAccess.canOpenAllFiles())
+    }
+
+    @Test func aHavenOfADifferentVersionGivesTheStatusRefusedWithItsReason() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let connection = HavenConnection(socket: haven.paths.daemonSocket, hello: LinkHello(client: .havenApp, name: "old", version: 99), retryDelay: 0.2)
+        let statuses = Recorder<HavenConnection.Status>()
+        connection.onStatus = { statuses.add($0) }
+        defer { connection.stop() }
+
+        connection.start()
+
+        let reason = "This Haven uses version \(LinkProtocol.version) of the messages and the client uses version 99."
+        #expect(try haven.wait { statuses.last == .refused(reason) })
+        #expect(statuses.all.contains { if case .offline = $0 { true } else { false } } == false)
+    }
+
     @Test func aRequestThatFailsThrowsTheReasonOfHaven() async throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }

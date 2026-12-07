@@ -2,7 +2,8 @@ import AppKit
 import HavenLink
 import SwiftUI
 
-// The colors of the approved designs, for the light and the dark appearance.
+// The colors of the approved designs, for the light and the dark appearance. Portal and the Haven
+// app share them.
 enum Palette {
     static let accent = color(light: 0x7A3CF0, dark: 0xB48CFF)
     static let primaryButton = color(light: 0x7A3CF0, dark: 0x7C4DEB)
@@ -15,6 +16,17 @@ enum Palette {
     static let neutralFill = color(light: 0x8E8E93, lightAlpha: 0.12, dark: 0x98989D, darkAlpha: 0.18)
     static let box = color(light: 0x000000, lightAlpha: 0.03, dark: 0xFFFFFF, darkAlpha: 0.04)
     static let boxBorder = color(light: 0x000000, lightAlpha: 0.1, dark: 0xFFFFFF, darkAlpha: 0.1)
+    static let windowBackground = color(light: 0xFFFFFF, dark: 0x1C1B20)
+    static let groupBackground = color(light: 0xF6F5F8, dark: 0x2A2830)
+    static let sidebarBackground = color(light: 0xF1EFF5, dark: 0x26242C)
+    static let controlBackground = color(light: 0xFFFFFF, dark: 0x45424D)
+    static let controlBorder = color(light: 0x000000, lightAlpha: 0.14, dark: 0xFFFFFF, darkAlpha: 0.12)
+    static let green = color(light: 0x30C25A, dark: 0x32D35E)
+    static let greenText = color(light: 0x1E8A3C, dark: 0x4ADE80)
+    static let greenFill = color(light: 0x30C25A, lightAlpha: 0.12, dark: 0x32D35E, darkAlpha: 0.15)
+    static let red = color(light: 0xF0443A, dark: 0xFF5A50)
+    static let redText = color(light: 0xC0291F, dark: 0xFF8A80)
+    static let redFill = color(light: 0xF0443A, lightAlpha: 0.1, dark: 0xFF5A50, darkAlpha: 0.15)
 
     private static func color(light: UInt32, lightAlpha: Double = 1, dark: UInt32, darkAlpha: Double = 1) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in

@@ -53,6 +53,8 @@ final class PortalModel {
     var lastTerminalSize: TerminalSize?
     // The sessions that Cmd+W ends or closes now. A second Cmd+W for such a session does nothing.
     private var sessionsThatClose: Set<SessionID> = []
+    // The session of a link that arrived before the sessions.
+    private var sessionOfTheLink: SessionID?
 
     var selection: SessionID? {
         didSet {
@@ -113,8 +115,10 @@ final class PortalModel {
     private func changed(_ newSnapshot: HavenSnapshot) {
         let earlier = snapshot
         snapshot = newSnapshot
+        havenName = newSnapshot.haven?.name ?? havenName
         sessionsThatClose = sessionsThatClose.filter(newSnapshot.listsSession)
         closeQuestionOfASessionThatEnded()
+        revealSessionOfTheLink()
         guard let selection, newSnapshot.isLoaded, !newSnapshot.listsSession(selection) else {
             return
         }
@@ -135,10 +139,9 @@ final class PortalModel {
 
     private func changed(_ newStatus: HavenConnection.Status) {
         status = newStatus
-        guard case .connected(let haven) = newStatus else {
+        guard case .connected = newStatus else {
             return
         }
-        havenName = haven.name
         connectionCount += 1
         Task {
             await loadAppearance()
@@ -150,6 +153,34 @@ final class PortalModel {
             return
         }
         engineConfig = EngineConfig.write(lines: lines) ?? engineConfig
+    }
+
+    // MARK: - A link from the Haven app
+
+    // A click on a session in the menu bar panel of Haven opens this link. Portal can start
+    // because of the link. Then the sessions are not there yet. The session shows when they
+    // arrive.
+    func open(_ link: URL) {
+        guard case .session(let id) = PortalLink(link) else {
+            return
+        }
+        guard !snapshot.isLoaded || snapshot.listsSession(id) else {
+            return
+        }
+        selection = id
+        sessionOfTheLink = id
+        revealSessionOfTheLink()
+    }
+
+    // The session can be in a collapsed project. The sidebar must show the row of the chosen session.
+    private func revealSessionOfTheLink() {
+        guard let id = sessionOfTheLink, snapshot.isLoaded else {
+            return
+        }
+        sessionOfTheLink = nil
+        if let project = snapshot.session(id)?.project {
+            collapsedProjects.remove(project)
+        }
     }
 
     // MARK: - Actions
@@ -293,26 +324,8 @@ final class PortalModel {
 }
 
 extension SessionSummary {
-    // The name in the list. A session without a name shows its program.
-    var displayName: String {
-        name ?? programName
-    }
-
-    var programName: String {
-        switch program {
-        case .terminal: "Terminal"
-        case .claudeCode: "Claude Code"
-        case .other: command.first.map { URL(filePath: $0).lastPathComponent } ?? "Terminal"
-        }
-    }
-
     // Phase 1 knows only this: a Claude Code session that runs is active. A terminal can be idle.
     var isActive: Bool {
         !isEnded && program == .claudeCode
-    }
-
-    // A crash, or a session that Haven lost. Both show the red cross.
-    var stoppedUnexpectedly: Bool {
-        endedWithError || wasLost
     }
 }

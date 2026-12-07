@@ -13,6 +13,9 @@ struct PortalApp: App {
                 .environment(model)
                 .tint(Palette.accent)
                 .frame(minWidth: 800, minHeight: 500)
+                .onOpenURL { link in
+                    model.open(link)
+                }
         }
         .defaultSize(width: 1280, height: 800)
         .commands {

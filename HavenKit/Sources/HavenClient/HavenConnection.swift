@@ -18,15 +18,19 @@ public enum HavenRequestError: Error, Equatable, LocalizedError {
     }
 }
 
-// The control connection of Portal to Haven. It follows the projects and the sessions, and it
-// sends the requests of the user. When Haven stops, it connects again by itself.
+// The control connection of Portal or of the Haven app to Haven. It follows the projects and the
+// sessions. It sends the requests of the user. When Haven stops, it connects again by itself.
 //
 // All work is on one queue. The callbacks come on that queue.
 public final class HavenConnection: @unchecked Sendable {
     public enum Status: Equatable, Sendable {
         case connecting
         case connected(HavenInfo)
+        // Haven does not run, or the connection closed.
         case offline(String)
+        // Haven runs and does not accept this client, for example because the daemon that runs has
+        // a different version of the messages.
+        case refused(String)
     }
 
     public var onStatus: @Sendable (Status) -> Void = { _ in }
@@ -46,9 +50,13 @@ public final class HavenConnection: @unchecked Sendable {
     private var isStarted = false
     private var status: Status?
 
-    public init(socket: URL = DaemonConnection.standardSocket, client: ClientApp, name: String, retryDelay: TimeInterval = 2) {
+    public convenience init(socket: URL = DaemonConnection.standardSocket, client: ClientApp, name: String, retryDelay: TimeInterval = 2) {
+        self.init(socket: socket, hello: LinkHello(client: client, name: name), retryDelay: retryDelay)
+    }
+
+    init(socket: URL, hello: LinkHello, retryDelay: TimeInterval) {
         self.socket = socket
-        hello = LinkHello(client: client, name: name)
+        self.hello = hello
         self.retryDelay = retryDelay
     }
 
@@ -70,7 +78,7 @@ public final class HavenConnection: @unchecked Sendable {
         }
     }
 
-    // Sends a request with a new number. The answer is `done`, `memory`, `appearance` or `folders`.
+    // Sends a request with a new number. The answer is the message of the daemon with that number.
     // A `failed` answer throws its reason.
     public func perform(_ request: @escaping @Sendable (Int) -> LinkMessage) async throws -> LinkMessage {
         try await withCheckedThrowingContinuation { continuation in
@@ -113,27 +121,29 @@ public final class HavenConnection: @unchecked Sendable {
                 do {
                     handle(try opened.receiveAvailable())
                 } catch {
-                    lose("Haven closed the connection.")
+                    lose(.offline("Haven closed the connection."))
                 }
             }
             source.resume()
             readSource = source
 
             report(.connected(opened.haven))
-            handle(try opened.takeBufferedMessages())
+            handle([.welcome(LinkWelcome(haven: opened.haven))] + (try opened.takeBufferedMessages()))
         } catch let error as SystemError where error.code == ENOENT || error.code == ECONNREFUSED {
-            lose("Haven does not run.")
+            lose(.offline("Haven does not run."))
+        } catch ConnectionError.refused(let reason) {
+            lose(.refused(reason))
         } catch {
-            lose("\(error)")
+            lose(.offline("\(error)"))
         }
     }
 
-    private func lose(_ reason: String) {
+    private func lose(_ newStatus: Status) {
         disconnect()
         guard isStarted else {
             return
         }
-        report(.offline(reason))
+        report(newStatus)
         queue.asyncAfter(deadline: .now() + retryDelay) { [self] in
             connect()
         }
@@ -173,6 +183,10 @@ public final class HavenConnection: @unchecked Sendable {
                 waiting.removeValue(forKey: folders.request)?(.success(message))
             case .programChecked(let check):
                 waiting.removeValue(forKey: check.request)?(.success(message))
+            case .settings(let settings):
+                waiting.removeValue(forKey: settings.request)?(.success(message))
+            case .access(let access):
+                waiting.removeValue(forKey: access.request)?(.success(message))
             case .failed(let failure):
                 waiting.removeValue(forKey: failure.request)?(.failure(.failed(failure.reason)))
             default:
@@ -248,6 +262,29 @@ extension HavenConnection {
             throw HavenRequestError.failed("Haven gave a different answer.")
         }
         return memory.sessions
+    }
+
+    public func renameHaven(to name: String) async throws {
+        _ = try await done { .renameHaven(RenameHaven(request: $0, name: name)) }
+    }
+
+    public func settings() async throws -> HavenSettings {
+        guard case .settings(let answer) = try await perform({ .settingsRequest(SettingsRequest(request: $0)) }) else {
+            throw HavenRequestError.failed("Haven gave a different answer.")
+        }
+        return answer.settings
+    }
+
+    public func changeSettings(to settings: HavenSettings) async throws {
+        _ = try await done { .changeSettings(ChangeSettings(request: $0, settings: settings)) }
+    }
+
+    // True when a session of this Haven can open each file on the Mac.
+    public func canOpenAllFiles() async throws -> Bool {
+        guard case .access(let access) = try await perform({ .accessRequest(AccessRequest(request: $0)) }) else {
+            throw HavenRequestError.failed("Haven gave a different answer.")
+        }
+        return access.canOpenAllFiles
     }
 
     private func done(_ request: @escaping @Sendable (Int) -> LinkMessage) async throws -> LinkDone {

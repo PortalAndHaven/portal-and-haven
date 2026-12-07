@@ -4,27 +4,44 @@ import Observation
 import os
 import ServiceManagement
 
-// Registers the launchd job of havend, which the build puts in the app bundle. macOS asks for an
-// approval only when the user turned Haven off in Login Items.
+// One item of Haven in Login Items of macOS. The daemon item is the launchd job of havend, which
+// the build puts in the app bundle. The login item opens the Haven app at login. The menu bar
+// icon is then there. The daemon starts at login with or without it.
 @Observable
 final class BackgroundService {
-    private let service = SMAppService.agent(plistName: "\(HavenIdentifiers.daemon).plist")
+    private let service: SMAppService
+    // The name of the launchd job. Only the daemon has one.
+    private let label: String?
 
-    private(set) var status: SMAppService.Status = .notRegistered
+    private(set) var status: SMAppService.Status
     private(set) var lastError: String?
 
+    static func daemon() -> BackgroundService {
+        BackgroundService(service: .agent(plistName: "\(HavenIdentifiers.daemon).plist"), label: HavenIdentifiers.daemon)
+    }
+
+    static func login() -> BackgroundService {
+        BackgroundService(service: .mainApp, label: nil)
+    }
+
+    private init(service: SMAppService, label: String?) {
+        self.service = service
+        self.label = label
+        status = service.status
+    }
+
+    var isEnabled: Bool {
+        status == .enabled
+    }
+
+    // The user turned Haven off in Login Items. Only the user can turn it on again.
     var needsApproval: Bool {
         status == .requiresApproval
     }
 
-    var summary: String {
-        switch status {
-        case .enabled: "Background service is on"
-        case .requiresApproval: "Background service needs approval in System Settings"
-        case .notRegistered: lastError.map { "Background service is off: \($0)" } ?? "Background service is off"
-        case .notFound: "Background service is missing from the app"
-        @unknown default: "Background service state is unknown"
-        }
+    // An item that waits for approval counts as on. The user then turns it on in System Settings.
+    var isOn: Bool {
+        isEnabled || needsApproval
     }
 
     func registerIfNeeded() {
@@ -34,12 +51,19 @@ final class BackgroundService {
         renewLaunchRecordAfterABuild()
         #endif
 
-        guard status != .enabled, status != .requiresApproval else {
+        guard !isOn else {
             return
         }
+        setOn(true)
+    }
 
+    func setOn(_ on: Bool) {
         do {
-            try service.register()
+            if on {
+                try service.register()
+            } else {
+                try service.unregister()
+            }
             lastError = nil
         } catch {
             lastError = error.localizedDescription
@@ -48,45 +72,7 @@ final class BackgroundService {
         status = service.status
     }
 
-    #if DEBUG
-    // The launch record of havend can hold the code hash of the build that macOS registered. After
-    // the next build of Haven Dev macOS then refuses each start of havend ("needs LWCR update",
-    // exit 78). A toggle in Login Items does not help. The same happens when a copy of Haven Dev
-    // in a different folder registered havend and that copy is gone.
-    //
-    // A new registration writes the record of this build. A release build has one place and the
-    // stable signature of the team. So it does not need this.
-    private func renewLaunchRecordAfterABuild() {
-        guard status == .enabled else {
-            return
-        }
-
-        let process = Process()
-        let output = Pipe()
-        process.executableURL = URL(filePath: "/bin/launchctl")
-        process.arguments = ["print", "gui/\(getuid())/\(HavenIdentifiers.daemon)"]
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-
-        guard (try? process.run()) != nil else {
-            return
-        }
-
-        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
-
-        guard text.contains("spawn failed"), text.contains("needs LWCR update") || text.contains("last exit code = 78") else {
-            return
-        }
-
-        Logger(subsystem: HavenIdentifiers.haven, category: "background")
-            .notice("Haven Dev registers havend again, because macOS kept the launch record of an older build")
-        try? service.unregister()
-        try? service.register()
-        status = service.status
-    }
-    #endif
-
+    // The user can change the approval in System Settings while Haven runs.
     func refresh() {
         let current = service.status
 
@@ -98,4 +84,58 @@ final class BackgroundService {
     func openLoginItemsSettings() {
         SMAppService.openSystemSettingsLoginItems()
     }
+
+    // Stops havend and lets macOS start it again. Each session continues, because a session lives
+    // in a keeper of its own. The window of the app must not wait for launchctl.
+    func restart() async {
+        guard let label else {
+            return
+        }
+        let job = "gui/\(getuid())/\(label)"
+        _ = await Task.detached { Self.launchctl(["kickstart", "-k", job]) }.value
+    }
+
+    private nonisolated static func launchctl(_ arguments: [String]) -> String? {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(filePath: "/bin/launchctl")
+        process.arguments = arguments
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+
+        guard (try? process.run()) != nil else {
+            return nil
+        }
+
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        return text
+    }
+
+    #if DEBUG
+    // The launch record of havend can hold the code hash of the build that macOS registered. After
+    // the next build of Haven Dev macOS then refuses each start of havend ("needs LWCR update",
+    // exit 78). A toggle in Login Items does not help. The same happens when a copy of Haven Dev
+    // in a different folder registered havend and that copy is gone.
+    //
+    // A new registration writes the record of this build. A release build has one place and the
+    // stable signature of the team. So it does not need this.
+    private func renewLaunchRecordAfterABuild() {
+        guard let label, status == .enabled else {
+            return
+        }
+        guard let text = Self.launchctl(["print", "gui/\(getuid())/\(label)"]) else {
+            return
+        }
+        guard text.contains("spawn failed"), text.contains("needs LWCR update") || text.contains("last exit code = 78") else {
+            return
+        }
+
+        Logger(subsystem: HavenIdentifiers.haven, category: "background")
+            .notice("Haven Dev registers havend again, because macOS kept the launch record of an older build")
+        try? service.unregister()
+        try? service.register()
+        status = service.status
+    }
+    #endif
 }

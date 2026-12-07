@@ -58,6 +58,22 @@ struct HavenSnapshotTests {
         #expect(snapshot.sessions.map(\.id.rawValue) == ["aaaaaaaa", "bbbbbbbb"])
     }
 
+    @Test func theHavenComesWithTheWelcomeAndFollowsANewName() {
+        var snapshot = HavenSnapshot()
+        let haven = HavenInfo(id: UUID(), name: "MacBook")
+        let renamed = HavenInfo(id: haven.id, name: "Mac in the office")
+
+        let changedAtTheWelcome = snapshot.apply(.welcome(LinkWelcome(haven: haven)))
+        let nameAtTheWelcome = snapshot.haven?.name
+        let changedAtTheNewName = snapshot.apply(.havenChanged(renamed))
+
+        #expect(changedAtTheWelcome)
+        #expect(nameAtTheWelcome == "MacBook")
+        #expect(changedAtTheNewName)
+        #expect(snapshot.haven == renamed)
+        #expect(!snapshot.isLoaded)
+    }
+
     @Test func aRemovedProjectTakesItsSessionsWithIt() {
         var snapshot = snapshot(
             of: [session("aaaaaaaa", in: home, startedAt: -60), session("bbbbbbbb", in: shop, startedAt: -30)],

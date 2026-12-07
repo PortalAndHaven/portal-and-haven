@@ -31,6 +31,8 @@ final class LinkServer {
     private let check: ClientCheck
     private let appearance: GhosttyAppearance
     private let log: (String) -> Void
+    // The loop of the daemon sets this. It runs after a client changed the settings.
+    var onSettingsChange: () -> Void = {}
     private var listener: Int32
     // The file of the socket of this daemon. A different daemon can put its own socket at the same path.
     private var socketFile: ino_t?
@@ -345,6 +347,21 @@ final class LinkServer {
             } catch {
                 client.send(.failed(LinkFailure(request: request.request, reason: "\(error)")))
             }
+        case (.control, .renameHaven(let request)):
+            answer(client, request.request) {
+                try engine.renameHaven(to: request.name)
+                return LinkDone(request: request.request)
+            }
+        case (.control, .settingsRequest(let request)):
+            client.send(.settings(LinkSettings(request: request.request, settings: engine.state.settings)))
+        case (.control, .changeSettings(let request)):
+            answer(client, request.request) {
+                try engine.changeSettings(to: request.settings)
+                onSettingsChange()
+                return LinkDone(request: request.request)
+            }
+        case (.control, .accessRequest(let request)):
+            client.send(.access(LinkAccess(request: request.request, canOpenAllFiles: FileAccess.canOpenAllFiles())))
         default:
             // The client does not follow the order of the messages. Nothing that it sends next can
             // be trusted. So the connection ends.
@@ -443,6 +460,8 @@ final class LinkServer {
     // changes many times in a second does not reach the clients each time.
     private func report(_ change: HavenChange, now: ContinuousClock.Instant) {
         switch change {
+        case .havenChanged:
+            broadcast(.havenChanged(engine.state.haven))
         case .projectChanged(let id):
             guard let project = engine.state.projects.first(where: { $0.id == id }) else {
                 return

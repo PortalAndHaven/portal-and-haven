@@ -3,50 +3,50 @@ import HavenCore
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let service = BackgroundService()
-
     func applicationDidFinishLaunching(_ notification: Notification) {
-        service.registerIfNeeded()
-
-        // The user can change the approval in System Settings while Haven runs. So each time
-        // the menu opens, it reads the state again.
-        NotificationCenter.default.addObserver(self, selector: #selector(menuDidOpen), name: NSMenu.didBeginTrackingNotification, object: nil)
-    }
-
-    @objc private func menuDidOpen() {
-        service.refresh()
+        HavenApp.launchModel.start()
     }
 }
 
+// Haven lives in the menu bar and has no Dock icon. Its windows are the first run and the settings.
 @main
 struct HavenApp: App {
+    // SwiftUI can make the app value more than one time. So there is one model for the launch.
+    static let launchModel = HavenModel()
+
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @State private var model = HavenApp.launchModel
 
     var body: some Scene {
-        MenuBarExtra(HavenVariant.current.havenName, systemImage: "sailboat") {
-            HavenMenu(service: appDelegate.service)
+        MenuBarExtra {
+            MenuBarPanel()
+                .environment(model)
+        } label: {
+            Image("MenuBarIcon")
+                .accessibilityLabel(HavenVariant.current.havenName)
         }
-    }
-}
+        .menuBarExtraStyle(.window)
 
-private struct HavenMenu: View {
-    let service: BackgroundService
+        Window("Welcome to \(HavenVariant.current.havenName)", id: FirstRunWindow.id) {
+            FirstRunWindow()
+                .environment(model)
+        }
+        .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
+        .defaultLaunchBehavior(HavenModel.needsFirstRun ? .presented : .suppressed)
 
-    var body: some View {
-        Text(HavenVariant.current.havenName)
-        Text(service.summary)
-
-        if service.needsApproval {
-            Button("Open Login Items…") {
-                service.openLoginItemsSettings()
-            }
+        Settings {
+            SettingsWindow()
+                .environment(model)
         }
 
-        Divider()
-
-        Button("Quit") {
-            NSApplication.shared.terminate(nil)
+        #if DEBUG
+        Window("Panel", id: DebugLaunch.panelWindowID) {
+            MenuBarPanel()
+                .environment(model)
         }
-        .keyboardShortcut("q")
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(DebugLaunch.showsPanelWindow ? .presented : .suppressed)
+        #endif
     }
 }

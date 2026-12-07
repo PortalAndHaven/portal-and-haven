@@ -41,6 +41,10 @@ struct LinkFrameTests {
         .folderRequest(FolderRequest(request: 11)),
         .closeSession(CloseSession(request: 12, session: id)),
         .programCheck(ProgramCheck(request: 13, session: id)),
+        .renameHaven(RenameHaven(request: 14, name: "Mac in the office")),
+        .settingsRequest(SettingsRequest(request: 15)),
+        .changeSettings(ChangeSettings(request: 16, settings: HavenSettings(keepsMacAwake: false))),
+        .accessRequest(AccessRequest(request: 17)),
         .welcome(LinkWelcome(haven: HavenInfo(id: UUID(), name: "MacBook"))),
         .refused(LinkRefusal(reason: "Haven accepts only programs of its own developer.")),
         .state(LinkState(projects: [project], sessions: [session])),
@@ -54,6 +58,9 @@ struct LinkFrameTests {
         .appearance(LinkAppearance(request: 9, lines: ["font-family = Inconsolata", "palette = 0=#24292e"])),
         .folders(LinkFolders(request: 10, path: "/Users/someone/Development", home: "/Users/someone", folders: ["acme", "northwind"])),
         .programChecked(LinkProgramCheck(request: 13, programRuns: true)),
+        .havenChanged(HavenInfo(id: UUID(), name: "Mac in the office")),
+        .settings(LinkSettings(request: 15, settings: HavenSettings(keepsMacAwake: true))),
+        .access(LinkAccess(request: 17, canOpenAllFiles: false)),
     ]
 
     @Test(arguments: messages)

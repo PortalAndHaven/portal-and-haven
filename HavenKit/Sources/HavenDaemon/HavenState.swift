@@ -4,6 +4,7 @@ import HavenLink
 
 enum StateError: Error, Equatable, CustomStringConvertible {
     case emptyName
+    case emptyHavenName
     case folderNotFound(String)
     case folderNotReadable(String)
     case projectNotFound
@@ -13,6 +14,7 @@ enum StateError: Error, Equatable, CustomStringConvertible {
     var description: String {
         switch self {
         case .emptyName: "A project needs a name."
+        case .emptyHavenName: "Haven needs a name."
         case .folderNotFound(let folder): "The folder \(folder) does not exist."
         case .folderNotReadable(let folder): "Haven has no permission to read the folder \(folder)."
         case .projectNotFound: "This project does not exist anymore."
@@ -25,11 +27,12 @@ enum StateError: Error, Equatable, CustomStringConvertible {
 // Everything that the daemon keeps between two starts, except the ended sessions. The order of
 // the projects is the order in the list.
 struct HavenState: Codable, Equatable {
-    static let currentVersion = 2
+    static let currentVersion = 3
     static let homeFolderName = "Home folder"
 
     var version = currentVersion
     var haven: HavenInfo
+    var settings = HavenSettings()
     var projects: [Project]
     var sessions: [StoredSession] = []
 
@@ -38,8 +41,28 @@ struct HavenState: Codable, Equatable {
         projects = [Project(id: UUID(), name: Self.homeFolderName, folder: Self.clean(homeFolder), isHomeFolder: true)]
     }
 
+    // A file of an older version has no settings. It gets the settings of a new Haven.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        version = try values.decode(Int.self, forKey: .version)
+        haven = try values.decode(HavenInfo.self, forKey: .haven)
+        settings = try values.decodeIfPresent(HavenSettings.self, forKey: .settings) ?? HavenSettings()
+        projects = try values.decode([Project].self, forKey: .projects)
+        sessions = try values.decode([StoredSession].self, forKey: .sessions)
+    }
+
     var homeFolderProject: Project {
         projects.first { $0.isHomeFolder } ?? projects[0]
+    }
+
+    // MARK: - The Haven
+
+    mutating func renameHaven(to name: String) throws {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            throw StateError.emptyHavenName
+        }
+        haven.name = String(name.prefix(HavenInfo.longestName))
     }
 
     // MARK: - Projects

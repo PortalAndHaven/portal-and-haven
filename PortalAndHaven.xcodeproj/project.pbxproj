@@ -16,6 +16,9 @@
 		0000000000000000000000E6 /* HavenClient in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000D6 /* HavenClient */; };
 		0000000000000000000000E7 /* HavenLink in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000D7 /* HavenLink */; };
 		0000000000000000000000E8 /* HavenWire in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000D8 /* HavenWire */; };
+		0000000000000000000000E9 /* HavenClient in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000D9 /* HavenClient */; };
+		0000000000000000000000EA /* HavenLink in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000DA /* HavenLink */; };
+		0000000000000000000000EB /* HavenWire in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000DB /* HavenWire */; };
 		0000000000000000000000F2 /* havend in Embed Command Line Tools */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000B2 /* havend */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		0000000000000000000000F3 /* haven-keeper in Embed Command Line Tools */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000B3 /* haven-keeper */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		0000000000000000000000F4 /* haven in Embed Command Line Tools */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000B4 /* haven */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
@@ -99,6 +102,11 @@
 			path = Portal;
 			sourceTree = "<group>";
 		};
+		0000000000000000000000A6 /* AppShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = AppShared;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -107,6 +115,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				0000000000000000000000E1 /* HavenCore in Frameworks */,
+				0000000000000000000000E9 /* HavenClient in Frameworks */,
+				0000000000000000000000EA /* HavenLink in Frameworks */,
+				0000000000000000000000EB /* HavenWire in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -157,6 +168,7 @@
 				0000000000000000000000A3 /* HavenKeeper */,
 				0000000000000000000000A4 /* HavenCLI */,
 				0000000000000000000000A5 /* Portal */,
+				0000000000000000000000A6 /* AppShared */,
 				000000000000000000000003 /* LaunchServices */,
 				000000000000000000000004 /* Config */,
 				000000000000000000000002 /* Products */,
@@ -215,10 +227,14 @@
 			);
 			fileSystemSynchronizedGroups = (
 				0000000000000000000000A1 /* Haven */,
+				0000000000000000000000A6 /* AppShared */,
 			);
 			name = Haven;
 			packageProductDependencies = (
 				0000000000000000000000D1 /* HavenCore */,
+				0000000000000000000000D9 /* HavenClient */,
+				0000000000000000000000DA /* HavenLink */,
+				0000000000000000000000DB /* HavenWire */,
 			);
 			productName = Haven;
 			productReference = 0000000000000000000000B1 /* Haven.app */;
@@ -304,6 +320,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				0000000000000000000000A5 /* Portal */,
+				0000000000000000000000A6 /* AppShared */,
 			);
 			name = Portal;
 			packageProductDependencies = (
@@ -614,6 +631,7 @@
 		000000000000000000000102 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -633,6 +651,7 @@
 		000000000000000000000103 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -867,6 +886,18 @@
 			productName = HavenLink;
 		};
 		0000000000000000000000D8 /* HavenWire */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HavenWire;
+		};
+		0000000000000000000000D9 /* HavenClient */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HavenClient;
+		};
+		0000000000000000000000DA /* HavenLink */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HavenLink;
+		};
+		0000000000000000000000DB /* HavenWire */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = HavenWire;
 		};

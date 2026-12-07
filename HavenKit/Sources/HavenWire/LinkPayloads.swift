@@ -282,6 +282,64 @@ public struct LinkProgramCheck: Codable, Equatable, Sendable {
     }
 }
 
+// The user gives the Haven a different name. Each client then gets `haven changed`.
+public struct RenameHaven: Codable, Equatable, Sendable {
+    public var request: Int
+    public var name: String
+
+    public init(request: Int, name: String) {
+        self.request = request
+        self.name = name
+    }
+}
+
+public struct SettingsRequest: Codable, Equatable, Sendable {
+    public var request: Int
+
+    public init(request: Int) {
+        self.request = request
+    }
+}
+
+public struct LinkSettings: Codable, Equatable, Sendable {
+    public var request: Int
+    public var settings: HavenSettings
+
+    public init(request: Int, settings: HavenSettings) {
+        self.request = request
+        self.settings = settings
+    }
+}
+
+public struct ChangeSettings: Codable, Equatable, Sendable {
+    public var request: Int
+    public var settings: HavenSettings
+
+    public init(request: Int, settings: HavenSettings) {
+        self.request = request
+        self.settings = settings
+    }
+}
+
+// Asks if a session of this Haven can open each file on the Mac. macOS calls this Full Disk Access.
+public struct AccessRequest: Codable, Equatable, Sendable {
+    public var request: Int
+
+    public init(request: Int) {
+        self.request = request
+    }
+}
+
+public struct LinkAccess: Codable, Equatable, Sendable {
+    public var request: Int
+    public var canOpenAllFiles: Bool
+
+    public init(request: Int, canOpenAllFiles: Bool) {
+        self.request = request
+        self.canOpenAllFiles = canOpenAllFiles
+    }
+}
+
 // The first and only message of a client on a session connection.
 public struct OpenSession: Codable, Equatable, Sendable {
     public var version: UInt16
