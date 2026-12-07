@@ -5,16 +5,28 @@ import HavenCore
 import HavenWire
 import SwiftUI
 
+// The text size of a terminal on this device.
+struct TerminalTextSize: Equatable {
+    // The choice of the user. Nil for the size of the config.
+    var chosen: Float?
+    // The size of a terminal without a choice of the user: the size of the config file, or the
+    // size of the engine when the file has none. Nil until a terminal reported it.
+    var ofTheConfig: Float?
+}
+
 // The terminal of one session. The engine of Ghostty draws it. The bytes go through Haven to the
 // keeper of the session.
 struct TerminalPane: NSViewRepresentable {
     let session: SessionID
     let configFile: String?
+    // The text size at the start. A later change does not make a new terminal.
+    let textSize: TerminalTextSize
     let onSize: (TerminalSize) -> Void
+    let onTextSize: (TerminalTextSize) -> Void
     let onEnd: @MainActor (SessionStream.End) -> Void
 
     func makeNSView(context: Context) -> TerminalHost {
-        TerminalHost(session: session, configFile: configFile, onSize: onSize, onEnd: onEnd)
+        TerminalHost(session: session, configFile: configFile, textSize: textSize, onSize: onSize, onTextSize: onTextSize, onEnd: onEnd)
     }
 
     func updateNSView(_ host: TerminalHost, context: Context) {}
@@ -25,16 +37,33 @@ struct TerminalPane: NSViewRepresentable {
 }
 
 final class TerminalHost: NSView {
-    private let terminalView = TerminalView(frame: .zero)
+    private let terminalView = PortalTerminalView(frame: .zero)
     private let stream: SessionStream
     private let terminalSession: InMemoryTerminalSession
     private let controller: TerminalController
     private let onSize: (TerminalSize) -> Void
+    private let onTextSize: (TerminalTextSize) -> Void
+    private let startsWithAChosenTextSize: Bool
+    // The size that Cmd+0 gives in this terminal. The engine reads the config file at its start.
+    // So this is the size of the file at that time, and not of a later file.
+    private var configTextSize: Float?
+    // The engine reports the text size of a new terminal first. That size is no change by the user.
+    private var startSizeIsReported = false
 
-    init(session: SessionID, configFile: String?, onSize: @escaping (TerminalSize) -> Void, onEnd: @escaping @MainActor (SessionStream.End) -> Void) {
+    init(
+        session: SessionID,
+        configFile: String?,
+        textSize: TerminalTextSize,
+        onSize: @escaping (TerminalSize) -> Void,
+        onTextSize: @escaping (TerminalTextSize) -> Void,
+        onEnd: @escaping @MainActor (SessionStream.End) -> Void
+    ) {
         let stream = SessionStream(session: session)
         self.stream = stream
         self.onSize = onSize
+        self.onTextSize = onTextSize
+        startsWithAChosenTextSize = textSize.chosen != nil
+        configTextSize = EngineConfig.textSize(inFileAt: configFile) ?? textSize.ofTheConfig
         terminalSession = InMemoryTerminalSession(
             write: { data in stream.typed(data) },
             // The first size that the engine reports here is not the size of the view, and it has
@@ -53,7 +82,7 @@ final class TerminalHost: NSView {
         }
 
         terminalView.delegate = self
-        terminalView.configuration = TerminalSurfaceOptions(backend: .inMemory(terminalSession))
+        terminalView.configuration = TerminalSurfaceOptions(backend: .inMemory(terminalSession), fontSize: textSize.chosen)
         terminalView.controller = controller
         terminalView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(terminalView)
@@ -85,7 +114,7 @@ final class TerminalHost: NSView {
     }
 }
 
-extension TerminalHost: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenURLDelegate {
+extension TerminalHost: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenURLHandlingDelegate, TerminalSurfaceFontSizeDelegate {
     func terminalDidResize(_ size: TerminalGridMetrics) {
         let terminalSize = TerminalSize(
             columns: size.columns,
@@ -97,10 +126,30 @@ extension TerminalHost: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenUR
         onSize(terminalSize)
     }
 
-    func terminalDidRequestOpenURL(_ url: String, kind: TerminalOpenURLKind) {
-        guard let link = URL(string: url), ["http", "https"].contains(link.scheme) else {
+    // True when Portal took the link. The engine opens a file that it wrote itself, such as the
+    // text of the screen. It opens no other link.
+    func terminalShouldHandleOpenURL(_ url: String, kind: TerminalOpenURLKind) -> Bool {
+        switch kind {
+        case .text, .html:
+            return false
+        case .osc8, .unknown:
+            LinkOpener.open(url, in: window)
+            return true
+        }
+    }
+
+    // A terminal without a choice of the user starts with the size of the config. That first
+    // report is the exact size, also for a config file without a text size. After that, the size
+    // of the config is no choice. So after Cmd+0, a new size in the config file applies again.
+    func terminalDidChangeFontSize(_ fontSize: Float) {
+        guard startSizeIsReported else {
+            startSizeIsReported = true
+            if !startsWithAChosenTextSize {
+                configTextSize = fontSize
+                onTextSize(TerminalTextSize(chosen: nil, ofTheConfig: fontSize))
+            }
             return
         }
-        NSWorkspace.shared.open(link)
+        onTextSize(TerminalTextSize(chosen: fontSize == configTextSize ? nil : fontSize, ofTheConfig: configTextSize))
     }
 }

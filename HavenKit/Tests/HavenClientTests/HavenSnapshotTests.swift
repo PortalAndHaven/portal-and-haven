@@ -144,6 +144,53 @@ struct HavenSnapshotTests {
         #expect(empty.neighbor(of: SessionID("aaaaaaaa")!, in: onlyOne) == nil)
     }
 
+    @Test func theKeysForTheNextAndThePreviousSessionGoThroughTheRowsOfTheSidebar() {
+        let all = snapshot(
+            of: [
+                session("aaaaaaaa", in: home, startedAt: -600),
+                session("bbbbbbbb", in: home, startedAt: -500),
+                session("cccccccc", in: shop, startedAt: -400),
+            ],
+            projects: [home, shop]
+        )
+        let a = SessionID("aaaaaaaa")!
+        let b = SessionID("bbbbbbbb")!
+        let c = SessionID("cccccccc")!
+
+        #expect(all.sidebarSession(.next, from: a) == b)
+        #expect(all.sidebarSession(.next, from: b) == c)
+        #expect(all.sidebarSession(.next, from: c) == a)
+        #expect(all.sidebarSession(.previous, from: a) == c)
+        #expect(all.sidebarSession(.previous, from: c) == b)
+        #expect(all.sidebarSession(.next, from: b, collapsed: [shop.id]) == a)
+        #expect(all.sidebarSession(.previous, from: a, collapsed: [shop.id]) == b)
+    }
+
+    @Test func withoutAChosenSessionInTheSidebarTheKeysShowTheFirstOrTheLastRow() {
+        let all = snapshot(
+            of: [
+                session("aaaaaaaa", in: home, startedAt: -600),
+                session("bbbbbbbb", in: home, startedAt: -500),
+                session("cccccccc", in: shop, startedAt: -400),
+            ],
+            projects: [home, shop]
+        )
+        let onlyOne = snapshot(of: [session("aaaaaaaa", in: home, startedAt: -600)])
+        let empty = snapshot(of: [])
+        let a = SessionID("aaaaaaaa")!
+        let b = SessionID("bbbbbbbb")!
+        let c = SessionID("cccccccc")!
+
+        #expect(all.sidebarSession(.next, from: nil) == a)
+        #expect(all.sidebarSession(.previous, from: nil) == c)
+        #expect(all.sidebarSession(.next, from: c, collapsed: [shop.id]) == a)
+        #expect(all.sidebarSession(.previous, from: c, collapsed: [shop.id]) == b)
+        #expect(onlyOne.sidebarSession(.next, from: a) == a)
+        #expect(onlyOne.sidebarSession(.previous, from: a) == a)
+        #expect(empty.sidebarSession(.next, from: nil) == nil)
+        #expect(empty.sidebarSession(.previous, from: a) == nil)
+    }
+
     @Test(arguments: [
         (code: Int32?.some(0), signal: Int32?.none, isError: false),
         (code: 1, signal: nil, isError: true),

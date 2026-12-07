@@ -10,6 +10,11 @@ enum EngineConfig {
         "super+q", "super+w", "super+shift+w", "super+alt+w", "super+n", "super+shift+n", "super+t",
         "super+d", "super+shift+d", "super+comma", "super+shift+comma", "super+enter",
     ]
+    // The keys of Portal for the next and the previous session. Ghostty binds them to a jump to
+    // the next and the previous prompt.
+    private static let keysOfPortal = ["super+arrow_down", "super+arrow_up"]
+
+    private static let textSizeKey = "font-size"
 
     private static var file: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -22,15 +27,44 @@ enum EngineConfig {
         return FileManager.default.fileExists(atPath: path) ? path : nil
     }
 
+    struct Written {
+        let path: String
+        // False when the file already had the same content.
+        let isChanged: Bool
+    }
+
     // Nil when the file cannot be written.
-    static func write(lines: [String]) -> String? {
-        let all = lines + keysOfTheGhosttyApp.map { "keybind = \($0)=unbind" }
+    static func write(lines: [String]) -> Written? {
+        let all = lines + (keysOfTheGhosttyApp + keysOfPortal).map { "keybind = \($0)=unbind" }
+        let text = all.joined(separator: "\n") + "\n"
+        let path = file.path(percentEncoded: false)
+        guard (try? String(contentsOf: file, encoding: .utf8)) != text else {
+            return Written(path: path, isChanged: false)
+        }
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try (all.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
+            try text.write(to: file, atomically: true, encoding: .utf8)
         } catch {
             return nil
         }
-        return file.path(percentEncoded: false)
+        return Written(path: path, isChanged: true)
+    }
+
+    // The text size that the config file gives to a terminal. Nil when the file has no line for
+    // it. In Ghostty the last line of a key wins. The value can be in double quotes.
+    static func textSize(inFileAt path: String?) -> Float? {
+        guard let path, let text = try? String(contentsOfFile: path, encoding: .utf8) else {
+            return nil
+        }
+        return text
+            .split(whereSeparator: \.isNewline)
+            .compactMap { line -> Float? in
+                let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                guard parts.count == 2, parts[0] == textSizeKey else {
+                    return nil
+                }
+                return Float(parts[1].trimmingCharacters(in: CharacterSet(charactersIn: "\"")))
+            }
+            .last
     }
 }

@@ -35,6 +35,8 @@ enum PortalSheet: Identifiable {
 final class PortalModel {
     private static let selectionKey = "selectedSession"
     private static let collapsedKey = "collapsedProjects"
+    private static let textSizeKey = "textSize"
+    private static let configTextSizeKey = "configTextSize"
     static let fallbackSize = TerminalSize(columns: 120, rows: 40)
 
     private(set) var status = HavenConnection.Status.connecting
@@ -46,6 +48,9 @@ final class PortalModel {
     // The config file for the engine. Haven sends the lines. The last file stays for a start
     // without Haven.
     private(set) var engineConfig: String? = EngineConfig.existingFile()
+    // One more for each new content of the config file. The path of the file stays the same. So
+    // a terminal view opens its session again when this number changes.
+    private(set) var engineConfigCount = 0
 
     var sheet: PortalSheet?
     var problem: String?
@@ -68,9 +73,21 @@ final class PortalModel {
         }
     }
 
+    // The text size of each terminal on this device. Cmd+Plus and Cmd+Minus change it.
+    private(set) var textSize: TerminalTextSize {
+        didSet {
+            UserDefaults.standard.set(textSize.chosen, forKey: Self.textSizeKey)
+            UserDefaults.standard.set(textSize.ofTheConfig, forKey: Self.configTextSizeKey)
+        }
+    }
+
     let connection: HavenConnection
 
     init() {
+        textSize = TerminalTextSize(
+            chosen: UserDefaults.standard.object(forKey: Self.textSizeKey) as? Float,
+            ofTheConfig: UserDefaults.standard.object(forKey: Self.configTextSizeKey) as? Float
+        )
         selection = UserDefaults.standard.string(forKey: Self.selectionKey).flatMap(SessionID.init)
         collapsedProjects = Set((UserDefaults.standard.stringArray(forKey: Self.collapsedKey) ?? []).compactMap(UUID.init))
         connection = HavenConnection(client: .portal, name: "Portal on this Mac")
@@ -149,10 +166,28 @@ final class PortalModel {
     }
 
     private func loadAppearance() async {
-        guard let lines = try? await connection.appearance() else {
+        guard let lines = try? await connection.appearance(), let written = EngineConfig.write(lines: lines) else {
             return
         }
-        engineConfig = EngineConfig.write(lines: lines) ?? engineConfig
+        engineConfig = written.path
+        if written.isChanged {
+            engineConfigCount += 1
+        }
+    }
+
+    // MARK: - The keys and the text size
+
+    func showSession(_ step: SidebarStep) {
+        guard let next = snapshot.sidebarSession(step, from: selection, collapsed: collapsedProjects) else {
+            return
+        }
+        selection = next
+    }
+
+    func terminalReported(_ size: TerminalTextSize) {
+        if size != textSize {
+            textSize = size
+        }
     }
 
     // MARK: - A link from the Haven app

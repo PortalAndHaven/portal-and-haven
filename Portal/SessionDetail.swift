@@ -32,7 +32,9 @@ struct SessionDetail: View {
                     TerminalPane(
                         session: session.id,
                         configFile: model.engineConfig,
+                        textSize: model.textSize,
                         onSize: { model.lastTerminalSize = $0 },
+                        onTextSize: { model.terminalReported($0) },
                         onEnd: ended
                     )
                     .id(paneNumber)
@@ -50,7 +52,7 @@ struct SessionDetail: View {
             .onChange(of: model.connectionCount) {
                 openAgain()
             }
-            .onChange(of: model.engineConfig) {
+            .onChange(of: model.engineConfigCount) {
                 openAgain()
             }
 

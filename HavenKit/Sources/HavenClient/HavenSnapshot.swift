@@ -75,6 +75,18 @@ public struct HavenSnapshot: Equatable, Sendable {
             .flatMap { listedSessions(of: $0.id).map(\.id) }
     }
 
+    // The session one row below or above the chosen session. After the last row comes the first
+    // row, as with the tabs of a terminal app. Without a chosen session that the sidebar shows, it
+    // is the first or the last row. Nil when the sidebar shows no session.
+    public func sidebarSession(_ step: SidebarStep, from current: SessionID?, collapsed: Set<UUID> = []) -> SessionID? {
+        let rows = sidebarSessions(collapsed: collapsed)
+        guard let index = current.flatMap(rows.firstIndex) else {
+            return step == .next ? rows.first : rows.last
+        }
+        let distance = step == .next ? 1 : rows.count - 1
+        return rows[(index + distance) % rows.count]
+    }
+
     // The session to show after a session left the sidebar: the next one below it, or else the
     // nearest one above it. The session that left can be in a collapsed project, but the next one
     // must be visible. Nil when no other session is left.
@@ -88,4 +100,10 @@ public struct HavenSnapshot: Equatable, Sendable {
         let above = before[..<index].last { remaining.contains($0) }
         return below ?? above
     }
+}
+
+// One row down or up in the sidebar.
+public enum SidebarStep: Sendable {
+    case next
+    case previous
 }

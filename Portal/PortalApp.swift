@@ -1,4 +1,5 @@
 import AppKit
+import HavenClient
 import HavenCore
 import SwiftUI
 
@@ -37,7 +38,30 @@ struct PortalApp: App {
                 .keyboardShortcut("w")
                 .disabled(model.sheet != nil)
             }
+            // The sessions are a list from top to bottom. So the arrow keys go through them, as
+            // the keys for the next and the previous tab do in a terminal app.
+            CommandGroup(before: .windowArrangement) {
+                Button("Show Next Session") { showSession(.next) }
+                    .keyboardShortcut(.downArrow)
+                Button("Show Previous Session") { showSession(.previous) }
+                    .keyboardShortcut(.upArrow)
+                Divider()
+            }
         }
+    }
+
+    // While a sheet or a question covers the window, the two keys keep their work in a text
+    // field: the end and the start of the text. The check is here and not in a disabled state of
+    // the two items. SwiftUI can change that state late, and then the keys do not work.
+    private func showSession(_ step: SidebarStep) {
+        guard let sheet = NSApp.windows.lazy.compactMap(\.attachedSheet).first else {
+            model.showSession(step)
+            return
+        }
+        let move = step == .next
+            ? #selector(NSResponder.moveToEndOfDocument(_:))
+            : #selector(NSResponder.moveToBeginningOfDocument(_:))
+        sheet.firstResponder?.tryToPerform(move, with: nil)
     }
 }
 

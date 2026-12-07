@@ -320,6 +320,30 @@ design.
 Portal sets the key bindings of its engine itself. The engine otherwise takes keys such as Cmd+Q
 and Cmd+W for actions of the Ghostty app.
 
+Cmd+Down and Cmd+Up show the next and the previous session of the sidebar. After the last session
+comes the first one. The engine does not get these two keys. While a sheet or a question covers the
+window, the two keys go to the end and the start of the text in a text field.
+
+Cmd+Plus, Cmd+Minus and Cmd+0 change the text size, as in Ghostty. Portal keeps the size on the
+device and gives it to each terminal. After Cmd+0, the size of the config applies again.
+
+A click with Cmd on a link opens it. A web link and a mail link open at once. For each other kind
+of link, Portal asks first. The question shows the full link and the app that opens it. The user
+can permit that kind of link for the next time. The program in the session chooses the text and the
+target of a link. The text can hide the target. A file link does not open, because it can start a
+program.
+
+Cmd+V pastes the text of the clipboard. When the clipboard has an image and no text, Portal writes
+the image to a file and pastes the path of that file. A program such as Claude Code then reads the
+file. The engine does the same for an image that the user drops on the terminal. A text that is
+only a web link does not count as text here, because a browser can add the address of an image that
+it copies. The file is in the temporary folder of the user on the Mac with Portal. The engine
+removes it after 24 hours. Portal on a different device needs a way to send the file to the Mac
+with Haven. That is for phase 2.
+
+A terminal reads the config of the engine at its start. When Haven sends lines that differ from
+the last ones, each open terminal opens its session again.
+
 Portal connects a session only when its engine has the real size of the view. A screen that the
 keeper drew for a different size shows as empty or broken.
 
