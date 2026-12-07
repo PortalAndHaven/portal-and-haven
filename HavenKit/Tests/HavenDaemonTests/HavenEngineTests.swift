@@ -196,7 +196,7 @@ struct HavenEngineTests {
         let promptIsBack = haven.file("prompt-is-back")
         let whileIdle = try engine.programRuns(in: id)
 
-        try haven.type("touch \(started); sleep 30\r", in: id)
+        try haven.typeSleep(markedBy: started, in: id)
         let sleepStarted = try haven.wait { FileManager.default.fileExists(atPath: started) }
         let whileSleeping = try engine.programRuns(in: id)
         try haven.type("\u{1A}", in: id)
@@ -242,7 +242,7 @@ struct HavenEngineTests {
         let started = haven.file("sleep-started")
         let whileIdle = engine.keepsTheMacAwake()
 
-        try haven.type("touch \(started); sleep 30\r", in: id)
+        try haven.typeSleep(markedBy: started, in: id)
         let sleepStarted = try haven.wait { FileManager.default.fileExists(atPath: started) }
 
         #expect(!whileIdle)

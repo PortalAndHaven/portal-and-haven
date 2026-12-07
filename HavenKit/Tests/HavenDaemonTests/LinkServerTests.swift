@@ -295,7 +295,7 @@ struct LinkServerTests {
         let started = haven.file("sleep-started")
 
         let whileIdle = try client.programRuns(in: id)
-        try haven.type("touch \(started); sleep 30\r", in: id)
+        try haven.typeSleep(markedBy: started, in: id)
         _ = try haven.wait { FileManager.default.fileExists(atPath: started) }
         let whileSleeping = try client.programRuns(in: id)
 

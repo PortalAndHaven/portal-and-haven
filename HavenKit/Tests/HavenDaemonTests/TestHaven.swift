@@ -149,6 +149,13 @@ final class TestHaven {
         }
     }
 
+    // Types one program that makes the file and then sleeps. So the file proves that a program
+    // holds the terminal. With `touch file; sleep 30` the shell makes the file before it starts
+    // sleep. A check between the two then finds no program.
+    func typeSleep(markedBy file: String, in id: SessionID) throws {
+        try type("sh -c 'touch \(file); sleep 30'\r", in: id)
+    }
+
     // Waits for the condition. With an engine, it does the work of the loop of the daemon in that
     // time: it gives the engine each message of a keeper.
     func wait(_ engine: HavenEngine? = nil, seconds: Double = 10, until condition: () throws -> Bool) throws -> Bool {
