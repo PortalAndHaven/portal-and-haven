@@ -58,6 +58,12 @@ their own folders, so they can be on the same Mac as the installed Haven and Por
 To sign the apps with your own developer team, copy `Config/Signing.local.xcconfig.example` to
 `Config/Signing.local.xcconfig` and put your team id in it. Git ignores that file.
 
+Portal for the iPhone has its own scheme. This command builds it for the simulator:
+
+```sh
+xcodebuild -project PortalAndHaven.xcodeproj -scheme PortalPhone -configuration Debug -destination 'generic/platform=iOS Simulator' build
+```
+
 ## Use
 
 ```sh

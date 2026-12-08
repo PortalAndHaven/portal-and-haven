@@ -245,7 +245,9 @@ struct DeviceLinkTests {
         let paired = try test.pair()
         let connection = HavenConnection(route: paired.route, name: "iPhone", device: .iPhone, retryDelay: 0.2)
         let snapshots = Recorder<HavenSnapshot>()
+        let addresses = Recorder<NetworkAddress?>()
         connection.onChange = { snapshots.add($0) }
+        connection.onAddress = { addresses.add($0) }
         defer { connection.stop() }
 
         connection.start()
@@ -255,6 +257,7 @@ struct DeviceLinkTests {
 
         #expect(loaded)
         #expect(followed)
+        #expect(addresses.all == [paired.route.addresses[0]])
         #expect(snapshots.last?.devices.map(\.id) == [paired.id])
         #expect(snapshots.last?.port == paired.route.port)
     }
@@ -406,6 +409,40 @@ struct DeviceLinkTests {
 
         #expect(waitsAgain != nil)
         #expect(secondTry != nil)
+        #expect(try waiting.value() != nil)
+    }
+
+    @Test func aPairingThatTheUserStopsOnTheDeviceLeavesTheMac() throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        let invitation = try test.startPairing().invitation
+        let pairing = DevicePairing()
+        let waiting = Background { try pairing.run(with: invitation, key: NoisePrivateKey(), name: "iPhone", device: .iPhone, timeout: 10_000) }
+        _ = try #require(try test.pairingChange(.waitsForConfirmation))
+        let start = test.app.received.count
+
+        pairing.cancel()
+
+        #expect(throws: CancellationError.self) {
+            _ = try waiting.value()
+        }
+        #expect(try test.pairingChange(.waitsForDevice, from: start) != nil)
+    }
+
+    @Test func aPairingThatTheUserStoppedBeforeItsConnectionLeavesTheCodeForANewTry() throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        let invitation = try test.startPairing().invitation
+        let key = NoisePrivateKey()
+        let pairing = DevicePairing()
+        pairing.cancel()
+
+        #expect(throws: CancellationError.self) {
+            _ = try pairing.run(with: invitation, key: key, name: "iPhone", device: .iPhone, timeout: 10_000)
+        }
+        let waiting = test.pairing(with: invitation, key: key)
+        _ = try #require(try test.pairingChange(.waitsForConfirmation))
+        _ = try #require(try test.confirm(true))
         #expect(try waiting.value() != nil)
     }
 
@@ -577,6 +614,136 @@ struct DeviceLinkTests {
         #expect(try TestClient(route: paired.route, name: "iPhone").haven == test.haven.storedState()?.haven)
     }
 
+    @Test func aTryOnRequestDoesNothingAfterHavenDidNotAcceptTheDevice() throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        let paired = try test.pair()
+        var removed = paired.route
+        removed.key = NoisePrivateKey()
+        let connection = HavenConnection(route: removed, name: "iPhone", device: .iPhone, retryDelay: 0.05)
+        let statuses = Recorder<HavenConnection.Status>()
+        connection.onStatus = { statuses.add($0) }
+        defer { connection.stop() }
+        connection.start()
+        let refused = try test.haven.wait { statuses.last == .refused(DeviceRouteError.notAccepted.description) }
+
+        for _ in 0..<TryLimiter.mostFailures + 2 {
+            connection.retryNow()
+            usleep(30_000)
+        }
+        usleep(300_000)
+
+        #expect(refused)
+        #expect(statuses.all.filter { $0 == .connecting }.count == 1)
+        #expect(try TestClient(route: paired.route, name: "iPhone").haven == test.haven.storedState()?.haven)
+    }
+
+    @Test func aStopAndAStartGiveNoNewTryAfterHavenDidNotAcceptTheDevice() throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        let paired = try test.pair()
+        var removed = paired.route
+        removed.key = NoisePrivateKey()
+        let connection = HavenConnection(route: removed, name: "iPhone", device: .iPhone, retryDelay: 0.05)
+        let statuses = Recorder<HavenConnection.Status>()
+        connection.onStatus = { statuses.add($0) }
+        defer { connection.stop() }
+        connection.start()
+        let refusal = HavenConnection.Status.refused(DeviceRouteError.notAccepted.description)
+        let refused = try test.haven.wait { statuses.last == refusal }
+
+        for _ in 0..<TryLimiter.mostFailures + 2 {
+            connection.stop()
+            connection.start()
+            usleep(30_000)
+        }
+        usleep(300_000)
+
+        #expect(refused)
+        #expect(statuses.all.filter { $0 == .connecting }.count == 1)
+        #expect(statuses.all.filter { $0 == refusal }.count == TryLimiter.mostFailures + 3)
+        #expect(try TestClient(route: paired.route, name: "iPhone").haven == test.haven.storedState()?.haven)
+    }
+
+    @Test func moreRequestsDuringOneTryOnRequestGiveNoMoreTries() throws {
+        let silent = try routeToAMacThatSendsNothing()
+        defer { Descriptor.close(silent.listener) }
+        let connection = HavenConnection(route: silent.route, name: "iPhone", device: .iPhone, retryDelay: 600)
+        let statuses = Recorder<HavenConnection.Status>()
+        connection.onStatus = { statuses.add($0) }
+        defer { connection.stop() }
+        let notReachable = HavenConnection.Status.offline(DeviceRouteError.notReachable.description)
+        let timesNotReachable = { statuses.all.filter { $0 == notReachable }.count }
+        connection.start()
+        let offline = waitUntil { timesNotReachable() == 1 }
+
+        for _ in 0..<5 {
+            connection.retryNow()
+            usleep(100_000)
+        }
+        let offlineAgain = waitUntil { timesNotReachable() == 2 }
+        usleep(500_000)
+
+        #expect(offline)
+        #expect(offlineAgain)
+        #expect(statuses.all.filter { $0 == .connecting }.count == 2)
+        #expect(statuses.last == notReachable)
+    }
+
+    private func waitUntil(seconds: Double = 15, _ condition: () -> Bool) -> Bool {
+        let deadline = Date.now.addingTimeInterval(seconds)
+        while !condition() {
+            guard Date.now < deadline else {
+                return false
+            }
+            usleep(20_000)
+        }
+        return true
+    }
+
+    private func routeToAMacThatSendsNothing() throws -> (route: DeviceRoute, listener: Int32) {
+        let thisMac = try #require(NetworkAddress("127.0.0.1"))
+        let listener = try TCPSocket.listen(on: thisMac, port: 0)
+        let route = DeviceRoute(addresses: [thisMac], port: try TCPSocket.port(of: listener), haven: NoisePrivateKey().publicKey, key: NoisePrivateKey())
+        return (route, listener)
+    }
+
+    @Test func aStopDoesNotWaitForAConnectThatGetsNoAnswer() throws {
+        let silent = try routeToAMacThatSendsNothing()
+        defer { Descriptor.close(silent.listener) }
+        let connection = HavenConnection(route: silent.route, name: "iPhone", device: .iPhone, retryDelay: 600)
+        let statuses = Recorder<HavenConnection.Status>()
+        connection.onStatus = { statuses.add($0) }
+        connection.start()
+        usleep(300_000)
+        let clock = ContinuousClock()
+
+        let timeOfTheStop = clock.measure { connection.stop() }
+        usleep(5_500_000)
+
+        #expect(timeOfTheStop < .seconds(1))
+        #expect(statuses.all == [.connecting])
+    }
+
+    @Test func aStreamThatLeavesDoesNotWaitForAConnectThatGetsNoAnswer() throws {
+        let silent = try routeToAMacThatSendsNothing()
+        defer { Descriptor.close(silent.listener) }
+        let stream = SessionStream(session: try #require(SessionID("abcdefgh")), route: .device(silent.route))
+        let ends = Recorder<SessionStream.End>()
+        stream.onEnd = { ends.add($0) }
+        let size = TerminalSize.fallback
+        stream.layoutChanged(to: size)
+        stream.engineChanged(columns: size.columns, rows: size.rows)
+        usleep(300_000)
+        let clock = ContinuousClock()
+
+        let timeOfTheLeave = clock.measure { stream.leave() }
+        usleep(5_500_000)
+
+        #expect(timeOfTheLeave < .seconds(1))
+        #expect(ends.all.isEmpty)
+    }
+
     @Test func theFirstMessageOfADeviceThatSomebodySendsAgainDoesNotCountAsAConnection() throws {
         let test = try DeviceTestHaven()
         defer { test.cleanUp() }
@@ -671,6 +838,15 @@ struct DeviceRouteTests {
         #expect(route.haven == invitation.key)
         #expect(route.key.publicKey == key.publicKey)
         #expect(invitation.codeBytes?.count == SecureLink.codeLength)
+    }
+
+    @Test func theRouteOfTheAddressesThatHavenSentTriesTheHomeNetworkFirst() {
+        let sent = [HavenAddress(kind: .vpn, address: vpn), HavenAddress(kind: .homeNetwork, address: home)]
+
+        let route = DeviceRoute(addresses: sent, port: 42837, haven: NoisePrivateKey().publicKey, key: NoisePrivateKey())
+
+        #expect(route.addresses == [home, vpn])
+        #expect(route.port == 42837)
     }
 
     @Test func theNextAddressGetsATryWhenAMacOnTheFirstAddressGivesNoAnswer() throws {

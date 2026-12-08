@@ -3,6 +3,7 @@ import Foundation
 import HavenCore
 import HavenLink
 import HavenWire
+import Synchronization
 
 public enum HavenRequestError: Error, Equatable, LocalizedError {
     // Haven did the request and it did not work.
@@ -37,10 +38,13 @@ public final class HavenConnection: @unchecked Sendable {
     public var onChange: @Sendable (HavenSnapshot) -> Void = { _ in }
     // What happens in the pairing that this client started with `startPairing`.
     public var onPairingChange: @Sendable (PairingChange) -> Void = { _ in }
+    // The address of the Haven that a new connection of a device uses. It comes before the
+    // status `connected`. Portal on the Mac with Haven gets nil.
+    public var onAddress: @Sendable (NetworkAddress?) -> Void = { _ in }
 
     private typealias Answer = @Sendable (Result<LinkMessage, HavenRequestError>) -> Void
 
-    private let route: HavenRoute
+    private var route: HavenRoute
     private let hello: LinkHello
     private let retryDelay: TimeInterval
     // The wait after a try that Haven did not accept. Haven counts each such try of an address.
@@ -55,10 +59,23 @@ public final class HavenConnection: @unchecked Sendable {
     private var waiting: [Int: Answer] = [:]
     private var isStarted = false
     private var status: Status?
+    // One more for each planned try, each stop and each try on request. So only the last planned
+    // try runs.
+    private var plannedTry = 0
+    // The last try that Haven did not accept, with its time. Nil when a later try started.
+    private var refusedTry: (status: Status, time: ContinuousClock.Instant)?
+    // True while a try on request waits for the queue or runs.
+    private let retryIsAsked = Atomic<Bool>(false)
+    // One more for each `stop`, at once on the thread of the caller.
+    private let stopsAsked = Atomic<Int>(0)
+    // One more for each `stop` that the queue did.
+    private var stopsDone = 0
 
+    #if os(macOS)
     public convenience init(socket: URL = DaemonConnection.standardSocket, client: ClientApp, name: String, retryDelay: TimeInterval = 2) {
         self.init(route: .local(socket), hello: LinkHello(client: client, name: name), retryDelay: retryDelay)
     }
+    #endif
 
     // The connection of Portal on a paired device, over the network.
     public convenience init(route: DeviceRoute, name: String, device: DeviceKind, retryDelay: TimeInterval = 2) {
@@ -78,15 +95,53 @@ public final class HavenConnection: @unchecked Sendable {
                 return
             }
             isStarted = true
-            connect()
+            // Haven counts each try that it does not accept. So a stop and a start give no new
+            // try before the wait is over.
+            guard let refusedTry, let wait = waitAfterTheRefusedTry else {
+                connect()
+                return
+            }
+            lose(refusedTry.status, retryAfter: wait)
         }
     }
 
+    // Does not wait for the queue. The queue can be inside a connect that takes some seconds. The
+    // caller can be the main thread. A callback can still come a moment after this.
     public func stop() {
-        queue.sync {
+        stopsAsked.add(1, ordering: .sequentiallyConsistent)
+        queue.async { [self] in
+            stopsDone += 1
             isStarted = false
             status = nil
+            plannedTry += 1
             disconnect()
+        }
+    }
+
+    // Haven tells a device its addresses at each connection. Portal gives them here. The next
+    // connection uses them. The open connection stays.
+    public func use(_ route: DeviceRoute) {
+        queue.async { [self] in
+            self.route = .device(route)
+        }
+    }
+
+    // Tries now and does not wait for the next planned try. Portal on a device has a button for
+    // this. It does nothing while the connection is open. It also does nothing after a try that
+    // Haven did not accept, because Haven counts each such try. More requests during one try on
+    // request do nothing. So five requests do not give five tries in a row.
+    public func retryNow() {
+        guard !retryIsAsked.exchange(true, ordering: .sequentiallyConsistent) else {
+            return
+        }
+        queue.async { [self] in
+            defer { retryIsAsked.store(false, ordering: .sequentiallyConsistent) }
+            guard isStarted, connection == nil, waitAfterTheRefusedTry == nil else {
+                return
+            }
+            plannedTry += 1
+            status = nil
+            connect()
         }
     }
 
@@ -114,17 +169,39 @@ public final class HavenConnection: @unchecked Sendable {
 
     // MARK: - The connection
 
+    // True while a `stop` waits for the queue.
+    private var stopWaits: Bool {
+        stopsDone != stopsAsked.load(ordering: .sequentiallyConsistent)
+    }
+
+    // The seconds that are left of the wait after a try that Haven did not accept. Nil when a
+    // new try can start.
+    private var waitAfterTheRefusedTry: TimeInterval? {
+        guard let refusedTry else {
+            return nil
+        }
+        let left = notAcceptedDelay - (ContinuousClock.now - refusedTry.time) / .seconds(1)
+        return left > 0 ? left : nil
+    }
+
     private func connect() {
-        guard isStarted, connection == nil else {
+        guard isStarted, connection == nil, !stopWaits else {
             return
         }
         // A new try after a lost connection keeps the status offline until it works.
         if status == nil {
             report(.connecting)
         }
+        refusedTry = nil
+
+        let answer = Result { try DaemonConnection.open(route: route, hello: hello) }
+        // A stop came during the open. The new connection closes here. The stop does the rest.
+        guard !stopWaits else {
+            return
+        }
 
         do {
-            let opened = try DaemonConnection.open(route: route, hello: hello)
+            let opened = try answer.get()
             try opened.send(.watch)
             connection = opened
 
@@ -139,6 +216,7 @@ public final class HavenConnection: @unchecked Sendable {
             source.resume()
             readSource = source
 
+            onAddress(opened.address)
             report(.connected(opened.haven))
             handle([.welcome(opened.welcome)] + (try opened.takeBufferedMessages()))
         } catch let error as SystemError where error.code == ENOENT || error.code == ECONNREFUSED {
@@ -148,7 +226,9 @@ public final class HavenConnection: @unchecked Sendable {
         } catch DeviceRouteError.notReachable {
             lose(.offline(DeviceRouteError.notReachable.description))
         } catch let error as DeviceRouteError {
-            lose(.refused(error.description), retryAfter: notAcceptedDelay)
+            let refusal = Status.refused(error.description)
+            refusedTry = (refusal, .now)
+            lose(refusal, retryAfter: notAcceptedDelay)
         } catch {
             lose(.offline("\(error)"))
         }
@@ -160,7 +240,13 @@ public final class HavenConnection: @unchecked Sendable {
             return
         }
         report(newStatus)
+        plannedTry += 1
+        let number = plannedTry
         queue.asyncAfter(deadline: .now() + (delay ?? retryDelay)) { [self] in
+            // A stop or a try on request came first. That try plans the next one itself.
+            guard number == plannedTry else {
+                return
+            }
             connect()
         }
     }

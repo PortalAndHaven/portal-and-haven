@@ -58,6 +58,21 @@ struct HavenSnapshotTests {
         #expect(snapshot.sessions.map(\.id.rawValue) == ["aaaaaaaa", "bbbbbbbb"])
     }
 
+    @Test func eachStateCountsAsOneLoadAndAChangeDoesNot() {
+        var snapshot = HavenSnapshot()
+        let before = snapshot.loadCount
+
+        snapshot.apply(.state(LinkState(projects: [home], sessions: [])))
+        snapshot.apply(.sessionChanged(session("aaaaaaaa", in: home, startedAt: -60)))
+        let afterTheFirstState = snapshot.loadCount
+        snapshot.apply(.state(LinkState(projects: [home], sessions: [])))
+
+        #expect(before == 0)
+        #expect(afterTheFirstState == 1)
+        #expect(snapshot.loadCount == 2)
+        #expect(snapshot.sessions.isEmpty)
+    }
+
     @Test func theDevicesComeWithTheStateAndFollowEachChange() {
         var snapshot = HavenSnapshot()
         let phone = Device(id: UUID(), name: "iPhone", kind: .iPhone, isConnected: true)

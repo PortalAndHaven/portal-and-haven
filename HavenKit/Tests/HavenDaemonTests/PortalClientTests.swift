@@ -103,6 +103,25 @@ struct PortalClientTests {
         #expect(statuses.all.contains { if case .offline = $0 { true } else { false } } == false)
     }
 
+    @Test func aTryOnRequestDoesNotWaitForThePlannedTry() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let connection = HavenConnection(socket: haven.paths.daemonSocket, client: .portal, name: "test", retryDelay: 600)
+        let statuses = Recorder<HavenConnection.Status>()
+        connection.onStatus = { statuses.add($0) }
+        defer { connection.stop() }
+        connection.start()
+        let offline = try haven.wait { statuses.last == .offline("Haven does not run.") }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+
+        connection.retryNow()
+
+        #expect(offline)
+        #expect(try haven.wait { if case .connected = statuses.last { true } else { false } })
+        #expect(statuses.all.filter { $0 == .connecting }.count == 2)
+    }
+
     @Test func aRequestThatFailsThrowsTheReasonOfHaven() async throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }

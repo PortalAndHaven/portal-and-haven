@@ -1,12 +1,14 @@
 import AppKit
 import HavenClient
 import HavenCore
+import HavenWire
 import SwiftUI
 
 @main
 struct PortalApp: App {
     @NSApplicationDelegateAdaptor private var delegate: PortalDelegate
-    @State private var model = PortalModel()
+    // Portal on the Mac with Haven uses the local socket. It needs no pairing.
+    @State private var model = PortalModel(connection: HavenConnection(client: .portal, name: "Portal on this Mac"), route: .standard)
 
     var body: some Scene {
         Window(HavenVariant.current.portalName, id: "main") {

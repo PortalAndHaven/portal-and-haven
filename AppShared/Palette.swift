@@ -1,4 +1,8 @@
+#if canImport(AppKit)
 import AppKit
+#else
+import UIKit
+#endif
 import HavenLink
 import SwiftUI
 
@@ -28,21 +32,45 @@ enum Palette {
     static let red = color(light: 0xF0443A, dark: 0xFF5A50)
     static let redText = color(light: 0xC0291F, dark: 0xFF8A80)
     static let redFill = color(light: 0xF0443A, lightAlpha: 0.1, dark: 0xFF5A50, darkAlpha: 0.15)
+    // The lists and the keys of Portal for the iPhone.
+    static let listBackground = color(light: 0xF2F1F6, dark: 0x0E0D11)
+    static let listCard = color(light: 0xFFFFFF, dark: 0x1F1D24)
+    static let separator = boxBorder
+    static let keyBackground = color(light: 0xFFFFFF, dark: 0x5B5864)
+    static let keyboardBackground = color(light: 0xD5D3DB, dark: 0x2E2C34)
+    static let dim = color(light: 0x000000, lightAlpha: 0.35, dark: 0x000000, darkAlpha: 0.55)
 
     private static func color(light: UInt32, lightAlpha: Double = 1, dark: UInt32, darkAlpha: Double = 1) -> Color {
+        #if canImport(AppKit)
         Color(nsColor: NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            return nsColor(isDark ? dark : light, alpha: isDark ? darkAlpha : lightAlpha)
+            return NSColor(hex: isDark ? dark : light, alpha: isDark ? darkAlpha : lightAlpha)
         })
+        #else
+        Color(uiColor: UIColor { traits in
+            let isDark = traits.userInterfaceStyle == .dark
+            return UIColor(hex: isDark ? dark : light, alpha: isDark ? darkAlpha : lightAlpha)
+        })
+        #endif
     }
+}
 
-    private static func nsColor(_ hex: UInt32, alpha: Double) -> NSColor {
-        NSColor(
-            srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
-            green: CGFloat((hex >> 8) & 0xFF) / 255,
-            blue: CGFloat(hex & 0xFF) / 255,
-            alpha: alpha
-        )
+#if canImport(AppKit)
+private typealias PlatformColor = NSColor
+#else
+private typealias PlatformColor = UIColor
+#endif
+
+private extension PlatformColor {
+    convenience init(hex: UInt32, alpha: Double) {
+        let red = CGFloat((hex >> 16) & 0xFF) / 255
+        let green = CGFloat((hex >> 8) & 0xFF) / 255
+        let blue = CGFloat(hex & 0xFF) / 255
+        #if canImport(AppKit)
+        self.init(srgbRed: red, green: green, blue: blue, alpha: alpha)
+        #else
+        self.init(red: red, green: green, blue: blue, alpha: alpha)
+        #endif
     }
 }
 

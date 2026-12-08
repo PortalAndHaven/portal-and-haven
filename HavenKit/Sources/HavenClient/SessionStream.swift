@@ -1,6 +1,7 @@
 import Foundation
 import HavenCore
 import HavenWire
+import Synchronization
 
 // The terminal of one session in a window of Portal. The connection goes through the socket of the
 // daemon to the keeper of the session.
@@ -32,15 +33,19 @@ public final class SessionStream: @unchecked Sendable {
     private var splitter = InputSplitter()
     private var pendingFlush: DispatchWorkItem?
     private var isClosed = false
+    // True from the call of `leave`, at once on the thread of the caller.
+    private let hasLeft = Atomic<Bool>(false)
     private var waitingEvents: [InputEvent] = []
     private var waitingBytes = 0
     private var layoutSize: TerminalSize?
     private var engineGrid: (columns: UInt16, rows: UInt16)?
     private var sentSize: TerminalSize?
 
+    #if os(macOS)
     public convenience init(session: SessionID, socket: URL = DaemonConnection.standardSocket) {
         self.init(session: session, route: .local(socket))
     }
+    #endif
 
     public init(session: SessionID, route: HavenRoute) {
         self.session = session
@@ -71,9 +76,11 @@ public final class SessionStream: @unchecked Sendable {
         }
     }
 
-    // The window closes. The session continues.
+    // The window closes. The session continues. This does not wait for the queue. The queue can
+    // be inside a connect that takes some seconds. The caller can be the main thread.
     public func leave() {
-        queue.sync {
+        hasLeft.store(true, ordering: .sequentiallyConsistent)
+        queue.async { [self] in
             send([.detach])
             close(reporting: nil)
         }
@@ -126,7 +133,10 @@ public final class SessionStream: @unchecked Sendable {
         for message in messages {
             switch message {
             case .output(let bytes):
-                onOutput(Data(bytes))
+                // The view of a stream that left is gone.
+                if !hasLeft.load(ordering: .sequentiallyConsistent) {
+                    onOutput(Data(bytes))
+                }
             case .programExit(let exit):
                 close(reporting: .programEnded(code: exit.shellCode))
             case .detached:
@@ -206,7 +216,7 @@ public final class SessionStream: @unchecked Sendable {
         let report = onEnd
         onOutput = { _ in }
         onEnd = { _ in }
-        if let end {
+        if let end, !hasLeft.load(ordering: .sequentiallyConsistent) {
             report(end)
         }
     }

@@ -8,7 +8,7 @@
 /// The program becomes the leader of a new session and the pseudo-terminal becomes its
 /// controlling terminal. `master_fd` is non-blocking and closes on exec.
 ///
-/// Returns 0 on success. Returns the errno value of the step that failed otherwise.
+/// Returns 0 on success. Returns the errno value of the step that failed otherwise. Only on macOS.
 int haven_spawn_on_pty(const char *path,
                        char *const argv[],
                        char *const envp[],

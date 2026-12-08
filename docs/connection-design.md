@@ -160,7 +160,8 @@ reach Haven on the home Wi-Fi. The text of that question is part of the design o
 
 - The new part `HavenNoise` of `HavenKit` holds the handshake and the encryption. It has no
   network code. So the tests run without a network.
-- `HavenCore`, `HavenLink`, `HavenWire`, `HavenClient` and the new part must build for iOS. The
+- `HavenCore`, `HavenLink`, `HavenWire`, `HavenClient` and the new part build for iOS since
+  step 5. On iOS they leave out the local socket of this Mac and the start of a keeper. The
   daemon and the keeper stay only for macOS.
 - The daemon gets a second listener next to the local socket. The two give the same messages to
   the same code.
@@ -184,6 +185,46 @@ reach Haven on the home Wi-Fi. The text of that question is part of the design o
   a VPN app and the Mac has no VPN connection.
 - Two parts of the approved designs come later: the code of 6 numbers for Portal on a different
   Mac, and the row "Portal on this Mac" in the lists of devices.
+
+## Portal for the iPhone
+
+- The first start shows "Connect Portal to your Mac". "Scan QR code" opens "Add a Haven" with the
+  camera. The camera app of iOS can also open Portal with the link of the QR code.
+- iOS asks about the local network at the first connection. Until the answer, each connection
+  fails at once. So a pairing tries for 30 seconds to reach Haven.
+- When Haven took the code, Portal shows "Confirm this iPhone on your Mac". "Cancel" closes the
+  connection. Haven then sees that the device went away.
+- One item of the Keychain holds the two keys of a pairing: the private key of the iPhone and the
+  public key of the Haven. iOS gives the item only while the iPhone is unlocked.
+- Portal has one connection for each Haven. It closes each connection when the app goes to the
+  background. It opens them again when the user comes back.
+- A stop of a connection does not wait for a connect that runs, because a connect to one address
+  can take 8 seconds. A terminal that leaves its session does not wait for it either.
+- A Haven that is offline gets a new try every 30 seconds. "Retry now" tries at once.
+- A Haven that does not accept the iPhone has no "Retry now". Haven blocks an address after 10
+  tries in one minute that it does not accept. A new pairing from that address then fails. For
+  the same reason, a stop and a start of the connection give no new try before the 30 seconds
+  are over.
+- A Mac that closes the connection without an answer is no proof that somebody removed the
+  iPhone. A different Mac at the same address does the same. So the text names the two cases.
+- A pairing link can come from outside Portal, for example from a web page. Portal then asks
+  "Pair this iPhone with ...?" before it connects. A code that the camera of Portal scanned
+  starts the pairing without the question.
+- A pairing never replaces the keys of a paired Haven with a different key of the Haven. The
+  user must remove that Haven from Portal first. The Mac that answers must also give the id of
+  the Haven of the QR code.
+- The screen of the iPhone stays on during a pairing, because a locked iPhone breaks the
+  connection that waits for the user at the Mac.
+- A terminal view opens its session again when the sessions of a new connection arrived. So a
+  session that ended in that time keeps its last screen. Portal for the Mac does the same.
+- Haven sends its name and its addresses at each connection. Portal keeps them in the settings of
+  the app. The Haven screen marks the address that the connection uses now.
+- The row of keys above the keyboard is a view of Portal. Each key goes through the engine, as a
+  key of a keyboard does. The setting "Keys above the keyboard" chooses the keys and their order.
+- The setting "Text size" is in points. The engine draws a size one third larger. So Portal gives
+  the engine three quarters of the setting. A pinch changes the size until the user sets it back.
+- Not in the first version: the lock, the devices of a Haven with "Remove device", "Add project",
+  search, and the settings for the colors and the screen orientation.
 
 ## The firewall of macOS
 
@@ -221,7 +262,8 @@ to click "Allow". This was found with Haven Dev on 2026-12-08.
 | macOS does not show the firewall question for a release build, because that build has the signature "Developer ID". | At the first install of a release build of phase 2. | The step Connection keeps its line about the question. |
 | iOS does not ask for the local network when Portal reaches Haven through a VPN. | Step 7. | The text of the question also names the VPN. |
 | Bonjour shows Haven only on the home network and not on the VPN. | Step 4. | Portal asks the user for the new address. |
-| The lowest iOS version for Portal. The iPhone simulators on this Mac have iOS 26. | Step 5. | Tim chooses between iOS 26 and iOS 27. |
+| The lowest iOS version for Portal. The iPhone simulators on this Mac have iOS 26. | Portal builds for iOS 26.0 since step 5. Tim did not review this. | Tim chooses between iOS 26 and iOS 27. |
+| The scan of a QR code with the camera, and the question of iOS about the local network. | The first install on a real iPhone. The simulator has no camera and does not ask. | The pairing through the camera app of iOS stays possible. |
 
 ## Not in this design
 

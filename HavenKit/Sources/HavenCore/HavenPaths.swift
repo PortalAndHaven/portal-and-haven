@@ -11,6 +11,8 @@ package struct HavenPaths: Sendable, Equatable {
         self.support = support ?? home.appending(path: "support", directoryHint: .isDirectory)
     }
 
+    // An iPhone or an iPad has no Haven of its own. So it has no standard folders.
+    #if os(macOS)
     package static func standard(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         variant: HavenVariant = .current
@@ -25,6 +27,7 @@ package struct HavenPaths: Sendable, Equatable {
             support: user.appending(path: "Library/Application Support/\(variant.supportFolderName)", directoryHint: .isDirectory)
         )
     }
+    #endif
 
     package var run: URL { home.appending(path: "run", directoryHint: .isDirectory) }
 

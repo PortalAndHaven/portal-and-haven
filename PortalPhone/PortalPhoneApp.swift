@@ -1,0 +1,108 @@
+import CoreText
+import SwiftUI
+
+@main
+struct PortalPhoneApp: App {
+    @State private var model = PhoneModel()
+    @State private var settings = PhoneSettings()
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        TerminalFonts.register()
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environment(model)
+                .environment(settings)
+                .tint(Palette.accent)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // A question of iOS makes the app inactive for a moment. The question about the local
+            // network is an example. Only the background stops the connections.
+            switch phase {
+            case .background: model.appMoved(toForeground: false)
+            case .active: model.appMoved(toForeground: true)
+            default: break
+            }
+        }
+    }
+}
+
+// The first start before a pairing, or the three tabs. The sheet "Add a Haven" is on top of both.
+struct RootView: View {
+    enum AppTab: String {
+        case sessions
+        case havens
+        case settings
+    }
+
+    @Environment(PhoneModel.self) private var model
+    @State private var showsPairing = false
+    @State private var tab = AppTab.sessions
+
+    var body: some View {
+        Group {
+            if model.havens.isEmpty {
+                FirstStartScreen {
+                    showsPairing = true
+                }
+            } else {
+                TabView(selection: $tab) {
+                    Tab("Sessions", systemImage: "apple.terminal", value: AppTab.sessions) {
+                        SessionsScreen()
+                    }
+                    Tab("Havens", systemImage: "desktopcomputer", value: AppTab.havens) {
+                        HavensScreen {
+                            showsPairing = true
+                        }
+                    }
+                    Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
+                        SettingsScreen()
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showsPairing, onDismiss: model.closePairing) {
+            PairingSheet {
+                tab = .sessions
+            }
+        }
+        // The camera app of iOS opens Portal with the link of the QR code of Haven.
+        .onOpenURL { link in
+            model.askToPair(with: link)
+            showsPairing = true
+        }
+        #if DEBUG
+        .task {
+            tab = DebugLaunch.tab.flatMap(AppTab.init) ?? tab
+            if let link = DebugLaunch.pairLink {
+                model.pair(with: link)
+            }
+            if let link = DebugLaunch.askLink {
+                model.askToPair(with: link)
+            }
+            if let step = DebugLaunch.pairingStep {
+                model.show(step)
+            }
+            if DebugLaunch.showsPairing {
+                showsPairing = true
+            }
+        }
+        #endif
+    }
+}
+
+// The iPhone does not have the font of the Ghostty config of the Mac. Portal brings Inconsolata.
+// Other fonts come in phase 4.
+enum TerminalFonts {
+    static func register() {
+        for name in ["Inconsolata-Regular", "Inconsolata-Bold"] {
+            guard let file = Bundle.main.url(forResource: name, withExtension: "ttf") else {
+                continue
+            }
+            CTFontManagerRegisterFontsForURL(file as CFURL, .process, nil)
+        }
+    }
+}

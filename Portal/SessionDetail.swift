@@ -55,6 +55,13 @@ struct SessionDetail: View {
             .onChange(of: model.engineConfigCount) {
                 openAgain()
             }
+            // The view opens again when the sessions of the new connection arrive. Until then,
+            // the message of the old view must not show.
+            .onChange(of: model.isConnected) { _, isConnected in
+                if isConnected {
+                    streamProblem = nil
+                }
+            }
 
             if session.isEnded {
                 EndedPanel(session: session, hasScreen: hasScreen)

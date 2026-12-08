@@ -10,6 +10,11 @@
 #include <unistd.h>
 #include <util.h>
 
+#include <TargetConditionals.h>
+
+// Only a Mac starts a program. An iPhone or an iPad cannot start a process.
+#if TARGET_OS_OSX
+
 static const int highest_fd_to_close = 4096;
 
 static void close_quietly(int fd) {
@@ -186,6 +191,8 @@ int haven_spawn_on_pty(const char *path,
     *child_pid = pid;
     return 0;
 }
+
+#endif
 
 int haven_set_window_size(int fd,
                           unsigned short columns,

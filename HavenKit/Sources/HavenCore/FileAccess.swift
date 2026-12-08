@@ -1,3 +1,5 @@
+// Only Haven on a Mac asks this. An iPhone or an iPad cannot start the process of the check.
+#if os(macOS)
 import Darwin
 import Foundation
 
@@ -96,3 +98,4 @@ public enum FileAccess {
         return process
     }
 }
+#endif

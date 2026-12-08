@@ -1,3 +1,5 @@
+// Only a Mac starts a keeper. An iPhone or an iPad cannot start a process.
+#if os(macOS)
 import Darwin
 import Foundation
 import HavenCore
@@ -156,3 +158,4 @@ package enum KeeperLauncher {
         throw text.isEmpty ? LaunchError.noAnswer : LaunchError.keeperFailed(text)
     }
 }
+#endif

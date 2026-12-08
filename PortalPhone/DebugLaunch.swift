@@ -1,0 +1,60 @@
+#if DEBUG
+import Foundation
+
+// The launch arguments of a debug build. They show a screen of Portal in the simulator without a
+// tap, for a check with `simctl launch` and `simctl io screenshot`. A release build has none.
+//
+// --pair-link <link>      starts a pairing with the link of a QR code of Haven Dev.
+// --pairing-step <name>   shows "Add a Haven" in one state without a pairing: scan, connects,
+//                         confirm, done, too-old, no-code, not-reachable, not-confirmed,
+//                         connection-closed or different-mac.
+// --ask-link <link>       shows the question of a pairing link from outside Portal.
+// --tab <name>            starts at the tab sessions, havens or settings.
+// --screen <name>         opens one screen: session (the first session), new-session, haven
+//                         (the first Haven) or keys (the setting of the row of keys).
+// --no-keyboard           opens a session without the keyboard.
+// --type <text>           types the text in the session after 3 seconds. "\n" is Return.
+// --press <keys>          presses keys of the row after the text, for example escape,up,up.
+// --then-type <text>      types this text after the keys, for example c after control.
+// --start <template>      with --screen new-session: starts a session at once. The template is
+//                         terminal or claude.
+enum DebugLaunch {
+    static let textAfterTheKeys = value(after: "--then-type")?.replacingOccurrences(of: "\\n", with: "\n")
+    static let templateToStart = value(after: "--start")
+    static let pairLink = value(after: "--pair-link").flatMap(URL.init(string:))
+    static let askLink = value(after: "--ask-link").flatMap(URL.init(string:))
+    static let tab = value(after: "--tab")
+    static let screen = value(after: "--screen")
+    static let opensNoKeyboard = CommandLine.arguments.contains("--no-keyboard")
+    static let textToType = value(after: "--type")?.replacingOccurrences(of: "\\n", with: "\n")
+    static let keysToPress = (value(after: "--press") ?? "").split(separator: ",").compactMap { RowKey(rawValue: String($0)) }
+
+    static let pairingStep: PairingStep? = {
+        let haven = "MacBook Pro"
+        return switch value(after: "--pairing-step") {
+        case "connects": .connects(haven: haven)
+        case "confirm": .waitsForTheMac(haven: haven)
+        case "done": .done(PairedHaven(id: UUID(), name: haven, addresses: [], port: 42837))
+        case "too-old": .failed(.codeTooOld(haven: haven))
+        case "no-code": .failed(.notACodeOfHaven)
+        case "not-reachable": .failed(.notReachable(haven: haven))
+        case "not-confirmed": .failed(.notConfirmed(haven: haven, reason: "The user of the Mac did not confirm this device."))
+        case "connection-closed": .failed(.connectionClosed(haven: haven))
+        case "different-mac": .failed(.pairedWithADifferentMac(haven: haven))
+        default: nil
+        }
+    }()
+
+    static var showsPairing: Bool {
+        pairLink != nil || askLink != nil || value(after: "--pairing-step") != nil
+    }
+
+    private static func value(after name: String) -> String? {
+        let arguments = CommandLine.arguments
+        guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else {
+            return nil
+        }
+        return arguments[index + 1]
+    }
+}
+#endif

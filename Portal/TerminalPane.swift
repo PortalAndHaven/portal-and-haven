@@ -5,15 +5,6 @@ import HavenCore
 import HavenWire
 import SwiftUI
 
-// The text size of a terminal on this device.
-struct TerminalTextSize: Equatable {
-    // The choice of the user. Nil for the size of the config.
-    var chosen: Float?
-    // The size of a terminal without a choice of the user: the size of the config file, or the
-    // size of the engine when the file has none. Nil until a terminal reported it.
-    var ofTheConfig: Float?
-}
-
 // The terminal of one session. The engine of Ghostty draws it. The bytes go through Haven to the
 // keeper of the session.
 struct TerminalPane: NSViewRepresentable {

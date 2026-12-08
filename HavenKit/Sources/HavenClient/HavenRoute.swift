@@ -44,12 +44,17 @@ public struct DeviceRoute: Sendable {
         self.key = key
     }
 
-    // The route to the Haven of a QR code. The address of the home network comes first. So a
-    // connection at home does not go through a VPN.
+    // The route to the Haven of a QR code.
     public init(invitation: PairingInvitation, key: NoisePrivateKey) {
-        let home = invitation.addresses.filter { $0.kind == .homeNetwork }
-        let vpn = invitation.addresses.filter { $0.kind == .vpn }
-        self.init(addresses: (home + vpn).map(\.address), port: invitation.port, haven: invitation.key, key: key)
+        self.init(addresses: invitation.addresses, port: invitation.port, haven: invitation.key, key: key)
+    }
+
+    // The route to a Haven with the addresses that it sent. The address of the home network
+    // comes first. So a connection at home does not go through a VPN.
+    public init(addresses: [HavenAddress], port: UInt16, haven: NoisePublicKey, key: NoisePrivateKey) {
+        let home = addresses.filter { $0.kind == .homeNetwork }
+        let vpn = addresses.filter { $0.kind == .vpn }
+        self.init(addresses: (home + vpn).map(\.address), port: port, haven: haven, key: key)
     }
 }
 
@@ -59,16 +64,27 @@ public enum HavenRoute: Sendable {
     case local(URL)
     case device(DeviceRoute)
 
+    #if os(macOS)
     // The Haven of this build on this Mac: Haven, or Haven Dev for a debug build.
     public static var standard: HavenRoute {
         .local(DaemonConnection.standardSocket)
     }
+    #endif
 
     // A socket that carries the messages of the daemon. For a device, the encryption is below it.
     package func open() throws -> Int32 {
+        try reach().descriptor
+    }
+
+    // The socket, with the address of the Haven that gave the connection. The local socket has
+    // no address.
+    package func reach() throws -> (descriptor: Int32, address: NetworkAddress?) {
         switch self {
-        case .local(let socket): try UnixSocket.connect(to: socket)
-        case .device(let route): try SecurePipe.open(route)
+        case .local(let socket):
+            return (try UnixSocket.connect(to: socket), nil)
+        case .device(let route):
+            let reached = try SecurePipe.reach(route)
+            return (reached.descriptor, reached.address)
         }
     }
 }
@@ -86,7 +102,11 @@ enum SecurePipe {
     // can have the home address of the Haven on a different network. So an address that gives no
     // answer does not stop the tries. With a code, this is the first connection of a new device.
     static func open(_ route: DeviceRoute, code: [UInt8]? = nil) throws -> Int32 {
-        try firstThatWorks(route.addresses) { try open($0, route, code: code) }
+        try reach(route, code: code).descriptor
+    }
+
+    static func reach(_ route: DeviceRoute, code: [UInt8]? = nil) throws -> (descriptor: Int32, address: NetworkAddress) {
+        try firstThatWorks(route.addresses) { (try open($0, route, code: code), $0) }
     }
 
     // When no address works, the error says if a Mac answered. "Not accepted" tells the user more

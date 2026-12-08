@@ -17,8 +17,14 @@ public struct HavenSnapshot: Equatable, Sendable {
     public private(set) var port: UInt16?
     // The network connections of the Mac with Haven. Only a client on that Mac gets them.
     public private(set) var networks: [HavenNetwork] = []
+    // One more for each `state`. Haven sends one at the start of each connection. So a new number
+    // means that the sessions are those of a new connection.
+    public private(set) var loadCount = 0
+
     // False until the first `state` arrives.
-    public private(set) var isLoaded = false
+    public var isLoaded: Bool {
+        loadCount > 0
+    }
 
     public init() {}
 
@@ -37,7 +43,7 @@ public struct HavenSnapshot: Equatable, Sendable {
             sessions = state.sessions
             devices = state.devices
             networks = state.networks
-            isLoaded = true
+            loadCount += 1
         case .networksChanged(let changed):
             networks = changed
         case .deviceChanged(let device):

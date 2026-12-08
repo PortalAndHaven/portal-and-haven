@@ -1,0 +1,428 @@
+import HavenClient
+import HavenCore
+import HavenLink
+import SwiftUI
+import UIKit
+
+// One session: its terminal with the row of keys, and what the user can do with the session.
+struct SessionScreen: View {
+    @Environment(PhoneSettings.self) private var settings
+    @Environment(\.dismiss) private var dismiss
+    let portal: PortalModel
+    let id: SessionID
+
+    @State private var controls = TerminalControls()
+    // A session that ended before this screen opened has no screen. Haven does not keep the text
+    // of a terminal.
+    @State private var hasScreen: Bool
+    // One more for each new terminal view of the session. A new view connects again.
+    @State private var paneNumber = 0
+    // Why the terminal view has no connection, while the session still runs.
+    @State private var streamProblem: String?
+    @State private var showsRename = false
+    @State private var asksToEnd = false
+    // The last state of the session. The screen keeps it after the session left the list.
+    @State private var lastKnown: SessionSummary?
+    // A new session can show here before Haven listed it.
+    @State private var wasListed: Bool
+
+    init(portal: PortalModel, id: SessionID) {
+        self.portal = portal
+        self.id = id
+        let session = portal.snapshot.session(id)
+        _lastKnown = State(initialValue: session)
+        _wasListed = State(initialValue: portal.snapshot.listsSession(id))
+        _hasScreen = State(initialValue: session?.isEnded != true)
+    }
+
+    private var session: SessionSummary? {
+        portal.snapshot.session(id) ?? lastKnown
+    }
+
+    // A new session can show here before Haven listed it. So a session that Portal does not
+    // know yet counts as a session that runs.
+    private var runs: Bool {
+        session?.isEnded != true
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if portal.isOffline {
+                WarningBanner(
+                    text: portal.refusal ?? "Portal lost the connection to \(portal.havenName). It tries again every \(PhoneModel.retrySeconds) seconds.",
+                    textSize: 13,
+                    radius: 0,
+                    retry: portal.retry
+                )
+            }
+
+            // The terminal goes down to the edge of the screen. Its own layout keeps the text
+            // above the keyboard and above the home indicator.
+            ZStack {
+                Color.black
+                    .ignoresSafeArea(edges: .bottom)
+                if hasScreen {
+                    PhoneTerminal(
+                        session: id,
+                        route: portal.route,
+                        configFile: portal.engineConfig,
+                        settings: settings,
+                        controls: controls,
+                        onSize: { portal.lastTerminalSize = $0 },
+                        onEnd: ended
+                    )
+                    .id(paneNumber)
+                    .ignoresSafeArea(edges: .bottom)
+                }
+                if !portal.isConnected {
+                    Color.black.opacity(0.5)
+                        .ignoresSafeArea(edges: .bottom)
+                }
+                if let streamProblem, runs, portal.isConnected {
+                    StreamProblem(reason: streamProblem, openAgain: openAgain)
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if hasScreen, !controls.keyboardIsOpen, runs, portal.isConnected {
+                    KeyboardButton {
+                        controls.openKeyboard()
+                    }
+                }
+            }
+
+            if let session, session.isEnded {
+                // Haven then takes the session out of the list. That closes this screen.
+                EndedPanel(session: session, hasScreen: hasScreen) {
+                    if session.needsClose {
+                        portal.close(session)
+                    } else {
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .ignoresSafeArea(.keyboard)
+        .background(Palette.windowBackground)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                title
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                menu
+            }
+        }
+        // The view connects again after a lost connection to Haven. It does the same with a new
+        // config for the engine. The last screen of an ended session stays.
+        .onChange(of: portal.connectionCount) {
+            openAgain()
+        }
+        .onChange(of: portal.engineConfigCount) {
+            openAgain()
+        }
+        .onChange(of: settings.textSize) {
+            controls.useTextSizeOfTheSetting()
+        }
+        .onChange(of: portal.isConnected, initial: true) { _, isConnected in
+            controls.hasConnection = isConnected
+            // The view opens again when the sessions of the new connection arrive. Until then,
+            // the message of the old view must not show.
+            if isConnected {
+                streamProblem = nil
+            }
+        }
+        .onChange(of: portal.snapshot.session(id)) { _, current in
+            if let current {
+                lastKnown = current
+            }
+            let isListed = portal.snapshot.listsSession(id)
+            if isListed {
+                wasListed = true
+            }
+            // A session that left the list also leaves this screen, as in Portal on the Mac.
+            // A session that crashed stays in the list until the user closes it.
+            if wasListed, !isListed, portal.snapshot.isLoaded {
+                dismiss()
+            } else if !runs {
+                controls.closeKeyboard()
+            }
+        }
+        .sheet(isPresented: $showsRename) {
+            if let session {
+                RenameSessionSheet(portal: portal, session: session)
+            }
+        }
+        .confirmationDialog("End \(session?.displayName ?? "this session")?", isPresented: $asksToEnd, titleVisibility: .visible) {
+            Button("End session", role: .destructive) {
+                if let session {
+                    portal.end(session)
+                }
+            }
+        } message: {
+            Text("Haven ends this session now. A task that is not finished stops. The changes that the session made to the files stay in the folder.")
+        }
+        .alert("Open this link?", isPresented: asksAboutALink, presenting: controls.linkToConfirm) { link in
+            Button("Open") {
+                UIApplication.shared.open(link)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { link in
+            Text("The program in the session made this link. Open it only when you know what it does.\n\n\(link.absoluteString)")
+        }
+        .alert("Haven could not do this", isPresented: hasProblem) {
+            Button("OK") {}
+        } message: {
+            Text(portal.problem ?? "")
+        }
+    }
+
+    private var asksAboutALink: Binding<Bool> {
+        Binding(get: { controls.linkToConfirm != nil }, set: { if !$0 { controls.linkToConfirm = nil } })
+    }
+
+    private var hasProblem: Binding<Bool> {
+        Binding(get: { portal.problem != nil }, set: { if !$0 { portal.problem = nil } })
+    }
+
+    private var title: some View {
+        VStack(spacing: 1) {
+            Text(session?.displayName ?? "Session")
+                .font(.system(size: 15, weight: .semibold))
+                .lineLimit(1)
+            HStack(spacing: 4) {
+                if portal.isOffline {
+                    Image(systemName: "wifi.slash")
+                        .font(.system(size: 10))
+                }
+                Text(stateLine)
+                    .font(.system(size: 12))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    // The project and the state, as "Acme Booking API · Terminal".
+    private var stateLine: String {
+        guard let session else {
+            return portal.havenName
+        }
+        let state = portal.isOffline ? "Offline" : StateBadge.label(for: session) ?? session.programName
+        let project = portal.projectName(of: session)
+        return project.isEmpty ? state : "\(project) · \(state)"
+    }
+
+    private var menu: some View {
+        Menu {
+            Button("Rename", systemImage: "pencil") {
+                showsRename = true
+            }
+            Button("Text size of the setting", systemImage: "textformat.size") {
+                controls.useTextSizeOfTheSetting()
+            }
+            .disabled(settings.pinchedEngineSize == nil)
+            Divider()
+            Button("End session", systemImage: "xmark.circle", role: .destructive) {
+                asksToEnd = true
+            }
+        } label: {
+            Label("Session", systemImage: "ellipsis")
+        }
+        .disabled(session?.isEnded != false || !portal.isConnected)
+        .accessibilityLabel("Session")
+    }
+
+    private func openAgain() {
+        guard runs else {
+            return
+        }
+        streamProblem = nil
+        hasScreen = true
+        paneNumber += 1
+    }
+
+    // The end of the program shows in the panel below the terminal. Each other end leaves the
+    // view without a connection while the session continues.
+    private func ended(_ end: SessionStream.End) {
+        switch end {
+        case .programEnded:
+            streamProblem = nil
+        case .detached:
+            streamProblem = "Another program closed this view of the session. The session continues."
+        case .refused(let reason):
+            streamProblem = reason
+        case .connectionLost:
+            streamProblem = "The connection to the session closed. The session continues."
+        }
+    }
+}
+
+// The round button that opens the keyboard again.
+private struct KeyboardButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "keyboard")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(width: 48, height: 48)
+                .background(.regularMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(Palette.separator))
+                .shadow(color: .black.opacity(0.25), radius: 10, y: 6)
+        }
+        .buttonStyle(.plain)
+        .padding(16)
+        .accessibilityLabel("Show the keyboard")
+    }
+}
+
+private struct StreamProblem: View {
+    let reason: String
+    let openAgain: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(reason)
+                .font(.system(size: 15))
+                .multilineTextAlignment(.center)
+            Button("Open again", action: openAgain)
+                .buttonStyle(.borderedProminent)
+                .tint(Palette.primaryButton)
+        }
+        .padding(20)
+        .frame(maxWidth: 320)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .padding(24)
+    }
+}
+
+// The panel below the terminal of a session that ended.
+private struct EndedPanel: View {
+    let session: SessionSummary
+    let hasScreen: Bool
+    let close: () -> Void
+
+    private var title: String {
+        if session.wasLost {
+            return "Haven lost this session"
+        }
+        return session.endedWithError ? "Session ended with an error" : "Session ended"
+    }
+
+    private var detail: String {
+        let program = session.programName
+        let screen = hasScreen ? " The last screen stays visible." : ""
+        if session.wasLost {
+            return "Haven did not see the end of \(program), for example because the Mac restarted.\(screen)"
+        }
+        if let code = session.exitCode, session.endedWithError {
+            return "\(program) stopped with exit code \(code).\(screen)"
+        }
+        if let signal = session.exitSignal, session.endedWithError {
+            return "\(program) stopped with signal \(signal).\(screen)"
+        }
+        return "\(program) stopped.\(screen)"
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 12) {
+                StateIcon(session: session)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 17, weight: .semibold))
+                    Text(detail)
+                        .font(.system(size: 14))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Button(action: close) {
+                Text("Close")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(Palette.neutralFill, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 20)
+        .padding(.bottom, 8)
+        .background(Palette.listBackground)
+    }
+}
+
+// The sheet "Rename session".
+struct RenameSessionSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let portal: PortalModel
+    let session: SessionSummary
+    @State private var name: String
+    @State private var programCanChangeTheName: Bool
+    @FocusState private var nameHasFocus: Bool
+
+    init(portal: PortalModel, session: SessionSummary) {
+        self.portal = portal
+        self.session = session
+        _name = State(initialValue: session.displayName)
+        _programCanChangeTheName = State(initialValue: session.programCanChangeTheName)
+    }
+
+    private var canSave: Bool {
+        programCanChangeTheName || !name.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 14) {
+                    ListCard(radius: 14) {
+                        TextField("Name", text: $name)
+                            .font(.system(size: 17))
+                            .focused($nameHasFocus)
+                            .submitLabel(.done)
+                            .padding(.horizontal, 16)
+                            .frame(height: 50)
+                            .onChange(of: name) {
+                                programCanChangeTheName = false
+                            }
+                    }
+                    ListCard(radius: 14) {
+                        Toggle("Allow the session to change its name", isOn: $programCanChangeTheName)
+                            .font(.system(size: 17))
+                            .tint(Palette.green)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 11)
+                    }
+                    GroupHint(text: "The session can set its own name. Turn this off to keep your own name.")
+                        .padding(.horizontal, 4)
+                }
+                .padding(16)
+            }
+            .background(Palette.listBackground)
+            .navigationTitle("Rename session")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        portal.rename(session, to: name, programCanChangeTheName: programCanChangeTheName)
+                        dismiss()
+                    }
+                    .disabled(!canSave)
+                }
+            }
+            .onAppear {
+                nameHasFocus = true
+            }
+        }
+        .tint(Palette.accent)
+        .presentationDetents([.medium])
+    }
+}

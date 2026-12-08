@@ -16,15 +16,19 @@ enum EngineConfig {
 
     private static let textSizeKey = "font-size"
 
-    private static var file: URL {
+    private static func file(named name: String) -> URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appending(path: HavenVariant.current.portalName, directoryHint: .isDirectory)
-            .appending(path: "ghostty.conf", directoryHint: .notDirectory)
+            .appending(path: name, directoryHint: .notDirectory)
     }
 
-    static func existingFile() -> String? {
-        let path = file.path(percentEncoded: false)
+    static func existingFile(named name: String) -> String? {
+        let path = file(named: name).path(percentEncoded: false)
         return FileManager.default.fileExists(atPath: path) ? path : nil
+    }
+
+    static func removeFile(named name: String) {
+        try? FileManager.default.removeItem(at: file(named: name))
     }
 
     struct Written {
@@ -34,9 +38,10 @@ enum EngineConfig {
     }
 
     // Nil when the file cannot be written.
-    static func write(lines: [String]) -> Written? {
+    static func write(lines: [String], toFileNamed name: String) -> Written? {
         let all = lines + (keysOfTheGhosttyApp + keysOfPortal).map { "keybind = \($0)=unbind" }
         let text = all.joined(separator: "\n") + "\n"
+        let file = file(named: name)
         let path = file.path(percentEncoded: false)
         guard (try? String(contentsOf: file, encoding: .utf8)) != text else {
             return Written(path: path, isChanged: false)

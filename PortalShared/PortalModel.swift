@@ -29,25 +29,49 @@ enum PortalSheet: Identifiable {
     }
 }
 
-// The state of the window of Portal: the connection to Haven, the projects and sessions, the
-// session that the user looks at, and the open sheet or question.
+// The state of Portal for one Haven: the connection to Haven, the projects and sessions, the
+// session that the user looks at, and the open sheet or question. Portal for the Mac and Portal
+// for the iPhone share it.
 @Observable
 final class PortalModel {
-    private static let selectionKey = "selectedSession"
-    private static let collapsedKey = "collapsedProjects"
     private static let textSizeKey = "textSize"
     private static let configTextSizeKey = "configTextSize"
     static let fallbackSize = TerminalSize(columns: 120, rows: 40)
 
+    // What Portal keeps for one Haven: the chosen session and the collapsed projects in the
+    // settings of the app, and the config file of the engine. Portal for the iPhone has these
+    // for each Haven. So the scope is a part of each name.
+    private struct Stored {
+        let selectionKey: String
+        let collapsedKey: String
+        let engineConfigName: String
+
+        init(scope: String) {
+            selectionKey = "selectedSession\(scope)"
+            collapsedKey = "collapsedProjects\(scope)"
+            engineConfigName = "ghostty\(scope).conf"
+        }
+
+        func remove() {
+            UserDefaults.standard.removeObject(forKey: selectionKey)
+            UserDefaults.standard.removeObject(forKey: collapsedKey)
+            EngineConfig.removeFile(named: engineConfigName)
+        }
+    }
+
+    private let stored: Stored
+    // True after `close`. The model then writes nothing anymore.
+    private var isClosed = false
+    // True between `stopConnection` and `startConnection`. A status that was on its way at the
+    // stop arrives after it. The model drops that status.
+    private var connectionIsStopped = false
+
     private(set) var status = HavenConnection.Status.connecting
     private(set) var snapshot = HavenSnapshot()
     private(set) var havenName = "Haven"
-    // One more for each new connection to Haven. A terminal view opens its session again after
-    // a lost connection.
-    private(set) var connectionCount = 0
     // The config file for the engine. Haven sends the lines. The last file stays for a start
     // without Haven.
-    private(set) var engineConfig: String? = EngineConfig.existingFile()
+    private(set) var engineConfig: String?
     // One more for each new content of the config file. The path of the file stays the same. So
     // a terminal view opens its session again when this number changes.
     private(set) var engineConfigCount = 0
@@ -63,13 +87,19 @@ final class PortalModel {
 
     var selection: SessionID? {
         didSet {
-            UserDefaults.standard.set(selection?.rawValue, forKey: Self.selectionKey)
+            guard !isClosed else {
+                return
+            }
+            UserDefaults.standard.set(selection?.rawValue, forKey: stored.selectionKey)
         }
     }
 
     var collapsedProjects: Set<UUID> {
         didSet {
-            UserDefaults.standard.set(collapsedProjects.map(\.uuidString), forKey: Self.collapsedKey)
+            guard !isClosed else {
+                return
+            }
+            UserDefaults.standard.set(collapsedProjects.map(\.uuidString), forKey: stored.collapsedKey)
         }
     }
 
@@ -82,21 +112,38 @@ final class PortalModel {
     }
 
     let connection: HavenConnection
+    // How a terminal reaches a session of this Haven.
+    private(set) var route: HavenRoute
+    // Portal for the iPhone keeps the name and the addresses of the Haven for the next start.
+    var onSnapshot: ((HavenSnapshot) -> Void)?
+    // The connection to Haven ended. Portal for the iPhone keeps the time.
+    var onConnectionEnd: (() -> Void)?
+    // The address of the Haven that the connection of a device uses now.
+    private(set) var addressInUse: NetworkAddress?
 
-    init() {
+    // `scope` is empty for Portal on the Mac with Haven. Portal for the iPhone gives the id of
+    // the Haven.
+    init(connection: HavenConnection, route: HavenRoute, scope: String = "") {
+        let stored = Stored(scope: scope)
+        self.stored = stored
+        engineConfig = EngineConfig.existingFile(named: stored.engineConfigName)
         textSize = TerminalTextSize(
             chosen: UserDefaults.standard.object(forKey: Self.textSizeKey) as? Float,
             ofTheConfig: UserDefaults.standard.object(forKey: Self.configTextSizeKey) as? Float
         )
-        selection = UserDefaults.standard.string(forKey: Self.selectionKey).flatMap(SessionID.init)
-        collapsedProjects = Set((UserDefaults.standard.stringArray(forKey: Self.collapsedKey) ?? []).compactMap(UUID.init))
-        connection = HavenConnection(client: .portal, name: "Portal on this Mac")
+        selection = UserDefaults.standard.string(forKey: stored.selectionKey).flatMap(SessionID.init)
+        collapsedProjects = Set((UserDefaults.standard.stringArray(forKey: stored.collapsedKey) ?? []).compactMap(UUID.init))
+        self.connection = connection
+        self.route = route
 
         connection.onStatus = { [weak self] status in
             Task { @MainActor in self?.changed(status) }
         }
         connection.onChange = { [weak self] snapshot in
             Task { @MainActor in self?.changed(snapshot) }
+        }
+        connection.onAddress = { [weak self] address in
+            Task { @MainActor in self?.changed(addressInUse: address) }
         }
         connection.start()
     }
@@ -106,6 +153,44 @@ final class PortalModel {
             return true
         }
         return false
+    }
+
+    // One more for each new connection to Haven, when its sessions arrived. A terminal view
+    // opens its session again after a lost connection. It must know first if the session still
+    // runs.
+    var connectionCount: Int {
+        snapshot.loadCount
+    }
+
+    // Portal for the iPhone stops the connection while the app is in the background.
+    func stopConnection() {
+        connection.stop()
+        changed(.connecting)
+        connectionIsStopped = true
+    }
+
+    func startConnection() {
+        connectionIsStopped = false
+        connection.start()
+    }
+
+    // Stops the model. It does not start again. Portal for the iPhone does this for a Haven that
+    // the user removed or paired again. A task of the model that still runs then writes nothing.
+    func close() {
+        isClosed = true
+        connection.stop()
+    }
+
+    // Removes what a model with this scope keeps for its Haven.
+    static func removeStoredState(scope: String) {
+        Stored(scope: scope).remove()
+    }
+
+    // The route of a device with the addresses that Haven has now. A new terminal and the next
+    // connection use it.
+    func use(_ route: DeviceRoute) {
+        self.route = .device(route)
+        connection.use(route)
     }
 
     var selectedSession: SessionSummary? {
@@ -130,9 +215,13 @@ final class PortalModel {
     // A session that left the sidebar also leaves the right side. The next session of the sidebar
     // takes its place, as the next tab does in a terminal app.
     private func changed(_ newSnapshot: HavenSnapshot) {
+        guard !isClosed else {
+            return
+        }
         let earlier = snapshot
         snapshot = newSnapshot
         havenName = newSnapshot.haven?.name ?? havenName
+        onSnapshot?(newSnapshot)
         sessionsThatClose = sessionsThatClose.filter(newSnapshot.listsSession)
         closeQuestionOfASessionThatEnded()
         revealSessionOfTheLink()
@@ -154,19 +243,36 @@ final class PortalModel {
         }
     }
 
-    private func changed(_ newStatus: HavenConnection.Status) {
-        status = newStatus
-        guard case .connected = newStatus else {
+    private func changed(addressInUse address: NetworkAddress?) {
+        guard !connectionIsStopped else {
             return
         }
-        connectionCount += 1
+        addressInUse = address
+    }
+
+    private func changed(_ newStatus: HavenConnection.Status) {
+        guard !isClosed, !connectionIsStopped else {
+            return
+        }
+        let hadConnection = isConnected
+        status = newStatus
+        guard case .connected = newStatus else {
+            addressInUse = nil
+            if hadConnection {
+                onConnectionEnd?()
+            }
+            return
+        }
         Task {
             await loadAppearance()
         }
     }
 
     private func loadAppearance() async {
-        guard let lines = try? await connection.appearance(), let written = EngineConfig.write(lines: lines) else {
+        guard let lines = try? await connection.appearance(), !isClosed else {
+            return
+        }
+        guard let written = EngineConfig.write(lines: lines, toFileNamed: stored.engineConfigName) else {
             return
         }
         engineConfig = written.path

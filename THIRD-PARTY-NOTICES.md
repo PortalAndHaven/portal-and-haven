@@ -13,6 +13,7 @@ themselves.
 | [Swift Argument Parser](#swift-argument-parser) | 1.8.2 | Apache 2.0 | The arguments of `haven` and `haven-keeper` |
 | [GhosttyKit](#ghosttykit) | 2.2.2026113001 | MIT | The terminal view of Portal |
 | [DisplayLink](#displaylink) | 3.0.1 | MIT | GhosttyKit uses it to draw |
+| [Inconsolata](#inconsolata) | 3.001 | SIL Open Font License 1.1 | The font of the terminal in Portal for the iPhone |
 
 ## libghostty-vt
 
@@ -64,3 +65,10 @@ The repository of the package names each other project with its license.
 
 [DisplayLink](https://github.com/Lakr233/DisplayLink) of Lakr Aream. The license is the MIT License,
 copyright (c) 2024 Lakr Aream.
+
+## Inconsolata
+
+[Inconsolata](https://github.com/cyrealtype/Inconsolata) is a font, copyright 2006 The Inconsolata
+Project Authors. Portal for the iPhone has the files `Inconsolata-Regular.ttf` and
+`Inconsolata-Bold.ttf` inside, because iOS does not have this font. The license is the SIL Open Font
+License, Version 1.1: https://openfontlicense.org

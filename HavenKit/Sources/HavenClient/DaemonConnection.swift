@@ -11,6 +11,8 @@ public final class DaemonConnection {
     public let descriptor: Int32
     // The first message of the daemon. For a device, it has the addresses of the Haven.
     public let welcome: LinkWelcome
+    // The address of the Haven that this connection uses. Nil for the local socket.
+    public private(set) var address: NetworkAddress?
 
     private var decoder: LinkDecoder
 
@@ -26,6 +28,7 @@ public final class DaemonConnection {
         Descriptor.close(descriptor)
     }
 
+    #if os(macOS)
     // The socket of the daemon of this build: Haven, or Haven Dev for a debug build.
     public static var standardSocket: URL {
         HavenPaths.standard().daemonSocket
@@ -34,9 +37,13 @@ public final class DaemonConnection {
     public static func open(socket: URL = standardSocket, hello: LinkHello, timeout: Int32 = 2000) throws -> DaemonConnection {
         try open(route: .local(socket), hello: hello, timeout: timeout)
     }
+    #endif
 
     public static func open(route: HavenRoute, hello: LinkHello, timeout: Int32 = 2000) throws -> DaemonConnection {
-        try greet(try route.open(), hello: hello, timeout: timeout)
+        let reached = try route.reach()
+        let connection = try greet(reached.descriptor, hello: hello, timeout: timeout)
+        connection.address = reached.address
+        return connection
     }
 
     // The first connection of a new device, with what the QR code of Haven holds. Haven answers
@@ -44,29 +51,30 @@ public final class DaemonConnection {
     // user does not confirm, it throws the reason of Haven. Each later connection uses
     // `DeviceRoute(invitation:key:)` with the same key.
     public static func pair(with invitation: PairingInvitation, key: NoisePrivateKey, name: String, device: DeviceKind, timeout: Int32 = 6 * 60 * 1000) throws -> DaemonConnection {
-        guard let code = invitation.codeBytes else {
-            throw DeviceRouteError.invitationNotValid
-        }
-        let descriptor = try SecurePipe.open(DeviceRoute(invitation: invitation, key: key), code: code)
-        return try greet(descriptor, hello: LinkHello(client: .portal, name: name, device: device), timeout: timeout)
+        try DevicePairing().run(with: invitation, key: key, name: name, device: device, timeout: timeout)
     }
 
     private static func greet(_ descriptor: Int32, hello: LinkHello, timeout: Int32) throws -> DaemonConnection {
         do {
-            try Descriptor.writeAll(descriptor, LinkFrame.encode(.hello(hello)))
-
-            var decoder = LinkDecoder()
-            switch try SocketReading.nextMessage(from: descriptor, &decoder, timeout: timeout) {
-            case .welcome(let welcome):
-                return DaemonConnection(descriptor: descriptor, welcome: welcome, decoder: decoder)
-            case .refused(let refusal):
-                throw ConnectionError.refused(refusal.reason)
-            default:
-                throw ConnectionError.closed
-            }
+            return try exchangeGreeting(on: descriptor, hello: hello, timeout: timeout)
         } catch {
             Descriptor.close(descriptor)
             throw error
+        }
+    }
+
+    // After an error, the socket is still open. The caller closes it.
+    fileprivate static func exchangeGreeting(on descriptor: Int32, hello: LinkHello, timeout: Int32) throws -> DaemonConnection {
+        try Descriptor.writeAll(descriptor, LinkFrame.encode(.hello(hello)))
+
+        var decoder = LinkDecoder()
+        switch try SocketReading.nextMessage(from: descriptor, &decoder, timeout: timeout) {
+        case .welcome(let welcome):
+            return DaemonConnection(descriptor: descriptor, welcome: welcome, decoder: decoder)
+        case .refused(let refusal):
+            throw ConnectionError.refused(refusal.reason)
+        default:
+            throw ConnectionError.closed
         }
     }
 
@@ -105,5 +113,89 @@ public final class DaemonConnection {
                 return value
             }
         }
+    }
+}
+
+// The first connection of a new device, which the user of the device can stop. `run` waits on
+// one thread until the user confirms the device at the Mac. `cancel` comes from a different thread.
+public final class DevicePairing: @unchecked Sendable {
+    private let lock = NSLock()
+    // The socket of the pairing while `run` waits for the answer of Haven.
+    private var descriptor: Int32?
+    private var isCancelled = false
+
+    public init() {}
+
+    // Throws `CancellationError` after `cancel`. When Haven answered before the cancel, the
+    // device is paired. This then gives the connection.
+    //
+    // `havenTookTheCode` runs on the thread of the caller when Haven accepted the code. From then
+    // on, the user must confirm the device at the Mac.
+    public func run(
+        with invitation: PairingInvitation,
+        key: NoisePrivateKey,
+        name: String,
+        device: DeviceKind,
+        timeout: Int32 = 6 * 60 * 1000,
+        havenTookTheCode: () -> Void = {}
+    ) throws -> DaemonConnection {
+        guard let code = invitation.codeBytes else {
+            throw DeviceRouteError.invitationNotValid
+        }
+        guard !wasCancelled else {
+            throw CancellationError()
+        }
+        let opened = try SecurePipe.open(DeviceRoute(invitation: invitation, key: key), code: code)
+        guard keepUnlessCancelled(opened) else {
+            Descriptor.close(opened)
+            throw CancellationError()
+        }
+        havenTookTheCode()
+
+        let hello = LinkHello(client: .portal, name: name, device: device)
+        let answer = Result { try DaemonConnection.exchangeGreeting(on: opened, hello: hello, timeout: timeout) }
+        let wasCancelled = releaseAndReportCancel()
+        switch answer {
+        case .success(let connection):
+            return connection
+        case .failure(let error):
+            Descriptor.close(opened)
+            throw wasCancelled ? CancellationError() : error
+        }
+    }
+
+    // Haven then sees that the device went away. The code of the QR code still works.
+    public func cancel() {
+        lock.lock()
+        defer { lock.unlock() }
+        isCancelled = true
+        // The thread of `run` closes the socket. A close here could hit a new socket with the
+        // same number.
+        if let descriptor {
+            shutdown(descriptor, SHUT_RDWR)
+        }
+    }
+
+    private var wasCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return isCancelled
+    }
+
+    private func keepUnlessCancelled(_ opened: Int32) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !isCancelled else {
+            return false
+        }
+        descriptor = opened
+        return true
+    }
+
+    private func releaseAndReportCancel() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        descriptor = nil
+        return isCancelled
     }
 }
