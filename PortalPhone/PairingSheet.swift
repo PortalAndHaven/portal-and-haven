@@ -46,8 +46,8 @@ struct PairingSheet: View {
             scan
         case .asksTheUser(let invitation):
             Outcome(
-                symbol: "desktopcomputer",
-                symbolColor: Palette.accent,
+                icon: .monitor,
+                iconColor: Palette.accent,
                 fill: Palette.selectedRow,
                 title: "Pair this iPhone with \(invitation.haven.name)?",
                 text: "A link opened Portal for this pairing. Continue only if you scanned the QR code that Haven shows on your own Mac.",
@@ -61,8 +61,8 @@ struct PairingSheet: View {
             Confirm()
         case .done(let haven):
             Outcome(
-                symbol: "checkmark",
-                symbolColor: Palette.greenText,
+                icon: .check,
+                iconColor: Palette.greenText,
                 fill: Palette.greenFill,
                 title: "This iPhone is paired with \(haven.name)",
                 text: "You can now open the sessions on \(haven.name) from this iPhone.",
@@ -89,8 +89,8 @@ struct PairingSheet: View {
                 }
         case .refused:
             Outcome(
-                symbol: "video.slash",
-                symbolColor: Palette.secondaryLabel,
+                icon: .cameraOff,
+                iconColor: Palette.secondaryLabel,
                 fill: Palette.neutralFill,
                 title: "Allow Portal to use the camera",
                 text: "Portal uses the camera only to scan the QR code. Turn on Camera for Portal in Settings.",
@@ -105,27 +105,27 @@ struct PairingSheet: View {
 
     private func problem(_ failure: PairingFailure) -> some View {
         let texts = Self.texts(for: failure)
-        return Outcome(symbol: texts.symbol, symbolColor: Palette.warningText, fill: Palette.warningFill, title: texts.title, text: texts.text, button: texts.button) {
+        return Outcome(icon: texts.icon, iconColor: Palette.warningText, fill: Palette.warningFill, title: texts.title, text: texts.text, button: texts.button) {
             model.closePairing()
         }
     }
 
-    private static func texts(for failure: PairingFailure) -> (symbol: String, title: String, text: String, button: String) {
+    private static func texts(for failure: PairingFailure) -> (icon: ImageResource, title: String, text: String, button: String) {
         switch failure {
         case .codeTooOld:
-            ("qrcode", "This QR code does not work anymore", "A QR code works for 5 minutes, for your safety. Scan the new code that Haven shows.", "Scan the new code")
+            (.qrCode, "This QR code does not work anymore", "A QR code works for 5 minutes, for your safety. Scan the new code that Haven shows.", "Scan the new code")
         case .notACodeOfHaven:
-            ("qrcode", "This is not a QR code of Haven", "On your Mac, open Haven and choose Add a device. Scan the QR code that Haven shows.", "Scan again")
+            (.qrCode, "This is not a QR code of Haven", "On your Mac, open Haven and choose Add a device. Scan the QR code that Haven shows.", "Scan again")
         case .notReachable(let haven):
-            ("wifi.slash", "Portal cannot reach \(haven)", "Connect this iPhone to the same Wi-Fi as \(haven), or turn on your VPN. If iOS asks if Portal can find devices on your local network, choose Allow.", "Scan again")
+            (.wifiOff, "Portal cannot reach \(haven)", "Connect this iPhone to the same Wi-Fi as \(haven), or turn on your VPN. If iOS asks if Portal can find devices on your local network, choose Allow.", "Scan again")
         case .notConfirmed(let haven, let reason):
-            ("xmark", "\(haven) did not add this iPhone", reason, "Scan again")
+            (.x, "\(haven) did not add this iPhone", reason, "Scan again")
         case .connectionClosed(let haven):
-            ("wifi.slash", "Portal lost the connection to \(haven)", "The connection closed before the answer of the Mac. Look at the devices in the settings of Haven on your Mac. If this iPhone is in the list, remove it there. Then scan the code again.", "Scan again")
+            (.wifiOff, "Portal lost the connection to \(haven)", "The connection closed before the answer of the Mac. Look at the devices in the settings of Haven on your Mac. If this iPhone is in the list, remove it there. Then scan the code again.", "Scan again")
         case .pairedWithADifferentMac(let haven):
-            ("exclamationmark.triangle", "This iPhone is already paired with \(haven)", "The QR code is not from the Mac that this iPhone knows as \(haven). If you set up Haven again on that Mac, remove \(haven) in the tab Havens first. Then scan the code again.", "Scan again")
+            (.triangleAlert, "This iPhone is already paired with \(haven)", "The QR code is not from the Mac that this iPhone knows as \(haven). If you set up Haven again on that Mac, remove \(haven) in the tab Havens first. Then scan the code again.", "Scan again")
         case .other(let reason):
-            ("exclamationmark.triangle", "The pairing did not work", reason, "Scan again")
+            (.triangleAlert, "The pairing did not work", reason, "Scan again")
         }
     }
 }
@@ -209,8 +209,7 @@ private struct Waiting: View {
     var body: some View {
         CenteredScroll {
             VStack(spacing: 24) {
-                ProgressView()
-                    .controlSize(.large)
+                Spinner(size: 40)
                 VStack(spacing: 8) {
                     Text("Portal connects to \(haven)")
                         .font(.system(size: 22, weight: .bold))
@@ -254,7 +253,7 @@ private struct Confirm: View {
                         .multilineTextAlignment(.center)
                 }
                 HStack(spacing: 8) {
-                    ProgressView()
+                    Spinner(size: 18)
                     Text("Portal continues after you confirm.")
                         .font(.system(size: 15))
                         .foregroundStyle(.secondary)
@@ -267,8 +266,8 @@ private struct Confirm: View {
 }
 
 private struct Outcome: View {
-    let symbol: String
-    let symbolColor: Color
+    let icon: ImageResource
+    let iconColor: Color
     let fill: Color
     let title: String
     let text: String
@@ -278,9 +277,8 @@ private struct Outcome: View {
     var body: some View {
         CenteredScroll {
             VStack(spacing: 24) {
-                Image(systemName: symbol)
-                    .font(.system(size: 34, weight: .medium))
-                    .foregroundStyle(symbolColor)
+                Icon(icon, size: 40)
+                    .foregroundStyle(iconColor)
                     .frame(width: 84, height: 84)
                     .background(fill, in: Circle())
                 VStack(spacing: 8) {

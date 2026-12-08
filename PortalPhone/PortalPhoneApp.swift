@@ -56,22 +56,28 @@ struct RootView: View {
                 // `TabView` they also change the icons of the tab bar: an icon is then black in
                 // the dark look.
                 TabView(selection: $tab) {
-                    Tab("Sessions", systemImage: "apple.terminal", value: AppTab.sessions) {
+                    Tab(value: AppTab.sessions) {
                         SessionsScreen { haven in
                             shownHavens = [haven]
                             tab = .havens
                         }
                         .designTextColors()
+                    } label: {
+                        Label("Sessions", icon: .squareTerminal, size: 20)
                     }
-                    Tab("Havens", systemImage: "desktopcomputer", value: AppTab.havens) {
+                    Tab(value: AppTab.havens) {
                         HavensScreen(path: $shownHavens) {
                             showsPairing = true
                         }
                         .designTextColors()
+                    } label: {
+                        Label("Havens", icon: .monitor, size: 20)
                     }
-                    Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
+                    Tab(value: AppTab.settings) {
                         SettingsScreen()
                             .designTextColors()
+                    } label: {
+                        Label("Settings", icon: .settings, size: 20)
                     }
                 }
             }

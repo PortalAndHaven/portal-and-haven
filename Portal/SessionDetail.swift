@@ -79,12 +79,15 @@ struct SessionDetail: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if !model.isConnected {
-                    Text("Offline")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Palette.secondaryLabel)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Palette.neutralFill, in: Capsule())
+                    HStack(spacing: 6) {
+                        Icon(.wifiOff, size: 14)
+                        Text("Offline")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(Palette.secondaryLabel)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Palette.neutralFill, in: Capsule())
                 } else {
                     StateBadge(session: session)
                 }
@@ -93,7 +96,11 @@ struct SessionDetail: View {
                 Menu {
                     SessionMenuItems(session: session)
                 } label: {
-                    Label("Session", systemImage: "ellipsis")
+                    Label {
+                        Text("Session")
+                    } icon: {
+                        Icon(.ellipsis, size: 15)
+                    }
                 }
                 .menuIndicator(.hidden)
                 .help("Session")
@@ -147,8 +154,7 @@ private struct ConnectionBanner: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 12))
+            Icon(.wifiOff, size: 15)
             Text("Portal lost the connection to \(havenName). It tries again every 2 seconds.")
                 .font(.system(size: 12, weight: .medium))
             Spacer()
@@ -216,12 +222,11 @@ struct EmptyDetail: View {
         VStack(spacing: 12) {
             switch model.status {
             case .connecting:
-                ProgressView()
+                Spinner(size: 24)
                 Text("Portal connects to Haven.")
                     .foregroundStyle(.secondary)
             case .offline(let reason), .refused(let reason):
-                Image(systemName: "bolt.horizontal.circle")
-                    .font(.system(size: 32))
+                Icon(.wifiOff, size: 32)
                     .foregroundStyle(.secondary)
                 Text("Portal has no connection to Haven.")
                     .font(.headline)

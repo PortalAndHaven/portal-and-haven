@@ -101,6 +101,23 @@ struct HavenSnapshotTests {
         #expect(snapshot.port == 42836)
     }
 
+    @Test func theKindOfMacComesWithTheWelcome() {
+        var snapshot = HavenSnapshot()
+
+        snapshot.apply(.welcome(LinkWelcome(haven: HavenInfo(id: UUID(), name: "MacBook"), macKind: .laptop)))
+
+        #expect(snapshot.macKind == .laptop)
+    }
+
+    @Test func aWelcomeOfAnOlderHavenHasNoKindOfMac() throws {
+        let older = Data(#"{"version":2,"haven":{"id":"6F1D2C8E-5B7A-4E0B-9C1D-2A3B4C5D6E7F","name":"MacBook"},"addresses":[]}"#.utf8)
+
+        let welcome = try JSONDecoder().decode(LinkWelcome.self, from: older)
+
+        #expect(welcome.macKind == nil)
+        #expect(welcome.haven.name == "MacBook")
+    }
+
     @Test func theHavenComesWithTheWelcomeAndFollowsANewName() {
         var snapshot = HavenSnapshot()
         let haven = HavenInfo(id: UUID(), name: "MacBook")

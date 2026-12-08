@@ -48,7 +48,7 @@ private struct SheetFrame<Content: View, Buttons: View>: View {
     let title: String
     let layout: SheetLayout
     var subtitle: String?
-    var subtitleSymbol: String?
+    var subtitleIcon: ImageResource?
     @ViewBuilder let content: Content
     @ViewBuilder let buttons: Buttons
 
@@ -59,8 +59,8 @@ private struct SheetFrame<Content: View, Buttons: View>: View {
                     .font(.system(size: 15, weight: .semibold))
                 if let subtitle {
                     HStack(spacing: 5) {
-                        if let subtitleSymbol {
-                            IconBox(subtitleSymbol, size: 12)
+                        if let subtitleIcon {
+                            Icon(subtitleIcon, size: 12)
                         }
                         Text(subtitle)
                             .font(.system(size: layout.subtitleSize))
@@ -166,8 +166,8 @@ struct NewSessionSheet: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
             Box {
-                TemplateRow(program: .terminal, title: "Terminal", detail: "A plain shell · always available", symbol: "apple.terminal", selection: $program)
-                TemplateRow(program: .claudeCode, title: "Claude Code", detail: "Starts empty · always available", symbol: "sparkle", selection: $program)
+                TemplateRow(program: .terminal, title: "Terminal", detail: "A plain shell · always available", icon: .terminal, selection: $program)
+                TemplateRow(program: .claudeCode, title: "Claude Code", detail: "Starts empty · always available", icon: .squareTerminal, selection: $program)
             }
 
             LabeledRow(label: "Project") {
@@ -192,12 +192,12 @@ private struct TemplateRow: View {
     let program: SessionProgram
     let title: String
     let detail: String
-    let symbol: String
+    let icon: ImageResource
     @Binding var selection: SessionProgram
 
     var body: some View {
         HStack(spacing: 10) {
-            IconBox(symbol, size: 13)
+            Icon(icon, size: 13)
                 .foregroundStyle(Palette.accent)
                 .frame(width: 22, height: 22)
                 .background(Palette.selectedRow, in: RoundedRectangle(cornerRadius: 6))
@@ -208,7 +208,7 @@ private struct TemplateRow: View {
                 .foregroundStyle(.secondary)
             Spacer()
             if selection == program {
-                IconBox("checkmark", size: 14, weight: .semibold)
+                Icon(.check, size: 14)
                     .foregroundStyle(Palette.accent)
             }
         }
@@ -218,7 +218,7 @@ private struct TemplateRow: View {
         .contentShape(Rectangle())
         .onTapGesture { selection = program }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(selection == program ? [.isButton, .isSelected] : .isButton)
     }
 }
 
@@ -235,7 +235,11 @@ private struct ProjectField: View {
         Menu {
             Picker("Project", selection: $selection) {
                 ForEach(projects) { project in
-                    Label(project.name, systemImage: Self.symbol(of: project))
+                    Label {
+                        Text(project.name)
+                    } icon: {
+                        Image.icon(Self.icon(of: project), size: 13)
+                    }
                         .tag(UUID?.some(project.id))
                 }
             }
@@ -244,7 +248,7 @@ private struct ProjectField: View {
         } label: {
             HStack(spacing: 6) {
                 if let chosen {
-                    IconBox(Self.symbol(of: chosen), size: 13)
+                    Icon(Self.icon(of: chosen), size: 13)
                         .foregroundStyle(Palette.accent)
                     Text(chosen.name)
                         .font(.system(size: 13))
@@ -252,7 +256,7 @@ private struct ProjectField: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                IconBox("chevron.up.chevron.down", size: 12)
+                Icon(.chevronsUpDown, size: 12)
                     .foregroundStyle(Palette.secondaryLabel)
             }
             .padding(.horizontal, 8)
@@ -267,8 +271,8 @@ private struct ProjectField: View {
         .accessibilityLabel("Project")
     }
 
-    private static func symbol(of project: Project) -> String {
-        project.isHomeFolder ? "house" : "folder"
+    private static func icon(of project: Project) -> ImageResource {
+        project.isHomeFolder ? .house : .folder
     }
 }
 
@@ -301,7 +305,7 @@ struct AddProjectSheet: View {
                             open(parent(of: listing.path))
                         }
                     } label: {
-                        IconBox("chevron.left", size: 13, weight: .semibold)
+                        Icon(.chevronLeft, size: 13)
                             .foregroundStyle(Palette.secondaryLabel)
                             .frame(width: 22, height: 22)
                             .background(Palette.controlBackground, in: RoundedRectangle(cornerRadius: 5))
@@ -310,6 +314,7 @@ struct AddProjectSheet: View {
                     .buttonStyle(.plain)
                     .disabled(listing?.path == "/")
                     .help("Up")
+                    .accessibilityLabel("Up")
 
                     if let listing {
                         Breadcrumb(listing: listing) { open($0) }
@@ -341,7 +346,7 @@ struct AddProjectSheet: View {
                                 .foregroundStyle(Palette.redText)
                                 .padding()
                         } else {
-                            ProgressView().padding()
+                            Spinner(size: 16).padding()
                         }
                     }
                     .padding(4)
@@ -420,7 +425,7 @@ private struct FolderRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            IconBox("folder", size: 14)
+            Icon(.folder, size: 14)
                 .foregroundStyle(Palette.accent)
             Text(name)
                 .font(.system(size: 13, weight: isChosen ? .semibold : .regular))
@@ -434,7 +439,7 @@ private struct FolderRow: View {
                     .padding(.vertical, 2)
                     .background(Palette.neutralFill, in: RoundedRectangle(cornerRadius: 4))
             }
-            IconBox("chevron.right", size: 12, weight: .semibold)
+            Icon(.chevronRight, size: 12)
                 .foregroundStyle(.tertiary)
         }
         .padding(.horizontal, 10)
@@ -464,14 +469,14 @@ private struct Breadcrumb: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: "house")
-                .font(.system(size: 11))
+            Icon(.house, size: 13)
                 .foregroundStyle(.secondary)
             ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
                 if index > 0 {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 8, weight: .semibold))
+                    Text("›")
+                        .font(.system(size: 12))
                         .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
                 }
                 let isLast = index == parts.count - 1
                 Button(part.name) { open(part.path) }
@@ -497,7 +502,7 @@ struct RenameProjectSheet: View {
     }
 
     var body: some View {
-        SheetFrame(title: "Rename project", layout: .rename, subtitle: model.shortPath(of: project.folder), subtitleSymbol: "folder") {
+        SheetFrame(title: "Rename project", layout: .rename, subtitle: model.shortPath(of: project.folder), subtitleIcon: .folder) {
             PortalTextField("Name", text: $name)
             Hint(text: "Portal shows this name on each device. The folder keeps its name.")
         } buttons: {

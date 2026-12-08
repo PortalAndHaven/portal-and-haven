@@ -48,6 +48,12 @@ public enum DeviceKind: String, Codable, Sendable {
     case mac
 }
 
+// The kind of the Mac with a Haven. Portal shows an icon for each kind in its lists of Havens.
+public enum MacKind: String, Codable, Sendable {
+    case laptop
+    case desktop
+}
+
 // A device that the user paired with a Haven. It can open the sessions of that Haven.
 public struct Device: Codable, Equatable, Sendable, Identifiable {
     // The device itself gives the name. A longer name is cut.

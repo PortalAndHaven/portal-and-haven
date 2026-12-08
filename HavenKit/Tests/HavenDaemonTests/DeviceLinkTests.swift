@@ -164,6 +164,7 @@ struct DeviceLinkTests {
         #expect(device.haven == stored.haven)
         #expect(device.connection.welcome.addresses == pairing.invitation.addresses)
         #expect(device.connection.welcome.port == pairing.invitation.port)
+        #expect(device.connection.welcome.macKind != nil)
         #expect(stored.devices.map(\.id) == [done.device])
         #expect(stored.devices.map(\.publicKey) == [key.publicKey])
         #expect(stored.devices.map(\.name) == ["iPhone of Tim"])

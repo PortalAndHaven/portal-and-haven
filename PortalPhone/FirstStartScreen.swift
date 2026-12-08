@@ -29,7 +29,7 @@ struct FirstStartScreen: View {
                 ])
 
                 VStack(spacing: 12) {
-                    MainButton(title: "Scan QR code", symbol: "qrcode.viewfinder", action: scan)
+                    MainButton(title: "Scan QR code", icon: .scanQrCode, action: scan)
                     Button("How to install Haven") {
                         if let page = Self.installPage {
                             openURL(page)

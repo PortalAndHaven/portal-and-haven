@@ -120,7 +120,7 @@ struct AddDeviceWindow: View {
             title: "\(name) is paired with this Mac",
             text: "\(name) can now open the sessions on this Mac."
         ) {
-            StageIcon(systemImage: "checkmark", color: Palette.greenText, fill: Palette.greenFill)
+            StageIcon(icon: .check, color: Palette.greenText, fill: Palette.greenFill)
         } buttons: {
             Button("Done", action: close)
                 .buttonStyle(.havenLargeMain)
@@ -130,7 +130,7 @@ struct AddDeviceWindow: View {
 
     private func stopped(title: String, text: String) -> some View {
         StageBody(title: title, text: text) {
-            StageIcon(systemImage: "timer", color: Palette.secondaryLabel, fill: Palette.neutralFill)
+            StageIcon(icon: .timerOff, color: Palette.secondaryLabel, fill: Palette.neutralFill)
         } buttons: {
             Button("Cancel", action: close)
                 .buttonStyle(.havenLarge)
@@ -145,7 +145,7 @@ struct AddDeviceWindow: View {
 
     private func failed(_ reason: String) -> some View {
         StageBody(title: "Haven cannot add a device now", text: reason) {
-            StageIcon(systemImage: "exclamationmark.triangle", color: Palette.warningText, fill: Palette.warningFill)
+            StageIcon(icon: .triangleAlert, color: Palette.warningText, fill: Palette.warningFill)
         } buttons: {
             Button("Cancel", action: close)
                 .buttonStyle(.havenLarge)
@@ -227,8 +227,7 @@ private struct CodeStage: View {
                     .resizable()
                     .accessibilityLabel("QR code for Portal")
             } else {
-                ProgressView()
-                    .controlSize(.small)
+                Spinner(size: 16)
             }
         }
         .frame(width: 168, height: 168)
@@ -244,8 +243,7 @@ private struct CodeStage: View {
         if let code {
             TimelineView(.periodic(from: .now, by: 1)) { moment in
                 HStack(spacing: 6) {
-                    Image(systemName: "timer")
-                        .font(.system(size: 12))
+                    Icon(.timer, size: 13)
                     Text("This code changes in \(Self.time(until: code.expiresAt, from: moment.date)).")
                         .font(.system(size: 12))
                         .monospacedDigit()
@@ -300,17 +298,15 @@ private struct StageBody<Icon: View, Buttons: View>: View {
 }
 
 private struct StageIcon: View {
-    let systemImage: String
+    let icon: ImageResource
     let color: Color
     let fill: Color
 
     var body: some View {
-        Image(systemName: systemImage)
-            .font(.system(size: 22, weight: .medium))
+        Icon(icon, size: 25)
             .foregroundStyle(color)
             .frame(width: 52, height: 52)
             .background(fill, in: .circle)
-            .accessibilityHidden(true)
     }
 }
 
@@ -338,8 +334,7 @@ private struct PortalIcon: View {
                 .interpolation(.high)
                 .frame(width: 48, height: 48)
         } else {
-            Image(systemName: kind.systemImage)
-                .font(.system(size: 22))
+            Icon(kind.icon, size: 24)
                 .foregroundStyle(Palette.accent)
                 .frame(width: 48, height: 48)
                 .background(Palette.selectedRow, in: .rect(cornerRadius: 11))

@@ -166,8 +166,7 @@ struct AddDeviceButton: View {
         } label: {
             HStack(spacing: 5) {
                 if showsPlus {
-                    Image(systemName: "plus")
-                        .font(.system(size: 10, weight: .medium))
+                    Icon(.plus, size: 12)
                 }
                 Text(title)
             }
@@ -231,8 +230,7 @@ struct NoticeBox<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: kind == .good ? "checkmark.circle" : "exclamationmark.triangle")
-                .font(.system(size: 14))
+            Icon(kind == .good ? .circleCheck : .triangleAlert, size: 16)
                 .foregroundStyle(kind == .good ? Palette.greenText : Palette.warningText)
             Text(text)
                 .font(.system(size: 12))
@@ -301,8 +299,7 @@ struct ProblemBox: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: "power")
-                    .font(.system(size: 12, weight: .semibold))
+                Icon(.powerOff, size: 14)
                 Text(title)
                     .font(.system(size: 13, weight: .semibold))
             }

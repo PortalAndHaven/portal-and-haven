@@ -52,8 +52,7 @@ struct SettingsScreen: View {
                 Text(value)
                     .font(.system(size: 16))
                     .foregroundStyle(.secondary)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                Icon(.chevronRight, size: 16)
                     .foregroundStyle(.tertiary)
             }
             .contentShape(Rectangle())
@@ -151,8 +150,7 @@ struct KeyRowSettingsScreen: View {
                             }
                         } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: "plus.circle.fill")
-                                    .font(.system(size: 20))
+                                Icon(.circlePlus, size: 20)
                                     .foregroundStyle(Palette.green)
                                 KeyLine(key: key)
                             }

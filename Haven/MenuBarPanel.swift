@@ -119,8 +119,7 @@ struct MenuBarPanel: View {
     private var vpnProblem: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: "wifi.slash")
-                    .font(.system(size: 12, weight: .semibold))
+                Icon(.wifiOff, size: 14)
                 Text("The VPN on this Mac is off")
                     .font(.system(size: 13, weight: .semibold))
             }
@@ -176,11 +175,9 @@ struct MenuBarPanel: View {
                     VStack(spacing: 0) {
                         ForEach(model.devices) { device in
                             HStack(spacing: 8) {
-                                Image(systemName: device.kind.systemImage)
-                                    .font(.system(size: 13))
+                                Icon(device.kind.icon, size: 15, label: device.kind.title)
                                     .foregroundStyle(.secondary)
                                     .frame(width: 20, height: 20)
-                                    .accessibilityLabel(device.kind.title)
                                 Text(device.name)
                                     .font(.system(size: 13))
                                     .lineLimit(1)
@@ -331,8 +328,7 @@ private struct PanelSessionRow: View {
                 }
 
                 if model.portalIsInstalled {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
+                    Icon(.chevronRight, size: 13)
                         .foregroundStyle(.tertiary)
                 }
             }

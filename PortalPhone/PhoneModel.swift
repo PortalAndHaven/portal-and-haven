@@ -21,6 +21,8 @@ struct PairedHaven: Codable, Equatable, Identifiable {
     // The ids of this iPhone from earlier pairings with the same Haven. Those entries cannot
     // connect anymore, because their key is gone. Portal removes them from the list of Haven.
     var replacedDevices: [UUID]?
+    // Nil until Haven told it.
+    var macKind: MacKind?
 
     func route(with keys: HavenKeys) -> DeviceRoute {
         DeviceRoute(addresses: addresses, port: port, haven: keys.haven, key: keys.device)
@@ -159,6 +161,7 @@ final class PhoneModel {
         }
         var haven = havens[index]
         haven.name = snapshot.haven?.name ?? haven.name
+        haven.macKind = snapshot.macKind ?? haven.macKind
         if !snapshot.addresses.isEmpty, let port = snapshot.port {
             haven.addresses = snapshot.addresses
             haven.port = port
@@ -404,6 +407,7 @@ final class PhoneModel {
                 port: welcome.port ?? invitation.port
             )
             haven.device = welcome.device
+            haven.macKind = welcome.macKind
             // A new pairing with a Haven that this iPhone knows leaves the old entry in the list
             // of devices of that Haven.
             if let earlier = havens.first(where: { $0.id == haven.id }) {

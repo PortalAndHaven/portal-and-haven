@@ -22,7 +22,7 @@ enum RowKey: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    // The text on the key. Nil for a key that shows a symbol.
+    // The text on the key. Nil for a key that shows an icon.
     var label: String? {
         switch self {
         case .escape: "esc"
@@ -40,10 +40,6 @@ enum RowKey: String, CaseIterable, Identifiable {
         case .hyphen: "-"
         case .textSize: nil
         }
-    }
-
-    var symbol: String? {
-        self == .textSize ? "textformat.size" : nil
     }
 
     // The name in the settings.

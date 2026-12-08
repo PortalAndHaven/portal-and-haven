@@ -8,6 +8,8 @@ import HavenWire
 public struct HavenSnapshot: Equatable, Sendable {
     // Nil until the first connection to the Haven.
     public private(set) var haven: HavenInfo?
+    // Nil until the first connection. Also nil for a Haven that does not tell its kind of Mac.
+    public private(set) var macKind: MacKind?
     public private(set) var projects: [Project] = []
     public private(set) var sessions: [SessionSummary] = []
     public private(set) var devices: [Device] = []
@@ -35,6 +37,7 @@ public struct HavenSnapshot: Equatable, Sendable {
         switch message {
         case .welcome(let welcome):
             haven = welcome.haven
+            macKind = welcome.macKind
             addresses = welcome.addresses
             port = welcome.port
             ownDevice = welcome.device

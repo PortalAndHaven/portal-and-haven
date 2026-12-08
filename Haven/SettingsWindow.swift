@@ -7,10 +7,10 @@ struct SettingsWindow: View {
 
     var body: some View {
         TabView {
-            Tab("General", systemImage: "gearshape") {
+            Tab("General", image: "settings") {
                 GeneralSettings()
             }
-            Tab("Devices", systemImage: "macbook.and.iphone") {
+            Tab("Devices", image: "monitor-smartphone") {
                 DeviceSettings()
             }
         }
@@ -208,11 +208,8 @@ private struct DeviceSettings: View {
 
     private func row(for device: Device) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: device.kind.systemImage)
-                .font(.system(size: 15))
+            Icon(device.kind.icon, size: 18, label: device.kind.title)
                 .foregroundStyle(.secondary)
-                .frame(width: 18)
-                .accessibilityLabel(device.kind.title)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(device.name)

@@ -169,8 +169,7 @@ struct FirstRunWindow: View {
             Spacer()
 
             if step == .permissions, !permissionsReady {
-                ProgressView()
-                    .controlSize(.small)
+                Spinner(size: 14)
                 Text("Allow Haven to continue.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
@@ -247,12 +246,10 @@ private struct StepList: View {
     @ViewBuilder
     private func marker(for item: FirstRunWindow.Step) -> some View {
         if item.rawValue < step.rawValue {
-            Image(systemName: "checkmark")
-                .font(.system(size: 9, weight: .bold))
+            Icon(.check, size: 11, label: "Done")
                 .foregroundStyle(.white)
                 .frame(width: 18, height: 18)
                 .background(Palette.green, in: .circle)
-                .accessibilityLabel("Done")
         } else {
             Text("\(item.rawValue)")
                 .font(.system(size: 10, weight: .bold))
@@ -290,14 +287,14 @@ private struct PermissionsStep: View {
 
             RowGroup(rowHeight: 44) {
                 HStack(spacing: 12) {
-                    StepIcon(systemImage: "gearshape.2")
+                    StepIcon(icon: .network)
                     Text("Run in the background")
                     Spacer()
                     backgroundState
                 }
 
                 HStack(spacing: 12) {
-                    StepIcon(systemImage: "folder")
+                    StepIcon(icon: .folderOpen)
                     Text("Open all files on this Mac")
                     Spacer()
                     filesState
@@ -372,8 +369,7 @@ private struct PermissionsStep: View {
 private struct AllowedLabel: View {
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "checkmark.circle")
-                .font(.system(size: 13))
+            Icon(.circleCheck, size: 15)
                 .foregroundStyle(Palette.green)
             Text("Allowed")
                 .font(.system(size: 12))
@@ -383,15 +379,13 @@ private struct AllowedLabel: View {
 }
 
 private struct StepIcon: View {
-    let systemImage: String
+    let icon: ImageResource
 
     var body: some View {
-        Image(systemName: systemImage)
-            .font(.system(size: 12))
+        Icon(icon, size: 15)
             .foregroundStyle(Palette.accent)
             .frame(width: 26, height: 26)
             .background(Palette.selectedRow, in: .rect(cornerRadius: 7))
-            .accessibilityHidden(true)
     }
 }
 
@@ -539,14 +533,14 @@ private struct DevicesStep: View {
     private var tasks: some View {
         RowGroup(rowHeight: 44) {
             HStack(spacing: 12) {
-                StepIcon(systemImage: "iphone")
+                StepIcon(icon: .smartphone)
                 Text("An iPhone or an iPad")
                 Spacer()
                 AddDeviceButton(title: "Add a device…", showsPlus: false, size: .small)
             }
 
             HStack(spacing: 12) {
-                StepIcon(systemImage: "laptopcomputer")
+                StepIcon(icon: .laptop)
                 Text("Portal on this Mac")
                 Spacer()
                 Button(model.portalIsInstalled ? "Open Portal" : "Get Portal") {
@@ -577,13 +571,12 @@ private struct DevicesStep: View {
         RowGroup(rowHeight: 44) {
             ForEach(model.devices) { device in
                 HStack(spacing: 12) {
-                    StepIcon(systemImage: device.kind.systemImage)
+                    StepIcon(icon: device.kind.icon)
                     Text(device.name)
                         .lineLimit(1)
                     Spacer()
                     HStack(spacing: 6) {
-                        Image(systemName: "checkmark.circle")
-                            .font(.system(size: 13))
+                        Icon(.circleCheck, size: 15)
                             .foregroundStyle(Palette.green)
                         Text("Paired")
                             .font(.system(size: 12))
@@ -628,8 +621,7 @@ private struct ReadyStep: View {
                 .designLineHeight()
 
             HStack(spacing: 10) {
-                Image(systemName: "checkmark.circle")
-                    .font(.system(size: 14))
+                Icon(.circleCheck, size: 16)
                     .foregroundStyle(Palette.greenText)
                 Text("Haven made the project \"Home folder\". A session can start there now. You can add more projects in Portal.")
                     .font(.system(size: 12))

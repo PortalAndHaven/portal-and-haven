@@ -1,27 +1,5 @@
 import SwiftUI
 
-// An SF Symbol in the box that the design gives to an icon. The symbol is as large as the box
-// permits.
-struct IconBox: View {
-    let symbol: String
-    let size: CGFloat
-    let weight: Font.Weight
-
-    init(_ symbol: String, size: CGFloat, weight: Font.Weight = .regular) {
-        self.symbol = symbol
-        self.size = size
-        self.weight = weight
-    }
-
-    var body: some View {
-        Image(systemName: symbol)
-            .resizable()
-            .scaledToFit()
-            .fontWeight(weight)
-            .frame(width: size, height: size)
-    }
-}
-
 // The buttons of the sheets and of the panel of an ended session. `HavenButtonStyle` of the Haven
 // app has the same values for its large buttons.
 struct PortalButtonStyle: ButtonStyle {

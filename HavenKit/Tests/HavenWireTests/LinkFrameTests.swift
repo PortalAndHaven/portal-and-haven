@@ -68,7 +68,7 @@ struct LinkFrameTests {
         .confirmPairing(ConfirmPairing(request: 20, accepted: true)),
         .cancelPairing(CancelPairing(request: 21)),
         .removeDevice(RemoveDevice(request: 22, device: device.id)),
-        .welcome(LinkWelcome(haven: HavenInfo(id: UUID(), name: "MacBook"), addresses: addresses, port: 42836)),
+        .welcome(LinkWelcome(haven: HavenInfo(id: UUID(), name: "MacBook"), addresses: addresses, port: 42836, macKind: .laptop)),
         .state(LinkState(projects: [project], sessions: [session], devices: [device])),
         .removed(LinkRemoval(devices: [device.id])),
         .done(LinkDone(request: 20, device: device.id)),

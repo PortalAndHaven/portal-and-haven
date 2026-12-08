@@ -47,10 +47,8 @@ struct KeyRow: View {
                 }
                 KeyCap(isActive: false, repeats: false, action: hide) {
                     VStack(spacing: -1) {
-                        Image(systemName: "keyboard")
-                            .font(.system(size: 13, weight: .medium))
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 8, weight: .bold))
+                        Icon(.keyboard, size: 17)
+                        Icon(.chevronDown, size: 11)
                     }
                 }
                 .frame(width: fits ? sharedWidth : Self.narrowestKey)
@@ -75,7 +73,13 @@ struct KeyRow: View {
     }
 }
 
-// The text or the symbol of a key. The settings show the same label in their list.
+extension RowKey {
+    var icon: ImageResource? {
+        self == .textSize ? .aLargeSmall : nil
+    }
+}
+
+// The text or the icon of a key. The settings show the same label in their list.
 struct KeyLabel: View {
     let key: RowKey
 
@@ -84,9 +88,8 @@ struct KeyLabel: View {
             Text(label)
                 .font(.system(size: 13, weight: .medium, design: .monospaced))
                 .lineLimit(1)
-        } else if let symbol = key.symbol {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .medium))
+        } else if let icon = key.icon {
+            Icon(icon, size: 17)
         }
     }
 }

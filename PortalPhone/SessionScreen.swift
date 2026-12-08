@@ -51,6 +51,7 @@ struct SessionScreen: View {
                 WarningBanner(
                     text: portal.refusal ?? "Portal lost the connection to \(portal.havenName). It tries again every \(PhoneModel.retrySeconds) seconds.",
                     textSize: 13,
+                    iconSize: 16,
                     radius: 0,
                     verticalPadding: 10,
                     horizontalPadding: 16,
@@ -200,8 +201,7 @@ struct SessionScreen: View {
                 .lineLimit(1)
             HStack(spacing: 5) {
                 if portal.isOffline {
-                    Image(systemName: "wifi.slash")
-                        .font(.system(size: 10))
+                    Icon(.wifiOff, size: 14)
                 } else if let session {
                     StateIcon(session: session)
                 }
@@ -231,22 +231,28 @@ struct SessionScreen: View {
     // are off.
     private var menu: some View {
         Menu {
-            Button("Rename", systemImage: "pencil") {
+            Button {
                 showsRename = true
+            } label: {
+                Label("Rename", icon: .pencil, size: 19)
             }
             .disabled(!portal.isConnected)
-            Button("Reset text size", systemImage: "textformat.size") {
+            Button {
                 controls.useTextSizeOfTheSetting()
+            } label: {
+                Label("Reset text size", icon: .aLargeSmall, size: 19)
             }
             .disabled(settings.pinchedEngineSize == nil)
             Divider()
-            Button("End session", systemImage: "xmark.circle", role: .destructive) {
+            Button(role: .destructive) {
                 asksToEnd = true
+            } label: {
+                Label("End session", icon: .circleX, size: 19)
             }
             .disabled(!portal.isConnected)
         } label: {
             // See the menu "More" of the list of sessions for the reason of these two colors.
-            Label("Session", systemImage: "ellipsis")
+            Label("Session", icon: .ellipsis, size: 18)
                 .foregroundStyle(Color.primary)
         }
         .tint(.primary)
@@ -284,11 +290,7 @@ private struct KeyboardButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "keyboard")
-                .resizable()
-                .scaledToFit()
-                .fontWeight(.medium)
-                .frame(width: 22, height: 22)
+            Icon(.keyboard, size: 22)
                 .foregroundStyle(.primary)
                 .frame(width: 48, height: 48)
                 .background(PhonePalette.glass, in: Circle())

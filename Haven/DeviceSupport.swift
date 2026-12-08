@@ -5,11 +5,11 @@ import HavenLink
 import SwiftUI
 
 extension DeviceKind {
-    var systemImage: String {
+    var icon: ImageResource {
         switch self {
-        case .iPhone: "iphone"
-        case .iPad: "ipad"
-        case .mac: "laptopcomputer"
+        case .iPhone: .smartphone
+        case .iPad: .tablet
+        case .mac: .laptop
         }
     }
 

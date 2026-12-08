@@ -30,7 +30,7 @@ struct ContentView: View {
                     Button {
                         columnVisibility = .all
                     } label: {
-                        IconBox("sidebar.left", size: 16)
+                        Icon(.panelLeft, size: 16)
                             .foregroundStyle(Palette.secondaryLabel)
                             .frame(width: 28, height: 26)
                             .contentShape(RoundedRectangle(cornerRadius: 6))

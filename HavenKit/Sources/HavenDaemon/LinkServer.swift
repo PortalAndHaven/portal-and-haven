@@ -606,7 +606,7 @@ final class LinkServer {
         case .local:
             client.name = "\(hello.client.rawValue) \"\(hello.name)\""
             client.stage = .control
-            client.send(.welcome(LinkWelcome(haven: engine.state.haven)))
+            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac)))
         case .device(let id):
             welcome(client, asDevice: id)
         case .newDevice(let key):
@@ -629,7 +629,7 @@ final class LinkServer {
         let wasConnected = isConnected(id)
         client.origin = .device(id)
         client.stage = .control
-        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, port: access.port, device: id)))
+        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, port: access.port, device: id, macKind: .ofThisMac)))
         if !wasConnected {
             reportDevice(id)
         }

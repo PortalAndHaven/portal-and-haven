@@ -16,8 +16,7 @@ struct Sidebar: View {
                 Button {
                     model.sheet = .newSession(project: nil)
                 } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 11, weight: .bold))
+                    Icon(.plus, size: 12)
                         .foregroundStyle(.white)
                         .frame(width: 22, height: 22)
                         .background(Palette.primaryButton, in: Circle())
@@ -73,7 +72,7 @@ struct Sidebar: View {
                     Button("Add project…") { model.sheet = .addProject }
                         .disabled(!model.isConnected)
                 } label: {
-                    BottomBarMenuLabel(symbol: "plus")
+                    BottomBarMenuLabel(icon: .plus)
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
@@ -89,7 +88,7 @@ struct Sidebar: View {
                     Button("Collapse all") { model.collapsedProjects = Set(model.snapshot.projects.map(\.id)) }
                     Button("Expand all") { model.collapsedProjects = [] }
                 } label: {
-                    BottomBarMenuLabel(symbol: "arrow.up.arrow.down")
+                    BottomBarMenuLabel(icon: .arrowUpDown)
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
@@ -106,12 +105,12 @@ struct Sidebar: View {
 }
 
 private struct BottomBarMenuLabel: View {
-    let symbol: String
+    let icon: ImageResource
 
     var body: some View {
         HStack(spacing: 2) {
-            IconBox(symbol, size: 15)
-            IconBox("chevron.down", size: 10)
+            Icon(icon, size: 15)
+            Icon(.chevronDown, size: 10)
         }
         .foregroundStyle(Palette.secondaryLabel)
         .padding(.horizontal, 6)
@@ -127,15 +126,13 @@ private struct ProjectRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: project.isHomeFolder ? "house" : "folder")
-                .font(.system(size: 13))
+            Icon(project.isHomeFolder ? .house : .folder, size: 15)
                 .foregroundStyle(Palette.accent)
-                .frame(width: 15)
             Text(project.name)
                 .font(.system(size: 13, weight: .semibold))
                 .lineLimit(1)
             Spacer()
-            IconBox(isCollapsed ? "chevron.right" : "chevron.down", size: 12, weight: .semibold)
+            Icon(isCollapsed ? .chevronRight : .chevronDown, size: 12)
                 .foregroundStyle(.tertiary)
         }
         .padding(.leading, 6)

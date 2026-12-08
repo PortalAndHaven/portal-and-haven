@@ -59,23 +59,33 @@ struct SessionsScreen: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button("Collapse all", systemImage: "chevron.down.2") { collapse(true) }
-                        Button("Expand all", systemImage: "chevron.up.chevron.down") { collapse(false) }
+                        Button {
+                            collapse(true)
+                        } label: {
+                            Label("Collapse all", icon: .chevronsDownUp, size: 19)
+                        }
+                        Button {
+                            collapse(false)
+                        } label: {
+                            Label("Expand all", icon: .chevronsUpDown, size: 19)
+                        }
                     } label: {
                         // A menu in the bar does not show its label with the text colors of the
                         // design: the dots are white on the white button. So the label and its
                         // tint keep the colors of iOS.
-                        Label("More", systemImage: "ellipsis")
+                        Label("More", icon: .ellipsis, size: 22)
                             .foregroundStyle(Color.primary)
                     }
                     .tint(.primary)
                 }
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("New session", systemImage: "plus") {
+                    Button {
                         if let haven = havenForANewSession {
                             newSession = NewSessionRequest(haven: haven)
                         }
+                    } label: {
+                        Label("New session", icon: .plus, size: 22)
                     }
                     .buttonStyle(.glassProminent)
                     .tint(Palette.primaryButton)
@@ -188,7 +198,7 @@ private struct HavenSection: View {
         if !portal.snapshot.isLoaded {
             if portal.isConnecting {
                 HStack(spacing: 10) {
-                    ProgressView()
+                    Spinner(size: 18)
                     Text("Portal connects to \(haven.name).")
                         .font(.system(size: 15))
                         .foregroundStyle(.secondary)
@@ -219,8 +229,7 @@ private struct HavenSection: View {
     private var header: some View {
         Button(action: toggle) {
             HStack(spacing: 8) {
-                Image(systemName: "desktopcomputer")
-                    .font(.system(size: 18))
+                Icon(haven.icon, size: 22)
                     .foregroundStyle(.secondary)
                 Text(haven.name)
                     .font(.system(size: 22, weight: .bold))
@@ -230,21 +239,17 @@ private struct HavenSection: View {
                         .fill(Palette.green)
                         .frame(width: 8, height: 8)
                 } else if portal.isOffline {
-                    Image(systemName: "wifi.slash")
-                        .font(.system(size: 14))
+                    Icon(.wifiOff, size: 18)
                         .foregroundStyle(Palette.warning)
                     Text("Offline")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Palette.warningText)
                 } else {
-                    ProgressView()
-                        .controlSize(.small)
+                    Spinner(size: 16)
                 }
                 Spacer()
-                Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                    .font(.system(size: 15, weight: .semibold))
+                Icon(isCollapsed ? .chevronRight : .chevronDown, size: 18)
                     .foregroundStyle(.tertiary)
-                    .frame(width: 18, height: 18)
             }
             .padding(.leading, 2)
             .padding(.trailing, 4)
@@ -252,12 +257,16 @@ private struct HavenSection: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button("New session", systemImage: "plus") {
+            Button {
                 newSession(nil)
+            } label: {
+                Label("New session", icon: .plus, size: 19)
             }
             .disabled(!portal.isConnected || portal.snapshot.projects.isEmpty)
             Divider()
-            Button("Show details", systemImage: "info.circle", action: showDetails)
+            Button(action: showDetails) {
+                Label("Show details", icon: .info, size: 19)
+            }
         }
         .accessibilityHint(isCollapsed ? "Shows the projects" : "Hides the projects")
     }
@@ -287,15 +296,13 @@ private struct ProjectSection: View {
         VStack(alignment: .leading, spacing: 8) {
             Button(action: toggle) {
                 HStack(spacing: 8) {
-                    Image(systemName: project.isHomeFolder ? "house" : "folder")
-                        .font(.system(size: 15, weight: .medium))
+                    Icon(project.isHomeFolder ? .house : .folder, size: 18)
                         .foregroundStyle(Palette.accent)
                     Text(project.name)
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(.primary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                        .font(.system(size: 13, weight: .semibold))
+                    Icon(isCollapsed ? .chevronRight : .chevronDown, size: 16)
                         .foregroundStyle(.tertiary)
                 }
                 .padding(.leading, 2)
@@ -304,7 +311,9 @@ private struct ProjectSection: View {
             }
             .buttonStyle(.plain)
             .contextMenu {
-                Button("New session", systemImage: "plus", action: newSession)
+                Button(action: newSession) {
+                    Label("New session", icon: .plus, size: 19)
+                }
             }
             .accessibilityHint(isCollapsed ? "Shows the sessions" : "Hides the sessions")
 
@@ -313,8 +322,7 @@ private struct ProjectSection: View {
                     if sessions.isEmpty {
                         Button(action: newSession) {
                             HStack(spacing: 12) {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 14, weight: .semibold))
+                                Icon(.plus, size: 18)
                                     .frame(width: 20, height: 20)
                                 Text("New session")
                                     .font(.system(size: 15, weight: .semibold))
@@ -369,8 +377,7 @@ private struct SessionRow: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
+            Icon(.chevronRight, size: 16)
                 .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 12)
@@ -393,8 +400,7 @@ private struct NoProjects: View {
                     max(height - SessionsScreen.paddingAtTheTop - SessionsScreen.paddingAtTheBottom, 0)
                 }
             VStack(spacing: 12) {
-                Image(systemName: "folder")
-                    .font(.system(size: 28))
+                Icon(.folder, size: 32)
                     .foregroundStyle(Palette.accent)
                     .frame(width: 72, height: 72)
                     .background(Palette.selectedRow, in: Circle())

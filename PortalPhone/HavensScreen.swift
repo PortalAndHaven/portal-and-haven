@@ -40,9 +40,11 @@ struct HavensScreen: View {
             .navigationTitle("Havens")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Add a Haven", systemImage: "plus", action: addHaven)
-                        .buttonStyle(.glassProminent)
-                        .tint(Palette.primaryButton)
+                    Button(action: addHaven) {
+                        Label("Add a Haven", icon: .plus, size: 22)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(Palette.primaryButton)
                 }
             }
             .navigationDestination(for: UUID.self) { id in
@@ -65,8 +67,7 @@ private struct HavenRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: "desktopcomputer")
-                .font(.system(size: 16))
+            Icon(haven.icon, size: 20)
                 .frame(width: 36, height: 36)
                 .background(Palette.neutralFill, in: RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 3) {
@@ -75,8 +76,7 @@ private struct HavenRow: View {
                 status
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
+            Icon(.chevronRight, size: 16)
                 .foregroundStyle(.tertiary)
         }
         .padding(.horizontal, 16)
@@ -101,8 +101,7 @@ private struct HavenRow: View {
                 .foregroundStyle(.secondary)
         } else {
             HStack(spacing: 6) {
-                Image(systemName: "wifi.slash")
-                    .font(.system(size: 11))
+                Icon(.wifiOff, size: 13)
                     .foregroundStyle(Palette.warning)
                 Text(portal?.refusal == nil ? "Not reachable" : "Does not accept this iPhone")
                     .font(.system(size: 13))
@@ -248,8 +247,7 @@ private struct Problem: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "wifi.slash")
-                    .font(.system(size: 15, weight: .semibold))
+                Icon(.wifiOff, size: 18)
                 Text(portal.refusal == nil ? "Portal cannot reach \(haven)" : "\(haven) does not accept this iPhone")
                     .font(.system(size: 16, weight: .semibold))
             }

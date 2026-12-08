@@ -47,11 +47,11 @@ struct NewSessionSheet: View {
                         havenField
                     }
                     step(1, "Template") {
-                        TemplateOption(symbol: "apple.terminal", title: "Terminal", detail: "A plain shell · always available", isChosen: program == .terminal) {
+                        TemplateOption(icon: .terminal, title: "Terminal", detail: "A plain shell · always available", isChosen: program == .terminal) {
                             program = .terminal
                         }
                         RowSeparator(inset: 62)
-                        TemplateOption(symbol: "sparkle", title: "Claude Code", detail: "Starts empty · always available", isChosen: program == .claudeCode) {
+                        TemplateOption(icon: .squareTerminal, title: "Claude Code", detail: "Starts empty · always available", isChosen: program == .claudeCode) {
                             program = .claudeCode
                         }
                     }
@@ -62,7 +62,7 @@ struct NewSessionSheet: View {
                                 RowSeparator(inset: 62)
                             }
                             TemplateOption(
-                                symbol: option.isHomeFolder ? "house" : "folder",
+                                icon: option.isHomeFolder ? .house : .folder,
                                 title: option.name,
                                 detail: portal?.shortPath(of: option.folder) ?? option.folder,
                                 isChosen: option.id == chosenProject
@@ -82,7 +82,7 @@ struct NewSessionSheet: View {
             }
             .background(Palette.listBackground)
             .safeAreaInset(edge: .bottom) {
-                MainButton(title: "Start session", symbol: "play.fill", action: start)
+                MainButton(title: "Start session", icon: .play, action: start)
                     .disabled(chosenProject == nil || portal?.isConnected != true || isStarting)
                     .opacity(chosenProject == nil || portal?.isConnected != true ? 0.4 : 1)
                     .padding(.horizontal, 16)
@@ -129,10 +129,8 @@ struct NewSessionSheet: View {
             }
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: "desktopcomputer")
-                    .font(.system(size: 14))
+                Icon(.monitor, size: 17)
                     .foregroundStyle(Palette.secondaryLabel)
-                    .frame(width: 17, height: 17)
                 Text("Haven")
                     .font(.system(size: 16))
                     .foregroundStyle(Palette.label)
@@ -141,10 +139,8 @@ struct NewSessionSheet: View {
                     .font(.system(size: 16))
                     .foregroundStyle(Palette.secondaryLabel)
                     .lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
+                Icon(.chevronsUpDown, size: 14)
                     .foregroundStyle(Palette.tertiaryLabel)
-                    .frame(width: 14, height: 14)
             }
             .padding(.horizontal, 14)
             .frame(height: 46)
@@ -212,7 +208,7 @@ struct NewSessionSheet: View {
 
 // One row of a step: a template or a project.
 private struct TemplateOption: View {
-    let symbol: String
+    let icon: ImageResource
     let title: String
     let detail: String
     let isChosen: Bool
@@ -221,8 +217,7 @@ private struct TemplateOption: View {
     var body: some View {
         Button(action: choose) {
             HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: 15, weight: .medium))
+                Icon(icon, size: 18)
                     .foregroundStyle(Palette.accent)
                     .frame(width: 36, height: 36)
                     .background(Palette.selectedRow, in: RoundedRectangle(cornerRadius: 10))
@@ -238,8 +233,7 @@ private struct TemplateOption: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if isChosen {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 15, weight: .semibold))
+                    Icon(.check, size: 18)
                         .foregroundStyle(Palette.accent)
                 }
             }

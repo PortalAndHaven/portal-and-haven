@@ -1,4 +1,5 @@
 import HavenClient
+import HavenLink
 import SwiftUI
 import UIKit
 
@@ -53,17 +54,27 @@ struct GroupHint: View {
     }
 }
 
+extension PairedHaven {
+    // The designs show a MacBook with the icon `laptop` and a Mac mini with the icon `server`.
+    var icon: ImageResource {
+        switch macKind {
+        case .laptop: .laptop
+        case .desktop: .server
+        case nil: .monitor
+        }
+    }
+}
+
 struct MainButton: View {
     let title: String
-    var symbol: String?
+    var icon: ImageResource?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                if let symbol {
-                    Image(systemName: symbol)
-                        .font(.system(size: 16, weight: .semibold))
+                if let icon {
+                    Icon(icon, size: 18)
                 }
                 Text(title)
                     .font(.system(size: 17, weight: .semibold))
@@ -104,6 +115,7 @@ struct NumberedSteps: View {
 struct WarningBanner: View {
     let text: String
     var textSize: CGFloat = 14
+    var iconSize: CGFloat = 17
     var radius: CGFloat = 14
     var verticalPadding: CGFloat = 11
     var horizontalPadding: CGFloat = 14
@@ -112,8 +124,7 @@ struct WarningBanner: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "wifi.slash")
-                .font(.system(size: textSize, weight: .medium))
+            Icon(.wifiOff, size: iconSize)
                 .foregroundStyle(Palette.warningText)
             Text(text)
                 .font(.system(size: textSize, weight: .medium))
@@ -175,11 +186,11 @@ struct NumberStepper: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            step(by: -1, symbol: "minus")
+            step(by: -1, icon: .minus)
             Rectangle()
                 .fill(Palette.separator)
                 .frame(width: 1, height: 18)
-            step(by: 1, symbol: "plus")
+            step(by: 1, icon: .plus)
         }
         .background(Palette.neutralFill, in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement()
@@ -194,12 +205,11 @@ struct NumberStepper: View {
         }
     }
 
-    private func step(by amount: Int, symbol: String) -> some View {
+    private func step(by amount: Int, icon: ImageResource) -> some View {
         Button {
             change(by: amount)
         } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .medium))
+            Icon(icon, size: 16)
                 .frame(width: 44, height: 32)
                 .contentShape(Rectangle())
         }
