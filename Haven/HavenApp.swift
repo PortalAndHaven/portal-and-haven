@@ -17,6 +17,16 @@ struct HavenApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = HavenApp.launchModel
 
+    // The window "Add a device" opens only when the user asks for it. A debug launch can open it
+    // for a check of the look.
+    private static var opensAddDeviceAtLaunch: Bool {
+        #if DEBUG
+        DebugLaunch.opensAddDevice
+        #else
+        false
+        #endif
+    }
+
     var body: some Scene {
         MenuBarExtra {
             MenuBarPanel()
@@ -34,6 +44,14 @@ struct HavenApp: App {
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
         .defaultLaunchBehavior(HavenModel.needsFirstRun ? .presented : .suppressed)
+
+        Window("Add a device", id: AddDeviceWindow.id) {
+            AddDeviceWindow()
+                .environment(model)
+        }
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(Self.opensAddDeviceAtLaunch ? .presented : .suppressed)
 
         Settings {
             SettingsWindow()

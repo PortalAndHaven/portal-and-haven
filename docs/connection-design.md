@@ -170,6 +170,29 @@ reach Haven on the home Wi-Fi. The text of that question is part of the design o
 - The local socket of phase 1 does not change. It needs no encryption, because nothing leaves the
   Mac.
 
+## The Haven app
+
+- The first run has the steps Permissions, Connection, Devices and Ready. Haven starts to listen
+  when the user clicks "Continue" in the step Connection.
+- "Add a device" is a window of its own. It asks the daemon for a code and shows the QR code.
+  Haven shows a new code by itself two times. After three codes without a device, the window shows
+  "No device used the code".
+- The same window shows the name of the device that used the code. The user confirms it there.
+- The settings have one switch for each kind of network, with the address that the Mac has for it
+  now. The tab Devices lists each device with "Remove".
+- The menu bar panel lists the devices. It shows "The VPN on this Mac is off" when the user chose
+  a VPN app and the Mac has no VPN connection.
+- Two parts of the approved designs come later: the code of 6 numbers for Portal on a different
+  Mac, and the row "Portal on this Mac" in the lists of devices.
+
+## The firewall of macOS
+
+When the firewall of macOS is on, macOS asks the user one time: "Do you want the application
+havend to accept incoming network connections?" Until the user clicks "Allow", macOS holds each
+connection of a device. The device then sees a Haven that does not answer. A connection from the
+Mac itself to its own network address waits in the same way. The step Connection tells the user
+to click "Allow". This was found with Haven Dev on 2026-12-08.
+
 ## Safety
 
 - A device without a pairing learns nothing from Haven, also not its name.
@@ -195,6 +218,7 @@ reach Haven on the home Wi-Fi. The text of that question is part of the design o
 | Point | In which step | What happens when it fails |
 | --- | --- | --- |
 | The daemon can keep its key in the keychain of the Mac without a question to the user after each build. | Verified in step 3 on 2026-12-07. A new build with the same signature reads the key without a question. A program without that signature cannot read it. | - |
+| macOS does not show the firewall question for a release build, because that build has the signature "Developer ID". | At the first install of a release build of phase 2. | The step Connection keeps its line about the question. |
 | iOS does not ask for the local network when Portal reaches Haven through a VPN. | Step 7. | The text of the question also names the VPN. |
 | Bonjour shows Haven only on the home network and not on the VPN. | Step 4. | Portal asks the user for the new address. |
 | The lowest iOS version for Portal. The iPhone simulators on this Mac have iOS 26. | Step 5. | Tim chooses between iOS 26 and iOS 27. |

@@ -13,6 +13,7 @@ enum Palette {
     static let errorText = color(light: 0xC0291F, dark: 0xFF6B61)
     static let warning = color(light: 0xF59A0A, dark: 0xFFA51F)
     static let warningText = color(light: 0xA35F00, dark: 0xFFB54D)
+    static let warningFill = color(light: 0xF59A0A, lightAlpha: 0.12, dark: 0xFFA51F, darkAlpha: 0.15)
     static let neutralFill = color(light: 0x8E8E93, lightAlpha: 0.12, dark: 0x98989D, darkAlpha: 0.18)
     static let box = color(light: 0x000000, lightAlpha: 0.03, dark: 0xFFFFFF, darkAlpha: 0.04)
     static let boxBorder = color(light: 0x000000, lightAlpha: 0.1, dark: 0xFFFFFF, darkAlpha: 0.1)

@@ -24,7 +24,11 @@ struct MenuBarPanel: View {
             if model.isOffline {
                 problem
             } else {
+                if model.vpnIsOff {
+                    vpnProblem
+                }
                 sessions
+                devices
             }
 
             footer
@@ -83,7 +87,7 @@ struct MenuBarPanel: View {
 
     private var statusColor: Color {
         switch model.status {
-        case .connected: Palette.green
+        case .connected: model.vpnIsOff ? Palette.warning : Palette.green
         case .connecting: Palette.idle
         case .offline, .refused: Palette.red
         }
@@ -98,7 +102,97 @@ struct MenuBarPanel: View {
         case .connected:
             let count = model.runningSessionCount
             let sessions = count == 0 ? "No sessions" : count == 1 ? "1 session" : "\(count) sessions"
-            return "Haven runs · \(sessions)"
+            return "Haven runs · \(sessions) · \(deviceText)"
+        }
+    }
+
+    private var deviceText: String {
+        guard !model.devices.isEmpty else {
+            return "No devices"
+        }
+        let count = model.connectedDeviceCount
+        return count == 0 ? "No devices connected" : count == 1 ? "1 device connected" : "\(count) devices connected"
+    }
+
+    // The user chose a VPN app in the settings. The Mac has no VPN connection now.
+    private var vpnProblem: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "wifi.slash")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("The VPN on this Mac is off")
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundStyle(Palette.warningText)
+
+            Text(
+                model.listensOnAHomeNetwork
+                    ? "Your devices can now reach this Mac only on your home network. Turn on the VPN to reach it when you are away from home."
+                    : "Your devices cannot reach this Mac now. Turn on the VPN to reach it."
+            )
+                .font(.system(size: 12))
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack {
+                Spacer()
+                Button("Open VPN Settings") {
+                    model.openVPNSettings()
+                    close()
+                }
+                .buttonStyle(.havenMain)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.warningFill, in: .rect(cornerRadius: 8))
+    }
+
+    private var devices: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Devices")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                AddDeviceButton(afterOpen: close)
+            }
+            .padding(.leading, 2)
+            .frame(height: 24)
+
+            Group {
+                if model.devices.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("No device is paired with this Mac")
+                            .font(.system(size: 13, weight: .medium))
+                        Text("Click Add a device to pair an iPhone or an iPad.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(model.devices) { device in
+                            HStack(spacing: 8) {
+                                Image(systemName: device.kind.systemImage)
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 20, height: 20)
+                                    .accessibilityLabel(device.kind.title)
+                                Text(device.name)
+                                    .font(.system(size: 13))
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                DeviceStateLabel(device: device, fontSize: 12)
+                            }
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                        }
+                    }
+                }
+            }
+            .background(Palette.groupBackground, in: .rect(cornerRadius: 8))
         }
     }
 

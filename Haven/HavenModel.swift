@@ -26,10 +26,20 @@ final class HavenModel {
     private(set) var settings: HavenSettings?
     private(set) var canOpenAllFiles = false
     private(set) var portalIsInstalled = false
+    // What the window "Add a device" shows. Nil while that window is closed.
+    private(set) var pairing: PairingStage?
+    // True between a click on "Confirm" and the answer of the daemon.
+    private(set) var isConfirmingPairing = false
     var problem: String?
+
+    private static let codesWithoutAClick = 3
 
     private let connection = HavenConnection(client: .havenApp, name: "Haven app")
     private var restartedTheDaemonAfterARefusal = false
+    private var codesShown = 0
+    // Goes up at each new code and at each stop. An answer of the daemon for an earlier round is
+    // too late and changes nothing.
+    private var pairingRound = 0
 
     // The first run shows at each start until the user clicks "Done". The launch argument shows it
     // again. It changes nothing by itself: each setting starts at its current value.
@@ -47,6 +57,9 @@ final class HavenModel {
         }
         connection.onChange = { [weak self] snapshot in
             Task { @MainActor in self?.changed(snapshot) }
+        }
+        connection.onPairingChange = { [weak self] change in
+            Task { @MainActor in self?.changed(change) }
         }
     }
 
@@ -112,6 +125,21 @@ final class HavenModel {
         NSWorkspace.shared.open(PortalLink.session(session.id).url())
     }
 
+    func openPortal() {
+        guard let portal = NSWorkspace.shared.urlForApplication(toOpen: PortalLink.probe()) else {
+            return
+        }
+        NSWorkspace.shared.openApplication(at: portal, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    // Portal for the Mac is a download from GitHub.
+    func openPortalPage() {
+        guard let page = URL(string: "https://github.com/PortalAndHaven/portal-and-haven") else {
+            return
+        }
+        NSWorkspace.shared.open(page)
+    }
+
     func loadMemory() async {
         guard let sessions = try? await connection.memory() else {
             return
@@ -154,6 +182,234 @@ final class HavenModel {
         }
     }
 
+    // MARK: - Networks
+
+    // The network connections of the Mac that the devices can use, as the daemon sees them now.
+    var networks: [HavenNetwork] {
+        snapshot.networks
+    }
+
+    func networks(of kind: AddressKind) -> [HavenNetwork] {
+        networks.filter { $0.kind == kind }
+    }
+
+    func listens(on kind: AddressKind) -> Bool {
+        switch kind {
+        case .homeNetwork: settings?.listensOnHomeNetwork ?? false
+        case .vpn: settings?.listensOnVPN ?? false
+        }
+    }
+
+    // The user chose a VPN app. The Mac has no VPN connection now. So a device away from home
+    // cannot reach Haven.
+    var vpnIsOff: Bool {
+        isConnected && listens(on: .vpn) && networks(of: .vpn).isEmpty
+    }
+
+    // True when a device at home can reach Haven now.
+    var listensOnAHomeNetwork: Bool {
+        networks(of: .homeNetwork).contains(where: \.isListening)
+    }
+
+    // The daemon gave the networks of the Mac. Before that, the app cannot say which ones exist.
+    var knowsTheNetworks: Bool {
+        isConnected && snapshot.isLoaded
+    }
+
+    func setListens(on kind: AddressKind, _ on: Bool) {
+        setListens(onHomeNetwork: kind == .homeNetwork ? on : nil, onVPN: kind == .vpn ? on : nil)
+    }
+
+    // Nil leaves a switch as it is.
+    func setListens(onHomeNetwork home: Bool?, onVPN vpn: Bool?) {
+        let earlier = settings
+        if let home { settings?.listensOnHomeNetwork = home }
+        if let vpn { settings?.listensOnVPN = vpn }
+        run { [self] in
+            do {
+                var changed = try await connection.settings()
+                if let home { changed.listensOnHomeNetwork = home }
+                if let vpn { changed.listensOnVPN = vpn }
+                settings = changed
+                try await connection.changeSettings(to: changed)
+            } catch {
+                settings = earlier
+                await loadSettings()
+                throw error
+            }
+        }
+    }
+
+    // The user turned on a VPN and does not want to wait for the next look of the daemon.
+    func checkNetworks() {
+        run { [self] in
+            try await connection.checkNetworks()
+        }
+    }
+
+    func openVPNSettings() {
+        guard let link = URL(string: "x-apple.systempreferences:com.apple.NetworkExtensionSettingsUI.NESettingsUIExtension") else {
+            return
+        }
+        NSWorkspace.shared.open(link)
+    }
+
+    // MARK: - Devices
+
+    // Without a connection to the daemon, the app does not know which device is connected. So
+    // it shows no device as connected then.
+    var devices: [Device] {
+        #if DEBUG
+        if let sample = DebugLaunch.sampleDevices {
+            return sample
+        }
+        #endif
+        guard isConnected else {
+            return snapshot.devices.map { device in
+                var device = device
+                device.isConnected = false
+                return device
+            }
+        }
+        return snapshot.devices
+    }
+
+    var connectedDeviceCount: Int {
+        devices.count(where: \.isConnected)
+    }
+
+    func remove(_ device: Device) {
+        run { [self] in
+            try await connection.removeDevice(device.id)
+        }
+    }
+
+    // MARK: - Add a device
+
+    // The window "Add a device" calls this when it opens. The button "Show a new code" of the
+    // state Stopped calls it too.
+    func startPairing() {
+        codesShown = 0
+        showNextCode()
+    }
+
+    // The time of the code on the screen is over.
+    func timeIsOver(for code: PairingCode) {
+        if pairing == .code(code) {
+            showNextCode()
+        }
+    }
+
+    // The answer of the daemon counts only when the window still shows the same device. The
+    // device can go away before the answer.
+    func confirmPairing() {
+        guard case .confirm(let name, let kind, _) = pairing, !isConfirmingPairing else {
+            return
+        }
+        isConfirmingPairing = true
+        let asked = pairing
+        Task {
+            defer { isConfirmingPairing = false }
+            do {
+                try await connection.confirmPairing(true)
+                if pairing == asked {
+                    pairingRound += 1
+                    pairing = .done(name: name, kind: kind)
+                }
+            } catch {
+                if pairing == asked {
+                    stopPairing(showing: .failed(Self.text(of: error)))
+                }
+            }
+        }
+    }
+
+    // The window closes, or the user clicks "Cancel". A device that waits gets no access.
+    func cancelPairing() {
+        stopPairing(showing: nil)
+    }
+
+    // Haven shows a new code by itself two times. After three codes without a device, the user
+    // must ask for the next one. So a code does not stay on a screen that nobody watches.
+    private func showNextCode() {
+        guard codesShown < Self.codesWithoutAClick else {
+            stopPairing(showing: .stopped)
+            return
+        }
+        codesShown += 1
+        if pairing?.code == nil {
+            pairing = .starting
+        }
+
+        pairingRound += 1
+        let round = pairingRound
+        Task {
+            do {
+                let answer = try await connection.startPairing()
+                guard round == pairingRound else {
+                    return
+                }
+                let link = answer.invitation.link()
+                #if DEBUG
+                if let file = DebugLaunch.pairingLinkFile {
+                    try? Data(link.absoluteString.utf8).write(to: file, options: .atomic)
+                }
+                #endif
+                pairing = .code(PairingCode(link: link, expiresAt: answer.expiresAt))
+            } catch {
+                if round == pairingRound {
+                    pairing = .failed(Self.text(of: error))
+                }
+            }
+        }
+    }
+
+    #if DEBUG
+    // One state of the window for a check of the look. The daemon has no pairing then.
+    func show(_ stage: PairingStage) {
+        pairingRound += 1
+        pairing = stage
+    }
+    #endif
+
+    private func stopPairing(showing stage: PairingStage?) {
+        let wasActive = pairing?.isActive ?? false
+        pairingRound += 1
+        pairing = stage
+        if wasActive {
+            Task { try? await connection.cancelPairing() }
+        }
+    }
+
+    private func changed(_ change: PairingChange) {
+        guard let current = pairing, current.isActive else {
+            return
+        }
+
+        switch change.state {
+        case .waitsForConfirmation:
+            pairing = .confirm(name: change.deviceName ?? "", kind: change.deviceKind ?? .iPhone, code: current.code)
+        case .waitsForDevice:
+            // The device that waited went away. Its code still works until its time is over.
+            if let code = current.code, code.expiresAt > .now {
+                pairing = .code(code)
+            } else {
+                showNextCode()
+            }
+        case .stopped:
+            // The code got too many wrong tries. Somebody tries codes. So the next code needs a
+            // click of the user.
+            stopPairing(showing: .tooManyWrongCodes)
+        }
+    }
+
+    private static func text(of error: Error) -> String {
+        if case HavenRequestError.offline = error {
+            return "Haven does not run at the moment. Try again when it runs."
+        }
+        return error.localizedDescription
+    }
+
     // MARK: - Access to all files
 
     // A session gets the access of the daemon. So the daemon gives the answer.
@@ -176,6 +432,12 @@ final class HavenModel {
 
     private func changed(_ newStatus: HavenConnection.Status) {
         status = newStatus
+
+        // The daemon stops a pairing when the connection of the app closes.
+        if isOffline, pairing?.isActive == true {
+            pairingRound += 1
+            pairing = .failed("Haven does not run at the moment. Try again when it runs.")
+        }
 
         switch newStatus {
         case .connected:

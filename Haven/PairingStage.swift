@@ -1,0 +1,41 @@
+import Foundation
+import HavenLink
+
+// One code of "Add a device" as the window shows it: the link in the QR code and the moment that
+// the code stops.
+struct PairingCode: Equatable {
+    let link: URL
+    let expiresAt: Date
+}
+
+// What the window "Add a device" shows.
+enum PairingStage: Equatable {
+    // The app asked the daemon for the first code.
+    case starting
+    case code(PairingCode)
+    // A device used the code. The user must confirm it.
+    case confirm(name: String, kind: DeviceKind, code: PairingCode?)
+    case done(name: String, kind: DeviceKind)
+    // Haven showed three codes and no device used one.
+    case stopped
+    // The daemon stopped the code after five wrong tries.
+    case tooManyWrongCodes
+    case failed(String)
+
+    // The code that the daemon has now.
+    var code: PairingCode? {
+        switch self {
+        case .code(let code): code
+        case .confirm(_, _, let code): code
+        case .starting, .done, .stopped, .tooManyWrongCodes, .failed: nil
+        }
+    }
+
+    // True while the daemon has a pairing for this window.
+    var isActive: Bool {
+        switch self {
+        case .starting, .code, .confirm: true
+        case .done, .stopped, .tooManyWrongCodes, .failed: false
+        }
+    }
+}
