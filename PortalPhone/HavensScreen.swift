@@ -3,7 +3,6 @@ import HavenCore
 import HavenLink
 import SwiftUI
 
-// The tab Havens: each Mac that this iPhone is paired with.
 struct HavensScreen: View {
     @Environment(PhoneModel.self) private var model
     let addHaven: () -> Void
@@ -113,7 +112,6 @@ private struct HavenRow: View {
     }
 }
 
-// One Haven: its addresses, when Portal saw it, and "Remove this Haven from Portal".
 struct HavenScreen: View {
     @Environment(PhoneModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -219,7 +217,6 @@ private extension AddressKind {
     }
 }
 
-// An address of the Haven, with a mark when the connection uses it now.
 private struct AddressValue: View {
     let address: NetworkAddress?
     let inUse: NetworkAddress?
@@ -245,7 +242,6 @@ private struct AddressValue: View {
     }
 }
 
-// Why Portal cannot reach the Haven, and what the user can do.
 private struct Problem: View {
     let haven: String
     let portal: PortalModel

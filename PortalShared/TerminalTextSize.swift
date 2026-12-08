@@ -1,4 +1,3 @@
-// The text size of a terminal on this device.
 struct TerminalTextSize: Equatable {
     // The choice of the user. Nil for the size of the config.
     var chosen: Float?

@@ -28,7 +28,6 @@ struct StoredSession: Codable, Equatable, Sendable {
 
     // The title that the program set for its terminal.
     private(set) var title: String?
-    // The name that the user typed.
     private(set) var nameOfTheUser: String?
     // The switch "Allow the session to change its name".
     private(set) var programCanChangeTheName = true

@@ -74,7 +74,6 @@ private struct Box<Content: View>: View {
     }
 }
 
-// A label on the left and its control on the right.
 private struct LabeledRow<Control: View>: View {
     let label: String
     @ViewBuilder let control: Control
@@ -357,7 +356,6 @@ private struct FolderRow: View {
     }
 }
 
-// The path of the open folder. Each part opens that folder.
 private struct Breadcrumb: View {
     let listing: LinkFolders
     let open: (String) -> Void

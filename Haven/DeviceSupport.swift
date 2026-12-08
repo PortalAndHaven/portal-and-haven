@@ -5,7 +5,6 @@ import HavenLink
 import SwiftUI
 
 extension DeviceKind {
-    // The icon of a device in each list of devices.
     var systemImage: String {
         switch self {
         case .iPhone: "iphone"

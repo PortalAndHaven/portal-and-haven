@@ -77,7 +77,6 @@ public final class HavenConnection: @unchecked Sendable {
     }
     #endif
 
-    // The connection of Portal on a paired device, over the network.
     public convenience init(route: DeviceRoute, name: String, device: DeviceKind, retryDelay: TimeInterval = 2) {
         self.init(route: .device(route), hello: LinkHello(client: .portal, name: name, device: device), retryDelay: retryDelay)
     }

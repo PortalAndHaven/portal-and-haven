@@ -1,7 +1,6 @@
 import Foundation
 import Observation
 
-// One key of the row above the keyboard.
 enum RowKey: String, CaseIterable, Identifiable {
     case escape
     case tab

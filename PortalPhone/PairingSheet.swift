@@ -3,8 +3,6 @@ import HavenWire
 import SwiftUI
 import UIKit
 
-// The sheet "Add a Haven": the scan of the QR code, the wait for the user at the Mac, and the
-// result.
 struct PairingSheet: View {
     @Environment(PhoneModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -130,7 +128,6 @@ struct PairingSheet: View {
     }
 }
 
-// The camera with the steps below it.
 private struct Scan: View {
     // Nil while iOS asks the user about the camera.
     let onCode: ((String) -> Void)?
@@ -204,7 +201,6 @@ private nonisolated struct ScanFrame: Shape {
     }
 }
 
-// Portal looks for the Haven of the QR code.
 private struct Waiting: View {
     let haven: String
 
@@ -230,7 +226,6 @@ private struct Waiting: View {
     }
 }
 
-// Haven took the code. The user must confirm this iPhone at the Mac.
 private struct Confirm: View {
     var body: some View {
         CenteredScroll {
@@ -269,7 +264,6 @@ private struct Confirm: View {
     }
 }
 
-// The end of a pairing, or a problem: a round icon, a title, a text and one button.
 private struct Outcome: View {
     let symbol: String
     let symbolColor: Color

@@ -83,7 +83,6 @@ public struct HavenNetwork: Codable, Equatable, Sendable {
     public var address: NetworkAddress
     // The name that macOS gives the connection, such as en0.
     public var interface: String
-    // True when Haven listens on the address now.
     public var isListening: Bool
 
     public init(kind: AddressKind, address: NetworkAddress, interface: String, isListening: Bool) {
@@ -139,7 +138,6 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
     // The name that the user gave, or else the title that the program set.
     public var name: String?
     public var earlierNames: [String]
-    // The switch "Allow the session to change its name".
     public var programCanChangeTheName: Bool
     public var startedAt: Date
     public var endedAt: Date?

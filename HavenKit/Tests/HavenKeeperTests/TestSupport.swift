@@ -7,7 +7,6 @@ import Testing
 @testable import HavenScreen
 @testable import HavenWire
 
-// One real session with its own keeper process and its own home folder.
 final class TestSession {
     let paths: HavenPaths
     let id: SessionID

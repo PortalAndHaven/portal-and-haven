@@ -172,7 +172,6 @@ package protocol MessageDecoder {
     mutating func next() throws -> Message?
 }
 
-// Collects the bytes of a socket and gives back each complete message.
 package struct WireDecoder: MessageDecoder {
     private var frames = FrameReader()
 

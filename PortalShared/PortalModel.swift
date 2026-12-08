@@ -181,7 +181,6 @@ final class PortalModel {
         connection.stop()
     }
 
-    // Removes what a model with this scope keeps for its Haven.
     static func removeStoredState(scope: String) {
         Stored(scope: scope).remove()
     }

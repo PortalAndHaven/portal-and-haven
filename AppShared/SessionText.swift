@@ -3,7 +3,6 @@ import HavenLink
 
 // How Portal and the Haven app show a session in a list.
 extension SessionSummary {
-    // The name in the list. A session without a name shows its program.
     var displayName: String {
         name ?? programName
     }

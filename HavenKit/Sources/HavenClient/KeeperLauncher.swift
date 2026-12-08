@@ -39,7 +39,6 @@ package struct LaunchRequest: Sendable {
     }
 }
 
-// Starts the keeper of a new session as a process of its own.
 package enum KeeperLauncher {
     private static let startWait: Int32 = 10_000
 

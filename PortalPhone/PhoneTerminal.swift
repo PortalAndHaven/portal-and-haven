@@ -17,7 +17,6 @@ final class TerminalControls {
     #else
     @ObservationIgnored fileprivate var newViewOpensKeyboard = true
     #endif
-    // A link of a kind that Portal does not open without a question.
     var linkToConfirm: URL?
     // False while Portal has no connection to the Haven. The row of keys is then dim.
     var hasConnection = true

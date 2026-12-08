@@ -17,7 +17,6 @@ final class TestClient {
         connection = try DaemonConnection.open(socket: socket, hello: LinkHello(client: .portal, name: name))
     }
 
-    // Portal on a paired device, over the network.
     init(route: DeviceRoute, name: String, kind: DeviceKind = .iPhone) throws {
         connection = try DaemonConnection.open(route: .device(route), hello: LinkHello(client: .portal, name: name, device: kind))
     }
@@ -130,14 +129,12 @@ final class TestClient {
         }
     }
 
-    // Adds a project and gives its id.
     func addProject(_ name: String, folder: String) throws -> UUID? {
         let request = nextRequest()
         try send(.addProject(AddProject(request: request, name: name, folder: folder)))
         return try done(request)?.project
     }
 
-    // Starts a session and gives its id.
     func startSession(in project: UUID, program: SessionProgram = .terminal, size: TerminalSize) throws -> SessionID? {
         let request = nextRequest()
         try send(.startSession(StartSession(request: request, project: project, program: program, size: size)))

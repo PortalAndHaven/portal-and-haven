@@ -34,7 +34,6 @@ enum DebugLaunch {
         value(after: "--pairing-link-file").map { URL(filePath: $0) }
     }
 
-    // --sample-devices shows three devices in each list in place of the devices of the daemon.
     static let sampleDevices: [Device]? = CommandLine.arguments.contains("--sample-devices")
         ? [
             Device(id: UUID(), name: "iPhone", kind: .iPhone, isConnected: true),

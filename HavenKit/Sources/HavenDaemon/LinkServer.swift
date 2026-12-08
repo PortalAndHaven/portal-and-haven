@@ -766,7 +766,6 @@ final class LinkServer {
 
     // MARK: - What the clients get
 
-    // The sessions that run and the ended sessions that Haven keeps.
     private func state(for client: LinkClient) -> LinkState {
         let running = engine.sessions().map(SessionSummary.init)
         let ended = engine.endedSessions().map { SessionSummary($0, live: nil) }

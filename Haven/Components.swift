@@ -3,7 +3,6 @@ import HavenCore
 import HavenLink
 import SwiftUI
 
-// The app icon in the panel and in the first run.
 struct AppIconImage: View {
     let size: CGFloat
 
@@ -16,8 +15,6 @@ struct AppIconImage: View {
     }
 }
 
-// The button of the designs: a white button with a thin border, or the purple button for the
-// main action of a window.
 struct HavenButtonStyle: ButtonStyle {
     enum Kind {
         case plain
@@ -89,7 +86,6 @@ extension ButtonStyle where Self == HavenButtonStyle {
     static var havenLargeDestructive: HavenButtonStyle { HavenButtonStyle(kind: .destructive, isLarge: true) }
 }
 
-// The button "Add a device" of the panel and of the settings. It opens the window of that name.
 struct AddDeviceButton: View {
     @Environment(\.openWindow) private var openWindow
     var title = "Add a device"
@@ -114,7 +110,6 @@ struct AddDeviceButton: View {
     }
 }
 
-// "Connected" with a green dot, or "Not connected".
 struct DeviceStateLabel: View {
     let device: Device
     var fontSize: CGFloat = 11
@@ -158,7 +153,6 @@ struct DeviceStateLabel: View {
     }
 }
 
-// The green or orange line with an icon of the first run.
 struct NoticeBox<Trailing: View>: View {
     enum Kind {
         case good
@@ -192,7 +186,6 @@ extension NoticeBox where Trailing == EmptyView {
     }
 }
 
-// A group of rows on the gray box of the designs, with a line between two rows.
 struct RowGroup<Content: View>: View {
     var rowHeight: CGFloat = 36
     @ViewBuilder let content: Content
@@ -217,7 +210,6 @@ struct RowGroup<Content: View>: View {
     }
 }
 
-// The small switch of the designs.
 struct SmallSwitch: View {
     let label: String
     @Binding var isOn: Bool

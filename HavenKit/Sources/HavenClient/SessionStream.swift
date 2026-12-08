@@ -52,7 +52,6 @@ public final class SessionStream: @unchecked Sendable {
         self.route = route
     }
 
-    // The size of the view after the layout, with the size of a cell.
     public func layoutChanged(to size: TerminalSize) {
         queue.async { [self] in
             layoutSize = size
@@ -60,7 +59,6 @@ public final class SessionStream: @unchecked Sendable {
         }
     }
 
-    // The size that the terminal of the engine has now.
     public func engineChanged(columns: UInt16, rows: UInt16) {
         queue.async { [self] in
             engineGrid = (columns, rows)

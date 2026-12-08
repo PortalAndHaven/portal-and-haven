@@ -220,7 +220,6 @@ public enum LinkFrame {
     }
 }
 
-// Collects the bytes of a socket and gives back each complete message.
 public struct LinkDecoder: MessageDecoder {
     private var frames = FrameReader()
 

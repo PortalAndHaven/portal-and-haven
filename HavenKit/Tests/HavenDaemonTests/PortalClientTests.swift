@@ -8,7 +8,6 @@ import Testing
 @testable import HavenLink
 @testable import HavenWire
 
-// What a callback of a client gave, for a check in the test.
 final class Recorder<Value: Sendable>: Sendable {
     private let values = Mutex<[Value]>([])
 

@@ -1,4 +1,3 @@
-// The sequences that put the terminal of a client back in its normal state.
 package enum TerminalReset {
     // Each line turns one thing off that a program can turn on. A terminal ignores a line when
     // that thing is already off. The scroll region reset moves the cursor, so the cursor is saved

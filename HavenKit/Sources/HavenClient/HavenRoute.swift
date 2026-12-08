@@ -44,7 +44,6 @@ public struct DeviceRoute: Sendable {
         self.key = key
     }
 
-    // The route to the Haven of a QR code.
     public init(invitation: PairingInvitation, key: NoisePrivateKey) {
         self.init(addresses: invitation.addresses, port: invitation.port, haven: invitation.key, key: key)
     }

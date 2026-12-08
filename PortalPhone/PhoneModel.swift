@@ -22,11 +22,9 @@ struct PairedHaven: Codable, Equatable, Identifiable {
     }
 }
 
-// Where a pairing is, from the QR code to the end.
 enum PairingStep: Equatable {
     // A link from outside Portal asks for a pairing. The user must say yes first.
     case asksTheUser(PairingInvitation)
-    // Portal looks for the Haven of the QR code.
     case connects(haven: String)
     // Haven took the code. The user must confirm this iPhone at the Mac.
     case waitsForTheMac(haven: String)
@@ -39,9 +37,7 @@ enum PairingFailure: Equatable {
     case notACodeOfHaven
     // The code does not work anymore: it is too old, or a different device used it.
     case codeTooOld(haven: String)
-    // No address of the QR code gave a connection.
     case notReachable(haven: String)
-    // The user did not confirm this iPhone at the Mac.
     case notConfirmed(haven: String, reason: String)
     // The connection closed before the answer of the Mac. Haven can have this iPhone in its
     // list of devices then.
@@ -208,7 +204,6 @@ final class PhoneModel {
 
     // MARK: - Pairing
 
-    // The text of a QR code that the camera of Portal saw.
     func pair(withScanned text: String) {
         guard let link = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
             pairing = .failed(.notACodeOfHaven)

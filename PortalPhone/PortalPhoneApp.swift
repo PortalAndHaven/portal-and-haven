@@ -30,7 +30,6 @@ struct PortalPhoneApp: App {
     }
 }
 
-// The first start before a pairing, or the three tabs. The sheet "Add a Haven" is on top of both.
 struct RootView: View {
     enum AppTab: String {
         case sessions

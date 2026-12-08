@@ -10,7 +10,6 @@ public struct HavenSnapshot: Equatable, Sendable {
     public private(set) var haven: HavenInfo?
     public private(set) var projects: [Project] = []
     public private(set) var sessions: [SessionSummary] = []
-    // The devices that the user paired with the Haven.
     public private(set) var devices: [Device] = []
     // Where the Haven listens for the devices. Only Portal on a device gets this.
     public private(set) var addresses: [HavenAddress] = []
@@ -128,7 +127,6 @@ public struct HavenSnapshot: Equatable, Sendable {
     }
 }
 
-// One row down or up in the sidebar.
 public enum SidebarStep: Sendable {
     case next
     case previous

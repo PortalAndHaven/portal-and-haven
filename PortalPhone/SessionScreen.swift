@@ -4,7 +4,6 @@ import HavenLink
 import SwiftUI
 import UIKit
 
-// One session: its terminal with the row of keys, and what the user can do with the session.
 struct SessionScreen: View {
     @Environment(PhoneSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
@@ -202,7 +201,6 @@ struct SessionScreen: View {
         }
     }
 
-    // The project and the state, as "Acme Booking API · Terminal".
     private var stateLine: String {
         guard let session else {
             return portal.havenName
@@ -257,7 +255,6 @@ struct SessionScreen: View {
     }
 }
 
-// The round button that opens the keyboard again.
 private struct KeyboardButton: View {
     let action: () -> Void
 
@@ -297,7 +294,6 @@ private struct StreamProblem: View {
     }
 }
 
-// The panel below the terminal of a session that ended.
 private struct EndedPanel: View {
     let session: SessionSummary
     let hasScreen: Bool
@@ -356,7 +352,6 @@ private struct EndedPanel: View {
     }
 }
 
-// The sheet "Rename session".
 struct RenameSessionSheet: View {
     @Environment(\.dismiss) private var dismiss
     let portal: PortalModel

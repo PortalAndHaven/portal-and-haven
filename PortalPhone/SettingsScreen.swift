@@ -62,7 +62,6 @@ struct SettingsScreen: View {
     }
 }
 
-// The setting "Keys above the keyboard": which keys the row has, and their order.
 struct KeyRowSettingsScreen: View {
     @Environment(PhoneSettings.self) private var settings
 
@@ -124,7 +123,6 @@ struct KeyRowSettingsScreen: View {
     }
 }
 
-// One key in the list of the setting: its cap and its name.
 private struct KeyLine: View {
     let key: RowKey
 

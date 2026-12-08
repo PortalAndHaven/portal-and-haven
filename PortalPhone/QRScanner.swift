@@ -109,7 +109,6 @@ final class QRScannerView: UIView, AVCaptureMetadataOutputObjectsDelegate {
     }
 }
 
-// What iOS says about the camera for Portal.
 enum CameraAccess {
     case notAsked
     case allowed

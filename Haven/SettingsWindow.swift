@@ -2,7 +2,6 @@ import AppKit
 import HavenLink
 import SwiftUI
 
-// The settings of Haven: the tab General and the tab Devices.
 struct SettingsWindow: View {
     @Environment(HavenModel.self) private var model
 
@@ -136,7 +135,6 @@ private struct AddressSwitch: View {
     var body: some View {
         let networks = model.networks(of: kind)
         let isOn = model.listens(on: kind)
-        // The switch is on, and Haven listens on no address of this kind.
         let hasProblem = isOn && model.isConnected && !networks.contains(where: \.isListening)
 
         VStack(alignment: .leading, spacing: 3) {
@@ -164,7 +162,6 @@ private struct AddressSwitch: View {
     }
 }
 
-// The tab Devices: each device that can open the sessions on this Mac.
 private struct DeviceSettings: View {
     @Environment(HavenModel.self) private var model
     @State private var deviceToRemove: Device?
@@ -246,7 +243,6 @@ private struct DeviceSettings: View {
     }
 }
 
-// The question before Haven removes a device.
 private struct RemoveDeviceSheet: View {
     @Environment(\.dismiss) private var dismiss
     let device: Device
@@ -283,7 +279,6 @@ private struct RemoveDeviceSheet: View {
     }
 }
 
-// One row of the settings: the label at the left and the controls at the right.
 private struct SettingsField<Controls: View>: View {
     let label: String
     var labelOffset: CGFloat = 0

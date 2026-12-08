@@ -2,7 +2,6 @@ import HavenClient
 import HavenLink
 import SwiftUI
 
-// The session that the user chose: its terminal, and for an ended session the panel below it.
 struct SessionDetail: View {
     @Environment(PortalModel.self) private var model
     let session: SessionSummary
@@ -201,7 +200,6 @@ private struct EndedPanel: View {
     }
 }
 
-// The main area without a chosen session.
 struct EmptyDetail: View {
     @Environment(PortalModel.self) private var model
 

@@ -186,7 +186,6 @@ final class LinkClient {
         origin == .local
     }
 
-    // The id of the paired device of this connection.
     var device: UUID? {
         guard case .device(let id) = origin else {
             return nil

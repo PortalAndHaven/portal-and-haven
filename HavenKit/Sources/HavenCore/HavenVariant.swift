@@ -81,7 +81,6 @@ public enum HavenVariant: Sendable {
         }
     }
 
-    // The form of a link that opens a session in Portal.
     public var portalLinkScheme: String {
         switch self {
         case .release: "portal"

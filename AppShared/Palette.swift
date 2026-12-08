@@ -122,7 +122,6 @@ private nonisolated struct Mark: Shape {
     }
 }
 
-// The label next to the title of an ended session.
 struct StateBadge: View {
     let session: SessionSummary
 

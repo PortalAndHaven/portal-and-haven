@@ -92,7 +92,6 @@ package struct SecureLinkServer {
         handshake.remoteStatic!
     }
 
-    // The bytes of the answer and the keys of the connection.
     package mutating func answer() throws -> (bytes: [UInt8], transport: NoiseTransport) {
         let bytes = try NoiseFrame.frame(try handshake.writeMessage())
         return (bytes, try handshake.transport())

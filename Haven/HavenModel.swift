@@ -293,7 +293,6 @@ final class HavenModel {
         showNextCode()
     }
 
-    // The time of the code on the screen is over.
     func timeIsOver(for code: PairingCode) {
         if pairing == .code(code) {
             showNextCode()

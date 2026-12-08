@@ -113,7 +113,6 @@ nonisolated struct PastedImage: Sendable {
         return file
     }
 
-    // The path in the form that a shell reads as one word.
     static func shellWord(for file: URL) -> String {
         var result = String.UnicodeScalarView()
         for scalar in file.path(percentEncoded: false).unicodeScalars {

@@ -42,7 +42,6 @@ final class Background<Value>: @unchecked Sendable {
     }
 }
 
-// One Haven that listens for devices on the Mac itself, with the Haven app as a client.
 final class DeviceTestHaven {
     struct Paired {
         let client: TestClient
@@ -113,7 +112,6 @@ final class DeviceTestHaven {
         }
     }
 
-    // Pairs a new device, as the user does with "Add a device" and "Confirm".
     func pair(name: String = "iPhone", kind: DeviceKind = .iPhone) throws -> Paired {
         let invitation = try startPairing().invitation
         let key = NoisePrivateKey()

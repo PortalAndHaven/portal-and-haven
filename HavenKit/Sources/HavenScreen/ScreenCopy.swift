@@ -202,7 +202,6 @@ package final class ScreenCopy {
         String(decoding: format(.vt, extras: FormatterExtras.none, selection: visibleSelection(), unwrap: false), as: UTF8.self)
     }
 
-    // The text of the window only, without the scrollback.
     package func visibleText() -> String {
         guard let selection = visibleSelection() else {
             return plainText()

@@ -4,7 +4,6 @@ import SwiftUI
 // The parts that the screens of Portal for the iPhone share. The sizes come from the approved
 // designs.
 
-// The card of a list: the rows of one project, of one group of settings and so on.
 struct ListCard<Content: View>: View {
     var radius: CGFloat = 16
     @ViewBuilder let content: Content
@@ -17,7 +16,6 @@ struct ListCard<Content: View>: View {
     }
 }
 
-// The line between two rows of a card.
 struct RowSeparator: View {
     var inset: CGFloat = 16
 
@@ -41,7 +39,6 @@ struct GroupLabel: View {
     }
 }
 
-// The small text below a group.
 struct GroupHint: View {
     let text: String
     var color: Color = .secondary
@@ -55,7 +52,6 @@ struct GroupHint: View {
     }
 }
 
-// The large button of a screen, in the accent color.
 struct MainButton: View {
     let title: String
     var symbol: String?
@@ -80,7 +76,6 @@ struct MainButton: View {
     }
 }
 
-// A card with numbered steps, as on the first start and in "Add a Haven".
 struct NumberedSteps: View {
     let steps: [String]
 
@@ -105,7 +100,6 @@ struct NumberedSteps: View {
     }
 }
 
-// The orange banner for a Haven that Portal cannot reach, with "Retry now" at the right.
 struct WarningBanner: View {
     let text: String
     var textSize: CGFloat = 14
@@ -152,7 +146,6 @@ struct CenteredScroll<Content: View>: View {
     }
 }
 
-// A row of a card with a label at the left and a value at the right.
 struct ValueRow<Trailing: View>: View {
     let label: String
     var height: CGFloat = 46

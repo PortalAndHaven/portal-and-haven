@@ -3,13 +3,11 @@ import HavenCore
 import HavenLink
 import SwiftUI
 
-// One session of one Haven, as a place in the navigation.
 struct SessionRoute: Hashable {
     let haven: UUID
     let session: SessionID
 }
 
-// A request for the sheet "New session".
 struct NewSessionRequest: Identifiable {
     let haven: UUID
     var project: UUID?
@@ -17,7 +15,6 @@ struct NewSessionRequest: Identifiable {
     var id: UUID { haven }
 }
 
-// The tab Sessions: each project with its sessions.
 struct SessionsScreen: View {
     @Environment(PhoneModel.self) private var model
     @State private var path: [SessionRoute] = []
@@ -112,7 +109,6 @@ struct SessionsScreen: View {
     }
     #endif
 
-    // The first Haven that has a connection and a project.
     private var havenForANewSession: UUID? {
         model.havens.first { haven in
             guard let portal = model.portals[haven.id] else {
@@ -198,7 +194,6 @@ private struct HavenSection: View {
     }
 }
 
-// One project: its header, and the card with its sessions.
 private struct ProjectSection: View {
     let portal: PortalModel
     let project: Project
