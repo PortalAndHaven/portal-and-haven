@@ -39,12 +39,17 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
     // connection. A client on the Mac with Haven gets an empty list.
     public var addresses: [HavenAddress]
     public var port: UInt16?
+    // The id of this device in the list of devices of Haven. Portal keeps it. After a new pairing
+    // with the same Haven, Portal removes the entry of the old pairing with it. Nil for a client
+    // on the Mac with Haven.
+    public var device: UUID?
 
-    public init(haven: HavenInfo, addresses: [HavenAddress] = [], port: UInt16? = nil, version: UInt16 = LinkProtocol.version) {
+    public init(haven: HavenInfo, addresses: [HavenAddress] = [], port: UInt16? = nil, device: UUID? = nil, version: UInt16 = LinkProtocol.version) {
         self.version = version
         self.haven = haven
         self.addresses = addresses
         self.port = port
+        self.device = device
     }
 }
 

@@ -612,6 +612,23 @@ struct DeviceLinkTests {
         #expect(try TestClient(route: paired.route, name: "iPhone").haven == test.haven.storedState()?.haven)
     }
 
+    @Test func havenTellsADeviceItsIdInTheListOfDevices() throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        let paired = try test.pair()
+        let connection = HavenConnection(route: paired.route, name: "iPhone", device: .iPhone, retryDelay: 0.2)
+        let snapshots = Recorder<HavenSnapshot>()
+        connection.onChange = { snapshots.add($0) }
+        defer { connection.stop() }
+
+        connection.start()
+        let loaded = try test.haven.wait { snapshots.last?.isLoaded == true }
+
+        #expect(loaded)
+        #expect(paired.client.connection.welcome.device == paired.id)
+        #expect(snapshots.last?.ownDevice == paired.id)
+    }
+
     @Test func aTryOnRequestDoesNothingAfterHavenDidNotAcceptTheDevice() throws {
         let test = try DeviceTestHaven()
         defer { test.cleanUp() }

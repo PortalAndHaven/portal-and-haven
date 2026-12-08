@@ -1,5 +1,6 @@
 import CoreText
 import SwiftUI
+import UIKit
 
 @main
 struct PortalPhoneApp: App {
@@ -88,10 +89,29 @@ struct RootView: View {
             if DebugLaunch.showsPairing {
                 showsPairing = true
             }
+            await turnTheScreenOfTheLaunchArguments()
         }
         #endif
     }
 }
+
+#if DEBUG
+extension RootView {
+    // Nothing can turn the simulator. So the app asks iOS for each orientation itself: the first
+    // one after 8 seconds and each next one 6 seconds later.
+    fileprivate func turnTheScreenOfTheLaunchArguments() async {
+        for (index, name) in DebugLaunch.turns.enumerated() {
+            try? await Task.sleep(for: .seconds(index == 0 ? 8 : 6))
+            if name == "hide" || name == "show" {
+                NotificationCenter.default.post(name: DebugLaunch.keyboardRequest, object: name == "show")
+                continue
+            }
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            scene?.requestGeometryUpdate(.iOS(interfaceOrientations: name == "landscape" ? .landscapeRight : .portrait))
+        }
+    }
+}
+#endif
 
 // The iPhone does not have the font of the Ghostty config of the Mac. Portal brings Inconsolata.
 // Other fonts come in phase 4.

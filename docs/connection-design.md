@@ -215,6 +215,10 @@ reach Haven on the home Wi-Fi. The text of that question is part of the design o
   the Haven of the QR code.
 - The screen of the iPhone stays on during a pairing, because a locked iPhone breaks the
   connection that waits for the user at the Mac.
+- Haven tells a device its id in the list of devices, in the welcome message. Portal keeps it.
+  After a new pairing with the same Haven, Portal asks Haven to remove the entry of the old
+  pairing. That entry cannot connect anymore, because its key is gone. "Remove this Haven from
+  Portal" also removes the entry of the iPhone from Haven when Portal has a connection then.
 - A terminal view opens its session again when the sessions of a new connection arrived. So a
   session that ended in that time keeps its last screen. Portal for the Mac does the same.
 - Haven sends its name and its addresses at each connection. Portal keeps them in the settings of

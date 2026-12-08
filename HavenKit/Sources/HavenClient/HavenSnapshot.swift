@@ -14,6 +14,8 @@ public struct HavenSnapshot: Equatable, Sendable {
     // Where the Haven listens for the devices. Only Portal on a device gets this.
     public private(set) var addresses: [HavenAddress] = []
     public private(set) var port: UInt16?
+    // The id of this device in `devices`. Nil for a client on the Mac with Haven.
+    public private(set) var ownDevice: UUID?
     // The network connections of the Mac with Haven. Only a client on that Mac gets them.
     public private(set) var networks: [HavenNetwork] = []
     // One more for each `state`. Haven sends one at the start of each connection. So a new number
@@ -35,6 +37,7 @@ public struct HavenSnapshot: Equatable, Sendable {
             haven = welcome.haven
             addresses = welcome.addresses
             port = welcome.port
+            ownDevice = welcome.device
         case .havenChanged(let changed):
             haven = changed
         case .state(let state):

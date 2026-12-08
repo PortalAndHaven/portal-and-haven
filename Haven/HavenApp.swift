@@ -50,6 +50,7 @@ struct HavenApp: App {
                 .environment(model)
         }
         .windowResizability(.contentSize)
+        .windowToolbarStyle(.unifiedCompact(showsTitle: false))
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(Self.opensAddDeviceAtLaunch ? .presented : .suppressed)
 

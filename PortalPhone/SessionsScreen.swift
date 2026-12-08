@@ -99,7 +99,9 @@ struct SessionsScreen: View {
                     newSession = NewSessionRequest(haven: haven.id)
                     return
                 }
-                if let session = portal.snapshot.sidebarSessions().first {
+                let sessions = portal.snapshot.sidebarSessions()
+                let named = sessions.first { portal.snapshot.session($0)?.name == DebugLaunch.sessionName }
+                if let session = DebugLaunch.sessionName == nil ? sessions.first : named {
                     path = [SessionRoute(haven: haven.id, session: session)]
                     return
                 }

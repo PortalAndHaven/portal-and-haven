@@ -62,7 +62,7 @@ enum RowKey: String, CaseIterable, Identifiable {
         case .tilde: "Tilde"
         case .slash: "Slash"
         case .hyphen: "Hyphen"
-        case .textSize: "Text size of the setting"
+        case .textSize: "Reset text size"
         }
     }
 

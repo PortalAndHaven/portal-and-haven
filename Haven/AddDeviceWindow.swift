@@ -42,9 +42,19 @@ struct AddDeviceWindow: View {
                 failed(reason)
             }
         }
-        .padding(EdgeInsets(top: 4, leading: 24, bottom: 20, trailing: 24))
+        // The title bar of the design is 44 points high. The compact toolbar of macOS is 40. So
+        // the content starts 8 points below it and not 4 as in the design.
+        .padding(EdgeInsets(top: 8, leading: 24, bottom: 20, trailing: 24))
         .frame(width: 440)
-        .background(Palette.windowBackground)
+        .containerBackground(Palette.windowBackground, for: .window)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text("Add a device")
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .tint(Palette.primaryButton)
         .onAppear {
             NSApplication.shared.activate()

@@ -215,7 +215,7 @@ struct SessionScreen: View {
             Button("Rename", systemImage: "pencil") {
                 showsRename = true
             }
-            Button("Text size of the setting", systemImage: "textformat.size") {
+            Button("Reset text size", systemImage: "textformat.size") {
                 controls.useTextSizeOfTheSetting()
             }
             .disabled(settings.pinchedEngineSize == nil)

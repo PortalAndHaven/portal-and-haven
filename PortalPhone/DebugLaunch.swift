@@ -12,6 +12,10 @@ import Foundation
 // --tab <name>            starts at the tab sessions, havens or settings.
 // --screen <name>         opens one screen: session (the first session), new-session, haven
 //                         (the first Haven) or keys (the setting of the row of keys).
+// --session-name <name>   with --screen session: opens the session with this name.
+// --turn <list>           turns the screen, for example landscape,portrait: the first turn after
+//                         8 seconds and each next turn 6 seconds later. The words hide and show
+//                         in the list close and open the keyboard.
 // --no-keyboard           opens a session without the keyboard.
 // --type <text>           types the text in the session after 3 seconds. "\n" is Return.
 // --press <keys>          presses keys of the row after the text, for example escape,up,up.
@@ -25,6 +29,9 @@ enum DebugLaunch {
     static let askLink = value(after: "--ask-link").flatMap(URL.init(string:))
     static let tab = value(after: "--tab")
     static let screen = value(after: "--screen")
+    static let sessionName = value(after: "--session-name")
+    static let turns = (value(after: "--turn") ?? "").split(separator: ",").map(String.init)
+    static let keyboardRequest = Notification.Name("portal-debug-keyboard")
     static let opensNoKeyboard = CommandLine.arguments.contains("--no-keyboard")
     static let textToType = value(after: "--type")?.replacingOccurrences(of: "\\n", with: "\n")
     static let keysToPress = (value(after: "--press") ?? "").split(separator: ",").compactMap { RowKey(rawValue: String($0)) }

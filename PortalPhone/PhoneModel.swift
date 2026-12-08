@@ -16,6 +16,11 @@ struct PairedHaven: Codable, Equatable, Identifiable {
     var port: UInt16
     // About the time of the last message of the Haven. Nil before the first connection.
     var lastSeen: Date?
+    // The id of this iPhone in the list of devices of the Haven. Nil until Haven told it.
+    var device: UUID?
+    // The ids of this iPhone from earlier pairings with the same Haven. Those entries cannot
+    // connect anymore, because their key is gone. Portal removes them from the list of Haven.
+    var replacedDevices: [UUID]?
 
     func route(with keys: HavenKeys) -> DeviceRoute {
         DeviceRoute(addresses: addresses, port: port, haven: keys.haven, key: keys.device)
@@ -75,6 +80,7 @@ final class PhoneModel {
         }
     }
 
+    private var removalsAsked: Set<UUID> = []
     private var runningPairing: DevicePairing?
     // One more for each new pairing. The result of an older pairing is dropped.
     private var pairingNumber = 0
@@ -152,6 +158,12 @@ final class PhoneModel {
         if haven.lastSeen.map({ Date.now.timeIntervalSince($0) > Self.lastSeenStep }) ?? true {
             haven.lastSeen = .now
         }
+        haven.device = snapshot.ownDevice ?? haven.device
+        if snapshot.isLoaded, let replaced = haven.replacedDevices {
+            let stillListed = replaced.filter { old in snapshot.devices.contains { $0.id == old } }
+            haven.replacedDevices = stillListed.isEmpty ? nil : stillListed
+            removeFromTheListOfHaven(stillListed, haven: id)
+        }
         guard haven != havens[index] else {
             return
         }
@@ -163,15 +175,29 @@ final class PhoneModel {
         }
     }
 
-    // "Remove this Haven from Portal". Haven keeps this iPhone in its list of devices until the
-    // user removes it there, because Portal cannot always reach Haven.
-    func remove(_ haven: UUID) {
-        HavenKeys.remove(for: haven)
-        forget(haven)
+    // One request for each entry. The entry leaves `replacedDevices` when Haven does not list it
+    // anymore.
+    private func removeFromTheListOfHaven(_ devices: [UUID], haven: UUID) {
+        for device in devices where !removalsAsked.contains(device) {
+            removalsAsked.insert(device)
+            let connection = portals[haven]?.connection
+            Task {
+                try? await connection?.removeDevice(device)
+            }
+        }
     }
 
-    private func forget(_ haven: UUID) {
-        portals.removeValue(forKey: haven)?.close()
+    // "Remove this Haven from Portal". With a connection at this moment, Haven also removes this
+    // iPhone from its list of devices. Without a connection, the entry stays in that list until
+    // the user removes it at the Mac.
+    func remove(_ haven: UUID) {
+        let device = havens.first { $0.id == haven }?.device
+        HavenKeys.remove(for: haven)
+        forget(haven, removingFromHaven: device)
+    }
+
+    private func forget(_ haven: UUID, removingFromHaven device: UUID? = nil) {
+        portals.removeValue(forKey: haven)?.close(removingFromHaven: device)
         PortalModel.removeStoredState(scope: Self.scope(of: haven))
         havens.removeAll { $0.id == haven }
         save()
@@ -361,12 +387,19 @@ final class PhoneModel {
                 }
                 return
             }
-            let haven = PairedHaven(
+            var haven = PairedHaven(
                 id: welcome.haven.id,
                 name: welcome.haven.name,
                 addresses: welcome.addresses.isEmpty ? invitation.addresses : welcome.addresses,
                 port: welcome.port ?? invitation.port
             )
+            haven.device = welcome.device
+            // A new pairing with a Haven that this iPhone knows leaves the old entry in the list
+            // of devices of that Haven.
+            if let earlier = havens.first(where: { $0.id == haven.id }) {
+                let old = (earlier.replacedDevices ?? []) + [earlier.device].compactMap { $0 }
+                haven.replacedDevices = old.isEmpty ? nil : old
+            }
             let keys = HavenKeys(device: key, haven: invitation.key)
             guard keys.save(for: haven.id) else {
                 if isCurrent {

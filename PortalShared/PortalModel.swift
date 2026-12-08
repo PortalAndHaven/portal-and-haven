@@ -176,9 +176,20 @@ final class PortalModel {
 
     // Stops the model. It does not start again. Portal for the iPhone does this for a Haven that
     // the user removed or paired again. A task of the model that still runs then writes nothing.
-    func close() {
+    //
+    // With a device and a connection, Haven first gets the request to remove that device from its
+    // list. The connection stops after the answer. Haven closes it when the device is this one.
+    func close(removingFromHaven device: UUID? = nil) {
+        let hasConnection = isConnected
         isClosed = true
-        connection.stop()
+        guard let device, hasConnection else {
+            connection.stop()
+            return
+        }
+        Task { [connection] in
+            try? await connection.removeDevice(device)
+            connection.stop()
+        }
     }
 
     static func removeStoredState(scope: String) {

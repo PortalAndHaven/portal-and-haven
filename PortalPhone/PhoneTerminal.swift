@@ -108,6 +108,12 @@ final class PhoneTerminalController: UIViewController {
     private let onSize: (TerminalSize) -> Void
     private var keyRowHost: UIViewController?
     private var backgroundObserver: (any NSObjectProtocol)?
+    private var aboveTheKeyboard: NSLayoutConstraint?
+    private var keyboardObservers: [any NSObjectProtocol] = []
+    // The frame of the keyboard at the end of its last change, in the coordinates of the screen,
+    // with the size of the view at that time. Nil when the keyboard hides.
+    private var announcedKeyboard: (frame: CGRect, viewSize: CGSize)?
+    private var lastLaidOutSize = CGSize.zero
 
     init(
         session: SessionID,
@@ -127,7 +133,12 @@ final class PhoneTerminalController: UIViewController {
             write: { data in stream.typed(data) },
             // The first size that the engine reports here is not the size of the view. It also has
             // no cell size. The size of the layout comes from terminalDidResize.
-            resize: { viewport in stream.engineChanged(columns: viewport.columns, rows: viewport.rows) }
+            resize: { viewport in
+                #if DEBUG
+                DebugLog.write("engine \(viewport.columns) x \(viewport.rows)")
+                #endif
+                stream.engineChanged(columns: viewport.columns, rows: viewport.rows)
+            }
         )
         // Without a theme of its own, the engine uses the colors of the config file.
         let noTheme = TerminalTheme(light: TerminalConfiguration(), dark: TerminalConfiguration())
@@ -135,10 +146,21 @@ final class PhoneTerminalController: UIViewController {
         super.init(nibName: nil, bundle: nil)
 
         let terminalSession = terminalSession
-        stream.onOutput = { data in terminalSession.receive(data) }
+        stream.onOutput = { data in
+            #if DEBUG
+            DebugLog.write("output \(data.count) bytes")
+            #endif
+            terminalSession.receive(data)
+        }
         stream.onEnd = { end in
+            #if DEBUG
+            DebugLog.write("end \(end)")
+            #endif
             Task { @MainActor in onEnd(end) }
         }
+        #if DEBUG
+        DebugLog.write("--- new terminal view for \(session.rawValue)")
+        #endif
         controls.terminal = self
     }
 
@@ -169,18 +191,144 @@ final class PhoneTerminalController: UIViewController {
         }
         terminalView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(terminalView)
+        // The engine wraps its text for each size that it gets. During a turn of the screen, the
+        // room above the keyboard can be almost nothing for a moment. So the terminal keeps a
+        // smallest height.
+        let aboveTheKeyboard = terminalView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        aboveTheKeyboard.priority = UILayoutPriority(999)
+        self.aboveTheKeyboard = aboveTheKeyboard
         NSLayoutConstraint.activate([
             terminalView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             terminalView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             terminalView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            terminalView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+            aboveTheKeyboard,
+            terminalView.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.smallestHeight),
         ])
+        followTheKeyboard()
     }
+
+    private static let smallestHeight: CGFloat = 60
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        placeTheTerminalAboveTheKeyboard()
+        if view.bounds.size != lastLaidOutSize {
+            lastLaidOutSize = view.bounds.size
+            placeTheTerminalAgainAfterTheAnimation()
+        }
+        #if DEBUG
+        logTheLayout()
+        #endif
         terminalView.fitToSize()
     }
+
+    // MARK: - The keyboard
+
+    // On an iPhone, the keyboard layout guide of UIKit loses the keyboard after a turn of the
+    // screen: it then says that there is no keyboard, and the keyboard covers the last lines of
+    // the terminal. So this controller follows the keyboard itself. It has two sources. The
+    // notifications of the keyboard give its frame before an animation starts. The row of keys
+    // is a view of the keyboard, so its place shows where the keyboard is now.
+    private func followTheKeyboard() {
+        let names = [
+            UIResponder.keyboardWillChangeFrameNotification,
+            UIResponder.keyboardDidChangeFrameNotification,
+            UIResponder.keyboardWillHideNotification,
+            UIResponder.keyboardDidHideNotification,
+        ]
+        keyboardObservers = names.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let hides = name == UIResponder.keyboardWillHideNotification || name == UIResponder.keyboardDidHideNotification
+                let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
+                MainActor.assumeIsolated {
+                    self?.keyboardChanged(to: hides ? nil : frame)
+                }
+            }
+        }
+        #if DEBUG
+        // Nothing can tap in the simulator. The launch argument `--turn` hides and shows the
+        // keyboard with this notification.
+        keyboardObservers.append(NotificationCenter.default.addObserver(forName: DebugLaunch.keyboardRequest, object: nil, queue: .main) { [weak self] note in
+            let opens = note.object as? Bool ?? true
+            MainActor.assumeIsolated {
+                guard let self, self.controls.terminal === self else {
+                    return
+                }
+                opens ? self.openKeyboard() : self.closeKeyboard()
+            }
+        })
+        #endif
+    }
+
+    private func keyboardChanged(to frame: CGRect?) {
+        announcedKeyboard = frame.map { (frame: $0, viewSize: view.bounds.size) }
+        placeTheTerminalAboveTheKeyboard()
+        placeTheTerminalAgainAfterTheAnimation()
+    }
+
+    // The row of keys has its final place only after the animation of the keyboard or of a turn
+    // of the screen. A turn sends no notification on each iPhone. So two later checks follow.
+    private func placeTheTerminalAgainAfterTheAnimation() {
+        for wait in Self.checksAfterAnAnimation {
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                self?.placeTheTerminalAboveTheKeyboard()
+            }
+        }
+    }
+
+    private static let checksAfterAnAnimation: [TimeInterval] = [0.6, 1.5]
+
+    // The points at the bottom of the view that the keyboard covers. Without a keyboard, this is
+    // the room for the home indicator.
+    private var coveredByTheKeyboard: CGFloat {
+        var covered = view.safeAreaInsets.bottom
+        // A frame from before a turn of the screen is in the coordinates of the old orientation.
+        if let announcedKeyboard, announcedKeyboard.viewSize == view.bounds.size, let screen = view.window?.screen.coordinateSpace {
+            covered = max(covered, view.bounds.maxY - view.convert(announcedKeyboard.frame, from: screen).minY)
+        }
+        if let row = terminalView.keyRow, row.window != nil {
+            let top = row.convert(row.bounds, to: view).minY
+            // During an animation, the row can be at a place far outside the screen.
+            if top > 0, top < view.bounds.maxY {
+                covered = max(covered, view.bounds.maxY - top)
+            }
+        }
+        return covered
+    }
+
+    private func placeTheTerminalAboveTheKeyboard() {
+        let covered = coveredByTheKeyboard
+        guard let aboveTheKeyboard, aboveTheKeyboard.constant != -covered else {
+            return
+        }
+        aboveTheKeyboard.constant = -covered
+        view.setNeedsLayout()
+    }
+
+    #if DEBUG
+    private func logTheLayout() {
+        func text(_ rect: CGRect) -> String {
+            "\(Int(rect.minX)),\(Int(rect.minY)) \(Int(rect.width))x\(Int(rect.height))"
+        }
+        guard let screen = view.window?.screen.coordinateSpace else {
+            DebugLog.write("layout without a window, terminal \(text(terminalView.frame))")
+            return
+        }
+        let terminal = terminalView.convert(terminalView.bounds, to: screen)
+        let guide = view.convert(view.keyboardLayoutGuide.layoutFrame, to: screen)
+        let row = terminalView.keyRow.flatMap { $0.window == nil ? nil : text($0.convert($0.bounds, to: screen)) } ?? "none"
+        DebugLog.write("layout terminal \(text(terminal)) keyboard guide \(text(guide)) key row \(row) screen \(text(screen.bounds))")
+        // The key row is in the window of the keyboard. Its place is final only after the animation.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, let row = terminalView.keyRow, row.window != nil, let window = view.window else {
+                return
+            }
+            let rowInView = row.convert(row.bounds, to: view)
+            let host = row.superview.map { text($0.convert($0.bounds, to: view)) } ?? "none"
+            DebugLog.write("settled: key row in the view \(text(rowInView)), its parent \(host), terminal \(text(terminalView.frame)), guide \(text(view.keyboardLayoutGuide.layoutFrame)), window \(text(window.bounds))")
+        }
+    }
+    #endif
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
@@ -210,6 +358,8 @@ final class PhoneTerminalController: UIViewController {
 
     func leave() {
         stream.leave()
+        keyboardObservers.forEach(NotificationCenter.default.removeObserver)
+        keyboardObservers = []
         if controls.terminal === self {
             controls.keyboardIsOpen = false
         }
@@ -256,8 +406,6 @@ final class PhoneTerminalController: UIViewController {
     // MARK: - The row of keys
 
     private func makeKeyRow() -> UIView {
-        // iOS 26 adds room below the row, above the round corners of the keyboard. The color of
-        // the row fills that room too.
         let row = KeyRowInputView(frame: CGRect(x: 0, y: 0, width: 0, height: KeyRow.height), inputViewStyle: .keyboard)
         row.allowsSelfSizing = false
         row.backgroundColor = UIColor(Palette.keyboardBackground)
@@ -265,6 +413,10 @@ final class PhoneTerminalController: UIViewController {
         let content = PhoneKeyRow(settings: settings, controls: controls, stickyKeys: stickyKeys, press: { [weak self] in self?.press($0) }, hide: { [weak self] in self?.closeKeyboard() })
         // iOS shows the row in the window of the keyboard. So its controller is no child of this one.
         let host = UIHostingController(rootView: content)
+        // The view of the row gets the safe area of the bottom of the screen: 34 points in
+        // portrait and 20 in landscape. SwiftUI then moves the keys up by half of it, above the
+        // view and over the last line of the terminal. The row has no use for a safe area.
+        host.safeAreaRegions = []
         host.view.backgroundColor = .clear
         host.view.frame = row.bounds
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -326,6 +478,9 @@ extension PhoneTerminalController: TerminalSurfaceGridResizeDelegate, TerminalSu
             cellWidth: UInt16(clamping: size.cellWidthPixels),
             cellHeight: UInt16(clamping: size.cellHeightPixels)
         )
+        #if DEBUG
+        DebugLog.write("grid \(size.columns) x \(size.rows), cell \(size.cellWidthPixels) x \(size.cellHeightPixels)")
+        #endif
         stream.layoutChanged(to: terminalSize)
         onSize(terminalSize)
     }

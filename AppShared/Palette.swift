@@ -40,7 +40,10 @@ enum Palette {
     static let keyboardBackground = color(light: 0xD5D3DB, dark: 0x2E2C34)
     static let dim = color(light: 0x000000, lightAlpha: 0.35, dark: 0x000000, darkAlpha: 0.55)
 
-    private static func color(light: UInt32, lightAlpha: Double = 1, dark: UInt32, darkAlpha: Double = 1) -> Color {
+    // SwiftUI asks a color for its value on a thread of its own, for example for the tint of a
+    // glass button during an animation. A closure of the main actor then stops the app. So this
+    // function and the two closures in it belong to no actor.
+    private nonisolated static func color(light: UInt32, lightAlpha: Double = 1, dark: UInt32, darkAlpha: Double = 1) -> Color {
         #if canImport(AppKit)
         Color(nsColor: NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
@@ -61,7 +64,7 @@ private typealias PlatformColor = NSColor
 private typealias PlatformColor = UIColor
 #endif
 
-private extension PlatformColor {
+private nonisolated extension PlatformColor {
     convenience init(hex: UInt32, alpha: Double) {
         let red = CGFloat((hex >> 16) & 0xFF) / 255
         let green = CGFloat((hex >> 8) & 0xFF) / 255
