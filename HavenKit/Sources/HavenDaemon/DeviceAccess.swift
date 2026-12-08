@@ -1,0 +1,247 @@
+import Darwin
+import Foundation
+import HavenCore
+import HavenLink
+import HavenNoise
+import HavenWire
+
+enum DeviceAccessError: Error, Equatable, CustomStringConvertible {
+    case noKey
+    case noAddress
+
+    var description: String {
+        switch self {
+        case .noKey: "Haven cannot read its key at the moment. So it cannot add a device."
+        case .noAddress: "Haven listens on no network. Choose a network in the settings of Haven first."
+        }
+    }
+}
+
+// Decides which device comes in over the network: on which addresses the daemon listens, which
+// first message of a device gets an answer, and which code a new device needs.
+//
+// A device that Haven does not know gets no answer at all. So a program on the network learns
+// nothing from Haven, also not that Haven is there.
+final class DeviceAccess {
+    // What a device gets after a first message that fits: the answer for the socket and the keys
+    // of the connection.
+    struct Admission {
+        let answer: [UInt8]
+        let transport: NoiseTransport
+        let device: NoisePublicKey
+        // True for a new device that used the code of the pairing.
+        let isNew: Bool
+    }
+
+    // The addresses of the test variable, or nil for the addresses of the settings.
+    struct FixedAddress: Equatable {
+        let address: NetworkAddress
+        let port: UInt16
+
+        init?(_ text: String?) {
+            guard let parts = text?.split(separator: ":"), parts.count == 2, let address = NetworkAddress(String(parts[0])), let port = UInt16(parts[1]) else {
+                return nil
+            }
+            self.address = address
+            self.port = port
+        }
+    }
+
+    private struct Listener {
+        let address: HavenAddress
+        let descriptor: Int32
+        let port: UInt16
+    }
+
+    private static let backlog: Int32 = 16
+
+    private let keyStore: HavenKeyStore
+    private let fixedAddress: FixedAddress?
+    private let standardPort: UInt16
+    private let log: (String) -> Void
+    private var key: NoisePrivateKey?
+    private var keyProblem: String?
+    private var listenProblems: [NetworkAddress: String] = [:]
+    private var listeners: [Listener] = []
+    private var limiter = TryLimiter()
+    private var pairing: Pairing?
+
+    init(keyStore: HavenKeyStore, fixedAddress: FixedAddress?, port: UInt16, log: @escaping (String) -> Void) {
+        self.keyStore = keyStore
+        self.fixedAddress = fixedAddress
+        standardPort = port
+        self.log = log
+    }
+
+    deinit {
+        close()
+    }
+
+    func close() {
+        for listener in listeners {
+            Descriptor.close(listener.descriptor)
+        }
+        listeners.removeAll()
+    }
+
+    // MARK: - The addresses
+
+    var descriptors: [Int32] { listeners.map(\.descriptor) }
+
+    var addresses: [HavenAddress] { listeners.map(\.address) }
+
+    var port: UInt16? { listeners.first?.port }
+
+    // Opens and closes sockets until the daemon listens on each address that the settings ask
+    // for and that the Mac has now. An address comes and goes, for example with a VPN. So the
+    // loop of the daemon calls this each few seconds.
+    //
+    // Gives the addresses on which the daemon stopped to listen. A device that came in on such
+    // an address must lose its connection.
+    @discardableResult
+    func update(settings: HavenSettings, local: [LocalAddress] = LocalAddress.current()) -> [NetworkAddress] {
+        loadKey()
+        let wanted = key == nil ? [] : wantedAddresses(settings: settings, local: local)
+
+        let closed = listeners.filter { !wanted.contains($0.address) }
+        for listener in closed {
+            log("Haven does not listen on \(listener.address.address) anymore.")
+            Descriptor.close(listener.descriptor)
+        }
+        listeners.removeAll { !wanted.contains($0.address) }
+
+        listenProblems = listenProblems.filter { wanted.map(\.address).contains($0.key) }
+        for address in wanted where !listeners.contains(where: { $0.address == address }) {
+            do {
+                let descriptor = try TCPSocket.listen(on: address.address, port: fixedAddress?.port ?? standardPort, backlog: Self.backlog)
+                listeners.append(Listener(address: address, descriptor: descriptor, port: try TCPSocket.port(of: descriptor)))
+                listenProblems[address.address] = nil
+                log("Haven listens for devices on \(address.address).")
+            } catch {
+                // The next try comes in a few seconds. The log gets a problem only one time.
+                if listenProblems[address.address] != "\(error)" {
+                    listenProblems[address.address] = "\(error)"
+                    log("Haven cannot listen on \(address.address): \(error)")
+                }
+            }
+        }
+        return closed.map(\.address.address)
+    }
+
+    // The home network is Wi-Fi or a cable. macOS gives these the names en0, en1 and so on. A
+    // network of a virtual machine has a different name and is left out.
+    static func addresses(settings: HavenSettings, local: [LocalAddress]) -> [HavenAddress] {
+        let home = local.filter { !$0.isTunnel && $0.interface.hasPrefix("en") }.map { HavenAddress(kind: .homeNetwork, address: $0.address) }
+        let vpn = local.filter(\.isTunnel).map { HavenAddress(kind: .vpn, address: $0.address) }
+        return (settings.listensOnHomeNetwork ? home : []) + (settings.listensOnVPN ? vpn : [])
+    }
+
+    private func wantedAddresses(settings: HavenSettings, local: [LocalAddress]) -> [HavenAddress] {
+        if let fixedAddress {
+            return [HavenAddress(kind: .homeNetwork, address: fixedAddress.address)]
+        }
+        return Self.addresses(settings: settings, local: local)
+    }
+
+    // The keychain can be closed for a moment after a restart of the Mac. So a failed read gets a
+    // new try at the next update.
+    private func loadKey() {
+        guard key == nil else {
+            return
+        }
+        do {
+            key = try keyStore.loadOrCreate()
+            keyProblem = nil
+        } catch {
+            if keyProblem != "\(error)" {
+                keyProblem = "\(error)"
+                log("\(error)")
+            }
+        }
+    }
+
+    // MARK: - New connections
+
+    // The next connection that waits on a socket of `descriptors`, with the address of Haven that
+    // it came in on. Nil when no connection waits. An address with too many failed tries gets a
+    // close at once.
+    func accept(_ listener: Int32, now: ContinuousClock.Instant) throws -> (descriptor: Int32, peer: NetworkAddress, address: NetworkAddress)? {
+        guard let address = listeners.first(where: { $0.descriptor == listener })?.address.address else {
+            return nil
+        }
+        while let connection = try TCPSocket.accept(listener) {
+            guard !limiter.isBlocked(connection.peer, now: now) else {
+                Descriptor.close(connection.descriptor)
+                continue
+            }
+            return (connection.descriptor, connection.peer, address)
+        }
+        return nil
+    }
+
+    // A connection that did not come from a paired device, or that sent nothing that fits.
+    func countFailure(of peer: NetworkAddress, now: ContinuousClock.Instant) {
+        limiter.countFailure(of: peer, now: now)
+    }
+
+    // Reads the first message of a device, without its length. Nil means: close the connection
+    // without an answer.
+    func admit(_ opening: [UInt8], isPaired: (NoisePublicKey) -> Bool, now: ContinuousClock.Instant) -> Admission? {
+        guard let key, let kind = SecureLinkServer.kind(ofOpening: opening) else {
+            return nil
+        }
+
+        switch kind {
+        case .device:
+            guard var handshake = try? SecureLinkServer(opening: opening, kind: .device, key: key), isPaired(handshake.device) else {
+                return nil
+            }
+            return admission(&handshake, isNew: false)
+        case .pairing:
+            guard let current = pairing, current.accepts(now: now) else {
+                return nil
+            }
+            guard var handshake = try? SecureLinkServer(opening: opening, kind: .pairing, key: key, code: current.code) else {
+                pairing?.countWrongTry()
+                return nil
+            }
+            return admission(&handshake, isNew: true)
+        }
+    }
+
+    private func admission(_ handshake: inout SecureLinkServer, isNew: Bool) -> Admission? {
+        guard let answer = try? handshake.answer() else {
+            return nil
+        }
+        return Admission(answer: answer.bytes, transport: answer.transport, device: handshake.device, isNew: isNew)
+    }
+
+    // MARK: - Pairing
+
+    // True when the code got too many wrong tries. It accepts no device anymore.
+    var pairingHasTooManyWrongTries: Bool {
+        pairing?.hasTooManyWrongTries ?? false
+    }
+
+    func acceptsNewDevice(now: ContinuousClock.Instant) -> Bool {
+        pairing?.accepts(now: now) ?? false
+    }
+
+    // Makes a new code. The code before it stops.
+    func startPairing(haven: HavenInfo, now: ContinuousClock.Instant) throws -> PairingInvitation {
+        guard let key else {
+            throw DeviceAccessError.noKey
+        }
+        guard let port, !addresses.isEmpty else {
+            throw DeviceAccessError.noAddress
+        }
+
+        let new = Pairing(now: now)
+        pairing = new
+        return PairingInvitation(haven: haven, key: key.publicKey, addresses: addresses, port: port, code: Data(new.code).base64EncodedString())
+    }
+
+    func endPairing() {
+        pairing = nil
+    }
+}

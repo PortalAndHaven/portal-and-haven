@@ -47,7 +47,11 @@ package final class KeeperConnection {
     // A connection to the keeper through the socket of the daemon. After `session opened`, the
     // daemon passes each byte on. So from then on, this is the same as a direct connection.
     package static func open(session id: SessionID, throughDaemon socket: URL, hello: Hello, timeout: Int32 = 2000) throws -> KeeperConnection {
-        let descriptor = try UnixSocket.connect(to: socket)
+        try open(session: id, through: .local(socket), hello: hello, timeout: timeout)
+    }
+
+    package static func open(session id: SessionID, through route: HavenRoute, hello: Hello, timeout: Int32 = 2000) throws -> KeeperConnection {
+        let descriptor = try route.open()
         do {
             try Descriptor.writeAll(descriptor, LinkFrame.encode(.openSession(OpenSession(session: id))))
 

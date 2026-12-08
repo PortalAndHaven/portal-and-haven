@@ -97,7 +97,9 @@ final class TestHaven {
     // the clients takes a connection. The socket file of a daemon that was killed can still be
     // there. So the file alone is not enough. A session of this daemon runs /bin/sh, not the shell
     // of the user.
-    func startDaemon() throws -> Process {
+    //
+    // With `forDevices`, the daemon also listens for devices. It uses a free port on the Mac itself.
+    func startDaemon(forDevices: Bool = false) throws -> Process {
         let daemon = Process()
         daemon.executableURL = URL(filePath: TestProducts.daemon)
         daemon.environment = [
@@ -105,7 +107,7 @@ final class TestHaven {
             HavenVariable.keeper: TestProducts.keeper,
             "PATH": "/usr/bin:/bin",
             "SHELL": "/bin/sh",
-        ]
+        ].merging(forDevices ? [HavenVariable.listen: "127.0.0.1:0"] : [:]) { $1 }
         daemon.standardOutput = FileHandle.nullDevice
         daemon.standardError = FileHandle.nullDevice
         try daemon.run()

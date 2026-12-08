@@ -29,6 +29,10 @@ public enum LinkMessage: Equatable, Sendable {
     case settingsRequest(SettingsRequest)
     case changeSettings(ChangeSettings)
     case accessRequest(AccessRequest)
+    case startPairing(StartPairing)
+    case confirmPairing(ConfirmPairing)
+    case cancelPairing(CancelPairing)
+    case removeDevice(RemoveDevice)
 
     // From the daemon.
     case welcome(LinkWelcome)
@@ -47,10 +51,13 @@ public enum LinkMessage: Equatable, Sendable {
     case havenChanged(HavenInfo)
     case settings(LinkSettings)
     case access(LinkAccess)
+    case pairing(LinkPairing)
+    case pairingChanged(PairingChange)
+    case deviceChanged(Device)
 }
 
 public enum LinkProtocol {
-    public static let version: UInt16 = 3
+    public static let version: UInt16 = 4
 }
 
 // The keeper messages use the types below 128. So a keeper message on the socket of the daemon,
@@ -75,6 +82,10 @@ enum LinkType: UInt8 {
     case settingsRequest = 144
     case changeSettings = 145
     case accessRequest = 146
+    case startPairing = 147
+    case confirmPairing = 148
+    case cancelPairing = 149
+    case removeDevice = 150
 
     case welcome = 192
     case refused = 193
@@ -92,6 +103,9 @@ enum LinkType: UInt8 {
     case havenChanged = 205
     case settings = 206
     case access = 207
+    case pairing = 208
+    case pairingChanged = 209
+    case deviceChanged = 210
 }
 
 public enum LinkFrame {
@@ -116,6 +130,10 @@ public enum LinkFrame {
         case .settingsRequest(let request): frame(.settingsRequest, request)
         case .changeSettings(let request): frame(.changeSettings, request)
         case .accessRequest(let request): frame(.accessRequest, request)
+        case .startPairing(let request): frame(.startPairing, request)
+        case .confirmPairing(let request): frame(.confirmPairing, request)
+        case .cancelPairing(let request): frame(.cancelPairing, request)
+        case .removeDevice(let request): frame(.removeDevice, request)
         case .welcome(let welcome): frame(.welcome, welcome)
         case .refused(let refusal): frame(.refused, refusal)
         case .state(let state): frame(.state, state)
@@ -132,6 +150,9 @@ public enum LinkFrame {
         case .havenChanged(let haven): frame(.havenChanged, haven)
         case .settings(let settings): frame(.settings, settings)
         case .access(let access): frame(.access, access)
+        case .pairing(let pairing): frame(.pairing, pairing)
+        case .pairingChanged(let change): frame(.pairingChanged, change)
+        case .deviceChanged(let device): frame(.deviceChanged, device)
         }
     }
 
@@ -160,6 +181,10 @@ public enum LinkFrame {
         case .settingsRequest: return .settingsRequest(try WireFrame.value(type, payload))
         case .changeSettings: return .changeSettings(try WireFrame.value(type, payload))
         case .accessRequest: return .accessRequest(try WireFrame.value(type, payload))
+        case .startPairing: return .startPairing(try WireFrame.value(type, payload))
+        case .confirmPairing: return .confirmPairing(try WireFrame.value(type, payload))
+        case .cancelPairing: return .cancelPairing(try WireFrame.value(type, payload))
+        case .removeDevice: return .removeDevice(try WireFrame.value(type, payload))
         case .welcome: return .welcome(try WireFrame.value(type, payload))
         case .refused: return .refused(try WireFrame.value(type, payload))
         case .state: return .state(try WireFrame.value(type, payload))
@@ -176,6 +201,9 @@ public enum LinkFrame {
         case .havenChanged: return .havenChanged(try WireFrame.value(type, payload))
         case .settings: return .settings(try WireFrame.value(type, payload))
         case .access: return .access(try WireFrame.value(type, payload))
+        case .pairing: return .pairing(try WireFrame.value(type, payload))
+        case .pairingChanged: return .pairingChanged(try WireFrame.value(type, payload))
+        case .deviceChanged: return .deviceChanged(try WireFrame.value(type, payload))
         }
     }
 

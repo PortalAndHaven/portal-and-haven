@@ -1,6 +1,7 @@
 import Foundation
 import HavenCore
 import HavenLink
+import HavenNoise
 
 // The content of each message between a client and the daemon.
 //
@@ -17,23 +18,33 @@ public enum ClientApp: String, Codable, Sendable {
 public struct LinkHello: Codable, Equatable, Sendable {
     public var version: UInt16
     public var client: ClientApp
-    // A name for the log of the daemon and, from phase 2, for the list of devices.
+    // A name for the log of the daemon. A new device gets this name in the list of devices.
     public var name: String
+    // The kind of the device. A client on the Mac with Haven does not give it.
+    public var device: DeviceKind?
 
-    public init(client: ClientApp, name: String, version: UInt16 = LinkProtocol.version) {
+    public init(client: ClientApp, name: String, device: DeviceKind? = nil, version: UInt16 = LinkProtocol.version) {
         self.version = version
         self.client = client
         self.name = name
+        self.device = device
     }
 }
 
+// A new device gets this message only after the user confirmed the device at the Mac.
 public struct LinkWelcome: Codable, Equatable, Sendable {
     public var version: UInt16
     public var haven: HavenInfo
+    // Where Haven listens for the devices now. Portal on a device keeps this for its next
+    // connection. A client on the Mac with Haven gets an empty list.
+    public var addresses: [HavenAddress]
+    public var port: UInt16?
 
-    public init(haven: HavenInfo, version: UInt16 = LinkProtocol.version) {
+    public init(haven: HavenInfo, addresses: [HavenAddress] = [], port: UInt16? = nil, version: UInt16 = LinkProtocol.version) {
         self.version = version
         self.haven = haven
+        self.addresses = addresses
+        self.port = port
     }
 }
 
@@ -50,10 +61,12 @@ public struct LinkRefusal: Codable, Equatable, Sendable {
 public struct LinkState: Codable, Equatable, Sendable {
     public var projects: [Project]
     public var sessions: [SessionSummary]
+    public var devices: [Device]
 
-    public init(projects: [Project], sessions: [SessionSummary]) {
+    public init(projects: [Project], sessions: [SessionSummary], devices: [Device] = []) {
         self.projects = projects
         self.sessions = sessions
+        self.devices = devices
     }
 }
 
@@ -62,23 +75,27 @@ public struct LinkState: Codable, Equatable, Sendable {
 public struct LinkRemoval: Codable, Equatable, Sendable {
     public var projects: [UUID]
     public var sessions: [SessionID]
+    public var devices: [UUID]
 
-    public init(projects: [UUID] = [], sessions: [SessionID] = []) {
+    public init(projects: [UUID] = [], sessions: [SessionID] = [], devices: [UUID] = []) {
         self.projects = projects
         self.sessions = sessions
+        self.devices = devices
     }
 }
 
-// The answer to a request that worked. A new project or a new session gives its id.
+// The answer to a request that worked. A new project, a new session or a new device gives its id.
 public struct LinkDone: Codable, Equatable, Sendable {
     public var request: Int
     public var project: UUID?
     public var session: SessionID?
+    public var device: UUID?
 
-    public init(request: Int, project: UUID? = nil, session: SessionID? = nil) {
+    public init(request: Int, project: UUID? = nil, session: SessionID? = nil, device: UUID? = nil) {
         self.request = request
         self.project = project
         self.session = session
+        self.device = device
     }
 }
 
@@ -348,5 +365,111 @@ public struct OpenSession: Codable, Equatable, Sendable {
     public init(session: SessionID, version: UInt16 = LinkProtocol.version) {
         self.version = version
         self.session = session
+    }
+}
+
+// MARK: - Devices
+
+// What a new device needs to connect to a Haven for the first time. The QR code of "Add a device"
+// holds it. Only a person who sees the screen of the Mac can know the code.
+public struct PairingInvitation: Codable, Equatable, Sendable {
+    public var haven: HavenInfo
+    public var key: NoisePublicKey
+    public var addresses: [HavenAddress]
+    public var port: UInt16
+    // 32 bytes as base64 text.
+    public var code: String
+
+    public init(haven: HavenInfo, key: NoisePublicKey, addresses: [HavenAddress], port: UInt16, code: String) {
+        self.haven = haven
+        self.key = key
+        self.addresses = addresses
+        self.port = port
+        self.code = code
+    }
+
+    // The code as bytes. Nil when the text does not hold a code.
+    public var codeBytes: [UInt8]? {
+        guard let data = Data(base64Encoded: code), data.count == SecureLink.codeLength else {
+            return nil
+        }
+        return Array(data)
+    }
+}
+
+// The user opened "Add a device" at the Mac. Only a client on the Mac with Haven can send this. A
+// new request replaces the code of the request before it.
+public struct StartPairing: Codable, Equatable, Sendable {
+    public var request: Int
+
+    public init(request: Int) {
+        self.request = request
+    }
+}
+
+// The answer to `start pairing`. The code works until the given time and for one device.
+public struct LinkPairing: Codable, Equatable, Sendable {
+    public var request: Int
+    public var invitation: PairingInvitation
+    public var expiresAt: Date
+
+    public init(request: Int, invitation: PairingInvitation, expiresAt: Date) {
+        self.request = request
+        self.invitation = invitation
+        self.expiresAt = expiresAt
+    }
+}
+
+// What happens in the pairing that this client started.
+public struct PairingChange: Codable, Equatable, Sendable {
+    public enum State: String, Codable, Sendable {
+        // No device used the code yet, or the device that used it went away.
+        case waitsForDevice = "waits_for_device"
+        // A device used the code. Its name shows at the Mac. The user must confirm it there.
+        case waitsForConfirmation = "waits_for_confirmation"
+        // The code got too many wrong tries. The user must ask for a new code.
+        case stopped
+    }
+
+    public var state: State
+    public var deviceName: String?
+    public var deviceKind: DeviceKind?
+
+    public init(state: State, deviceName: String? = nil, deviceKind: DeviceKind? = nil) {
+        self.state = state
+        self.deviceName = deviceName
+        self.deviceKind = deviceKind
+    }
+}
+
+// The answer of the user to "<device> wants to pair with this Mac". With `accepted`, `done` gives
+// the id of the new device. Without it, the device gets no access and the code stops.
+public struct ConfirmPairing: Codable, Equatable, Sendable {
+    public var request: Int
+    public var accepted: Bool
+
+    public init(request: Int, accepted: Bool) {
+        self.request = request
+        self.accepted = accepted
+    }
+}
+
+// The user closed "Add a device". The code stops.
+public struct CancelPairing: Codable, Equatable, Sendable {
+    public var request: Int
+
+    public init(request: Int) {
+        self.request = request
+    }
+}
+
+// Haven closes each connection of the device at once. The device cannot connect again.
+public struct RemoveDevice: Codable, Equatable, Sendable {
+    public var request: Int
+    public var device: UUID
+
+    public init(request: Int, device: UUID) {
+        self.request = request
+        self.device = device
     }
 }

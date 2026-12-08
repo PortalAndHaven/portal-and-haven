@@ -24,4 +24,7 @@ enum HavenChange: Equatable, Sendable {
     case sessionEnded(StoredSession)
     // These sessions are gone from the state and from the history.
     case sessionsRemoved([SessionID])
+    // A new device, or a device with a new time of its last connection.
+    case deviceChanged(UUID)
+    case deviceRemoved(UUID)
 }

@@ -129,13 +129,16 @@ final class HavenModel {
 
     // The switch shows the new value at once. When the daemon does not take it, the old value
     // comes back.
+    //
+    // The app changes one setting. So it sends each other setting as the daemon has it now.
     func setKeepsMacAwake(_ on: Bool) {
         let earlier = settings
-        var changed = settings ?? HavenSettings()
-        changed.keepsMacAwake = on
-        settings = changed
+        settings?.keepsMacAwake = on
         run { [self] in
             do {
+                var changed = try await connection.settings()
+                changed.keepsMacAwake = on
+                settings = changed
                 try await connection.changeSettings(to: changed)
             } catch {
                 settings = earlier

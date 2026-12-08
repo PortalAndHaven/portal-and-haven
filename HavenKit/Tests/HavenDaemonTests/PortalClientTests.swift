@@ -91,7 +91,7 @@ struct PortalClientTests {
         defer { haven.cleanUp() }
         let daemon = try haven.startDaemon()
         defer { haven.stop(daemon) }
-        let connection = HavenConnection(socket: haven.paths.daemonSocket, hello: LinkHello(client: .havenApp, name: "old", version: 99), retryDelay: 0.2)
+        let connection = HavenConnection(route: .local(haven.paths.daemonSocket), hello: LinkHello(client: .havenApp, name: "old", version: 99), retryDelay: 0.2)
         let statuses = Recorder<HavenConnection.Status>()
         connection.onStatus = { statuses.add($0) }
         defer { connection.stop() }

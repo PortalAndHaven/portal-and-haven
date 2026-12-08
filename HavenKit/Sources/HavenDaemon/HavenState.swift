@@ -1,6 +1,7 @@
 import Foundation
 import HavenCore
 import HavenLink
+import HavenNoise
 
 enum StateError: Error, Equatable, CustomStringConvertible {
     case emptyName
@@ -10,6 +11,7 @@ enum StateError: Error, Equatable, CustomStringConvertible {
     case projectNotFound
     case homeFolderStays
     case sessionNotFound
+    case deviceNotFound
 
     var description: String {
         switch self {
@@ -20,6 +22,7 @@ enum StateError: Error, Equatable, CustomStringConvertible {
         case .projectNotFound: "This project does not exist anymore."
         case .homeFolderStays: "The project for the home folder cannot be removed."
         case .sessionNotFound: "This session does not exist anymore."
+        case .deviceNotFound: "This device is not paired with this Haven anymore."
         }
     }
 }
@@ -27,7 +30,7 @@ enum StateError: Error, Equatable, CustomStringConvertible {
 // Everything that the daemon keeps between two starts, except the ended sessions. The order of
 // the projects is the order in the list.
 struct HavenState: Codable, Equatable {
-    static let currentVersion = 3
+    static let currentVersion = 4
     static let homeFolderName = "Home folder"
 
     var version = currentVersion
@@ -35,13 +38,15 @@ struct HavenState: Codable, Equatable {
     var settings = HavenSettings()
     var projects: [Project]
     var sessions: [StoredSession] = []
+    var devices: [StoredDevice] = []
 
     init(havenName: String, homeFolder: String) {
         haven = HavenInfo(id: UUID(), name: havenName)
         projects = [Project(id: UUID(), name: Self.homeFolderName, folder: Self.clean(homeFolder), isHomeFolder: true)]
     }
 
-    // A file of an older version has no settings. It gets the settings of a new Haven.
+    // A file of an older version has no settings and no devices. It gets the settings of a new
+    // Haven.
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         version = try values.decode(Int.self, forKey: .version)
@@ -49,6 +54,7 @@ struct HavenState: Codable, Equatable {
         settings = try values.decodeIfPresent(HavenSettings.self, forKey: .settings) ?? HavenSettings()
         projects = try values.decode([Project].self, forKey: .projects)
         sessions = try values.decode([StoredSession].self, forKey: .sessions)
+        devices = try values.decodeIfPresent([StoredDevice].self, forKey: .devices) ?? []
     }
 
     var homeFolderProject: Project {
@@ -123,6 +129,41 @@ struct HavenState: Codable, Equatable {
             throw StateError.sessionNotFound
         }
         change(&sessions[index])
+    }
+
+    // MARK: - Devices
+
+    func device(withKey key: NoisePublicKey) -> StoredDevice? {
+        devices.first { $0.publicKey == key }
+    }
+
+    // A device that pairs again with the same key replaces its old line.
+    @discardableResult
+    mutating func addDevice(name: String, kind: DeviceKind, publicKey: NoisePublicKey, at time: Date) -> StoredDevice {
+        let device = StoredDevice(
+            id: UUID(),
+            name: StoredDevice.cleanName(name, kind: kind),
+            kind: kind,
+            publicKey: publicKey,
+            pairedAt: time.toTheSecond
+        )
+        devices.removeAll { $0.publicKey == publicKey }
+        devices.append(device)
+        return device
+    }
+
+    mutating func removeDevice(_ id: UUID) throws {
+        guard devices.contains(where: { $0.id == id }) else {
+            throw StateError.deviceNotFound
+        }
+        devices.removeAll { $0.id == id }
+    }
+
+    mutating func deviceWasSeen(_ id: UUID, at time: Date) {
+        guard let index = devices.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        devices[index].lastSeen = time.toTheSecond
     }
 
     // MARK: - Checks

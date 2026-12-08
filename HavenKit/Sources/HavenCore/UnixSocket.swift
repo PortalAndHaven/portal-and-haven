@@ -118,6 +118,25 @@ package enum UnixSocket {
         return user == getuid()
     }
 
+    // Two connected sockets in this process. What goes into one comes out of the other.
+    package static func pair() throws -> (Int32, Int32) {
+        var ends: [Int32] = [-1, -1]
+        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &ends) == 0 else {
+            throw SystemError("socketpair")
+        }
+        do {
+            for end in ends {
+                try Descriptor.setCloseOnExec(end)
+                disableSigpipe(end)
+            }
+            return (ends[0], ends[1])
+        } catch {
+            Descriptor.close(ends[0])
+            Descriptor.close(ends[1])
+            throw error
+        }
+    }
+
     // A write to a socket that the other side closed must give an error, not end the process.
     private static func disableSigpipe(_ fd: Int32) {
         var enabled: Int32 = 1

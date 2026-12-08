@@ -38,9 +38,13 @@ public final class HavenConnection: @unchecked Sendable {
 
     private typealias Answer = @Sendable (Result<LinkMessage, HavenRequestError>) -> Void
 
-    private let socket: URL
+    private let route: HavenRoute
     private let hello: LinkHello
     private let retryDelay: TimeInterval
+    // The wait after a try that Haven did not accept. Haven counts each such try of an address.
+    // After too many of them in a minute, it accepts nothing from that address for a time. So a
+    // device that the user removed must not try again each few seconds.
+    private let notAcceptedDelay: TimeInterval
     private let queue = DispatchQueue(label: "haven.connection")
     private var connection: DaemonConnection?
     private var readSource: DispatchSourceRead?
@@ -51,13 +55,19 @@ public final class HavenConnection: @unchecked Sendable {
     private var status: Status?
 
     public convenience init(socket: URL = DaemonConnection.standardSocket, client: ClientApp, name: String, retryDelay: TimeInterval = 2) {
-        self.init(socket: socket, hello: LinkHello(client: client, name: name), retryDelay: retryDelay)
+        self.init(route: .local(socket), hello: LinkHello(client: client, name: name), retryDelay: retryDelay)
     }
 
-    init(socket: URL, hello: LinkHello, retryDelay: TimeInterval) {
-        self.socket = socket
+    // The connection of Portal on a paired device, over the network.
+    public convenience init(route: DeviceRoute, name: String, device: DeviceKind, retryDelay: TimeInterval = 2) {
+        self.init(route: .device(route), hello: LinkHello(client: .portal, name: name, device: device), retryDelay: retryDelay)
+    }
+
+    init(route: HavenRoute, hello: LinkHello, retryDelay: TimeInterval, notAcceptedDelay: TimeInterval = 30) {
+        self.route = route
         self.hello = hello
         self.retryDelay = retryDelay
+        self.notAcceptedDelay = max(retryDelay, notAcceptedDelay)
     }
 
     public func start() {
@@ -112,7 +122,7 @@ public final class HavenConnection: @unchecked Sendable {
         }
 
         do {
-            let opened = try DaemonConnection.open(socket: socket, hello: hello)
+            let opened = try DaemonConnection.open(route: route, hello: hello)
             try opened.send(.watch)
             connection = opened
 
@@ -128,23 +138,27 @@ public final class HavenConnection: @unchecked Sendable {
             readSource = source
 
             report(.connected(opened.haven))
-            handle([.welcome(LinkWelcome(haven: opened.haven))] + (try opened.takeBufferedMessages()))
+            handle([.welcome(opened.welcome)] + (try opened.takeBufferedMessages()))
         } catch let error as SystemError where error.code == ENOENT || error.code == ECONNREFUSED {
             lose(.offline("Haven does not run."))
         } catch ConnectionError.refused(let reason) {
             lose(.refused(reason))
+        } catch DeviceRouteError.notReachable {
+            lose(.offline(DeviceRouteError.notReachable.description))
+        } catch let error as DeviceRouteError {
+            lose(.refused(error.description), retryAfter: notAcceptedDelay)
         } catch {
             lose(.offline("\(error)"))
         }
     }
 
-    private func lose(_ newStatus: Status) {
+    private func lose(_ newStatus: Status, retryAfter delay: TimeInterval? = nil) {
         disconnect()
         guard isStarted else {
             return
         }
         report(newStatus)
-        queue.asyncAfter(deadline: .now() + retryDelay) { [self] in
+        queue.asyncAfter(deadline: .now() + (delay ?? retryDelay)) { [self] in
             connect()
         }
     }

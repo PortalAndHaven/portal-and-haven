@@ -2,7 +2,18 @@ import Darwin
 import Foundation
 import HavenCore
 import HavenLink
+import HavenNoise
 import HavenWire
+
+enum PairingError: Error, Equatable, CustomStringConvertible {
+    case noDeviceWaits
+
+    var description: String {
+        switch self {
+        case .noDeviceWaits: "No device waits for a confirmation."
+        }
+    }
+}
 
 // The part of the daemon that serves the clients on its socket: Portal, the Haven app and the
 // haven tool. It works on the thread of the loop of the daemon, as the engine does.
@@ -18,19 +29,40 @@ final class LinkServer {
         // this much to take. So the slow side slows down the fast side. The memory of the daemon
         // then does not grow.
         static let relayBytes = 1024 * 1024
+        // The connections over the network have their own limits. So a program on the network
+        // cannot take the place of a client on the Mac.
+        static let deviceClients = 32
+        // The connections over the network that did not send a first message that fits.
+        static let strangers = 16
+        // The time that a connection over the network has for the handshake and its first message.
+        static let greetingTime = Duration.seconds(10)
     }
 
     private enum Polled {
         case listener
+        case deviceListener(Int32)
         case client(LinkClient)
         case keeper(LinkClient, Endpoint)
+    }
+
+    // A new device that used the code of the pairing and waits for the user at the Mac.
+    private struct Candidate {
+        let client: LinkClient
+        let name: String
+        let kind: DeviceKind
+        let key: NoisePublicKey
     }
 
     private let engine: HavenEngine
     private let paths: HavenPaths
     private let check: ClientCheck
     private let appearance: GhosttyAppearance
+    private let access: DeviceAccess
     private let log: (String) -> Void
+    // The client on the Mac that started the pairing. It gets each change of the pairing. When it
+    // closes, the pairing ends.
+    private var pairingOwner: LinkClient?
+    private var candidate: Candidate?
     // The loop of the daemon sets this. It runs after a client changed the settings.
     var onSettingsChange: () -> Void = {}
     private var listener: Int32
@@ -44,11 +76,12 @@ final class LinkServer {
     private var polled: [Polled] = []
     private var buffer = [UInt8](repeating: 0, count: Limits.readBufferSize)
 
-    init(engine: HavenEngine, paths: HavenPaths, check: ClientCheck, appearance: GhosttyAppearance, log: @escaping (String) -> Void) throws {
+    init(engine: HavenEngine, paths: HavenPaths, check: ClientCheck, appearance: GhosttyAppearance, access: DeviceAccess, log: @escaping (String) -> Void) throws {
         self.engine = engine
         self.paths = paths
         self.check = check
         self.appearance = appearance
+        self.access = access
         self.log = log
         // After a restart of the daemon, Portal connects each window again at the same moment.
         // macOS refuses a connection when more connections wait than the backlog permits.
@@ -57,6 +90,17 @@ final class LinkServer {
 
         engine.onChange = { [unowned self] change in
             report(change, now: .now)
+        }
+        listenForDevices()
+    }
+
+    // Makes the sockets for the devices follow the settings and the addresses that the Mac has
+    // now. The loop of the daemon calls this each few seconds.
+    func listenForDevices() {
+        let closed = access.update(settings: engine.state.settings)
+        for client in clients where client.network.map({ closed.contains($0.address) }) ?? false {
+            client.endpoint.close()
+            client.keeper?.close()
         }
     }
 
@@ -67,6 +111,7 @@ final class LinkServer {
         }
         Descriptor.close(listener)
         listener = -1
+        access.close()
         if let socketFile, Self.fileNumber(of: paths.daemonSocket) == socketFile {
             unlink(paths.daemonSocket.path(percentEncoded: false))
         }
@@ -93,6 +138,11 @@ final class LinkServer {
         polled = [.listener]
         var entries = [pollfd(fd: listener, events: Int16(POLLIN), revents: 0)]
 
+        for descriptor in access.descriptors {
+            polled.append(.deviceListener(descriptor))
+            entries.append(pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0))
+        }
+
         for client in clients {
             if !client.endpoint.isClosed {
                 polled.append(.client(client))
@@ -116,6 +166,8 @@ final class LinkServer {
             switch item {
             case .listener:
                 acceptClients(now: now)
+            case .deviceListener(let descriptor):
+                acceptDevices(on: descriptor, now: now)
             case .client(let client) where client.endpoint.isClosed:
                 continue
             case .keeper(_, let keeper) where keeper.isClosed:
@@ -140,12 +192,15 @@ final class LinkServer {
         for id in limiter.due(now: now) {
             reportSession(id)
         }
+        for client in clients where client.network?.greetingDeadline.map({ now >= $0 }) ?? false {
+            client.endpoint.close()
+        }
         finishTurn(now: now)
     }
 
     // The next moment when the loop must call `handle`, also when no socket is ready.
     var nextDeadline: ContinuousClock.Instant? {
-        let closing = clients.flatMap { [$0.endpoint.closingDeadline, $0.keeper?.closingDeadline] }
+        let closing = clients.flatMap { [$0.endpoint.closingDeadline, $0.keeper?.closingDeadline, $0.network?.greetingDeadline] }
         return ([limiter.nextDeadline] + closing).compactMap { $0 }.min()
     }
 
@@ -177,7 +232,38 @@ final class LinkServer {
                 endpoint.continueClosing(now: now)
             }
         }
+
+        let gone = clients.filter(\.isGone)
         clients.removeAll(where: \.isGone)
+        for client in gone {
+            forget(client, now: now)
+        }
+    }
+
+    // What the end of a connection changes for the pairing and for the list of devices.
+    private func forget(_ client: LinkClient, now: ContinuousClock.Instant) {
+        // A refusal of a paired device is no failed try. An example is a refusal for its version.
+        if let network = client.network, !network.hasProvedItsKey {
+            access.countFailure(of: network.peer, now: now)
+        }
+        if client === pairingOwner {
+            endPairing(refusing: "The user closed \"Add a device\" at the Mac.", now: now)
+        }
+        if client === candidate?.client {
+            candidate = nil
+            pairingOwner?.send(.pairingChanged(PairingChange(state: .waitsForDevice)))
+        }
+        if let device = client.device, client.hasGreeted, !isConnected(device) {
+            attempt { try engine.deviceLeft(device) }
+        }
+    }
+
+    private func attempt(_ work: () throws -> Void) {
+        do {
+            try work()
+        } catch {
+            log("\(error)")
+        }
     }
 
     // MARK: - Clients
@@ -197,7 +283,7 @@ final class LinkServer {
 
             let client = LinkClient(descriptor: descriptor)
             clients.append(client)
-            if clients.count > Limits.clients {
+            if clients.count(where: { $0.network == nil }) > Limits.clients {
                 refuse(client, "Haven has too many connections at the moment.", now: now)
                 continue
             }
@@ -206,6 +292,102 @@ final class LinkServer {
                 refuse(client, reason, now: now)
             }
         }
+    }
+
+    // A device gets no refusal: Haven closes the connection without an answer.
+    private func acceptDevices(on listener: Int32, now: ContinuousClock.Instant) {
+        while true {
+            let connection: (descriptor: Int32, peer: NetworkAddress, address: NetworkAddress)?
+            do {
+                connection = try access.accept(listener, now: now)
+            } catch {
+                log("accept failed: \(error)")
+                return
+            }
+            guard let connection else {
+                return
+            }
+
+            let deviceClients = clients.filter { $0.network != nil }
+            let strangers = deviceClients.filter { !$0.hasGreeted }
+            guard deviceClients.count < Limits.deviceClients, strangers.count < Limits.strangers else {
+                Descriptor.close(connection.descriptor)
+                continue
+            }
+            clients.append(LinkClient(
+                descriptor: connection.descriptor,
+                peer: connection.peer,
+                address: connection.address,
+                greetingDeadline: now + Limits.greetingTime
+            ))
+        }
+    }
+
+    // The content of the bytes that arrived on a network connection, without the encryption. Nil
+    // when the connection closed, because the bytes are not from a device that Haven knows.
+    private func content(of count: Int, from client: LinkClient, now: ContinuousClock.Instant) -> [UInt8]? {
+        buffer.withUnsafeBytes { client.network?.frames.append(UnsafeRawBufferPointer(rebasing: $0[..<count])) }
+
+        var content: [UInt8] = []
+        while true {
+            guard client.network?.transport != nil else {
+                // The first message of a device has one fixed length.
+                if let length = client.network?.frames.nextLength, length != SecureLink.openingLength {
+                    client.endpoint.close()
+                    return nil
+                }
+                guard let opening = client.network?.frames.next() else {
+                    return content
+                }
+                guard admit(client, opening: opening, now: now) else {
+                    client.endpoint.close()
+                    return nil
+                }
+                continue
+            }
+
+            guard let message = client.network?.frames.next() else {
+                return content
+            }
+            guard let opened = try? client.network?.transport?.open(message) else {
+                log("\(client.name) sent a message that is not valid. Its connection ends.")
+                client.endpoint.close()
+                return nil
+            }
+            client.network?.hasProvedItsKey = true
+            content += opened
+        }
+    }
+
+    private func admit(_ client: LinkClient, opening: [UInt8], now: ContinuousClock.Instant) -> Bool {
+        let devices = engine.state.devices
+        let admission = access.admit(opening, isPaired: { key in devices.contains { $0.publicKey == key } }, now: now)
+        if access.pairingHasTooManyWrongTries {
+            log("The code of \"Add a device\" got too many wrong tries. It stops.")
+            let owner = pairingOwner
+            endPairing(refusing: "This code does not work anymore.", now: now)
+            owner?.send(.pairingChanged(PairingChange(state: .stopped)))
+        }
+        guard let admission else {
+            return false
+        }
+
+        if admission.isNew {
+            // One code is for one device.
+            guard candidate == nil else {
+                return false
+            }
+            client.origin = .newDevice(admission.device)
+        } else {
+            guard let device = devices.first(where: { $0.publicKey == admission.device }) else {
+                return false
+            }
+            client.origin = .device(device.id)
+            client.name = "the device \"\(device.name)\""
+        }
+        client.endpoint.send(admission.answer)
+        client.network?.transport = admission.transport
+        return true
     }
 
     private func read(from client: LinkClient, now: ContinuousClock.Instant) {
@@ -221,14 +403,25 @@ final class LinkServer {
         for _ in 0..<Limits.readsPerTurn {
             switch Descriptor.read(endpoint.descriptor, into: &buffer) {
             case .bytes(let count):
+                let received: [UInt8]
+                if client.network != nil {
+                    guard let content = content(of: count, from: client, now: now) else {
+                        client.keeper?.finish(now: now)
+                        return
+                    }
+                    received = content
+                } else {
+                    received = Array(buffer[..<count])
+                }
+
                 if let keeper = client.keeper {
-                    keeper.send(Array(buffer[..<count]))
+                    keeper.send(received)
                     guard keeper.outbox.byteCount < Limits.relayBytes else {
                         return
                     }
                     continue
                 }
-                buffer.withUnsafeBytes { client.decoder.append(UnsafeRawBufferPointer(rebasing: $0[..<count])) }
+                client.decoder.append(received)
                 readMessages(of: client, now: now)
                 guard endpoint.isOpen else {
                     return
@@ -255,7 +448,7 @@ final class LinkServer {
         for _ in 0..<Limits.readsPerTurn {
             switch Descriptor.read(keeper.descriptor, into: &buffer) {
             case .bytes(let count):
-                client.endpoint.send(Array(buffer[..<count]))
+                client.send(Array(buffer[..<count]))
                 guard client.endpoint.outbox.byteCount < Limits.relayBytes else {
                     return
                 }
@@ -356,12 +549,33 @@ final class LinkServer {
             client.send(.settings(LinkSettings(request: request.request, settings: engine.state.settings)))
         case (.control, .changeSettings(let request)):
             answer(client, request.request) {
-                try engine.changeSettings(to: request.settings)
+                try engine.changeSettings(to: settings(request.settings, from: client))
                 onSettingsChange()
+                listenForDevices()
                 return LinkDone(request: request.request)
             }
         case (.control, .accessRequest(let request)):
             client.send(.access(LinkAccess(request: request.request, canOpenAllFiles: FileAccess.canOpenAllFiles())))
+        case (.control, .startPairing(let request)):
+            answerAtTheMac(client, request.request) {
+                client.send(.pairing(try startPairing(request, for: client, now: now)))
+            }
+        case (.control, .confirmPairing(let request)):
+            answerAtTheMac(client, request.request) {
+                client.send(.done(try confirmPairing(request, for: client, now: now)))
+            }
+        case (.control, .cancelPairing(let request)):
+            answerAtTheMac(client, request.request) {
+                if client === pairingOwner {
+                    endPairing(refusing: "The user closed \"Add a device\" at the Mac.", now: now)
+                }
+                client.send(.done(LinkDone(request: request.request)))
+            }
+        case (.control, .removeDevice(let request)):
+            answer(client, request.request) {
+                try engine.removeDevice(request.device)
+                return LinkDone(request: request.request)
+            }
         default:
             // The client does not follow the order of the messages. Nothing that it sends next can
             // be trusted. So the connection ends.
@@ -375,9 +589,39 @@ final class LinkServer {
             refuse(client, Self.otherVersion(hello.version), now: now)
             return
         }
-        client.name = "\(hello.client.rawValue) \"\(hello.name)\""
+        client.network?.greetingDeadline = nil
+
+        switch client.origin {
+        case .local:
+            client.name = "\(hello.client.rawValue) \"\(hello.name)\""
+            client.stage = .control
+            client.send(.welcome(LinkWelcome(haven: engine.state.haven)))
+        case .device(let id):
+            welcome(client, asDevice: id)
+        case .newDevice(let key):
+            // The code can stop between the handshake and this message.
+            guard let kind = hello.device, candidate == nil, pairingOwner != nil, access.acceptsNewDevice(now: now) else {
+                client.endpoint.close()
+                return
+            }
+            let name = StoredDevice.cleanName(hello.name, kind: kind)
+            client.name = "the new device \"\(name)\""
+            client.stage = .waitingForConfirmation
+            candidate = Candidate(client: client, name: name, kind: kind, key: key)
+            pairingOwner?.send(.pairingChanged(PairingChange(state: .waitsForConfirmation, deviceName: name, deviceKind: kind)))
+        case .stranger:
+            client.endpoint.close()
+        }
+    }
+
+    private func welcome(_ client: LinkClient, asDevice id: UUID) {
+        let wasConnected = isConnected(id)
+        client.origin = .device(id)
         client.stage = .control
-        client.send(.welcome(LinkWelcome(haven: engine.state.haven)))
+        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, port: access.port)))
+        if !wasConnected {
+            reportDevice(id)
+        }
     }
 
     private func open(_ request: OpenSession, for client: LinkClient, now: ContinuousClock.Instant) {
@@ -385,6 +629,12 @@ final class LinkServer {
             refuse(client, Self.otherVersion(request.version), now: now)
             return
         }
+        // Only a client on the Mac and a paired device can open a session.
+        guard client.isLocal || client.device != nil else {
+            client.endpoint.close()
+            return
+        }
+        client.network?.greetingDeadline = nil
         guard engine.state.sessions.contains(where: { $0.id == request.session }) else {
             refuse(client, StateError.sessionNotFound.description, now: now)
             return
@@ -399,10 +649,93 @@ final class LinkServer {
             return
         }
 
+        let device = client.device
+        let wasConnected = device.map(isConnected) ?? true
         client.name = "a window of the session \(request.session)"
         client.stage = .relay(keeper)
         client.send(.sessionOpened)
         keeper.send(client.decoder.takeRest())
+        if let device, !wasConnected {
+            reportDevice(device)
+        }
+    }
+
+    // MARK: - Devices
+
+    // A device has a connection when it sent its first message on a connection that is still open.
+    private func isConnected(_ device: UUID) -> Bool {
+        clients.contains { $0.device == device && $0.hasGreeted && !$0.endpoint.isClosed }
+    }
+
+    private func devices() -> [Device] {
+        engine.state.devices.map { Device($0, isConnected: isConnected($0.id)) }
+    }
+
+    private func reportDevice(_ id: UUID) {
+        guard let device = engine.state.devices.first(where: { $0.id == id }) else {
+            return
+        }
+        broadcast(.deviceChanged(Device(device, isConnected: isConnected(id))))
+    }
+
+    // The user chooses at the Mac on which networks Haven listens. A device cannot change that.
+    private func settings(_ asked: HavenSettings, from client: LinkClient) -> HavenSettings {
+        guard !client.isLocal else {
+            return asked
+        }
+        var settings = asked
+        settings.listensOnHomeNetwork = engine.state.settings.listensOnHomeNetwork
+        settings.listensOnVPN = engine.state.settings.listensOnVPN
+        return settings
+    }
+
+    // A new device can only be added at the Mac with Haven. So a stolen device cannot add a device.
+    private func answerAtTheMac(_ client: LinkClient, _ request: Int, _ work: () throws -> Void) {
+        guard client.isLocal else {
+            client.send(.failed(LinkFailure(request: request, reason: "A device can only be added at the Mac with Haven.")))
+            return
+        }
+        do {
+            try work()
+        } catch {
+            client.send(.failed(LinkFailure(request: request, reason: "\(error)")))
+        }
+    }
+
+    private func startPairing(_ request: StartPairing, for client: LinkClient, now: ContinuousClock.Instant) throws -> LinkPairing {
+        endPairing(refusing: "This code does not work anymore.", now: now)
+        listenForDevices()
+
+        let invitation = try access.startPairing(haven: engine.state.haven, now: now)
+        pairingOwner = client
+        return LinkPairing(request: request.request, invitation: invitation, expiresAt: Date.now.addingTimeInterval(Double(Pairing.lifetime.components.seconds)))
+    }
+
+    private func confirmPairing(_ request: ConfirmPairing, for client: LinkClient, now: ContinuousClock.Instant) throws -> LinkDone {
+        guard client === pairingOwner, let candidate else {
+            throw PairingError.noDeviceWaits
+        }
+        guard request.accepted else {
+            endPairing(refusing: "The user did not confirm this device at the Mac.", now: now)
+            return LinkDone(request: request.request)
+        }
+
+        let device = try engine.addDevice(name: candidate.name, kind: candidate.kind, publicKey: candidate.key)
+        self.candidate = nil
+        pairingOwner = nil
+        access.endPairing()
+        welcome(candidate.client, asDevice: device.id)
+        return LinkDone(request: request.request, device: device.id)
+    }
+
+    // Stops the code. A device that waits for the confirmation gets the reason.
+    private func endPairing(refusing reason: String, now: ContinuousClock.Instant) {
+        if let candidate {
+            refuse(candidate.client, reason, now: now)
+        }
+        candidate = nil
+        pairingOwner = nil
+        access.endPairing()
     }
 
     private func answer(_ client: LinkClient, _ request: Int, _ work: () throws -> LinkDone) {
@@ -426,7 +759,7 @@ final class LinkServer {
     private func state() -> LinkState {
         let running = engine.sessions().map(SessionSummary.init)
         let ended = engine.endedSessions().map { SessionSummary($0, live: nil) }
-        return LinkState(projects: engine.state.projects, sessions: running + ended)
+        return LinkState(projects: engine.state.projects, sessions: running + ended, devices: devices())
     }
 
     // The folders that a client can choose for a new project. A hidden folder and an app are left
@@ -484,6 +817,15 @@ final class LinkServer {
                 limiter.forget(id)
             }
             broadcast(.removed(LinkRemoval(sessions: ids)))
+        case .deviceChanged(let id):
+            reportDevice(id)
+        case .deviceRemoved(let id):
+            // A removed device loses each connection at once, also a session that it shows.
+            for client in clients where client.device == id {
+                client.endpoint.close()
+                client.keeper?.finish(now: now)
+            }
+            broadcast(.removed(LinkRemoval(devices: [id])))
         }
     }
 
@@ -497,7 +839,7 @@ final class LinkServer {
     private func broadcast(_ message: LinkMessage) {
         let frame = LinkFrame.encode(message)
         for client in clients where client.isWatching && client.endpoint.isOpen {
-            client.endpoint.send(frame)
+            client.send(frame)
             if client.endpoint.outbox.byteCount > Limits.outboxBytes {
                 log("\(client.name) does not read its changes. Its connection ends.")
                 client.endpoint.close()

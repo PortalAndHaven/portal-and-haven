@@ -10,6 +10,11 @@ public struct HavenSnapshot: Equatable, Sendable {
     public private(set) var haven: HavenInfo?
     public private(set) var projects: [Project] = []
     public private(set) var sessions: [SessionSummary] = []
+    // The devices that the user paired with the Haven.
+    public private(set) var devices: [Device] = []
+    // Where the Haven listens for the devices. Only Portal on a device gets this.
+    public private(set) var addresses: [HavenAddress] = []
+    public private(set) var port: UInt16?
     // False until the first `state` arrives.
     public private(set) var isLoaded = false
 
@@ -21,12 +26,21 @@ public struct HavenSnapshot: Equatable, Sendable {
         switch message {
         case .welcome(let welcome):
             haven = welcome.haven
+            addresses = welcome.addresses
+            port = welcome.port
         case .havenChanged(let changed):
             haven = changed
         case .state(let state):
             projects = state.projects
             sessions = state.sessions
+            devices = state.devices
             isLoaded = true
+        case .deviceChanged(let device):
+            if let index = devices.firstIndex(where: { $0.id == device.id }) {
+                devices[index] = device
+            } else {
+                devices.append(device)
+            }
         case .projectChanged(let project):
             if let index = projects.firstIndex(where: { $0.id == project.id }) {
                 projects[index] = project
@@ -42,6 +56,7 @@ public struct HavenSnapshot: Equatable, Sendable {
         case .removed(let removal):
             projects.removeAll { removal.projects.contains($0.id) }
             sessions.removeAll { removal.sessions.contains($0.id) || removal.projects.contains($0.project) }
+            devices.removeAll { removal.devices.contains($0.id) }
         default:
             return false
         }

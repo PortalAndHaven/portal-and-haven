@@ -25,7 +25,7 @@ public final class SessionStream: @unchecked Sendable {
     private static let mostWaitingBytes = 64 * 1024
 
     private let session: SessionID
-    private let socket: URL
+    private let route: HavenRoute
     private let queue = DispatchQueue(label: "haven.session-stream")
     private var connection: KeeperConnection?
     private var readSource: DispatchSourceRead?
@@ -38,9 +38,13 @@ public final class SessionStream: @unchecked Sendable {
     private var engineGrid: (columns: UInt16, rows: UInt16)?
     private var sentSize: TerminalSize?
 
-    public init(session: SessionID, socket: URL = DaemonConnection.standardSocket) {
+    public convenience init(session: SessionID, socket: URL = DaemonConnection.standardSocket) {
+        self.init(session: session, route: .local(socket))
+    }
+
+    public init(session: SessionID, route: HavenRoute) {
         self.session = session
-        self.socket = socket
+        self.route = route
     }
 
     // The size of the view after the layout, with the size of a cell.
@@ -98,7 +102,7 @@ public final class SessionStream: @unchecked Sendable {
 
     private func open(with size: TerminalSize) {
         attempt {
-            let opened = try KeeperConnection.open(session: session, throughDaemon: socket, hello: Hello(kind: .terminal, size: size))
+            let opened = try KeeperConnection.open(session: session, through: route, hello: Hello(kind: .terminal, size: size))
             connection = opened
             handle(try opened.takeBufferedMessages())
             guard !isClosed else {

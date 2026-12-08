@@ -20,9 +20,70 @@ public struct HavenInfo: Codable, Equatable, Sendable {
 public struct HavenSettings: Codable, Equatable, Sendable {
     // On: the Mac does not go to sleep by itself while a session works.
     public var keepsMacAwake: Bool
+    // On: the devices can reach Haven on the address of the home network.
+    public var listensOnHomeNetwork: Bool
+    // On: the devices can reach Haven on the address of a VPN app on the Mac.
+    public var listensOnVPN: Bool
 
-    public init(keepsMacAwake: Bool = true) {
+    public init(keepsMacAwake: Bool = true, listensOnHomeNetwork: Bool = false, listensOnVPN: Bool = false) {
         self.keepsMacAwake = keepsMacAwake
+        self.listensOnHomeNetwork = listensOnHomeNetwork
+        self.listensOnVPN = listensOnVPN
+    }
+
+    // A state file of an older version has no settings for the addresses. Haven then listens on
+    // no network until the user chooses one.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        keepsMacAwake = try values.decode(Bool.self, forKey: .keepsMacAwake)
+        listensOnHomeNetwork = try values.decodeIfPresent(Bool.self, forKey: .listensOnHomeNetwork) ?? false
+        listensOnVPN = try values.decodeIfPresent(Bool.self, forKey: .listensOnVPN) ?? false
+    }
+}
+
+// The kind of a device with Portal. Each kind has its own icon in a list of devices.
+public enum DeviceKind: String, Codable, Sendable {
+    case iPhone = "iphone"
+    case iPad = "ipad"
+    case mac
+}
+
+// A device that the user paired with a Haven. It can open the sessions of that Haven.
+public struct Device: Codable, Equatable, Sendable, Identifiable {
+    // The device itself gives the name. A longer name is cut.
+    public static let longestName = 64
+
+    public var id: UUID
+    public var name: String
+    public var kind: DeviceKind
+    public var isConnected: Bool
+    // The end of the last connection of the device. Nil when the device did not connect after the
+    // pairing.
+    public var lastSeen: Date?
+
+    public init(id: UUID, name: String, kind: DeviceKind, isConnected: Bool, lastSeen: Date? = nil) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.isConnected = isConnected
+        self.lastSeen = lastSeen
+    }
+}
+
+public enum AddressKind: String, Codable, Sendable {
+    // Wi-Fi or a cable.
+    case homeNetwork = "home_network"
+    case vpn
+}
+
+// One address on which Haven listens for the devices at this moment.
+public struct HavenAddress: Codable, Equatable, Sendable {
+    public var kind: AddressKind
+    public var address: NetworkAddress
+
+    public init(kind: AddressKind, address: NetworkAddress) {
+        self.kind = kind
+        self.address = address
     }
 }
 

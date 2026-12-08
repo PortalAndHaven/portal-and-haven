@@ -72,6 +72,15 @@ public enum HavenVariant: Sendable {
         havenName
     }
 
+    // The port on which Haven listens for the devices. The numbers spell "haven" on the keys of a
+    // phone. Haven Dev has its own port, because the two can run on one Mac.
+    public var devicePort: UInt16 {
+        switch self {
+        case .release: 42836
+        case .dev: 42837
+        }
+    }
+
     // The form of a link that opens a session in Portal.
     public var portalLinkScheme: String {
         switch self {

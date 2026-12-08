@@ -17,6 +17,7 @@ let package = Package(
         .library(name: "HavenKeeperTool", targets: ["HavenKeeperTool"]),
         .library(name: "HavenDaemon", targets: ["HavenDaemon"]),
         .library(name: "HavenLink", targets: ["HavenLink"]),
+        .library(name: "HavenNoise", targets: ["HavenNoise"]),
         .executable(name: "haven", targets: ["haven"]),
         .executable(name: "haven-keeper", targets: ["haven-keeper"]),
         .executable(name: "havend", targets: ["havend"]),
@@ -31,15 +32,17 @@ let package = Package(
         // pseudo-terminal is in C. The signal handlers are in C for the same reason.
         .target(name: "CHavenSystem"),
         .target(name: "HavenCore", dependencies: ["CHavenSystem"]),
+        // The handshake and the encryption of a connection over a network. It has no network code.
+        .target(name: "HavenNoise"),
         // The models that a client and the daemon share. Portal and the Haven app use them too.
         .target(name: "HavenLink", dependencies: ["HavenCore"]),
         // The messages of a keeper and of the daemon with their clients.
-        .target(name: "HavenWire", dependencies: ["HavenCore", "HavenLink"]),
+        .target(name: "HavenWire", dependencies: ["HavenCore", "HavenLink", "HavenNoise"]),
         // The copy of the screen that the keeper uses for a redraw.
         .target(name: "HavenScreen", dependencies: ["GhosttyVt", "HavenCore"]),
         .target(name: "HavenKeeper", dependencies: ["CHavenSystem", "HavenCore", "HavenWire", "HavenScreen"]),
         // The client does not use the terminal engine. The terminal of the user draws the session.
-        .target(name: "HavenClient", dependencies: ["CHavenSystem", "HavenCore", "HavenWire", "HavenLink"]),
+        .target(name: "HavenClient", dependencies: ["CHavenSystem", "HavenCore", "HavenWire", "HavenLink", "HavenNoise"]),
         // Each program is one line that calls its library. So a target of the Xcode project and a
         // build with `swift build` use the same code.
         .target(name: "HavenCommands", dependencies: [
@@ -57,16 +60,17 @@ let package = Package(
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
         ]),
         .executableTarget(name: "haven-keeper", dependencies: ["HavenKeeperTool"]),
-        .target(name: "HavenDaemon", dependencies: ["HavenCore", "HavenWire", "HavenClient", "HavenLink"]),
+        .target(name: "HavenDaemon", dependencies: ["CHavenSystem", "HavenCore", "HavenWire", "HavenClient", "HavenLink", "HavenNoise"]),
         .executableTarget(name: "havend", dependencies: ["HavenDaemon"]),
         // The places of the programs of this build and of a home folder for a test.
         .target(name: "HavenTestSupport", dependencies: ["HavenCore"], path: "Tests/HavenTestSupport"),
         .testTarget(name: "HavenCoreTests", dependencies: ["HavenCore"]),
+        .testTarget(name: "HavenNoiseTests", dependencies: ["HavenNoise"]),
         // These tests start real sessions, the daemon and the haven tool. So they need the three programs.
-        .testTarget(name: "HavenDaemonTests", dependencies: ["HavenDaemon", "HavenLink", "HavenCore", "HavenWire", "HavenClient", "HavenTestSupport", "haven", "haven-keeper", "havend"]),
-        .testTarget(name: "HavenWireTests", dependencies: ["HavenWire", "HavenLink", "HavenCore"]),
+        .testTarget(name: "HavenDaemonTests", dependencies: ["HavenDaemon", "HavenLink", "HavenCore", "HavenWire", "HavenClient", "HavenNoise", "HavenTestSupport", "haven", "haven-keeper", "havend"]),
+        .testTarget(name: "HavenWireTests", dependencies: ["HavenWire", "HavenLink", "HavenCore", "HavenNoise"]),
         .testTarget(name: "HavenScreenTests", dependencies: ["HavenScreen"]),
-        .testTarget(name: "HavenClientTests", dependencies: ["HavenClient", "HavenWire", "HavenLink", "HavenCore"]),
+        .testTarget(name: "HavenClientTests", dependencies: ["HavenClient", "HavenWire", "HavenLink", "HavenCore", "HavenNoise"]),
         // These tests start real sessions, so they need the two programs.
         .testTarget(name: "HavenKeeperTests", dependencies: ["HavenKeeper", "HavenClient", "HavenWire", "HavenCore", "HavenScreen", "HavenTestSupport", "haven", "haven-keeper"]),
     ]

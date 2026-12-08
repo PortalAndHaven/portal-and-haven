@@ -1,5 +1,7 @@
 import Darwin
+import Foundation
 import HavenCore
+import HavenNoise
 import HavenWire
 
 // One end of a connection of the daemon: the socket of a client, or the socket of a keeper behind
@@ -111,6 +113,8 @@ final class LinkClient {
     enum Stage {
         // Connected. The first message did not arrive yet.
         case greeting
+        // A new device sent its `hello`. It waits until the user confirms it at the Mac.
+        case waitingForConfirmation
         // The control connection, after `hello`.
         case control
         // A session connection, after `open session`. The daemon passes each byte on between the
@@ -118,14 +122,53 @@ final class LinkClient {
         case relay(Endpoint)
     }
 
+    enum Origin: Equatable {
+        // A program on the Mac with Haven, through the local socket.
+        case local
+        // A connection over the network. Its first message did not arrive yet, or it did not fit.
+        case stranger
+        // A device with the code of the pairing. The user did not confirm it yet.
+        case newDevice(NoisePublicKey)
+        // A paired device, with its id in the list of devices.
+        case device(UUID)
+    }
+
+    // The network side of a connection of a device.
+    struct Network {
+        let peer: NetworkAddress
+        // The address of Haven that the device connected to.
+        let address: NetworkAddress
+        var frames = NoiseFrameReader()
+        // Nil until the first message of the device got an answer.
+        var transport: NoiseTransport?
+        // True after the first encrypted message of the device that opens. Somebody can send the
+        // first message of the handshake of a device again. Only the message after it proves
+        // that the other side has the key of the device.
+        var hasProvedItsKey = false
+        // The device must send its first message of the handshake and its first message after it
+        // before this moment.
+        var greetingDeadline: ContinuousClock.Instant?
+    }
+
     let endpoint: Endpoint
     var decoder = LinkDecoder()
     var stage = Stage.greeting
+    var origin: Origin
+    var network: Network?
     var isWatching = false
-    var name = "a client"
+    var name: String
 
     init(descriptor: Int32) {
         endpoint = Endpoint(descriptor: descriptor)
+        origin = .local
+        name = "a client"
+    }
+
+    init(descriptor: Int32, peer: NetworkAddress, address: NetworkAddress, greetingDeadline: ContinuousClock.Instant) {
+        endpoint = Endpoint(descriptor: descriptor)
+        origin = .stranger
+        network = Network(peer: peer, address: address, greetingDeadline: greetingDeadline)
+        name = "a device at \(peer)"
     }
 
     var keeper: Endpoint? {
@@ -139,7 +182,40 @@ final class LinkClient {
         endpoint.isClosed && (keeper?.isClosed ?? true)
     }
 
+    var isLocal: Bool {
+        origin == .local
+    }
+
+    // The id of the paired device of this connection.
+    var device: UUID? {
+        guard case .device(let id) = origin else {
+            return nil
+        }
+        return id
+    }
+
+    // True after the first message that fits: `hello` or `open session`.
+    var hasGreeted: Bool {
+        if case .greeting = stage {
+            return false
+        }
+        return true
+    }
+
     func send(_ message: LinkMessage) {
-        endpoint.send(LinkFrame.encode(message))
+        send(LinkFrame.encode(message))
+    }
+
+    // Sends content to the client. On a network connection, the content is encrypted first.
+    // Before the handshake is done, nothing goes to the other side.
+    func send(_ content: [UInt8]) {
+        guard network != nil else {
+            endpoint.send(content)
+            return
+        }
+        guard endpoint.isOpen, let sealed = try? network?.transport?.seal(content) else {
+            return
+        }
+        endpoint.send(sealed)
     }
 }

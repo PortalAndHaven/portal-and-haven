@@ -3,6 +3,7 @@ import Foundation
 import HavenClient
 import HavenCore
 import HavenLink
+import HavenNoise
 import HavenWire
 
 enum EngineError: Error, Equatable, CustomStringConvertible {
@@ -343,6 +344,29 @@ final class HavenEngine {
 
     func changeSettings(to settings: HavenSettings) throws {
         try store.update { $0.settings = settings }
+    }
+
+    // MARK: - Devices
+
+    func addDevice(name: String, kind: DeviceKind, publicKey: NoisePublicKey, now: Date = .now) throws -> StoredDevice {
+        let replaced = store.state.device(withKey: publicKey)
+        let device = try store.update { $0.addDevice(name: name, kind: kind, publicKey: publicKey, at: now) }
+        if let replaced {
+            changed(.deviceRemoved(replaced.id))
+        }
+        changed(.deviceChanged(device.id))
+        return device
+    }
+
+    func removeDevice(_ id: UUID) throws {
+        try store.update { try $0.removeDevice(id) }
+        changed(.deviceRemoved(id))
+    }
+
+    // The last connection of the device closed. The time can wait for the next save.
+    func deviceLeft(_ id: UUID, now: Date = .now) throws {
+        try store.update(savingLater: true) { $0.deviceWasSeen(id, at: now) }
+        changed(.deviceChanged(id))
     }
 
     // True when the setting is on and a session works. A session of Claude Code and a program from

@@ -46,4 +46,9 @@ int haven_signal_watch(int signal_number);
 /// Makes the process ignore a signal. Returns 0 on success or an errno value.
 int haven_signal_ignore(int signal_number);
 
+/// Makes macOS give an error when this process cannot read an item of the keychain. Without this,
+/// macOS shows a question to the user. A program in the background must not do that.
+/// Returns 0 on success or a status of the Security framework. Only on macOS.
+int haven_keychain_never_asks(void);
+
 #endif

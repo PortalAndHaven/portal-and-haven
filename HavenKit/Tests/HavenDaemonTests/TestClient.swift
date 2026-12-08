@@ -3,6 +3,7 @@ import HavenTestSupport
 @testable import HavenClient
 @testable import HavenCore
 @testable import HavenLink
+@testable import HavenNoise
 @testable import HavenWire
 
 // A client of the daemon for a test. It keeps each message that it gets. So a test can look for a
@@ -14,6 +15,16 @@ final class TestClient {
 
     init(socket: URL, name: String) throws {
         connection = try DaemonConnection.open(socket: socket, hello: LinkHello(client: .portal, name: name))
+    }
+
+    // Portal on a paired device, over the network.
+    init(route: DeviceRoute, name: String, kind: DeviceKind = .iPhone) throws {
+        connection = try DaemonConnection.open(route: .device(route), hello: LinkHello(client: .portal, name: name, device: kind))
+    }
+
+    // Portal on a new device. It returns after the user confirmed the device at the Mac.
+    init(pairingWith invitation: PairingInvitation, key: NoisePrivateKey, name: String, kind: DeviceKind = .iPhone) throws {
+        connection = try DaemonConnection.pair(with: invitation, key: key, name: name, device: kind, timeout: 10_000)
     }
 
     var haven: HavenInfo { connection.haven }

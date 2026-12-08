@@ -65,7 +65,14 @@ public enum DaemonTool {
         )
         // The socket for the clients opens after the engine found the keepers. So the first
         // client gets each session that runs.
-        let server = try LinkServer(engine: engine, paths: paths, check: .ofThisProgram(), appearance: .standard(), log: report)
+        let check = ClientCheck.ofThisProgram()
+        let access = DeviceAccess(
+            keyStore: .standard(paths: paths, environment: environment, team: check.team),
+            fixedAddress: DeviceAccess.FixedAddress(environment[HavenVariable.listen]),
+            port: HavenVariant.current.devicePort,
+            log: report
+        )
+        let server = try LinkServer(engine: engine, paths: paths, check: check, appearance: .standard(), access: access, log: report)
         defer { server.stop() }
 
         let awake = AwakeHold()
@@ -85,6 +92,8 @@ public enum DaemonTool {
             }
             if clock.now >= nextAwakeCheck {
                 awake.set(engine.keepsTheMacAwake())
+                // An address of the Mac comes and goes, for example with a VPN.
+                server.listenForDevices()
                 nextAwakeCheck = clock.now + awakeCheckTime
             }
             if clock.now >= nextRefresh {

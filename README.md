@@ -77,6 +77,8 @@ Press `Ctrl+\` to leave a session. The session continues.
 
 [docs/keeper-design.md](docs/keeper-design.md) describes the design of the session keeper.
 [docs/haven-design.md](docs/haven-design.md) describes the design of Haven for phase 1.
+[docs/connection-design.md](docs/connection-design.md) describes the encrypted connection between
+a device and Haven for phase 2.
 
 ## Tests
 

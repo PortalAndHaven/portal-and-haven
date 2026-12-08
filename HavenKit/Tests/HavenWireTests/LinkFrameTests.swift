@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import HavenCore
 @testable import HavenLink
+@testable import HavenNoise
 @testable import HavenWire
 
 struct LinkFrameTests {
@@ -61,6 +62,38 @@ struct LinkFrameTests {
         .havenChanged(HavenInfo(id: UUID(), name: "Mac in the office")),
         .settings(LinkSettings(request: 15, settings: HavenSettings(keepsMacAwake: true))),
         .access(LinkAccess(request: 17, canOpenAllFiles: false)),
+        .hello(LinkHello(client: .portal, name: "iPhone", device: .iPhone)),
+        .changeSettings(ChangeSettings(request: 18, settings: HavenSettings(keepsMacAwake: true, listensOnHomeNetwork: true, listensOnVPN: true))),
+        .startPairing(StartPairing(request: 19)),
+        .confirmPairing(ConfirmPairing(request: 20, accepted: true)),
+        .cancelPairing(CancelPairing(request: 21)),
+        .removeDevice(RemoveDevice(request: 22, device: device.id)),
+        .welcome(LinkWelcome(haven: HavenInfo(id: UUID(), name: "MacBook"), addresses: addresses, port: 42836)),
+        .state(LinkState(projects: [project], sessions: [session], devices: [device])),
+        .removed(LinkRemoval(devices: [device.id])),
+        .done(LinkDone(request: 20, device: device.id)),
+        .pairing(LinkPairing(
+            request: 19,
+            invitation: PairingInvitation(
+                haven: HavenInfo(id: UUID(), name: "MacBook"),
+                key: NoisePrivateKey().publicKey,
+                addresses: addresses,
+                port: 42836,
+                code: Data(SecureLink.newCode()).base64EncodedString()
+            ),
+            expiresAt: Date(timeIntervalSince1970: 1_800_000_300)
+        )),
+        .pairingChanged(PairingChange(state: .waitsForDevice)),
+        .pairingChanged(PairingChange(state: .waitsForConfirmation, deviceName: "iPhone", deviceKind: .iPhone)),
+        .pairingChanged(PairingChange(state: .stopped)),
+        .deviceChanged(device),
+    ]
+
+    private static let device = Device(id: UUID(), name: "iPad", kind: .iPad, isConnected: false, lastSeen: Date(timeIntervalSince1970: 1_800_000_000))
+
+    private static let addresses = [
+        HavenAddress(kind: .homeNetwork, address: NetworkAddress("192.168.1.20")!),
+        HavenAddress(kind: .vpn, address: NetworkAddress("100.64.0.10")!),
     ]
 
     @Test(arguments: messages)

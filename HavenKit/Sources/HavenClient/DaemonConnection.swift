@@ -2,21 +2,25 @@ import Darwin
 import Foundation
 import HavenCore
 import HavenLink
+import HavenNoise
 import HavenWire
 
 // The control connection of a client to the daemon, after the greeting. Portal, the Haven app and
 // the haven tool use it. So it is public.
 public final class DaemonConnection {
     public let descriptor: Int32
-    public let haven: HavenInfo
+    // The first message of the daemon. For a device, it has the addresses of the Haven.
+    public let welcome: LinkWelcome
 
     private var decoder: LinkDecoder
 
-    private init(descriptor: Int32, haven: HavenInfo, decoder: LinkDecoder) {
+    private init(descriptor: Int32, welcome: LinkWelcome, decoder: LinkDecoder) {
         self.descriptor = descriptor
-        self.haven = haven
+        self.welcome = welcome
         self.decoder = decoder
     }
+
+    public var haven: HavenInfo { welcome.haven }
 
     deinit {
         Descriptor.close(descriptor)
@@ -28,14 +32,33 @@ public final class DaemonConnection {
     }
 
     public static func open(socket: URL = standardSocket, hello: LinkHello, timeout: Int32 = 2000) throws -> DaemonConnection {
-        let descriptor = try UnixSocket.connect(to: socket)
+        try open(route: .local(socket), hello: hello, timeout: timeout)
+    }
+
+    public static func open(route: HavenRoute, hello: LinkHello, timeout: Int32 = 2000) throws -> DaemonConnection {
+        try greet(try route.open(), hello: hello, timeout: timeout)
+    }
+
+    // The first connection of a new device, with what the QR code of Haven holds. Haven answers
+    // only after the user confirmed the device at the Mac. So this waits for that time. When the
+    // user does not confirm, it throws the reason of Haven. Each later connection uses
+    // `DeviceRoute(invitation:key:)` with the same key.
+    public static func pair(with invitation: PairingInvitation, key: NoisePrivateKey, name: String, device: DeviceKind, timeout: Int32 = 6 * 60 * 1000) throws -> DaemonConnection {
+        guard let code = invitation.codeBytes else {
+            throw DeviceRouteError.invitationNotValid
+        }
+        let descriptor = try SecurePipe.open(DeviceRoute(invitation: invitation, key: key), code: code)
+        return try greet(descriptor, hello: LinkHello(client: .portal, name: name, device: device), timeout: timeout)
+    }
+
+    private static func greet(_ descriptor: Int32, hello: LinkHello, timeout: Int32) throws -> DaemonConnection {
         do {
             try Descriptor.writeAll(descriptor, LinkFrame.encode(.hello(hello)))
 
             var decoder = LinkDecoder()
             switch try SocketReading.nextMessage(from: descriptor, &decoder, timeout: timeout) {
             case .welcome(let welcome):
-                return DaemonConnection(descriptor: descriptor, haven: welcome.haven, decoder: decoder)
+                return DaemonConnection(descriptor: descriptor, welcome: welcome, decoder: decoder)
             case .refused(let refusal):
                 throw ConnectionError.refused(refusal.reason)
             default:

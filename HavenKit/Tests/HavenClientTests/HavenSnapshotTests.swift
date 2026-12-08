@@ -58,6 +58,34 @@ struct HavenSnapshotTests {
         #expect(snapshot.sessions.map(\.id.rawValue) == ["aaaaaaaa", "bbbbbbbb"])
     }
 
+    @Test func theDevicesComeWithTheStateAndFollowEachChange() {
+        var snapshot = HavenSnapshot()
+        let phone = Device(id: UUID(), name: "iPhone", kind: .iPhone, isConnected: true)
+        let tablet = Device(id: UUID(), name: "iPad", kind: .iPad, isConnected: false)
+        var phoneThatLeft = phone
+        phoneThatLeft.isConnected = false
+        phoneThatLeft.lastSeen = now
+
+        snapshot.apply(.state(LinkState(projects: [home], sessions: [], devices: [phone])))
+        snapshot.apply(.deviceChanged(tablet))
+        snapshot.apply(.deviceChanged(phoneThatLeft))
+        let beforeTheRemoval = snapshot.devices
+        snapshot.apply(.removed(LinkRemoval(devices: [phone.id])))
+
+        #expect(beforeTheRemoval == [phoneThatLeft, tablet])
+        #expect(snapshot.devices == [tablet])
+    }
+
+    @Test func aDeviceGetsTheAddressesOfTheHavenWithTheWelcome() throws {
+        var snapshot = HavenSnapshot()
+        let addresses = [HavenAddress(kind: .homeNetwork, address: try #require(NetworkAddress("192.168.1.20")))]
+
+        snapshot.apply(.welcome(LinkWelcome(haven: HavenInfo(id: UUID(), name: "MacBook"), addresses: addresses, port: 42836)))
+
+        #expect(snapshot.addresses == addresses)
+        #expect(snapshot.port == 42836)
+    }
+
     @Test func theHavenComesWithTheWelcomeAndFollowsANewName() {
         var snapshot = HavenSnapshot()
         let haven = HavenInfo(id: UUID(), name: "MacBook")
