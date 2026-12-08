@@ -20,7 +20,7 @@ struct SessionDetail: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 0) {
             if !model.isConnected {
                 ConnectionBanner(havenName: model.havenName)
             }
@@ -37,7 +37,12 @@ struct SessionDetail: View {
                         onEnd: ended
                     )
                     .id(paneNumber)
-                    .padding(4)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
+                if !model.isConnected {
+                    Color.black.opacity(0.5)
+                        .allowsHitTesting(false)
                 }
                 if let streamProblem, !session.isEnded, model.isConnected {
                     StreamProblem(reason: streamProblem) {
@@ -64,8 +69,10 @@ struct SessionDetail: View {
 
             if session.isEnded {
                 EndedPanel(session: session, hasScreen: hasScreen)
+                    .padding(.top, 8)
             }
         }
+        .padding(.top, session.isEnded ? 8 : 0)
         .padding([.horizontal, .bottom], 8)
         .navigationTitle(session.displayName)
         .navigationSubtitle(model.projectName(of: session))
@@ -74,7 +81,7 @@ struct SessionDetail: View {
                 if !model.isConnected {
                     Text("Offline")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryLabel)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(Palette.neutralFill, in: Capsule())
@@ -141,14 +148,15 @@ private struct ConnectionBanner: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 12))
             Text("Portal lost the connection to \(havenName). It tries again every 2 seconds.")
+                .font(.system(size: 12, weight: .medium))
             Spacer()
         }
-        .font(.system(size: 12))
         .foregroundStyle(Palette.warningText)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(Palette.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        .background(Palette.warningFill, in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
@@ -193,10 +201,11 @@ private struct EndedPanel: View {
             Button("Close") {
                 model.close(session)
             }
+            .buttonStyle(PortalButtonStyle(kind: .neutral))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(session.stoppedUnexpectedly ? Palette.error.opacity(0.1) : Palette.neutralFill, in: RoundedRectangle(cornerRadius: 10))
+        .background(session.stoppedUnexpectedly ? Palette.redFill : Palette.neutralFill, in: RoundedRectangle(cornerRadius: 10))
     }
 }
 

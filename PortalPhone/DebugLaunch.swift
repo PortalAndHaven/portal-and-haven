@@ -11,7 +11,8 @@ import Foundation
 // --ask-link <link>       shows the question of a pairing link from outside Portal.
 // --tab <name>            starts at the tab sessions, havens or settings.
 // --screen <name>         opens one screen: session (the first session), new-session, haven
-//                         (the first Haven) or keys (the setting of the row of keys).
+//                         (the first Haven), text-size (the setting of the text size) or keys
+//                         (the setting of the row of keys).
 // --session-name <name>   with --screen session: opens the session with this name.
 // --turn <list>           turns the screen, for example landscape,portrait: the first turn after
 //                         8 seconds and each next turn 6 seconds later. The words hide and show

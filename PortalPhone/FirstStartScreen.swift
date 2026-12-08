@@ -38,11 +38,10 @@ struct FirstStartScreen: View {
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(Palette.accent)
                     .buttonStyle(.plain)
-                    .padding(.vertical, 6)
                 }
             }
             .padding(.horizontal, 24)
-            .padding(.vertical, 40)
+            .padding(.bottom, 40)
         }
         .background(Palette.listBackground)
     }

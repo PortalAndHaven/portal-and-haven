@@ -1,5 +1,6 @@
 import HavenClient
 import SwiftUI
+import UIKit
 
 // The parts that the screens of Portal for the iPhone share. The sizes come from the approved
 // designs.
@@ -34,14 +35,14 @@ struct GroupLabel: View {
     var body: some View {
         Text(text)
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Palette.secondaryLabel)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 struct GroupHint: View {
     let text: String
-    var color: Color = .secondary
+    var color: Color = Palette.secondaryLabel
 
     var body: some View {
         Text(text)
@@ -104,6 +105,8 @@ struct WarningBanner: View {
     let text: String
     var textSize: CGFloat = 14
     var radius: CGFloat = 14
+    var verticalPadding: CGFloat = 11
+    var horizontalPadding: CGFloat = 14
     // Nil for a banner without "Retry now".
     let retry: (() -> Void)?
 
@@ -124,8 +127,8 @@ struct WarningBanner: View {
                     .buttonStyle(.plain)
             }
         }
-        .padding(.vertical, 11)
-        .padding(.horizontal, 14)
+        .padding(.vertical, verticalPadding)
+        .padding(.horizontal, horizontalPadding)
         .background(Palette.warningFill, in: RoundedRectangle(cornerRadius: radius))
     }
 }
@@ -149,10 +152,11 @@ struct CenteredScroll<Content: View>: View {
 struct ValueRow<Trailing: View>: View {
     let label: String
     var height: CGFloat = 46
+    var gap: CGFloat = 8
     @ViewBuilder let trailing: Trailing
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: gap) {
             Text(label)
                 .font(.system(size: 16))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -160,6 +164,74 @@ struct ValueRow<Trailing: View>: View {
         }
         .padding(.horizontal, 16)
         .frame(minHeight: height)
+    }
+}
+
+// The stepper of the designs: a minus and a plus with a line between them.
+struct NumberStepper: View {
+    let name: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+
+    var body: some View {
+        HStack(spacing: 0) {
+            step(by: -1, symbol: "minus")
+            Rectangle()
+                .fill(Palette.separator)
+                .frame(width: 1, height: 18)
+            step(by: 1, symbol: "plus")
+        }
+        .background(Palette.neutralFill, in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement()
+        .accessibilityLabel(name)
+        .accessibilityValue("\(value)")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: change(by: 1)
+            case .decrement: change(by: -1)
+            @unknown default: break
+            }
+        }
+    }
+
+    private func step(by amount: Int, symbol: String) -> some View {
+        Button {
+            change(by: amount)
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .medium))
+                .frame(width: 44, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!range.contains(value + amount))
+    }
+
+    private func change(by amount: Int) {
+        guard range.contains(value + amount) else {
+            return
+        }
+        value += amount
+    }
+}
+
+// The colors of the designs that only Portal for the iPhone uses.
+enum PhonePalette {
+    // `$glass`: the fill of a round button that lies over other content.
+    static let glass = color(light: 0xFFFFFF, dark: 0x3A3742, alpha: 0.8)
+
+    // SwiftUI can ask a color for its value on a thread of its own. So this function and its
+    // closure belong to no actor, as in `Palette`.
+    private nonisolated static func color(light: UInt32, dark: UInt32, alpha: Double) -> Color {
+        Color(uiColor: UIColor { traits in
+            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(
+                red: CGFloat((hex >> 16) & 0xFF) / 255,
+                green: CGFloat((hex >> 8) & 0xFF) / 255,
+                blue: CGFloat(hex & 0xFF) / 255,
+                alpha: alpha
+            )
+        })
     }
 }
 

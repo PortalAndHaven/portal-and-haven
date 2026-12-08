@@ -63,11 +63,24 @@ enum NetworkNames {
 // must show it without smoothing. The picture is a bitmap for that reason: Core Image smooths
 // its own kind of picture when a view makes it larger.
 enum QRCode {
+    private static let squareColor = CIColor(red: 0x16 / 255, green: 0x14 / 255, blue: 0x1C / 255)
+
     static func image(of text: String) -> NSImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(text.utf8)
-        filter.correctionLevel = "M"
-        guard let output = filter.outputImage, let pixels = CIContext().createCGImage(output, from: output.extent) else {
+        let code = CIFilter.qrCodeGenerator()
+        code.message = Data(text.utf8)
+        code.correctionLevel = "M"
+
+        let colors = CIFilter.falseColor()
+        colors.inputImage = code.outputImage
+        colors.color0 = squareColor
+        colors.color1 = .white
+
+        // Without a color space the picture gets the colors of the display and not the sRGB color
+        // of the design.
+        guard
+            let output = colors.outputImage,
+            let pixels = CIContext().createCGImage(output, from: output.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        else {
             return nil
         }
         return NSImage(cgImage: pixels, size: output.extent.size)

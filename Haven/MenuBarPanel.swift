@@ -37,6 +37,7 @@ struct MenuBarPanel: View {
         .frame(width: 340)
         .background(Palette.windowBackground)
         .background(WindowReader(window: $window))
+        .designTextColors()
         .tint(Palette.primaryButton)
         .task {
             while !Task.isCancelled {

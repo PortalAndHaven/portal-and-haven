@@ -6,12 +6,50 @@ import SwiftUI
 struct AppIconImage: View {
     let size: CGFloat
 
+    private static let shape = NSApplication.shared.applicationIconImage.croppedToItsShape()
+
     var body: some View {
-        Image(nsImage: NSApplication.shared.applicationIconImage)
+        Image(nsImage: Self.shape)
             .resizable()
             .interpolation(.high)
             .frame(width: size, height: size)
             .accessibilityHidden(true)
+    }
+}
+
+extension NSImage {
+    // macOS draws an app icon with empty room and a shadow around its shape. The designs show the
+    // shape at the full size of the icon. So this gives the picture of the shape only.
+    func croppedToItsShape() -> NSImage {
+        let side = 512
+        let opaque: UInt8 = 200
+        guard let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ) else {
+            return self
+        }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+        NSGraphicsContext.restoreGraphicsState()
+
+        guard let data = bitmap.bitmapData else {
+            return self
+        }
+        var columns = side..<side
+        var rows = side..<side
+        for row in 0..<side {
+            for column in 0..<side where data[row * bitmap.bytesPerRow + column * 4 + 3] > opaque {
+                columns = columns.isEmpty ? column..<(column + 1) : min(columns.lowerBound, column)..<max(columns.upperBound, column + 1)
+                rows = rows.isEmpty ? row..<(row + 1) : rows.lowerBound..<(row + 1)
+            }
+        }
+        let shape = CGRect(x: columns.lowerBound, y: rows.lowerBound, width: columns.count, height: rows.count)
+        guard !columns.isEmpty, let cropped = bitmap.cgImage?.cropping(to: shape) else {
+            return self
+        }
+        return NSImage(cgImage: cropped, size: NSSize(width: cropped.width, height: cropped.height))
     }
 }
 
@@ -25,22 +63,48 @@ struct HavenButtonStyle: ButtonStyle {
         case destructive
     }
 
+    enum Size {
+        // The buttons of the first run.
+        case small
+        // The buttons of the panel and of the settings.
+        case medium
+        // The buttons at the bottom of a small window and of a sheet.
+        case large
+
+        var height: CGFloat {
+            switch self {
+            case .small: 22
+            case .medium: 24
+            case .large: 26
+            }
+        }
+
+        var sidePadding: CGFloat {
+            switch self {
+            case .small: 11
+            case .medium: 12
+            case .large: 14
+            }
+        }
+    }
+
     var kind = Kind.plain
+    var size = Size.medium
     var fillsTheWidth = false
-    // The buttons at the bottom of a small window and of a sheet are a little larger.
-    var isLarge = false
+    // The design gives "Add a device" with the plus sign a smaller padding than its size has.
+    var sidePadding: CGFloat?
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        let radius: CGFloat = isLarge ? 7 : 6
+        let radius: CGFloat = size == .large ? 7 : 6
 
         configuration.label
             .font(.system(size: 13, weight: weight))
             .foregroundStyle(textColor)
             .lineLimit(1)
-            .padding(.horizontal, isLarge ? 14 : 11)
+            .padding(.horizontal, sidePadding ?? size.sidePadding)
             .frame(maxWidth: fillsTheWidth ? .infinity : nil)
-            .frame(height: isLarge ? 26 : 24)
+            .frame(height: size.height)
             .background(fill, in: .rect(cornerRadius: radius))
             .overlay {
                 if kind == .plain || kind == .removal {
@@ -54,14 +118,14 @@ struct HavenButtonStyle: ButtonStyle {
     private var weight: Font.Weight {
         switch kind {
         case .plain, .removal: .regular
-        case .main: isLarge ? .semibold : .medium
+        case .main: size == .large ? .semibold : .medium
         case .destructive: .semibold
         }
     }
 
     private var textColor: Color {
         switch kind {
-        case .plain: .primary
+        case .plain: Palette.label
         case .removal: Palette.red
         case .main, .destructive: .white
         }
@@ -77,19 +141,21 @@ struct HavenButtonStyle: ButtonStyle {
 }
 
 extension ButtonStyle where Self == HavenButtonStyle {
-    static var haven: HavenButtonStyle { HavenButtonStyle() }
+    static var havenSmall: HavenButtonStyle { HavenButtonStyle(size: .small) }
+    static var havenSmallMain: HavenButtonStyle { HavenButtonStyle(kind: .main, size: .small) }
     static var havenMain: HavenButtonStyle { HavenButtonStyle(kind: .main) }
     static var havenWide: HavenButtonStyle { HavenButtonStyle(fillsTheWidth: true) }
     static var havenRemoval: HavenButtonStyle { HavenButtonStyle(kind: .removal) }
-    static var havenLarge: HavenButtonStyle { HavenButtonStyle(isLarge: true) }
-    static var havenLargeMain: HavenButtonStyle { HavenButtonStyle(kind: .main, isLarge: true) }
-    static var havenLargeDestructive: HavenButtonStyle { HavenButtonStyle(kind: .destructive, isLarge: true) }
+    static var havenLarge: HavenButtonStyle { HavenButtonStyle(size: .large) }
+    static var havenLargeMain: HavenButtonStyle { HavenButtonStyle(kind: .main, size: .large) }
+    static var havenLargeDestructive: HavenButtonStyle { HavenButtonStyle(kind: .destructive, size: .large) }
 }
 
 struct AddDeviceButton: View {
     @Environment(\.openWindow) private var openWindow
     var title = "Add a device"
     var showsPlus = true
+    var size = HavenButtonStyle.Size.medium
     var afterOpen: () -> Void = {}
 
     var body: some View {
@@ -106,7 +172,7 @@ struct AddDeviceButton: View {
                 Text(title)
             }
         }
-        .buttonStyle(.haven)
+        .buttonStyle(HavenButtonStyle(size: size, sidePadding: showsPlus ? 10 : nil))
     }
 }
 
@@ -170,6 +236,7 @@ struct NoticeBox<Trailing: View>: View {
                 .foregroundStyle(kind == .good ? Palette.greenText : Palette.warningText)
             Text(text)
                 .font(.system(size: 12))
+                .designLineHeight()
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             trailing
@@ -194,15 +261,16 @@ struct RowGroup<Content: View>: View {
         Group(subviews: content) { rows in
             VStack(spacing: 0) {
                 ForEach(rows.indices, id: \.self) { index in
-                    if index > 0 {
-                        Rectangle()
-                            .fill(Palette.boxBorder)
-                            .frame(height: 1)
-                    }
-
                     rows[index]
                         .padding(.horizontal, 12)
-                        .frame(minHeight: rowHeight)
+                        .frame(maxWidth: .infinity, minHeight: rowHeight)
+                        .overlay(alignment: .bottom) {
+                            if index < rows.count - 1 {
+                                Rectangle()
+                                    .fill(Palette.boxBorder)
+                                    .frame(height: 1)
+                            }
+                        }
                 }
             }
         }

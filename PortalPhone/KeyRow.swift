@@ -8,21 +8,31 @@ struct KeyRow: View {
     static let height: CGFloat = 50
     private static let gap: CGFloat = 6
     private static let narrowestKey: CGFloat = 35
-    private static let hideKeyInAScrollingRow: CGFloat = 37
 
     let keys: [RowKey]
     // The keys that stay on for the next key, such as ctrl.
     var active: Set<RowKey> = []
-    // The keys are dim and do nothing while the session has no connection.
+    // The row is dim while the session has no connection. Its keys then do nothing. Only the
+    // key that hides the keyboard still works.
     var isDim = false
     var press: (RowKey) -> Void = { _ in }
     var hide: () -> Void = {}
 
+    // The width of each key when the keys and the key that hides the keyboard share the row.
+    private static func sharedWidth(of keys: Int, in width: CGFloat) -> CGFloat {
+        let room = width - 2 * gap
+        return (room - gap * CGFloat(keys)) / CGFloat(keys + 1)
+    }
+
+    // False when the row must scroll, because a key would be too narrow.
+    static func fits(_ keys: Int, in width: CGFloat) -> Bool {
+        sharedWidth(of: keys, in: width) >= narrowestKey
+    }
+
     var body: some View {
         GeometryReader { area in
-            let room = area.size.width - 2 * Self.gap
-            let sharedWidth = (room - Self.gap * CGFloat(keys.count)) / CGFloat(keys.count + 1)
-            let fits = sharedWidth >= Self.narrowestKey
+            let sharedWidth = Self.sharedWidth(of: keys.count, in: area.size.width)
+            let fits = Self.fits(keys.count, in: area.size.width)
 
             HStack(spacing: Self.gap) {
                 if fits {
@@ -43,13 +53,14 @@ struct KeyRow: View {
                             .font(.system(size: 8, weight: .bold))
                     }
                 }
-                .frame(width: fits ? sharedWidth : Self.hideKeyInAScrollingRow)
+                .frame(width: fits ? sharedWidth : Self.narrowestKey)
                 .accessibilityLabel("Hide the keyboard")
             }
             .padding(Self.gap)
         }
         .frame(height: Self.height)
         .background(Palette.keyboardBackground)
+        .opacity(isDim ? 0.4 : 1)
     }
 
     private func caps(width: CGFloat) -> some View {
@@ -60,7 +71,6 @@ struct KeyRow: View {
             .frame(width: width)
             .accessibilityLabel(key.name)
         }
-        .opacity(isDim ? 0.4 : 1)
         .allowsHitTesting(!isDim)
     }
 }
@@ -74,7 +84,6 @@ struct KeyLabel: View {
             Text(label)
                 .font(.system(size: 13, weight: .medium, design: .monospaced))
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
         } else if let symbol = key.symbol {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .medium))
@@ -97,7 +106,7 @@ private struct KeyCap<Label: View>: View {
 
     var body: some View {
         label
-            .foregroundStyle(isActive ? Color.white : Color.primary)
+            .foregroundStyle(isActive ? Color.white : Palette.label)
             .frame(maxWidth: .infinity)
             .frame(height: 38)
             .background(isActive ? Palette.primaryButton : Palette.keyBackground, in: RoundedRectangle(cornerRadius: 8))

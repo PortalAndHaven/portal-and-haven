@@ -12,9 +12,11 @@ enum Palette {
     static let accent = color(light: 0x7A3CF0, dark: 0xB48CFF)
     static let primaryButton = color(light: 0x7A3CF0, dark: 0x7C4DEB)
     static let selectedRow = color(light: 0x7A3CF0, lightAlpha: 0.08, dark: 0xB48CFF, darkAlpha: 0.12)
-    static let idle = color(light: 0x9A98A0, dark: 0x9A98A0)
-    static let error = color(light: 0xF0443A, dark: 0xF0443A)
-    static let errorText = color(light: 0xC0291F, dark: 0xFF6B61)
+    // The three text colors of the designs: `$label`, `$secondary-label` and `$tertiary-label`.
+    static let label = color(light: 0x000000, lightAlpha: 0.85, dark: 0xFFFFFF, darkAlpha: 0.9)
+    static let secondaryLabel = color(light: 0x000000, lightAlpha: 0.55, dark: 0xFFFFFF, darkAlpha: 0.6)
+    static let tertiaryLabel = color(light: 0x000000, lightAlpha: 0.26, dark: 0xFFFFFF, darkAlpha: 0.3)
+    static let idle = color(light: 0x9A98A0, dark: 0x8E8C94)
     static let warning = color(light: 0xF59A0A, dark: 0xFFA51F)
     static let warningText = color(light: 0xA35F00, dark: 0xFFB54D)
     static let warningFill = color(light: 0xF59A0A, lightAlpha: 0.12, dark: 0xFFA51F, darkAlpha: 0.15)
@@ -58,6 +60,20 @@ enum Palette {
     }
 }
 
+extension View {
+    // The text of this view and of each view inside it gets the three text colors of the
+    // designs. `.primary`, `.secondary` and `.tertiary` then give these colors.
+    func designTextColors() -> some View {
+        foregroundStyle(Palette.label, Palette.secondaryLabel, Palette.tertiaryLabel)
+    }
+
+    // The line height of the designs for a text with more than one line: 1.35 times the text
+    // size. A line of 13 points is then 18 points high.
+    func designLineHeight(_ factor: Double = 1.35) -> some View {
+        lineHeight(.multiple(factor: factor))
+    }
+}
+
 #if canImport(AppKit)
 private typealias PlatformColor = NSColor
 #else
@@ -87,11 +103,11 @@ struct StateIcon: View {
         ZStack {
             if !session.isEnded {
                 Circle().fill(Palette.idle).frame(width: 14, height: 14)
-                Mark(lines: Mark.prompt).stroke(.white, style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
+                Mark(lines: Mark.prompt).stroke(.white, style: StrokeStyle(lineWidth: 1.44, lineCap: .round, lineJoin: .round))
                     .frame(width: 14, height: 14)
             } else if session.stoppedUnexpectedly {
-                Circle().fill(Palette.error).frame(width: 14, height: 14)
-                Mark(lines: Mark.cross).stroke(.white, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+                Circle().fill(Palette.red).frame(width: 14, height: 14)
+                Mark(lines: Mark.cross).stroke(.white, style: StrokeStyle(lineWidth: 1.62, lineCap: .round))
                     .frame(width: 14, height: 14)
             } else {
                 Circle().strokeBorder(Palette.idle, lineWidth: 1.5).frame(width: 12, height: 12)
@@ -140,16 +156,15 @@ struct StateBadge: View {
 
     var body: some View {
         if let label = Self.label(for: session) {
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
                 StateIcon(session: session)
                 Text(label)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(session.stoppedUnexpectedly ? Palette.errorText : .secondary)
+                    .foregroundStyle(session.stoppedUnexpectedly ? Palette.redText : Palette.secondaryLabel)
             }
-            .padding(.leading, 4)
-            .padding(.trailing, 10)
+            .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(session.stoppedUnexpectedly ? Palette.error.opacity(0.15) : Palette.neutralFill, in: Capsule())
+            .background(session.stoppedUnexpectedly ? Palette.redFill : Palette.neutralFill, in: Capsule())
         }
     }
 }

@@ -29,6 +29,8 @@ struct PairingSheet: View {
                 }
         }
         .tint(Palette.accent)
+        .designTextColors()
+        .presentationDragIndicator(.visible)
     }
 
     private var isDone: Bool {
@@ -88,7 +90,7 @@ struct PairingSheet: View {
         case .refused:
             Outcome(
                 symbol: "video.slash",
-                symbolColor: .secondary,
+                symbolColor: Palette.secondaryLabel,
                 fill: Palette.neutralFill,
                 title: "Allow Portal to use the camera",
                 text: "Portal uses the camera only to scan the QR code. Turn on Camera for Portal in Settings.",
@@ -215,9 +217,9 @@ private struct Waiting: View {
                         .multilineTextAlignment(.center)
                     Text("If iOS asks if Portal can find devices on your local network, choose Allow.")
                         .font(.system(size: 16))
+                        .designLineHeight()
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
-                        .lineSpacing(3)
                 }
             }
             .padding(.horizontal, 28)
@@ -247,9 +249,9 @@ private struct Confirm: View {
                         .multilineTextAlignment(.center)
                     Text("Haven now shows the name of this iPhone. Click Confirm on your Mac to finish.")
                         .font(.system(size: 16))
+                        .designLineHeight()
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
-                        .lineSpacing(3)
                 }
                 HStack(spacing: 8) {
                     ProgressView()
@@ -287,9 +289,9 @@ private struct Outcome: View {
                         .multilineTextAlignment(.center)
                     Text(text)
                         .font(.system(size: 16))
+                        .designLineHeight()
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
-                        .lineSpacing(3)
                 }
                 MainButton(title: button, action: action)
             }

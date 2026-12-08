@@ -107,6 +107,7 @@ struct FirstRunWindow: View {
         .padding(.top, -Self.titleBarHeight)
         .background(Palette.windowBackground)
         .background(WindowButtonPlacer(center: CGPoint(x: 28, y: 28)))
+        .designTextColors()
         .tint(Palette.primaryButton)
         .onAppear {
             NSApplication.shared.activate()
@@ -162,7 +163,7 @@ struct FirstRunWindow: View {
                 Button("Back") {
                     step = earlier
                 }
-                .buttonStyle(.haven)
+                .buttonStyle(.havenSmall)
             }
 
             Spacer()
@@ -178,7 +179,7 @@ struct FirstRunWindow: View {
             Button(step == .ready ? "Done" : "Continue") {
                 next()
             }
-            .buttonStyle(.havenMain)
+            .buttonStyle(.havenSmallMain)
             .keyboardShortcut(.defaultAction)
             .disabled(!canContinue)
         }
@@ -255,7 +256,7 @@ private struct StepList: View {
         } else {
             Text("\(item.rawValue)")
                 .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(item == step ? Color.white : Color.secondary)
+                .foregroundStyle(item == step ? Color.white : Palette.secondaryLabel)
                 .frame(width: 18, height: 18)
                 .background(item == step ? Palette.primaryButton : Palette.neutralFill, in: .circle)
         }
@@ -273,6 +274,7 @@ private struct StepHeader: View {
             Text(subtitle)
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
+                .designLineHeight()
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -324,6 +326,7 @@ private struct PermissionsStep: View {
             }
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
+            .designLineHeight()
             .fixedSize(horizontal: false, vertical: true)
         }
         .task {
@@ -343,12 +346,12 @@ private struct PermissionsStep: View {
             Button("Open Login Items") {
                 model.daemon.openLoginItemsSettings()
             }
-            .buttonStyle(.haven)
+            .buttonStyle(.havenSmall)
         } else {
             Button("Allow…") {
                 model.daemon.registerIfNeeded()
             }
-            .buttonStyle(.haven)
+            .buttonStyle(.havenSmall)
         }
     }
 
@@ -360,7 +363,7 @@ private struct PermissionsStep: View {
             Button("Allow…") {
                 model.openFileAccessSettings()
             }
-            .buttonStyle(.haven)
+            .buttonStyle(.havenSmall)
             .disabled(!model.daemon.isEnabled)
         }
     }
@@ -421,6 +424,7 @@ private struct ConnectionStep: View {
                                 Text(item.detail)
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
+                                    .designLineHeight()
                             }
                             Spacer(minLength: 0)
                         }
@@ -440,6 +444,7 @@ private struct ConnectionStep: View {
             }
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
+            .designLineHeight()
             .fixedSize(horizontal: false, vertical: true)
         }
         .onAppear {
@@ -476,7 +481,7 @@ private struct ConnectionStep: View {
         Button("Check again") {
             model.checkNetworks()
         }
-        .buttonStyle(.haven)
+        .buttonStyle(.havenSmall)
     }
 }
 
@@ -519,6 +524,7 @@ private struct DevicesStep: View {
                 Text("You can add more devices later. Click the Haven icon in the menu bar. Then choose Add a device.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+                    .designLineHeight()
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -536,7 +542,7 @@ private struct DevicesStep: View {
                 StepIcon(systemImage: "iphone")
                 Text("An iPhone or an iPad")
                 Spacer()
-                AddDeviceButton(title: "Add a device…", showsPlus: false)
+                AddDeviceButton(title: "Add a device…", showsPlus: false, size: .small)
             }
 
             HStack(spacing: 12) {
@@ -546,7 +552,7 @@ private struct DevicesStep: View {
                 Button(model.portalIsInstalled ? "Open Portal" : "Get Portal") {
                     model.portalIsInstalled ? model.openPortal() : model.openPortalPage()
                 }
-                .buttonStyle(.haven)
+                .buttonStyle(.havenSmall)
             }
         }
         .font(.system(size: 13))
@@ -563,6 +569,7 @@ private struct DevicesStep: View {
         }
         .font(.system(size: 11))
         .foregroundStyle(.secondary)
+        .designLineHeight()
         .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -595,7 +602,10 @@ private struct ReadyStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            StepHeader(title: "Haven is ready", subtitle: "Haven runs in the menu bar. Click the lighthouse icon to see your sessions.")
+            StepHeader(
+                title: "Haven is ready",
+                subtitle: "Haven runs in the menu bar. Click the lighthouse icon to see your sessions and your devices."
+            )
 
             RowGroup {
                 HStack {
@@ -615,6 +625,7 @@ private struct ReadyStep: View {
             Text("You can change these later in the settings of Haven.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
+                .designLineHeight()
 
             HStack(spacing: 10) {
                 Image(systemName: "checkmark.circle")
@@ -622,6 +633,7 @@ private struct ReadyStep: View {
                     .foregroundStyle(Palette.greenText)
                 Text("Haven made the project \"Home folder\". A session can start there now. You can add more projects in Portal.")
                     .font(.system(size: 12))
+                    .designLineHeight()
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }

@@ -30,8 +30,8 @@ struct NewSessionSheet: View {
         model.portals[haven]
     }
 
-    private var connectedHavens: [PairedHaven] {
-        model.havens.filter { model.portals[$0.id]?.isConnected == true }
+    private var chosenHavenName: String {
+        model.havens.first { $0.id == haven }?.name ?? ""
     }
 
     private var chosenProject: UUID? {
@@ -43,8 +43,8 @@ struct NewSessionSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    if connectedHavens.count > 1 {
-                        havenPicker
+                    if model.havens.count > 1 {
+                        havenField
                     }
                     step(1, "Template") {
                         TemplateOption(symbol: "apple.terminal", title: "Terminal", detail: "A plain shell · always available", isChosen: program == .terminal) {
@@ -72,7 +72,7 @@ struct NewSessionSheet: View {
                         }
                     }
                     if let failure {
-                        GroupHint(text: failure, color: Palette.errorText)
+                        GroupHint(text: failure, color: Palette.redText)
                             .padding(.horizontal, 4)
                     }
                 }
@@ -86,9 +86,12 @@ struct NewSessionSheet: View {
                     .disabled(chosenProject == nil || portal?.isConnected != true || isStarting)
                     .opacity(chosenProject == nil || portal?.isConnected != true ? 0.4 : 1)
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
+                    .padding(.top, 8)
+                    .padding(.bottom, 24)
                     .background(Palette.listBackground)
             }
+            // The design measures the room below the button from the bottom of the screen.
+            .ignoresSafeArea(.container, edges: .bottom)
             #if DEBUG
             .task {
                 if let template = DebugLaunch.templateToStart {
@@ -106,20 +109,62 @@ struct NewSessionSheet: View {
             }
         }
         .tint(Palette.accent)
+        .designTextColors()
+        .presentationDragIndicator(.visible)
     }
 
-    private var havenPicker: some View {
-        ListCard(radius: 12) {
-            ValueRow(label: "Haven") {
-                Picker("Haven", selection: $haven) {
-                    ForEach(connectedHavens) { option in
-                        Text(option.name).tag(option.id)
+    // The field "Haven" of the design. Its menu is the menu of iOS. A Haven without a connection
+    // is in the menu, but the user cannot choose it.
+    private var havenField: some View {
+        Menu {
+            ForEach(model.havens) { option in
+                let isReachable = model.portals[option.id]?.isConnected == true
+                Toggle(isOn: isChosen(option.id)) {
+                    Text(option.name)
+                    if !isReachable {
+                        Text("Not reachable")
                     }
                 }
-                .labelsHidden()
-                .tint(.secondary)
+                .disabled(!isReachable)
             }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "desktopcomputer")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Palette.secondaryLabel)
+                    .frame(width: 17, height: 17)
+                Text("Haven")
+                    .font(.system(size: 16))
+                    .foregroundStyle(Palette.label)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(chosenHavenName)
+                    .font(.system(size: 16))
+                    .foregroundStyle(Palette.secondaryLabel)
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Palette.tertiaryLabel)
+                    .frame(width: 14, height: 14)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 46)
+            .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Haven")
+        .accessibilityValue(chosenHavenName)
+    }
+
+    private func isChosen(_ option: UUID) -> Binding<Bool> {
+        Binding(
+            get: { haven == option },
+            set: { isOn in
+                if isOn {
+                    haven = option
+                }
+            }
+        )
     }
 
     private func step(_ number: Int, _ title: String, @ViewBuilder options: () -> some View) -> some View {

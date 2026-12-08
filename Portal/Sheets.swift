@@ -3,23 +3,71 @@ import HavenLink
 import HavenWire
 import SwiftUI
 
+// The three layouts of a sheet in the designs.
+private enum SheetLayout {
+    // "New session" and "Add project".
+    case form
+    case rename
+    // A question, such as "Remove ...?".
+    case question
+
+    static let extraGapAboveTheButtons: CGFloat = 6
+
+    var width: CGFloat {
+        self == .form ? 500 : 440
+    }
+
+    var gapBetweenParts: CGFloat {
+        switch self {
+        case .form: 14
+        case .rename: 12
+        case .question: 10
+        }
+    }
+
+    var gapBelowTitle: CGFloat {
+        switch self {
+        case .form: 2
+        case .rename: 3
+        case .question: 10
+        }
+    }
+
+    var subtitleSize: CGFloat {
+        self == .question ? 13 : 12
+    }
+
+    // Only the text of a question has the line height 1.35 in the designs.
+    var subtitleLineHeight: AttributedString.LineHeight? {
+        self == .question ? .multiple(factor: 1.35) : nil
+    }
+}
+
 // The frame of each sheet in the designs: a title, a line below it, the content and the buttons.
 private struct SheetFrame<Content: View, Buttons: View>: View {
     let title: String
+    let layout: SheetLayout
     var subtitle: String?
+    var subtitleSymbol: String?
     @ViewBuilder let content: Content
     @ViewBuilder let buttons: Buttons
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: layout.gapBetweenParts) {
+            VStack(alignment: .leading, spacing: layout.gapBelowTitle) {
                 Text(title)
                     .font(.system(size: 15, weight: .semibold))
                 if let subtitle {
-                    Text(subtitle)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 5) {
+                        if let subtitleSymbol {
+                            IconBox(subtitleSymbol, size: 12)
+                        }
+                        Text(subtitle)
+                            .font(.system(size: layout.subtitleSize))
+                            .lineHeight(layout.subtitleLineHeight)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .foregroundStyle(.secondary)
                 }
             }
             content
@@ -27,9 +75,11 @@ private struct SheetFrame<Content: View, Buttons: View>: View {
                 Spacer()
                 buttons
             }
+            .padding(.top, SheetLayout.extraGapAboveTheButtons)
         }
         .padding(20)
-        .frame(width: 480)
+        .frame(width: layout.width)
+        .designTextColors()
     }
 }
 
@@ -39,8 +89,7 @@ private struct CancelButton: View {
     var body: some View {
         Button("Cancel") { dismiss() }
             .keyboardShortcut(.cancelAction)
-            .controlSize(.large)
-            .tint(.primary)
+            .buttonStyle(PortalButtonStyle())
     }
 }
 
@@ -53,9 +102,7 @@ private struct MainButton: View {
     var body: some View {
         Button(title, action: action)
             .keyboardShortcut(.defaultAction)
-            .buttonStyle(.borderedProminent)
-            .tint(isDestructive ? Palette.error : Palette.primaryButton)
-            .controlSize(.large)
+            .buttonStyle(PortalButtonStyle(kind: isDestructive ? .destructive : .main))
             .disabled(isDisabled)
     }
 }
@@ -69,7 +116,7 @@ private struct Box<Content: View>: View {
             content
         }
         .padding(4)
-        .background(Palette.box, in: RoundedRectangle(cornerRadius: 8))
+        .background(Palette.groupBackground, in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.boxBorder))
     }
 }
@@ -114,26 +161,17 @@ struct NewSessionSheet: View {
     }
 
     var body: some View {
-        SheetFrame(title: "New session", subtitle: "Pick a template and a project. Then start.") {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Template")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Box {
-                    TemplateRow(program: .terminal, title: "Terminal", detail: "A plain shell · always available", symbol: "apple.terminal", selection: $program)
-                    TemplateRow(program: .claudeCode, title: "Claude Code", detail: "Starts empty · always available", symbol: "sparkle", selection: $program)
-                }
+        SheetFrame(title: "New session", layout: .form, subtitle: "Pick a template and a project. Then start.") {
+            Text("Template")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Box {
+                TemplateRow(program: .terminal, title: "Terminal", detail: "A plain shell · always available", symbol: "apple.terminal", selection: $program)
+                TemplateRow(program: .claudeCode, title: "Claude Code", detail: "Starts empty · always available", symbol: "sparkle", selection: $program)
             }
 
             LabeledRow(label: "Project") {
-                Picker("Project", selection: $project) {
-                    ForEach(model.snapshot.projects) { project in
-                        Label(project.name, systemImage: project.isHomeFolder ? "house" : "folder")
-                            .tag(UUID?.some(project.id))
-                    }
-                }
-                .labelsHidden()
-                .tint(.primary)
+                ProjectField(projects: model.snapshot.projects, selection: $project)
             }
         } buttons: {
             CancelButton()
@@ -159,30 +197,78 @@ private struct TemplateRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: symbol)
-                .font(.system(size: 11))
+            IconBox(symbol, size: 13)
                 .foregroundStyle(Palette.accent)
                 .frame(width: 22, height: 22)
-                .background(Palette.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
+                .background(Palette.selectedRow, in: RoundedRectangle(cornerRadius: 6))
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 13, weight: .medium))
             Text(detail)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
             Spacer()
             if selection == program {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 11, weight: .semibold))
+                IconBox("checkmark", size: 14, weight: .semibold)
                     .foregroundStyle(Palette.accent)
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
         .frame(height: 34)
         .background(selection == program ? Palette.selectedRow : .clear, in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
         .onTapGesture { selection = program }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+// The field with the chosen project. A click opens the menu of macOS with each project.
+private struct ProjectField: View {
+    let projects: [Project]
+    @Binding var selection: UUID?
+
+    private var chosen: Project? {
+        projects.first { $0.id == selection }
+    }
+
+    var body: some View {
+        Menu {
+            Picker("Project", selection: $selection) {
+                ForEach(projects) { project in
+                    Label(project.name, systemImage: Self.symbol(of: project))
+                        .tag(UUID?.some(project.id))
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 6) {
+                if let chosen {
+                    IconBox(Self.symbol(of: chosen), size: 13)
+                        .foregroundStyle(Palette.accent)
+                    Text(chosen.name)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Palette.label)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                IconBox("chevron.up.chevron.down", size: 12)
+                    .foregroundStyle(Palette.secondaryLabel)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background(Palette.controlBackground, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.controlBorder))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Project")
+    }
+
+    private static func symbol(of project: Project) -> String {
+        project.isHomeFolder ? "house" : "folder"
     }
 }
 
@@ -207,18 +293,19 @@ struct AddProjectSheet: View {
     }
 
     var body: some View {
-        SheetFrame(title: "Add project", subtitle: "Choose a folder on \(model.havenName). Then give the project a name.") {
+        SheetFrame(title: "Add project", layout: .form, subtitle: "Choose a folder on \(model.havenName). Then give the project a name.") {
             VStack(spacing: 0) {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     Button {
                         if let listing {
                             open(parent(of: listing.path))
                         }
                     } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 10, weight: .semibold))
+                        IconBox("chevron.left", size: 13, weight: .semibold)
+                            .foregroundStyle(Palette.secondaryLabel)
                             .frame(width: 22, height: 22)
-                            .background(Palette.neutralFill, in: RoundedRectangle(cornerRadius: 5))
+                            .background(Palette.controlBackground, in: RoundedRectangle(cornerRadius: 5))
+                            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.controlBorder))
                     }
                     .buttonStyle(.plain)
                     .disabled(listing?.path == "/")
@@ -229,9 +316,13 @@ struct AddProjectSheet: View {
                     }
                     Spacer()
                 }
-                .padding(8)
-
-                Divider()
+                .padding(.horizontal, 8)
+                .frame(height: 34)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(Palette.boxBorder)
+                        .frame(height: 1)
+                }
 
                 ScrollView {
                     VStack(spacing: 1) {
@@ -246,22 +337,23 @@ struct AddProjectSheet: View {
                                 .onTapGesture { choose(child) }
                             }
                         } else if let failure {
-                            Text(failure).foregroundStyle(Palette.errorText).padding()
+                            Text(failure)
+                                .foregroundStyle(Palette.redText)
+                                .padding()
                         } else {
                             ProgressView().padding()
                         }
                     }
                     .padding(4)
                 }
-                .frame(height: 200)
+                .frame(height: 162)
             }
-            .background(Palette.box, in: RoundedRectangle(cornerRadius: 8))
+            .background(Palette.groupBackground, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.boxBorder))
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 LabeledRow(label: "Name") {
-                    TextField("Name", text: $name)
-                        .labelsHidden()
+                    PortalTextField("Name", text: $name)
                         .onChange(of: name) { _, newName in
                             nameIsFromTheFolder = newName.isEmpty || newName == suggestedName
                         }
@@ -328,8 +420,7 @@ private struct FolderRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "folder")
-                .font(.system(size: 12))
+            IconBox("folder", size: 14)
                 .foregroundStyle(Palette.accent)
             Text(name)
                 .font(.system(size: 13, weight: isChosen ? .semibold : .regular))
@@ -337,19 +428,18 @@ private struct FolderRow: View {
             Spacer()
             if let projectName {
                 Text(projectName)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(Palette.neutralFill, in: RoundedRectangle(cornerRadius: 4))
             }
-            Image(systemName: "chevron.right")
-                .font(.system(size: 9, weight: .semibold))
+            IconBox("chevron.right", size: 12, weight: .semibold)
                 .foregroundStyle(.tertiary)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
         .frame(height: 30)
-        .background(isChosen ? Palette.neutralFill : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .background(isChosen ? Palette.selectedRow : .clear, in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
@@ -407,16 +497,9 @@ struct RenameProjectSheet: View {
     }
 
     var body: some View {
-        SheetFrame(title: "Rename project") {
-            Label(model.shortPath(of: project.folder), systemImage: "folder")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .padding(.top, -10)
-            VStack(alignment: .leading, spacing: 6) {
-                TextField("Name", text: $name)
-                    .labelsHidden()
-                Hint(text: "Portal shows this name on each device. The folder keeps its name.")
-            }
+        SheetFrame(title: "Rename project", layout: .rename, subtitle: model.shortPath(of: project.folder), subtitleSymbol: "folder") {
+            PortalTextField("Name", text: $name)
+            Hint(text: "Portal shows this name on each device. The folder keeps its name.")
         } buttons: {
             CancelButton()
             MainButton(title: "Rename", isDisabled: name.trimmingCharacters(in: .whitespaces).isEmpty) {
@@ -441,24 +524,18 @@ struct RenameSessionSheet: View {
     }
 
     var body: some View {
-        SheetFrame(title: "Rename session") {
-            TextField("Name", text: $name)
-                .labelsHidden()
+        SheetFrame(title: "Rename session", layout: .rename) {
+            PortalTextField("Name", text: $name)
                 .onChange(of: name) {
                     programCanChangeTheName = false
                 }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Toggle("Allow the session to change its name", isOn: $programCanChangeTheName)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .tint(Palette.primaryButton)
-                    Text("Allow the session to change its name")
-                }
-                Hint(text: "The session can set its own name. Turn this off to keep your own name.")
-                    .padding(.leading, 42)
+            HStack(spacing: 8) {
+                Toggle("Allow the session to change its name", isOn: $programCanChangeTheName)
+                    .toggleStyle(PortalSwitchStyle())
+                Text("Allow the session to change its name")
             }
+            Hint(text: "The session can set its own name. Turn this off to keep your own name.")
+                .padding(.leading, 34)
         } buttons: {
             CancelButton()
             MainButton(title: "Rename", isDisabled: !programCanChangeTheName && name.trimmingCharacters(in: .whitespaces).isEmpty) {
@@ -486,7 +563,7 @@ struct RemoveProjectSheet: View {
     }
 
     var body: some View {
-        SheetFrame(title: "Remove \(project.name)?", subtitle: message) {
+        SheetFrame(title: "Remove \(project.name)?", layout: .question, subtitle: message) {
             EmptyView()
         } buttons: {
             CancelButton()
@@ -506,18 +583,19 @@ struct EndActiveSessionsSheet: View {
     var body: some View {
         SheetFrame(
             title: sessions.count == 1 ? "1 session is still active" : "\(sessions.count) sessions are still active",
+            layout: .question,
             subtitle: "Haven ends these sessions now. A task that is not finished stops. The changes that the sessions made to the files stay in the folder."
         ) {
             Box {
                 ForEach(sessions) { session in
-                    HStack(spacing: 8) {
+                    HStack(spacing: 10) {
                         StateIcon(session: session)
                         Text(session.displayName)
-                            .font(.system(size: 13))
+                            .font(.system(size: 13, weight: .medium))
                         Spacer()
                     }
-                    .padding(.horizontal, 8)
-                    .frame(height: 28)
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
                 }
             }
         } buttons: {
@@ -538,6 +616,7 @@ struct EndSessionSheet: View {
     var body: some View {
         SheetFrame(
             title: "End \(session.displayName)?",
+            layout: .question,
             subtitle: "Haven ends this session now. A task that is not finished stops. The changes that the session made to the files stay in the folder."
         ) {
             EmptyView()

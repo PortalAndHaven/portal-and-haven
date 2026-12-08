@@ -55,6 +55,7 @@ struct AddDeviceWindow: View {
             .sharedBackgroundVisibility(.hidden)
         }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .designTextColors()
         .tint(Palette.primaryButton)
         .onAppear {
             NSApplication.shared.activate()
@@ -129,7 +130,7 @@ struct AddDeviceWindow: View {
 
     private func stopped(title: String, text: String) -> some View {
         StageBody(title: title, text: text) {
-            StageIcon(systemImage: "timer", color: .secondary, fill: Palette.neutralFill)
+            StageIcon(systemImage: "timer", color: Palette.secondaryLabel, fill: Palette.neutralFill)
         } buttons: {
             Button("Cancel", action: close)
                 .buttonStyle(.havenLarge)
@@ -181,6 +182,7 @@ private struct CodeStage: View {
                         .background(Palette.selectedRow, in: .circle)
                     Text(Self.steps[index])
                         .font(.system(size: 13))
+                        .designLineHeight()
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -282,6 +284,7 @@ private struct StageBody<Icon: View, Buttons: View>: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+                .designLineHeight()
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
         }
@@ -316,9 +319,21 @@ private struct StageIcon: View {
 private struct PortalIcon: View {
     let kind: DeviceKind
 
+    private static var shapes: [String: NSImage] = [:]
+
+    // The view draws itself more than one time. The shape of an icon is found one time.
+    private static func shape(ofTheIconAt path: String) -> NSImage {
+        if let known = shapes[path] {
+            return known
+        }
+        let shape = NSWorkspace.shared.icon(forFile: path).croppedToItsShape()
+        shapes[path] = shape
+        return shape
+    }
+
     var body: some View {
         if let portal = NSWorkspace.shared.urlForApplication(toOpen: PortalLink.probe()) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: portal.path(percentEncoded: false)))
+            Image(nsImage: Self.shape(ofTheIconAt: portal.path(percentEncoded: false)))
                 .resizable()
                 .interpolation(.high)
                 .frame(width: 48, height: 48)

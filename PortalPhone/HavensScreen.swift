@@ -5,8 +5,8 @@ import SwiftUI
 
 struct HavensScreen: View {
     @Environment(PhoneModel.self) private var model
+    @Binding var path: [UUID]
     let addHaven: () -> Void
-    @State private var path: [UUID] = []
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -160,7 +160,6 @@ struct HavenScreen: View {
                             .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 14))
                     }
                     .buttonStyle(.plain)
-                    .padding(.top, 10)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)

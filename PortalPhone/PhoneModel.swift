@@ -57,6 +57,7 @@ enum PairingFailure: Equatable {
 @Observable
 final class PhoneModel {
     private static let havensKey = "pairedHavens"
+    private static let collapsedHavensKey = "collapsedHavens"
     // Portal tries a connection to a Haven that is offline again after this time.
     static let retryDelay: TimeInterval = 30
     // The same time for the texts, as in "Portal tries again every 30 seconds."
@@ -71,6 +72,13 @@ final class PhoneModel {
     private(set) var havens: [PairedHaven]
     // Portal for each Haven that has its keys.
     private(set) var portals: [UUID: PortalModel] = [:]
+    // The Havens that show no projects in the list of sessions. The list has a header for each
+    // Haven only with more than one Haven. So one Haven alone always shows its projects.
+    var collapsedHavens: Set<UUID> {
+        didSet {
+            UserDefaults.standard.set(collapsedHavens.map(\.uuidString), forKey: Self.collapsedHavensKey)
+        }
+    }
     // Nil when no pairing runs and no result of a pairing shows.
     private(set) var pairing: PairingStep? {
         didSet {
@@ -89,6 +97,7 @@ final class PhoneModel {
     init() {
         let stored = UserDefaults.standard.data(forKey: Self.havensKey)
         havens = stored.flatMap { try? JSONDecoder().decode([PairedHaven].self, from: $0) } ?? []
+        collapsedHavens = Set((UserDefaults.standard.stringArray(forKey: Self.collapsedHavensKey) ?? []).compactMap(UUID.init))
         connectEachHaven()
     }
 
@@ -200,6 +209,7 @@ final class PhoneModel {
         portals.removeValue(forKey: haven)?.close(removingFromHaven: device)
         PortalModel.removeStoredState(scope: Self.scope(of: haven))
         havens.removeAll { $0.id == haven }
+        collapsedHavens.remove(haven)
         save()
     }
 

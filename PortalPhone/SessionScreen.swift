@@ -5,6 +5,7 @@ import SwiftUI
 import UIKit
 
 struct SessionScreen: View {
+    @Environment(PhoneModel.self) private var model
     @Environment(PhoneSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
     let portal: PortalModel
@@ -51,6 +52,8 @@ struct SessionScreen: View {
                     text: portal.refusal ?? "Portal lost the connection to \(portal.havenName). It tries again every \(PhoneModel.retrySeconds) seconds.",
                     textSize: 13,
                     radius: 0,
+                    verticalPadding: 10,
+                    horizontalPadding: 16,
                     retry: portal.retry
                 )
             }
@@ -81,11 +84,16 @@ struct SessionScreen: View {
                     StreamProblem(reason: streamProblem, openAgain: openAgain)
                 }
             }
-            .overlay(alignment: .bottomTrailing) {
+            .overlay {
                 if hasScreen, !controls.keyboardIsOpen, runs, portal.isConnected {
+                    // The design measures the place of the button from the bottom of the screen.
                     KeyboardButton {
                         controls.openKeyboard()
                     }
+                    .padding(.trailing, 16)
+                    .padding(.bottom, 42)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .ignoresSafeArea(.container, edges: .bottom)
                 }
             }
 
@@ -183,38 +191,50 @@ struct SessionScreen: View {
         Binding(get: { portal.problem != nil }, set: { if !$0 { portal.problem = nil } })
     }
 
+    // The bar of iOS draws this view. So the two texts name their colors themselves.
     private var title: some View {
-        VStack(spacing: 1) {
+        VStack(spacing: 2) {
             Text(session?.displayName ?? "Session")
                 .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Palette.label)
                 .lineLimit(1)
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 if portal.isOffline {
                     Image(systemName: "wifi.slash")
                         .font(.system(size: 10))
+                } else if let session {
+                    StateIcon(session: session)
                 }
                 Text(stateLine)
                     .font(.system(size: 12))
                     .lineLimit(1)
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Palette.secondaryLabel)
         }
     }
 
+    // With more than one Haven the line starts with the name of the Haven, as in the design.
+    // The icon in front of the line then shows the state.
     private var stateLine: String {
         guard let session else {
             return portal.havenName
         }
-        let state = portal.isOffline ? "Offline" : StateBadge.label(for: session) ?? session.programName
         let project = portal.projectName(of: session)
+        if model.havens.count > 1 {
+            return project.isEmpty ? portal.havenName : "\(portal.havenName) › \(project)"
+        }
+        let state = portal.isOffline ? "Offline" : StateBadge.label(for: session) ?? session.programName
         return project.isEmpty ? state : "\(project) · \(state)"
     }
 
+    // Without a connection the button stays at full strength. Only the items that need Haven
+    // are off.
     private var menu: some View {
         Menu {
             Button("Rename", systemImage: "pencil") {
                 showsRename = true
             }
+            .disabled(!portal.isConnected)
             Button("Reset text size", systemImage: "textformat.size") {
                 controls.useTextSizeOfTheSetting()
             }
@@ -223,10 +243,14 @@ struct SessionScreen: View {
             Button("End session", systemImage: "xmark.circle", role: .destructive) {
                 asksToEnd = true
             }
+            .disabled(!portal.isConnected)
         } label: {
+            // See the menu "More" of the list of sessions for the reason of these two colors.
             Label("Session", systemImage: "ellipsis")
+                .foregroundStyle(Color.primary)
         }
-        .disabled(session?.isEnded != false || !portal.isConnected)
+        .tint(.primary)
+        .disabled(session?.isEnded != false)
         .accessibilityLabel("Session")
     }
 
@@ -261,15 +285,18 @@ private struct KeyboardButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "keyboard")
-                .font(.system(size: 18, weight: .medium))
+                .resizable()
+                .scaledToFit()
+                .fontWeight(.medium)
+                .frame(width: 22, height: 22)
                 .foregroundStyle(.primary)
                 .frame(width: 48, height: 48)
-                .background(.regularMaterial, in: Circle())
+                .background(PhonePalette.glass, in: Circle())
+                .background(.ultraThinMaterial, in: Circle())
                 .overlay(Circle().strokeBorder(Palette.separator))
                 .shadow(color: .black.opacity(0.25), radius: 10, y: 6)
         }
         .buttonStyle(.plain)
-        .padding(16)
         .accessibilityLabel("Show the keyboard")
     }
 }
@@ -310,7 +337,7 @@ private struct EndedPanel: View {
         let program = session.programName
         let screen = hasScreen ? " The last screen stays visible." : ""
         if session.wasLost {
-            return "Haven did not see the end of \(program), for example because the Mac restarted.\(screen)"
+            return "Haven did not see the end of \(program), for example because the Mac restarted."
         }
         if let code = session.exitCode, session.endedWithError {
             return "\(program) stopped with exit code \(code).\(screen)"
@@ -394,7 +421,6 @@ struct RenameSessionSheet: View {
                             .padding(.vertical, 11)
                     }
                     GroupHint(text: "The session can set its own name. Turn this off to keep your own name.")
-                        .padding(.horizontal, 4)
                 }
                 .padding(16)
             }
@@ -418,6 +444,8 @@ struct RenameSessionSheet: View {
             }
         }
         .tint(Palette.accent)
-        .presentationDetents([.medium])
+        .designTextColors()
+        .presentationDetents([.height(380)])
+        .presentationDragIndicator(.visible)
     }
 }

@@ -4,7 +4,8 @@ import HavenLink
 import SwiftUI
 
 // The projects of Haven with their sessions, as in the approved designs. Phase 1 has no Overview,
-// no search, no groups and no sorting.
+// no search and no groups. The sort menu has no "Sort by name" yet. Haven gives the order of the
+// projects, so that item needs a request to Haven first.
 struct Sidebar: View {
     @Environment(PortalModel.self) private var model
 
@@ -20,14 +21,15 @@ struct Sidebar: View {
                         .foregroundStyle(.white)
                         .frame(width: 22, height: 22)
                         .background(Palette.primaryButton, in: Circle())
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LabelOnlyButtonStyle(offOpacity: 0.35))
                 .help("New session")
                 .accessibilityLabel("New session")
                 .disabled(!model.isConnected)
             }
             .padding(.horizontal, 10)
-            .padding(.bottom, 6)
+            .padding(.bottom, 11)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
@@ -44,9 +46,11 @@ struct Sidebar: View {
                         }
                         .contextMenu {
                             Button("New session…") { model.sheet = .newSession(project: project.id) }
+                            Divider()
                             Button("Rename…") { model.sheet = .renameProject(project) }
                             if !project.isHomeFolder {
-                                Button("Remove…") { model.sheet = .removeProject(project) }
+                                Divider()
+                                Button("Remove…", role: .destructive) { model.sheet = .removeProject(project) }
                             }
                         }
 
@@ -62,25 +66,57 @@ struct Sidebar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
             }
+            .opacity(model.isConnected ? 1 : 0.45)
 
             HStack {
                 Menu {
                     Button("Add project…") { model.sheet = .addProject }
                         .disabled(!model.isConnected)
                 } label: {
-                    Image(systemName: "plus")
+                    BottomBarMenuLabel(symbol: "plus")
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
                 .fixedSize()
-                .tint(.secondary)
+                .opacity(model.isConnected ? 1 : 0.45)
                 .help("Add project")
                 .accessibilityLabel("Add")
+
                 Spacer()
+
+                Menu {
+                    Button("Collapse all") { model.collapsedProjects = Set(model.snapshot.projects.map(\.id)) }
+                    Button("Expand all") { model.collapsedProjects = [] }
+                } label: {
+                    BottomBarMenuLabel(symbol: "arrow.up.arrow.down")
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Sort")
+                .accessibilityLabel("Sort")
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
         }
         .toolbar(removing: .sidebarToggle)
+    }
+}
+
+private struct BottomBarMenuLabel: View {
+    let symbol: String
+
+    var body: some View {
+        HStack(spacing: 2) {
+            IconBox(symbol, size: 15)
+            IconBox("chevron.down", size: 10)
+        }
+        .foregroundStyle(Palette.secondaryLabel)
+        .padding(.horizontal, 6)
+        .frame(height: 28)
+        .contentShape(RoundedRectangle(cornerRadius: 6))
     }
 }
 
@@ -99,11 +135,11 @@ private struct ProjectRow: View {
                 .font(.system(size: 13, weight: .semibold))
                 .lineLimit(1)
             Spacer()
-            Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                .font(.system(size: 9, weight: .semibold))
+            IconBox(isCollapsed ? "chevron.right" : "chevron.down", size: 12, weight: .semibold)
                 .foregroundStyle(.tertiary)
         }
-        .padding(.horizontal, 6)
+        .padding(.leading, 6)
+        .padding(.trailing, 8)
         .frame(height: 28)
         .contentShape(Rectangle())
         .onTapGesture(perform: toggle)
@@ -125,7 +161,7 @@ private struct SessionRow: View {
             Spacer()
         }
         .padding(.leading, 26)
-        .padding(.trailing, 6)
+        .padding(.trailing, 8)
         .frame(height: 28)
         .background(isSelected ? Palette.selectedRow : .clear, in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
@@ -145,7 +181,8 @@ struct SessionMenuItems: View {
         if session.isEnded {
             Button("Close") { model.close(session) }
         } else {
-            Button("End session…") { model.sheet = .endSession(session) }
+            Divider()
+            Button("End session…", role: .destructive) { model.sheet = .endSession(session) }
         }
     }
 }

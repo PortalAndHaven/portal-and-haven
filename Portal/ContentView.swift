@@ -4,11 +4,12 @@ import SwiftUI
 
 struct ContentView: View {
     @Environment(PortalModel.self) private var model
+    @State private var columnVisibility = NavigationSplitViewVisibility.all
 
     var body: some View {
         @Bindable var model = model
 
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             Sidebar()
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 360)
         } detail: {
@@ -17,6 +18,28 @@ struct ContentView: View {
                     .id(session.id)
             } else {
                 EmptyDetail()
+            }
+        }
+        .designTextColors()
+        .containerBackground(Palette.windowBackground, for: .window)
+        .toolbar {
+            // `Sidebar` removes the sidebar button of macOS. So this button shows a hidden sidebar
+            // again.
+            if columnVisibility == .detailOnly {
+                ToolbarItem(placement: .navigation) {
+                    Button {
+                        columnVisibility = .all
+                    } label: {
+                        IconBox("sidebar.left", size: 16)
+                            .foregroundStyle(Palette.secondaryLabel)
+                            .frame(width: 28, height: 26)
+                            .contentShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show sidebar")
+                    .accessibilityLabel("Show sidebar")
+                }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
         .sheet(item: $model.sheet) { sheet in

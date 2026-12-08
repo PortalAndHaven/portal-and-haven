@@ -4,6 +4,7 @@ import SwiftUI
 // the next step. The notifications come in phase 3.
 struct SettingsScreen: View {
     private enum Screen: Hashable {
+        case textSize
         case keys
     }
 
@@ -11,36 +12,15 @@ struct SettingsScreen: View {
     @State private var path: [Screen] = []
 
     var body: some View {
-        @Bindable var settings = settings
-
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 14) {
                     GroupLabel(text: "THIS IPHONE")
                     ListCard {
-                        ValueRow(label: "Text size", height: 50) {
-                            Text("\(settings.textSize) pt")
-                                .font(.system(size: 16))
-                                .foregroundStyle(.secondary)
-                            Stepper("Text size", value: $settings.textSize, in: PhoneSettings.textSizes)
-                                .labelsHidden()
-                        }
+                        row("Text size", value: "\(settings.textSize) pt", opens: .textSize)
                         RowSeparator()
-                        NavigationLink(value: Screen.keys) {
-                            ValueRow(label: "Keys above the keyboard") {
-                                Text("\(settings.keys.count) \(settings.keys.count == 1 ? "key" : "keys")")
-                                    .font(.system(size: 16))
-                                    .foregroundStyle(.secondary)
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                        row("Keys above the keyboard", value: "\(settings.keys.count) \(settings.keys.count == 1 ? "key" : "keys")", opens: .keys)
                     }
-                    GroupHint(text: "A pinch in a session changes the text size for a moment. These settings apply to this iPhone only.")
-                        .padding(.horizontal, 4)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -48,22 +28,81 @@ struct SettingsScreen: View {
             }
             .background(Palette.listBackground)
             .navigationTitle("Settings")
-            .navigationDestination(for: Screen.self) { _ in
-                KeyRowSettingsScreen()
+            .navigationDestination(for: Screen.self) { screen in
+                switch screen {
+                case .textSize: TextSizeSettingsScreen()
+                case .keys: KeyRowSettingsScreen()
+                }
             }
             #if DEBUG
             .task {
-                if DebugLaunch.screen == "keys" {
-                    path = [.keys]
+                switch DebugLaunch.screen {
+                case "text-size": path = [.textSize]
+                case "keys": path = [.keys]
+                default: break
                 }
             }
             #endif
         }
     }
+
+    private func row(_ label: String, value: String, opens screen: Screen) -> some View {
+        NavigationLink(value: screen) {
+            ValueRow(label: label) {
+                Text(value)
+                    .font(.system(size: 16))
+                    .foregroundStyle(.secondary)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// The screen of the row "Text size". The design has this group on the screen "Colors and font".
+// The other groups of that screen come in a later phase.
+struct TextSizeSettingsScreen: View {
+    @Environment(PhoneSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+
+        ScrollView {
+            VStack(spacing: 14) {
+                GroupLabel(text: "TEXT SIZE")
+                ListCard {
+                    ValueRow(label: "Text size", height: 50, gap: 12) {
+                        Text("\(settings.textSize) pt")
+                            .font(.system(size: 16))
+                            .foregroundStyle(.secondary)
+                        NumberStepper(name: "Text size", value: $settings.textSize, range: PhoneSettings.textSizes)
+                    }
+                }
+                GroupHint(text: "This setting applies to this iPhone only.")
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .background(Palette.listBackground)
+        .navigationTitle("Text size")
+    }
 }
 
 struct KeyRowSettingsScreen: View {
     @Environment(PhoneSettings.self) private var settings
+    // Nil until the screen knows the width of the preview.
+    @State private var previewWidth: CGFloat?
+
+    private var rowScrolls: Bool {
+        guard let previewWidth else {
+            return false
+        }
+        return !KeyRow.fits(settings.keys.count, in: previewWidth)
+    }
 
     var body: some View {
         @Bindable var settings = settings
@@ -74,8 +113,17 @@ struct KeyRowSettingsScreen: View {
                 KeyRow(keys: settings.keys)
                     .allowsHitTesting(false)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .onGeometryChange(for: CGFloat.self) { preview in
+                        preview.size.width
+                    } action: { width in
+                        previewWidth = width
+                    }
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
+            } footer: {
+                if rowScrolls {
+                    GroupHint(text: "The keys do not all fit, so the row scrolls.")
+                }
             }
 
             Section {
@@ -87,7 +135,11 @@ struct KeyRowSettingsScreen: View {
             } header: {
                 GroupLabel(text: "KEYS IN THE ROW")
             } footer: {
-                GroupHint(text: "Drag a key to change the order. The keys share the width of the row. When they do not all fit, the row scrolls.")
+                GroupHint(
+                    text: rowScrolls
+                        ? "Drag a key to change the order."
+                        : "Drag a key to change the order. The keys share the width of the row."
+                )
             }
 
             if !more.isEmpty {
@@ -136,6 +188,8 @@ private struct KeyLine: View {
                 .font(.system(size: 16))
             Spacer()
         }
+        // The row is in a list of iOS. So it names its text color itself.
+        .foregroundStyle(Palette.label)
         .contentShape(Rectangle())
     }
 }

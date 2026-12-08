@@ -16,7 +16,12 @@ struct NewSessionRequest: Identifiable {
 }
 
 struct SessionsScreen: View {
+    static let paddingAtTheTop: CGFloat = 8
+    static let paddingAtTheBottom: CGFloat = 24
+
     @Environment(PhoneModel.self) private var model
+    // Opens the screen of a Haven in the tab Havens.
+    let showDetails: (UUID) -> Void
     @State private var path: [SessionRoute] = []
     @State private var newSession: NewSessionRequest?
 
@@ -24,6 +29,11 @@ struct SessionsScreen: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
+                    ForEach(havensWithABanner) { haven in
+                        if let portal = model.portals[haven.id] {
+                            WarningBanner(text: portal.offlineText(for: haven.name), retry: portal.retry)
+                        }
+                    }
                     ForEach(model.havens) { haven in
                         if let portal = model.portals[haven.id] {
                             HavenSection(
@@ -31,14 +41,15 @@ struct SessionsScreen: View {
                                 portal: portal,
                                 showsHeader: model.havens.count > 1,
                                 open: { path.append(SessionRoute(haven: haven.id, session: $0)) },
-                                newSession: { newSession = NewSessionRequest(haven: haven.id, project: $0) }
+                                newSession: { newSession = NewSessionRequest(haven: haven.id, project: $0) },
+                                showDetails: { showDetails(haven.id) }
                             )
                         }
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
+                .padding(.top, Self.paddingAtTheTop)
+                .padding(.bottom, Self.paddingAtTheBottom)
             }
             .background(Palette.listBackground)
             .refreshable {
@@ -51,7 +62,11 @@ struct SessionsScreen: View {
                         Button("Collapse all", systemImage: "chevron.down.2") { collapse(true) }
                         Button("Expand all", systemImage: "chevron.up.chevron.down") { collapse(false) }
                     } label: {
+                        // A menu in the bar does not show its label with the text colors of the
+                        // design: the dots are white on the white button. So the label and its
+                        // tint keep the colors of iOS.
                         Label("More", systemImage: "ellipsis")
+                            .foregroundStyle(Color.primary)
                     }
                     .tint(.primary)
                 }
@@ -120,79 +135,139 @@ struct SessionsScreen: View {
         }?.id
     }
 
+    // The banner of a Haven that is offline is above the list, also with more than one Haven.
+    // The reason of a Haven that refuses this iPhone does not name the Haven. So that banner
+    // shows only when Portal has one Haven.
+    private var havensWithABanner: [PairedHaven] {
+        model.havens.filter { haven in
+            guard let portal = model.portals[haven.id], portal.isOffline else {
+                return false
+            }
+            return model.havens.count == 1 || portal.refusal == nil
+        }
+    }
+
+    // "Expand all" opens each Haven too. Without that, the projects of a collapsed Haven stay
+    // out of view.
     private func collapse(_ collapsed: Bool) {
         for portal in model.portals.values {
             portal.collapsedProjects = collapsed ? Set(portal.snapshot.projects.map(\.id)) : []
+        }
+        if !collapsed {
+            model.collapsedHavens = []
         }
     }
 }
 
 // The projects of one Haven. With more than one Haven, each Haven has a header.
 private struct HavenSection: View {
+    @Environment(PhoneModel.self) private var model
     let haven: PairedHaven
     let portal: PortalModel
     let showsHeader: Bool
     let open: (SessionID) -> Void
     let newSession: (UUID?) -> Void
+    let showDetails: () -> Void
+
+    private var isCollapsed: Bool {
+        showsHeader && model.collapsedHavens.contains(haven.id)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             if showsHeader {
                 header
-            } else if portal.isOffline {
-                WarningBanner(text: portal.offlineText(for: haven.name), retry: portal.retry)
             }
-
-            if !portal.snapshot.isLoaded {
-                if portal.isConnecting {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text("Portal connects to \(haven.name).")
-                            .font(.system(size: 15))
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
-                }
-            } else if portal.snapshot.projects.isEmpty {
-                NoProjects(haven: haven.name)
-            } else {
-                VStack(alignment: .leading, spacing: 24) {
-                    ForEach(portal.snapshot.projects) { project in
-                        ProjectSection(portal: portal, project: project, open: open, newSession: { newSession(project.id) })
-                    }
-                }
-                .opacity(portal.isConnected ? 1 : 0.45)
-                .disabled(!portal.isConnected)
+            if !isCollapsed {
+                content
             }
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "desktopcomputer")
-                .font(.system(size: 18))
-                .foregroundStyle(.secondary)
-            Text(haven.name)
-                .font(.system(size: 22, weight: .bold))
-            if portal.isConnected {
-                Circle()
-                    .fill(Palette.green)
-                    .frame(width: 8, height: 8)
-            } else if portal.isOffline {
-                Image(systemName: "wifi.slash")
-                    .font(.system(size: 14))
-                    .foregroundStyle(Palette.warning)
-                Text("Offline")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Palette.warningText)
-            } else {
-                ProgressView()
-                    .controlSize(.small)
+    @ViewBuilder private var content: some View {
+        if !portal.snapshot.isLoaded {
+            if portal.isConnecting {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Portal connects to \(haven.name).")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
             }
-            Spacer()
+        } else if portal.snapshot.projects.isEmpty {
+            if showsHeader {
+                Text("No projects")
+                    .font(.system(size: 16))
+                    .foregroundStyle(.tertiary)
+                    .padding(.horizontal, 4)
+            } else {
+                NoProjects(haven: haven.name)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: showsHeader ? 18 : 24) {
+                ForEach(portal.snapshot.projects) { project in
+                    ProjectSection(portal: portal, project: project, open: open, newSession: { newSession(project.id) })
+                }
+            }
+            .opacity(portal.isConnected ? 1 : 0.45)
+            .disabled(!portal.isConnected)
         }
-        .padding(.leading, 2)
+    }
+
+    private var header: some View {
+        Button(action: toggle) {
+            HStack(spacing: 8) {
+                Image(systemName: "desktopcomputer")
+                    .font(.system(size: 18))
+                    .foregroundStyle(.secondary)
+                Text(haven.name)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(.primary)
+                if portal.isConnected {
+                    Circle()
+                        .fill(Palette.green)
+                        .frame(width: 8, height: 8)
+                } else if portal.isOffline {
+                    Image(systemName: "wifi.slash")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Palette.warning)
+                    Text("Offline")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Palette.warningText)
+                } else {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                Spacer()
+                Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 18, height: 18)
+            }
+            .padding(.leading, 2)
+            .padding(.trailing, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("New session", systemImage: "plus") {
+                newSession(nil)
+            }
+            .disabled(!portal.isConnected || portal.snapshot.projects.isEmpty)
+            Divider()
+            Button("Show details", systemImage: "info.circle", action: showDetails)
+        }
+        .accessibilityHint(isCollapsed ? "Shows the projects" : "Hides the projects")
+    }
+
+    private func toggle() {
+        if model.collapsedHavens.contains(haven.id) {
+            model.collapsedHavens.remove(haven.id)
+        } else {
+            model.collapsedHavens.insert(haven.id)
+        }
     }
 }
 
@@ -309,22 +384,31 @@ private struct NoProjects: View {
     let haven: String
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "folder")
-                .font(.system(size: 28))
-                .foregroundStyle(Palette.accent)
-                .frame(width: 72, height: 72)
-                .background(Palette.selectedRow, in: Circle())
-            Text("No projects")
-                .font(.system(size: 22, weight: .bold))
-            Text("A session needs a project folder. Add a folder on \(haven) as a project, in Portal on that Mac.")
-                .font(.system(size: 16))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .lineSpacing(3)
+        HStack(spacing: 0) {
+            // As high as the free area of the list. So the block is in the center of that area.
+            // The list scrolls when the block does not fit.
+            Color.clear
+                .frame(width: 0)
+                .containerRelativeFrame(.vertical) { height, _ in
+                    max(height - SessionsScreen.paddingAtTheTop - SessionsScreen.paddingAtTheBottom, 0)
+                }
+            VStack(spacing: 12) {
+                Image(systemName: "folder")
+                    .font(.system(size: 28))
+                    .foregroundStyle(Palette.accent)
+                    .frame(width: 72, height: 72)
+                    .background(Palette.selectedRow, in: Circle())
+                Text("No projects")
+                    .font(.system(size: 22, weight: .bold))
+                Text("A session needs a project folder. Add a folder on \(haven) as a project, in Portal on that Mac.")
+                    .font(.system(size: 16))
+                    .designLineHeight(1.3)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: 300)
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 150)
         }
-        .frame(maxWidth: 300)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 60)
     }
 }

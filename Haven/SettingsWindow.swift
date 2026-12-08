@@ -16,6 +16,7 @@ struct SettingsWindow: View {
         }
         .frame(width: 620)
         .background(Palette.windowBackground)
+        .designTextColors()
         .tint(Palette.primaryButton)
         .alert("Haven could not do this", isPresented: hasProblem) {
             Button("OK") {}
@@ -149,6 +150,7 @@ private struct AddressSwitch: View {
                 Text("Haven cannot listen on this address. A different program can have its port.")
                     .font(.system(size: 11))
                     .foregroundStyle(Palette.warningText)
+                    .designLineHeight()
             }
         }
         .disabled(model.settings == nil || !model.isConnected)
@@ -172,6 +174,7 @@ private struct DeviceSettings: View {
                 Text("These devices can open the sessions on this Mac.")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
+                    .designLineHeight()
                     .frame(maxWidth: .infinity, alignment: .leading)
                 AddDeviceButton()
                     .disabled(!model.isConnected)
@@ -235,6 +238,7 @@ private struct DeviceSettings: View {
             Text("Click Add a device to pair an iPhone or an iPad.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
+                .designLineHeight()
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
@@ -255,6 +259,7 @@ private struct RemoveDeviceSheet: View {
             Text("After you remove \(device.name), it cannot open the sessions on this Mac. To add \(device.name) again, click Add a device.")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
+                .designLineHeight()
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 8) {
@@ -276,6 +281,7 @@ private struct RemoveDeviceSheet: View {
         .padding(20)
         .frame(width: 440)
         .background(Palette.windowBackground)
+        .designTextColors()
     }
 }
 
@@ -325,6 +331,7 @@ private struct FieldHint: View {
         Text(text)
             .font(.system(size: 11))
             .foregroundStyle(color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
+            .designLineHeight()
             .fixedSize(horizontal: false, vertical: true)
     }
 }

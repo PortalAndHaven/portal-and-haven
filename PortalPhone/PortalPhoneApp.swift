@@ -41,6 +41,8 @@ struct RootView: View {
     @Environment(PhoneModel.self) private var model
     @State private var showsPairing = false
     @State private var tab = AppTab.sessions
+    // The Haven that the tab Havens shows. The menu of a Haven in the list of sessions sets it.
+    @State private var shownHavens: [UUID] = []
 
     var body: some View {
         Group {
@@ -48,18 +50,28 @@ struct RootView: View {
                 FirstStartScreen {
                     showsPairing = true
                 }
+                .designTextColors()
             } else {
+                // Each tab sets the text colors of the design for its own content. On the
+                // `TabView` they also change the icons of the tab bar: an icon is then black in
+                // the dark look.
                 TabView(selection: $tab) {
                     Tab("Sessions", systemImage: "apple.terminal", value: AppTab.sessions) {
-                        SessionsScreen()
+                        SessionsScreen { haven in
+                            shownHavens = [haven]
+                            tab = .havens
+                        }
+                        .designTextColors()
                     }
                     Tab("Havens", systemImage: "desktopcomputer", value: AppTab.havens) {
-                        HavensScreen {
+                        HavensScreen(path: $shownHavens) {
                             showsPairing = true
                         }
+                        .designTextColors()
                     }
                     Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
                         SettingsScreen()
+                            .designTextColors()
                     }
                 }
             }
