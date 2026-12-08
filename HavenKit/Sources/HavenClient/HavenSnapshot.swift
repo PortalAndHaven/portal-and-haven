@@ -15,6 +15,8 @@ public struct HavenSnapshot: Equatable, Sendable {
     // Where the Haven listens for the devices. Only Portal on a device gets this.
     public private(set) var addresses: [HavenAddress] = []
     public private(set) var port: UInt16?
+    // The network connections of the Mac with Haven. Only a client on that Mac gets them.
+    public private(set) var networks: [HavenNetwork] = []
     // False until the first `state` arrives.
     public private(set) var isLoaded = false
 
@@ -34,7 +36,10 @@ public struct HavenSnapshot: Equatable, Sendable {
             projects = state.projects
             sessions = state.sessions
             devices = state.devices
+            networks = state.networks
             isLoaded = true
+        case .networksChanged(let changed):
+            networks = changed
         case .deviceChanged(let device):
             if let index = devices.firstIndex(where: { $0.id == device.id }) {
                 devices[index] = device

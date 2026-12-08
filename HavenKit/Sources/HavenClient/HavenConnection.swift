@@ -35,6 +35,8 @@ public final class HavenConnection: @unchecked Sendable {
 
     public var onStatus: @Sendable (Status) -> Void = { _ in }
     public var onChange: @Sendable (HavenSnapshot) -> Void = { _ in }
+    // What happens in the pairing that this client started with `startPairing`.
+    public var onPairingChange: @Sendable (PairingChange) -> Void = { _ in }
 
     private typealias Answer = @Sendable (Result<LinkMessage, HavenRequestError>) -> Void
 
@@ -201,6 +203,10 @@ public final class HavenConnection: @unchecked Sendable {
                 waiting.removeValue(forKey: settings.request)?(.success(message))
             case .access(let access):
                 waiting.removeValue(forKey: access.request)?(.success(message))
+            case .pairing(let pairing):
+                waiting.removeValue(forKey: pairing.request)?(.success(message))
+            case .pairingChanged(let change):
+                onPairingChange(change)
             case .failed(let failure):
                 waiting.removeValue(forKey: failure.request)?(.failure(.failed(failure.reason)))
             default:
@@ -299,6 +305,38 @@ extension HavenConnection {
             throw HavenRequestError.failed("Haven gave a different answer.")
         }
         return access.canOpenAllFiles
+    }
+
+    // MARK: Devices
+
+    // Asks Haven for a new code for "Add a device". The code before it stops. Only a client on the
+    // Mac with Haven can ask.
+    public func startPairing() async throws -> LinkPairing {
+        guard case .pairing(let pairing) = try await perform({ .startPairing(StartPairing(request: $0)) }) else {
+            throw HavenRequestError.failed("Haven gave a different answer.")
+        }
+        return pairing
+    }
+
+    // The answer of the user for the device that waits. With `accepted`, it gives the id of the
+    // new device.
+    @discardableResult
+    public func confirmPairing(_ accepted: Bool) async throws -> UUID? {
+        try await done { .confirmPairing(ConfirmPairing(request: $0, accepted: accepted)) }.device
+    }
+
+    public func cancelPairing() async throws {
+        _ = try await done { .cancelPairing(CancelPairing(request: $0)) }
+    }
+
+    public func removeDevice(_ device: UUID) async throws {
+        _ = try await done { .removeDevice(RemoveDevice(request: $0, device: device)) }
+    }
+
+    // Lets Haven look at the network connections of the Mac now, for example after the user
+    // turned on a VPN.
+    public func checkNetworks() async throws {
+        _ = try await done { .checkNetworks(CheckNetworks(request: $0)) }
     }
 
     private func done(_ request: @escaping @Sendable (Int) -> LinkMessage) async throws -> LinkDone {

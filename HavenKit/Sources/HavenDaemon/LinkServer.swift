@@ -97,10 +97,18 @@ final class LinkServer {
     // Makes the sockets for the devices follow the settings and the addresses that the Mac has
     // now. The loop of the daemon calls this each few seconds.
     func listenForDevices() {
+        let earlier = access.networks
         let closed = access.update(settings: engine.state.settings)
         for client in clients where client.network.map({ closed.contains($0.address) }) ?? false {
             client.endpoint.close()
             client.keeper?.close()
+        }
+
+        // The Haven app shows the networks. A device does not get them.
+        if access.networks != earlier {
+            for client in clients where client.isLocal && client.isWatching && client.endpoint.isOpen {
+                client.send(.networksChanged(access.networks))
+            }
         }
     }
 
@@ -489,7 +497,7 @@ final class LinkServer {
             open(request, for: client, now: now)
         case (.control, .watch):
             client.isWatching = true
-            client.send(.state(state()))
+            client.send(.state(state(for: client)))
         case (.control, .addProject(let request)):
             answer(client, request.request) {
                 LinkDone(request: request.request, project: try engine.addProject(name: request.name, folder: request.folder).id)
@@ -576,6 +584,9 @@ final class LinkServer {
                 try engine.removeDevice(request.device)
                 return LinkDone(request: request.request)
             }
+        case (.control, .checkNetworks(let request)):
+            listenForDevices()
+            client.send(.done(LinkDone(request: request.request)))
         default:
             // The client does not follow the order of the messages. Nothing that it sends next can
             // be trusted. So the connection ends.
@@ -756,10 +767,15 @@ final class LinkServer {
     // MARK: - What the clients get
 
     // The sessions that run and the ended sessions that Haven keeps.
-    private func state() -> LinkState {
+    private func state(for client: LinkClient) -> LinkState {
         let running = engine.sessions().map(SessionSummary.init)
         let ended = engine.endedSessions().map { SessionSummary($0, live: nil) }
-        return LinkState(projects: engine.state.projects, sessions: running + ended, devices: devices())
+        return LinkState(
+            projects: engine.state.projects,
+            sessions: running + ended,
+            devices: devices(),
+            networks: client.isLocal ? access.networks : []
+        )
     }
 
     // The folders that a client can choose for a new project. A hidden folder and an app are left

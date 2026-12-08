@@ -148,6 +148,37 @@ struct DeviceAccessTests {
         #expect(DeviceAccess.addresses(settings: HavenSettings(listensOnHomeNetwork: true, listensOnVPN: true), local: local) == home + tunnel)
     }
 
+    @Test func theNetworksAreEachConnectionThatADeviceCanUse() {
+        let networks = DeviceAccess.networks(local: [vpn, virtualMachine, wifi, cable])
+
+        #expect(networks == [
+            HavenNetwork(kind: .homeNetwork, address: wifi.address, interface: "en0", isListening: false),
+            HavenNetwork(kind: .homeNetwork, address: cable.address, interface: "en5", isListening: false),
+            HavenNetwork(kind: .vpn, address: vpn.address, interface: "utun4", isListening: false),
+        ])
+    }
+
+    @Test func aNetworkShowsIfHavenListensOnIt() throws {
+        let folder = TestHome.make().home
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let access = DeviceAccess(keyStore: .file(folder.appending(path: "connection-key")), fixedAddress: nil, port: 0, log: { _ in })
+        defer { access.close() }
+        let loopback = try #require(NetworkAddress("127.0.0.1"))
+        let local = [LocalAddress(address: loopback, interface: "en0", isTunnel: false)]
+        let beforeTheFirstUpdate = access.networks
+
+        access.update(settings: HavenSettings(), local: local)
+        let withTheSettingOff = access.networks
+        access.update(settings: HavenSettings(listensOnHomeNetwork: true), local: local)
+        let withTheSettingOn = access.networks
+        access.update(settings: HavenSettings(listensOnHomeNetwork: true), local: [])
+
+        #expect(beforeTheFirstUpdate == [])
+        #expect(withTheSettingOff == [HavenNetwork(kind: .homeNetwork, address: loopback, interface: "en0", isListening: false)])
+        #expect(withTheSettingOn == [HavenNetwork(kind: .homeNetwork, address: loopback, interface: "en0", isListening: true)])
+        #expect(access.networks == [])
+    }
+
     @Test func theTextOfTheTestVariableGivesOneAddress() {
         #expect(DeviceAccess.FixedAddress("127.0.0.1:0")?.port == 0)
         #expect(DeviceAccess.FixedAddress("127.0.0.1:4000")?.address == NetworkAddress("127.0.0.1"))

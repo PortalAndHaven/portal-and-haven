@@ -174,6 +174,51 @@ struct DeviceLinkTests {
         #expect(try test.device(stored.devices[0].id) { $0.isConnected } != nil)
     }
 
+    @Test func theHavenAppPairsADeviceThroughItsConnection() async throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        let app = HavenConnection(socket: test.haven.paths.daemonSocket, client: .havenApp, name: "Haven app", retryDelay: 0.2)
+        let snapshots = Recorder<HavenSnapshot>()
+        let changes = Recorder<PairingChange>()
+        app.onChange = { snapshots.add($0) }
+        app.onPairingChange = { changes.add($0) }
+        defer { app.stop() }
+        app.start()
+        _ = try test.haven.wait { snapshots.last?.isLoaded == true }
+        let networks = snapshots.last?.networks
+
+        let pairing = try await app.startPairing()
+        let invitation = try #require(PairingInvitation(link: pairing.invitation.link()))
+        let waiting = test.pairing(with: invitation, name: "iPad", kind: .iPad)
+        let waits = try test.haven.wait { changes.last?.state == .waitsForConfirmation }
+        let id = try #require(try await app.confirmPairing(true))
+        let device = try #require(try waiting.value())
+        let listed = try test.haven.wait { snapshots.last?.devices.first?.isConnected == true }
+        try await app.checkNetworks()
+        try await app.removeDevice(id)
+        let removed = try test.haven.wait { snapshots.last?.devices.isEmpty == true }
+
+        #expect(networks == [HavenNetwork(kind: .homeNetwork, address: NetworkAddress("127.0.0.1")!, interface: "lo0", isListening: true)])
+        #expect(waits)
+        #expect(changes.last == PairingChange(state: .waitsForConfirmation, deviceName: "iPad", deviceKind: .iPad))
+        #expect(device.haven == test.haven.storedState()?.haven)
+        #expect(listed)
+        #expect(removed)
+        #expect(test.haven.storedState()?.devices == [])
+    }
+
+    @Test func aDeviceDoesNotGetTheNetworksOfTheMac() throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        let paired = try test.pair()
+
+        try paired.client.send(.watch)
+        let state = try #require(try paired.client.state())
+
+        #expect(state.networks == [])
+        #expect(state.devices.count == 1)
+    }
+
     @Test func aPairedDeviceConnectsAgainWithoutACode() throws {
         let test = try DeviceTestHaven()
         defer { test.cleanUp() }

@@ -87,6 +87,15 @@ struct LinkFrameTests {
         .pairingChanged(PairingChange(state: .waitsForConfirmation, deviceName: "iPhone", deviceKind: .iPhone)),
         .pairingChanged(PairingChange(state: .stopped)),
         .deviceChanged(device),
+        .checkNetworks(CheckNetworks(request: 23)),
+        .networksChanged(networks),
+        .networksChanged([]),
+        .state(LinkState(projects: [project], sessions: [], devices: [], networks: networks)),
+    ]
+
+    private static let networks = [
+        HavenNetwork(kind: .homeNetwork, address: NetworkAddress("192.168.1.20")!, interface: "en0", isListening: true),
+        HavenNetwork(kind: .vpn, address: NetworkAddress("100.64.0.10")!, interface: "utun4", isListening: false),
     ]
 
     private static let device = Device(id: UUID(), name: "iPad", kind: .iPad, isConnected: false, lastSeen: Date(timeIntervalSince1970: 1_800_000_000))

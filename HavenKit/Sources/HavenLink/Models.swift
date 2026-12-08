@@ -76,6 +76,24 @@ public enum AddressKind: String, Codable, Sendable {
     case vpn
 }
 
+// One network connection of the Mac that the devices can use: Wi-Fi, a cable or a VPN. The Haven
+// app shows each one with a switch.
+public struct HavenNetwork: Codable, Equatable, Sendable {
+    public var kind: AddressKind
+    public var address: NetworkAddress
+    // The name that macOS gives the connection, such as en0.
+    public var interface: String
+    // True when Haven listens on the address now.
+    public var isListening: Bool
+
+    public init(kind: AddressKind, address: NetworkAddress, interface: String, isListening: Bool) {
+        self.kind = kind
+        self.address = address
+        self.interface = interface
+        self.isListening = isListening
+    }
+}
+
 // One address on which Haven listens for the devices at this moment.
 public struct HavenAddress: Codable, Equatable, Sendable {
     public var kind: AddressKind

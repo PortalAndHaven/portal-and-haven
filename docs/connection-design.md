@@ -70,7 +70,8 @@ device and passes it on to the keeper. It encrypts each byte of the keeper for t
 
 1. The user clicks "Add a device" in Haven. Haven makes a pairing code and shows the QR code.
 2. The QR code holds: the id and the name of the Haven, its public key, its addresses, the port
-   and the pairing code.
+   and the pairing code. Its text is a link of the form `portal://pair?...`. So the camera of an
+   iPhone can open it in Portal. A QR code of Haven Dev has the form `portal-dev://pair?...`.
 3. Portal scans the QR code. Portal makes a key pair for this Haven.
 4. Portal connects to Haven. The handshake uses the public key of Haven and the pairing code. So
    only a device that saw the QR code can start.
@@ -120,6 +121,9 @@ Haven all the time.
 - Haven looks at the addresses of the Mac each 5 seconds. So it follows a VPN that goes on or off.
   When Haven stops to listen on an address, each device on that address loses its connection.
 - Haven uses one fixed port: 42836. The QR code holds it. Haven Dev uses 42837.
+- Haven tells the Haven app which network connections the Mac has now and on which of them it
+  listens. The app shows them in the settings and in the step "Connection". A device does not
+  get this list.
 - At each connection Haven tells Portal its addresses of that moment. Portal stores them.
 - Portal tries the address of the home network first. Then it tries the VPN address (decision of
   2026-12-05). On a different network, a different Mac can have the home address of the Haven. So

@@ -33,6 +33,7 @@ public enum LinkMessage: Equatable, Sendable {
     case confirmPairing(ConfirmPairing)
     case cancelPairing(CancelPairing)
     case removeDevice(RemoveDevice)
+    case checkNetworks(CheckNetworks)
 
     // From the daemon.
     case welcome(LinkWelcome)
@@ -54,6 +55,7 @@ public enum LinkMessage: Equatable, Sendable {
     case pairing(LinkPairing)
     case pairingChanged(PairingChange)
     case deviceChanged(Device)
+    case networksChanged([HavenNetwork])
 }
 
 public enum LinkProtocol {
@@ -86,6 +88,7 @@ enum LinkType: UInt8 {
     case confirmPairing = 148
     case cancelPairing = 149
     case removeDevice = 150
+    case checkNetworks = 151
 
     case welcome = 192
     case refused = 193
@@ -106,6 +109,7 @@ enum LinkType: UInt8 {
     case pairing = 208
     case pairingChanged = 209
     case deviceChanged = 210
+    case networksChanged = 211
 }
 
 public enum LinkFrame {
@@ -134,6 +138,7 @@ public enum LinkFrame {
         case .confirmPairing(let request): frame(.confirmPairing, request)
         case .cancelPairing(let request): frame(.cancelPairing, request)
         case .removeDevice(let request): frame(.removeDevice, request)
+        case .checkNetworks(let request): frame(.checkNetworks, request)
         case .welcome(let welcome): frame(.welcome, welcome)
         case .refused(let refusal): frame(.refused, refusal)
         case .state(let state): frame(.state, state)
@@ -153,6 +158,7 @@ public enum LinkFrame {
         case .pairing(let pairing): frame(.pairing, pairing)
         case .pairingChanged(let change): frame(.pairingChanged, change)
         case .deviceChanged(let device): frame(.deviceChanged, device)
+        case .networksChanged(let networks): frame(.networksChanged, networks)
         }
     }
 
@@ -185,6 +191,7 @@ public enum LinkFrame {
         case .confirmPairing: return .confirmPairing(try WireFrame.value(type, payload))
         case .cancelPairing: return .cancelPairing(try WireFrame.value(type, payload))
         case .removeDevice: return .removeDevice(try WireFrame.value(type, payload))
+        case .checkNetworks: return .checkNetworks(try WireFrame.value(type, payload))
         case .welcome: return .welcome(try WireFrame.value(type, payload))
         case .refused: return .refused(try WireFrame.value(type, payload))
         case .state: return .state(try WireFrame.value(type, payload))
@@ -204,6 +211,7 @@ public enum LinkFrame {
         case .pairing: return .pairing(try WireFrame.value(type, payload))
         case .pairingChanged: return .pairingChanged(try WireFrame.value(type, payload))
         case .deviceChanged: return .deviceChanged(try WireFrame.value(type, payload))
+        case .networksChanged: return .networksChanged(try WireFrame.value(type, payload))
         }
     }
 

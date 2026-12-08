@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+@testable import HavenCore
+@testable import HavenLink
+@testable import HavenNoise
+@testable import HavenWire
+
+struct PairingLinkTests {
+    private func invitation(name: String = "MacBook of Tim & Co", code: [UInt8] = SecureLink.newCode()) -> PairingInvitation {
+        PairingInvitation(
+            haven: HavenInfo(id: UUID(), name: name),
+            key: NoisePrivateKey().publicKey,
+            addresses: [
+                HavenAddress(kind: .homeNetwork, address: NetworkAddress("192.168.1.20")!),
+                HavenAddress(kind: .vpn, address: NetworkAddress("100.64.0.10")!),
+            ],
+            port: 42836,
+            code: Data(code).base64EncodedString()
+        )
+    }
+
+    @Test func anInvitationSurvivesTheQRCode() throws {
+        let invitation = invitation()
+
+        let link = invitation.link(variant: .release)
+        let again = try #require(PairingInvitation(link: link, variant: .release))
+
+        #expect(again == invitation)
+        #expect(link.scheme == "portal")
+        #expect(link.host() == "pair")
+    }
+
+    @Test func aKeyAndACodeWithEachKindOfCharacterSurviveTheLink() throws {
+        for _ in 0..<50 {
+            let invitation = invitation()
+
+            let link = invitation.link(variant: .dev)
+
+            #expect(PairingInvitation(link: link, variant: .dev) == invitation)
+            #expect(link.query()?.contains("+") == false)
+            #expect(link.query()?.contains("=192") == true)
+            #expect(link.query()?.contains("%2F") == false)
+        }
+    }
+
+    @Test func theLinkOfHavenDevDoesNotOpenTheInstalledPortal() {
+        let link = invitation().link(variant: .dev)
+
+        #expect(link.scheme == "portal-dev")
+        #expect(PairingInvitation(link: link, variant: .release) == nil)
+    }
+
+    @Test func aLinkToASessionIsNoInvitation() throws {
+        let link = try #require(URL(string: "portal://session/abcdefgh"))
+
+        #expect(PairingInvitation(link: link, variant: .release) == nil)
+    }
+
+    @Test(arguments: ["v", "haven", "name", "key", "code", "port", "home"])
+    func aLinkWithoutOneOfItsPartsIsNoInvitation(_ part: String) throws {
+        var invitation = invitation()
+        invitation.addresses.removeLast()
+        var parts = try #require(URLComponents(url: invitation.link(variant: .release), resolvingAgainstBaseURL: false))
+        parts.queryItems?.removeAll { $0.name == part }
+
+        #expect(PairingInvitation(link: try #require(parts.url), variant: .release) == nil)
+    }
+
+    @Test func aLinkWithACodeOfTheWrongLengthIsNoInvitation() {
+        let link = invitation(code: [1, 2, 3]).link(variant: .release)
+
+        #expect(PairingInvitation(link: link, variant: .release) == nil)
+    }
+
+    @Test func aLinkOfADifferentFormVersionIsNoInvitation() throws {
+        var parts = try #require(URLComponents(url: invitation().link(variant: .release), resolvingAgainstBaseURL: false))
+        parts.queryItems = parts.queryItems?.map { $0.name == "v" ? URLQueryItem(name: "v", value: "2") : $0 }
+
+        #expect(PairingInvitation(link: try #require(parts.url), variant: .release) == nil)
+    }
+}

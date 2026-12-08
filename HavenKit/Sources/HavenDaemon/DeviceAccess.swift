@@ -86,6 +86,9 @@ final class DeviceAccess {
 
     // MARK: - The addresses
 
+    // What the last `update` found: each connection of the Mac that the devices can use.
+    private(set) var networks: [HavenNetwork] = []
+
     var descriptors: [Int32] { listeners.map(\.descriptor) }
 
     var addresses: [HavenAddress] { listeners.map(\.address) }
@@ -125,15 +128,35 @@ final class DeviceAccess {
                 }
             }
         }
+        networks = usableNetworks(local: local).map { network in
+            var network = network
+            network.isListening = listeners.contains { $0.address.address == network.address }
+            return network
+        }
         return closed.map(\.address.address)
     }
 
+    // Each connection of the Mac that the devices can use, also one that the settings leave out.
     // The home network is Wi-Fi or a cable. macOS gives these the names en0, en1 and so on. A
     // network of a virtual machine has a different name and is left out.
+    static func networks(local: [LocalAddress]) -> [HavenNetwork] {
+        let home = local.filter { !$0.isTunnel && $0.interface.hasPrefix("en") }
+        let vpn = local.filter(\.isTunnel)
+        return home.map { HavenNetwork(kind: .homeNetwork, address: $0.address, interface: $0.interface, isListening: false) }
+            + vpn.map { HavenNetwork(kind: .vpn, address: $0.address, interface: $0.interface, isListening: false) }
+    }
+
     static func addresses(settings: HavenSettings, local: [LocalAddress]) -> [HavenAddress] {
-        let home = local.filter { !$0.isTunnel && $0.interface.hasPrefix("en") }.map { HavenAddress(kind: .homeNetwork, address: $0.address) }
-        let vpn = local.filter(\.isTunnel).map { HavenAddress(kind: .vpn, address: $0.address) }
-        return (settings.listensOnHomeNetwork ? home : []) + (settings.listensOnVPN ? vpn : [])
+        networks(local: local)
+            .filter { $0.kind == .homeNetwork ? settings.listensOnHomeNetwork : settings.listensOnVPN }
+            .map { HavenAddress(kind: $0.kind, address: $0.address) }
+    }
+
+    private func usableNetworks(local: [LocalAddress]) -> [HavenNetwork] {
+        if let fixedAddress {
+            return [HavenNetwork(kind: .homeNetwork, address: fixedAddress.address, interface: "lo0", isListening: false)]
+        }
+        return Self.networks(local: local)
     }
 
     private func wantedAddresses(settings: HavenSettings, local: [LocalAddress]) -> [HavenAddress] {

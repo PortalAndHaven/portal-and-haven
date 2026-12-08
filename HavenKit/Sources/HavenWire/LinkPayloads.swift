@@ -62,11 +62,14 @@ public struct LinkState: Codable, Equatable, Sendable {
     public var projects: [Project]
     public var sessions: [SessionSummary]
     public var devices: [Device]
+    // The network connections of the Mac. Only a client on the Mac with Haven gets them.
+    public var networks: [HavenNetwork]
 
-    public init(projects: [Project], sessions: [SessionSummary], devices: [Device] = []) {
+    public init(projects: [Project], sessions: [SessionSummary], devices: [Device] = [], networks: [HavenNetwork] = []) {
         self.projects = projects
         self.sessions = sessions
         self.devices = devices
+        self.networks = networks
     }
 }
 
@@ -456,6 +459,17 @@ public struct ConfirmPairing: Codable, Equatable, Sendable {
 
 // The user closed "Add a device". The code stops.
 public struct CancelPairing: Codable, Equatable, Sendable {
+    public var request: Int
+
+    public init(request: Int) {
+        self.request = request
+    }
+}
+
+// Asks Haven to look at the network connections of the Mac now. Haven does that each few seconds
+// by itself. The Haven app asks after the user turned on a VPN. A change arrives as `networks
+// changed` before `done`.
+public struct CheckNetworks: Codable, Equatable, Sendable {
     public var request: Int
 
     public init(request: Int) {
