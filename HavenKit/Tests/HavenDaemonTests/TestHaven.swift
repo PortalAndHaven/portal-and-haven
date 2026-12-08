@@ -158,6 +158,13 @@ final class TestHaven {
         try type("sh -c 'touch \(file); sleep 30'\r", in: id)
     }
 
+    // The shell of a new session runs its start files first. In that time it holds a program for
+    // a moment. So a check directly after the start can find a program on a slow computer. This
+    // waits until `holdsAProgram` gives false.
+    func waitUntilTheShellIsIdle(_ holdsAProgram: () throws -> Bool) throws -> Bool {
+        try wait { try !holdsAProgram() }
+    }
+
     // Waits for the condition. With an engine, it does the work of the loop of the daemon in that
     // time: it gives the engine each message of a keeper.
     func wait(_ engine: HavenEngine? = nil, seconds: Double = 10, until condition: () throws -> Bool) throws -> Bool {

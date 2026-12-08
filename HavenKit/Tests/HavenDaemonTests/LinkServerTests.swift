@@ -195,7 +195,7 @@ struct LinkServerTests {
         }
         #expect(answers.map { $0?.request } == [7, 8])
         #expect(answers.map { $0?.canOpenAllFiles } == [FileAccess.canOpenAllFiles(), FileAccess.canOpenAllFiles()])
-        #expect(try client.programRuns(in: session) == false)
+        #expect(try haven.waitUntilTheShellIsIdle { try client.programRuns(in: session) != false })
     }
 
     @Test func aRequestThatCannotWorkGetsTheReason() throws {
@@ -294,12 +294,12 @@ struct LinkServerTests {
         let id = try #require(try client.startSession(in: home.id, size: haven.size))
         let started = haven.file("sleep-started")
 
-        let whileIdle = try client.programRuns(in: id)
+        let becameIdle = try haven.waitUntilTheShellIsIdle { try client.programRuns(in: id) != false }
         try haven.typeSleep(markedBy: started, in: id)
         _ = try haven.wait { FileManager.default.fileExists(atPath: started) }
         let whileSleeping = try client.programRuns(in: id)
 
-        #expect(whileIdle == false)
+        #expect(becameIdle)
         #expect(whileSleeping == true)
     }
 
