@@ -62,7 +62,7 @@ final class PhoneModel {
     private static let collapsedHavensKey = "collapsedHavens"
     // Portal tries a connection to a Haven that is offline again after this time.
     static let retryDelay: TimeInterval = 30
-    // The same time for the texts, as in "Portal tries again every 30 seconds."
+    // The same time for the texts, as in "Trying again every 30 seconds."
     static let retrySeconds = Int(retryDelay)
     private static let longestRetryWait = Duration.seconds(10)
     private static let lastSeenStep: TimeInterval = 60
@@ -108,7 +108,7 @@ final class PhoneModel {
 
     #if DEBUG
     // A Haven for a check of the look. No Mac answers at its address. With an unused address of
-    // the own network, Portal stays at "Portal connects" for some seconds. A later start drops
+    // the own network, Portal stays at "Connecting…" for some seconds. A later start drops
     // the Haven, because it has no keys.
     private func addTheSampleHaven() {
         guard let place = DebugLaunch.sampleHaven, let address = NetworkAddress(DebugLaunch.sampleAddress ?? "192.0.2.10") else {
@@ -408,7 +408,7 @@ final class PhoneModel {
             // different Haven in this way.
             guard welcome.haven.id == invitation.haven.id else {
                 if isCurrent {
-                    pairing = .failed(.other("The Mac that answered is not the Mac of the QR code."))
+                    pairing = .failed(.other("The Mac that answered isn't the one from the QR code."))
                 }
                 return
             }
@@ -435,7 +435,7 @@ final class PhoneModel {
             let keys = HavenKeys(device: key, haven: invitation.key)
             guard keys.save(for: haven.id) else {
                 if isCurrent {
-                    pairing = .failed(.other("The Keychain of this iPhone did not take the key of the pairing."))
+                    pairing = .failed(.other("This iPhone couldn't save the pairing key in its Keychain."))
                 }
                 return
             }
@@ -468,11 +468,11 @@ final class PhoneModel {
         case ConnectionError.refused(let reason):
             .notConfirmed(haven: haven, reason: reason)
         case ConnectionError.noAnswer:
-            .notConfirmed(haven: haven, reason: "Nobody confirmed this iPhone at the Mac.")
+            .notConfirmed(haven: haven, reason: "No one confirmed this iPhone on the Mac in time.")
         case ConnectionError.closed:
             .connectionClosed(haven: haven)
         default:
-            .other(error.localizedDescription)
+            .other((error as? any LocalizedError)?.errorDescription ?? "Something went wrong while pairing. Try again.")
         }
     }
 }

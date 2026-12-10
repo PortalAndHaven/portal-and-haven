@@ -59,8 +59,8 @@ package enum KeeperError: Error, Equatable, CustomStringConvertible {
 
     package var description: String {
         switch self {
-        case .commandNotFound(let command): "The command \(command) is not found."
-        case .cannotStartProgram(let command, let code): "The program \(command) did not start: \(String(cString: strerror(code)))."
+        case .commandNotFound(let command): "The command \(command) wasn't found."
+        case .cannotStartProgram(let command, let code): "The program \(command) didn't start: \(String(cString: strerror(code)))."
         }
     }
 }

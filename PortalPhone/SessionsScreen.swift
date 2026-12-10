@@ -199,7 +199,7 @@ private struct HavenSection: View {
             if portal.isConnecting {
                 HStack(spacing: 10) {
                     Spinner(size: 18)
-                    Text("Portal connects to \(haven.name).")
+                    Text("Connecting to \(haven.name)…")
                         .font(.system(size: 15))
                         .foregroundStyle(.secondary)
                 }
@@ -406,7 +406,7 @@ private struct NoProjects: View {
                     .background(Palette.selectedRow, in: Circle())
                 Text("No projects")
                     .font(.system(size: 22, weight: .bold))
-                Text("A session needs a project folder. Add a folder on \(haven) as a project, in Portal on that Mac.")
+                Text("A session needs a project folder. In Portal on \(haven), add a folder as a project.")
                     .font(.system(size: 16))
                     .designLineHeight(1.3)
                     .foregroundStyle(.secondary)

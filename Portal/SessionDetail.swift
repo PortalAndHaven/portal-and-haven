@@ -123,11 +123,11 @@ struct SessionDetail: View {
         case .programEnded:
             streamProblem = nil
         case .detached:
-            streamProblem = "Another program closed this view of the session. The session continues."
+            streamProblem = "Another program closed this view of the session. The session is still running."
         case .refused(let reason):
             streamProblem = reason
         case .connectionLost:
-            streamProblem = "The connection to the session closed. The session continues."
+            streamProblem = "The connection to this session was lost. The session is still running."
         }
     }
 }
@@ -155,7 +155,7 @@ private struct ConnectionBanner: View {
     var body: some View {
         HStack(spacing: 10) {
             Icon(.wifiOff, size: 15)
-            Text("Portal lost the connection to \(havenName). It tries again every 2 seconds.")
+            Text("Lost the connection to \(havenName). Trying again every 2 seconds.")
                 .font(.system(size: 12, weight: .medium))
             Spacer()
         }
@@ -173,7 +173,7 @@ private struct EndedPanel: View {
 
     private var title: String {
         if session.wasLost {
-            return "Haven lost this session"
+            return "Haven lost track of this session"
         }
         return session.endedWithError ? "Session ended with an error" : "Session ended"
     }
@@ -182,7 +182,7 @@ private struct EndedPanel: View {
         let program = session.programName
         let screen = hasScreen ? " The last screen stays visible." : ""
         if session.wasLost {
-            return "Haven did not see the end of \(program), for example because the Mac restarted.\(screen)"
+            return "Haven didn't see \(program) end, for example because the Mac restarted."
         }
         if let code = session.exitCode, session.endedWithError {
             return "\(program) stopped with exit code \(code).\(screen)"
@@ -223,14 +223,14 @@ struct EmptyDetail: View {
             switch model.status {
             case .connecting:
                 Spinner(size: 24)
-                Text("Portal connects to Haven.")
+                Text("Connecting to Haven…")
                     .foregroundStyle(.secondary)
             case .offline(let reason), .refused(let reason):
                 Icon(.wifiOff, size: 32)
                     .foregroundStyle(.secondary)
-                Text("Portal has no connection to Haven.")
+                Text("No connection to Haven")
                     .font(.headline)
-                Text("\(reason) Portal tries again every 2 seconds.")
+                Text("\(reason) Trying again every 2 seconds.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 440)

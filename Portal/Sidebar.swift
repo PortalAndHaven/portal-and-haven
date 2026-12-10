@@ -80,7 +80,7 @@ struct Sidebar: View {
                 .fixedSize()
                 .opacity(model.isConnected ? 1 : 0.45)
                 .help("Add project")
-                .accessibilityLabel("Add")
+                .accessibilityLabel("Add project")
 
                 Spacer()
 
@@ -94,8 +94,8 @@ struct Sidebar: View {
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("Sort")
-                .accessibilityLabel("Sort")
+                .help("Collapse or expand all")
+                .accessibilityLabel("Collapse or expand all")
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)

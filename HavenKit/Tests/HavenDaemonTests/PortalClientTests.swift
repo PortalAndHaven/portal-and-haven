@@ -97,7 +97,7 @@ struct PortalClientTests {
 
         connection.start()
 
-        let reason = "This Haven uses version \(LinkProtocol.version) of the messages and the client uses version 99."
+        let reason = "Haven on the Mac and this app use different versions (\(LinkProtocol.version) and 99). Update both to the latest version."
         #expect(try haven.wait { statuses.last == .refused(reason) })
         #expect(statuses.all.contains { if case .offline = $0 { true } else { false } } == false)
     }
@@ -110,7 +110,7 @@ struct PortalClientTests {
         connection.onStatus = { statuses.add($0) }
         defer { connection.stop() }
         connection.start()
-        let offline = try haven.wait { statuses.last == .offline("Haven does not run.") }
+        let offline = try haven.wait { statuses.last == .offline("Haven isn't running.") }
         let daemon = try haven.startDaemon()
         defer { haven.stop(daemon) }
 
@@ -132,7 +132,7 @@ struct PortalClientTests {
         _ = try haven.wait { snapshots.last?.isLoaded == true }
         let home = try #require(snapshots.last?.projects.first)
 
-        await #expect(throws: HavenRequestError.failed("The project for the home folder cannot be removed.")) {
+        await #expect(throws: HavenRequestError.failed("The Home folder project can't be removed.")) {
             try await connection.removeProject(home.id)
         }
     }
@@ -143,7 +143,7 @@ struct PortalClientTests {
         let (connection, statuses, _) = connection(to: haven)
         defer { connection.stop() }
         connection.start()
-        _ = try haven.wait { statuses.last == .offline("Haven does not run.") }
+        _ = try haven.wait { statuses.last == .offline("Haven isn't running.") }
 
         await #expect(throws: HavenRequestError.offline) {
             try await connection.memory()
@@ -208,7 +208,7 @@ struct PortalClientTests {
 
         #expect(listed.path == HavenState.clean(haven.userHome))
         #expect(listed.folders == ["Admin portal", "webshop"])
-        await #expect(throws: HavenRequestError.failed("The folder \(HavenState.clean(haven.file("gone"))) does not exist.")) {
+        await #expect(throws: HavenRequestError.failed("The folder \(HavenState.clean(haven.file("gone"))) doesn't exist.")) {
             try await connection.folders(in: haven.file("gone"))
         }
     }

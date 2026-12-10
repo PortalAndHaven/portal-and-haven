@@ -17,13 +17,13 @@ struct ClientCheck {
     // Nil when the client may connect. Otherwise the reason for the client.
     func refusal(for descriptor: Int32) -> String? {
         guard UnixSocket.peerIsCurrentUser(descriptor) else {
-            return "Haven accepts only programs of the same user."
+            return "Haven only accepts apps from the same user account on this Mac."
         }
         guard let team else {
             return nil
         }
         guard Self.peer(of: descriptor, isSignedBy: team) else {
-            return "Haven accepts only programs of its own developer."
+            return "Haven only accepts apps from its own developer."
         }
         return nil
     }

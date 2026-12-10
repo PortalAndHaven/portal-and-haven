@@ -50,7 +50,7 @@ struct PairingSheet: View {
                 iconColor: Palette.accent,
                 fill: Palette.selectedRow,
                 title: "Pair this iPhone with \(invitation.haven.name)?",
-                text: "A link opened Portal for this pairing. Continue only if you scanned the QR code that Haven shows on your own Mac.",
+                text: "A link opened Portal to start this pairing. Only continue if you scanned the QR code that Haven shows on your own Mac.",
                 button: "Pair"
             ) {
                 model.pair(with: invitation)
@@ -92,8 +92,8 @@ struct PairingSheet: View {
                 icon: .cameraOff,
                 iconColor: Palette.secondaryLabel,
                 fill: Palette.neutralFill,
-                title: "Allow Portal to use the camera",
-                text: "Portal uses the camera only to scan the QR code. Turn on Camera for Portal in Settings.",
+                title: "Camera access is off for Portal",
+                text: "Portal only uses the camera to scan the QR code. To allow it, turn on Camera for Portal in Settings.",
                 button: "Open Settings"
             ) {
                 if let settings = URL(string: UIApplication.openSettingsURLString) {
@@ -113,19 +113,19 @@ struct PairingSheet: View {
     private static func texts(for failure: PairingFailure) -> (icon: ImageResource, title: String, text: String, button: String) {
         switch failure {
         case .codeTooOld:
-            (.qrCode, "This QR code does not work anymore", "A QR code works for 5 minutes, for your safety. Scan the new code that Haven shows.", "Scan the new code")
+            (.qrCode, "This QR code no longer works", "Scan the new code that Haven shows.", "Scan the new code")
         case .notACodeOfHaven:
-            (.qrCode, "This is not a QR code of Haven", "On your Mac, open Haven and choose Add a device. Scan the QR code that Haven shows.", "Scan again")
+            (.qrCode, "This isn't a Haven QR code", "On your Mac, open Haven and choose Add a device. Scan the QR code that Haven shows.", "Scan again")
         case .notReachable(let haven):
-            (.wifiOff, "Portal cannot reach \(haven)", "Connect this iPhone to the same Wi-Fi as \(haven), or turn on your VPN. If iOS asks if Portal can find devices on your local network, choose Allow.", "Scan again")
+            (.wifiOff, "Can't reach \(haven)", "Connect this iPhone to the same network as \(haven), or turn on your VPN. If iOS asks whether Portal can find devices on your local network, choose Allow.", "Scan again")
         case .notConfirmed(let haven, let reason):
-            (.x, "\(haven) did not add this iPhone", reason, "Scan again")
+            (.x, "\(haven) didn't add this iPhone", reason, "Scan again")
         case .connectionClosed(let haven):
-            (.wifiOff, "Portal lost the connection to \(haven)", "The connection closed before the answer of the Mac. Look at the devices in the settings of Haven on your Mac. If this iPhone is in the list, remove it there. Then scan the code again.", "Scan again")
+            (.wifiOff, "Lost the connection to \(haven)", "The connection closed before your Mac answered. In Haven's settings on your Mac, check the Devices list. If this iPhone is listed, remove it there, then scan the code again.", "Scan again")
         case .pairedWithADifferentMac(let haven):
-            (.triangleAlert, "This iPhone is already paired with \(haven)", "The QR code is not from the Mac that this iPhone knows as \(haven). If you set up Haven again on that Mac, remove \(haven) in the tab Havens first. Then scan the code again.", "Scan again")
+            (.triangleAlert, "This iPhone is already paired with \(haven)", "This QR code isn't from the Mac that this iPhone knows as \(haven). If you set up Haven again on that Mac, first remove \(haven) in the Havens tab, then scan the code again.", "Scan again")
         case .other(let reason):
-            (.triangleAlert, "The pairing did not work", reason, "Scan again")
+            (.triangleAlert, "Pairing didn't work", reason, "Scan again")
         }
     }
 }
@@ -142,7 +142,7 @@ private struct Scan: View {
                     if let onCode, QRScanner.hasCamera {
                         QRScanner(onCode: onCode)
                     } else if onCode != nil {
-                        Text("This device has no camera.")
+                        Text("This device doesn't have a camera.")
                             .font(.system(size: 15))
                             .foregroundStyle(.white.opacity(0.7))
                     }
@@ -211,10 +211,10 @@ private struct Waiting: View {
             VStack(spacing: 24) {
                 Spinner(size: 40)
                 VStack(spacing: 8) {
-                    Text("Portal connects to \(haven)")
+                    Text("Connecting to \(haven)…")
                         .font(.system(size: 22, weight: .bold))
                         .multilineTextAlignment(.center)
-                    Text("If iOS asks if Portal can find devices on your local network, choose Allow.")
+                    Text("If iOS asks whether Portal can find devices on your local network, choose Allow.")
                         .font(.system(size: 16))
                         .designLineHeight()
                         .foregroundStyle(.secondary)
@@ -246,7 +246,7 @@ private struct Confirm: View {
                     Text("Confirm this iPhone on your Mac")
                         .font(.system(size: 22, weight: .bold))
                         .multilineTextAlignment(.center)
-                    Text("Haven now shows the name of this iPhone. Click Confirm on your Mac to finish.")
+                    Text("Haven on your Mac now shows this iPhone's name. To finish, click Confirm there.")
                         .font(.system(size: 16))
                         .designLineHeight()
                         .foregroundStyle(.secondary)
@@ -254,7 +254,7 @@ private struct Confirm: View {
                 }
                 HStack(spacing: 8) {
                     Spinner(size: 18)
-                    Text("Portal continues after you confirm.")
+                    Text("Waiting for you to confirm on your Mac…")
                         .font(.system(size: 15))
                         .foregroundStyle(.secondary)
                 }

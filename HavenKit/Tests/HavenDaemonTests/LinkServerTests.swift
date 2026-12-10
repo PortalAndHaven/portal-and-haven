@@ -32,7 +32,7 @@ struct LinkServerTests {
         let daemon = try haven.startDaemon()
         defer { haven.stop(daemon) }
 
-        #expect(throws: ConnectionError.refused("This Haven uses version \(LinkProtocol.version) of the messages and the client uses version 99.")) {
+        #expect(throws: ConnectionError.refused("Haven on the Mac and this app use different versions (\(LinkProtocol.version) and 99). Update both to the latest version.")) {
             try DaemonConnection.open(socket: haven.paths.daemonSocket, hello: LinkHello(client: .portal, name: "old", version: 99))
         }
     }
@@ -210,8 +210,8 @@ struct LinkServerTests {
         try client.send(.removeProject(RemoveProject(request: 1, project: home.id)))
         try client.send(.addProject(AddProject(request: 2, name: "Gone", folder: haven.file("no-such-folder"))))
 
-        #expect(try client.failure(1)?.reason == "The project for the home folder cannot be removed.")
-        #expect(try client.failure(2)?.reason == "The folder \(HavenState.clean(haven.file("no-such-folder"))) does not exist.")
+        #expect(try client.failure(1)?.reason == "The Home folder project can't be removed.")
+        #expect(try client.failure(2)?.reason == "The folder \(HavenState.clean(haven.file("no-such-folder"))) doesn't exist.")
     }
 
     @Test func aSessionThatAClientStartsShowsItsTerminalThroughTheDaemon() throws {
@@ -410,7 +410,7 @@ struct LinkServerTests {
         let daemon = try haven.startDaemon()
         defer { haven.stop(daemon) }
 
-        #expect(throws: ConnectionError.refused("This session does not exist anymore.")) {
+        #expect(throws: ConnectionError.refused("This session no longer exists.")) {
             try KeeperConnection.open(session: .random(), throughDaemon: haven.paths.daemonSocket, hello: Hello(kind: .terminal, size: haven.size))
         }
     }

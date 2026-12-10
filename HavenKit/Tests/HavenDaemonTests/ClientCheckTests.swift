@@ -31,7 +31,7 @@ struct ClientCheckTests {
 
         let refusal = ClientCheck(team: "AAAAAAAAAA").refusal(for: daemonEnd)
 
-        #expect(refusal == "Haven accepts only programs of its own developer.")
+        #expect(refusal == "Haven only accepts apps from its own developer.")
     }
 
     @Test(.enabled(if: ClientCheck.ofThisProgram().team != nil, "The test runner has no team."))

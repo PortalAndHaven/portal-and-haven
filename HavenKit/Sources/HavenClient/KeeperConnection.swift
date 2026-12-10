@@ -11,8 +11,8 @@ public enum ConnectionError: Error, Equatable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .refused(let reason): reason
-        case .noAnswer: "The session did not answer in time."
-        case .closed: "The session closed the connection."
+        case .noAnswer: "There was no answer in time."
+        case .closed: "The connection was closed."
         }
     }
 }

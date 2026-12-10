@@ -11,8 +11,8 @@ enum DeviceAccessError: Error, Equatable, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .noKey: "Haven cannot read its key at the moment. So it cannot add a device."
-        case .noAddress: "Haven listens on no network. Choose a network in the settings of Haven first."
+        case .noKey: "Haven can't read its security key right now, so it can't add a device."
+        case .noAddress: "Haven has no network address to use right now. Check that this Mac is on a network and that an address is turned on in Haven's settings."
         }
     }
 }

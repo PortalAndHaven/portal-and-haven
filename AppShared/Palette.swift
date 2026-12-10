@@ -114,7 +114,7 @@ struct StateIcon: View {
             }
         }
         .frame(width: 20, height: 20)
-        .accessibilityLabel(StateBadge.label(for: session) ?? "Runs")
+        .accessibilityLabel(StateBadge.label(for: session) ?? "Running")
     }
 }
 

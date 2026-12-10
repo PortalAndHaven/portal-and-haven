@@ -17,12 +17,12 @@ enum StateError: Error, Equatable, CustomStringConvertible {
         switch self {
         case .emptyName: "A project needs a name."
         case .emptyHavenName: "Haven needs a name."
-        case .folderNotFound(let folder): "The folder \(folder) does not exist."
-        case .folderNotReadable(let folder): "Haven has no permission to read the folder \(folder)."
-        case .projectNotFound: "This project does not exist anymore."
-        case .homeFolderStays: "The project for the home folder cannot be removed."
-        case .sessionNotFound: "This session does not exist anymore."
-        case .deviceNotFound: "This device is not paired with this Haven anymore."
+        case .folderNotFound(let folder): "The folder \(folder) doesn't exist."
+        case .folderNotReadable(let folder): "Haven doesn't have permission to read the folder \(folder)."
+        case .projectNotFound: "This project no longer exists."
+        case .homeFolderStays: "The Home folder project can't be removed."
+        case .sessionNotFound: "This session no longer exists."
+        case .deviceNotFound: "This device is no longer paired with this Haven."
         }
     }
 }

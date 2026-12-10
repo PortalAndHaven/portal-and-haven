@@ -10,7 +10,7 @@ enum PairingError: Error, Equatable, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .noDeviceWaits: "No device waits for a confirmation."
+        case .noDeviceWaits: "No device is waiting to be confirmed."
         }
     }
 }
@@ -255,7 +255,7 @@ final class LinkServer {
             access.countFailure(of: network.peer, now: now)
         }
         if client === pairingOwner {
-            endPairing(refusing: "The user closed \"Add a device\" at the Mac.", now: now)
+            endPairing(refusing: "\"Add a device\" was closed on the Mac.", now: now)
         }
         if client === candidate?.client {
             candidate = nil
@@ -292,7 +292,7 @@ final class LinkServer {
             let client = LinkClient(descriptor: descriptor)
             clients.append(client)
             if clients.count(where: { $0.network == nil }) > Limits.clients {
-                refuse(client, "Haven has too many connections at the moment.", now: now)
+                refuse(client, "Haven has too many connections right now.", now: now)
                 continue
             }
             if let reason = check.refusal(for: descriptor) {
@@ -373,7 +373,7 @@ final class LinkServer {
         if access.pairingHasTooManyWrongTries {
             log("The code of \"Add a device\" got too many wrong tries. It stops.")
             let owner = pairingOwner
-            endPairing(refusing: "This code does not work anymore.", now: now)
+            endPairing(refusing: "This code no longer works.", now: now)
             owner?.send(.pairingChanged(PairingChange(state: .stopped)))
         }
         guard let admission else {
@@ -575,7 +575,7 @@ final class LinkServer {
         case (.control, .cancelPairing(let request)):
             answerAtTheMac(client, request.request) {
                 if client === pairingOwner {
-                    endPairing(refusing: "The user closed \"Add a device\" at the Mac.", now: now)
+                    endPairing(refusing: "\"Add a device\" was closed on the Mac.", now: now)
                 }
                 client.send(.done(LinkDone(request: request.request)))
             }
@@ -714,7 +714,7 @@ final class LinkServer {
     }
 
     private func startPairing(_ request: StartPairing, for client: LinkClient, now: ContinuousClock.Instant) throws -> LinkPairing {
-        endPairing(refusing: "This code does not work anymore.", now: now)
+        endPairing(refusing: "This code no longer works.", now: now)
         listenForDevices()
 
         let invitation = try access.startPairing(haven: engine.state.haven, now: now)
@@ -727,7 +727,7 @@ final class LinkServer {
             throw PairingError.noDeviceWaits
         }
         guard request.accepted else {
-            endPairing(refusing: "The user did not confirm this device at the Mac.", now: now)
+            endPairing(refusing: "This device wasn't confirmed on the Mac.", now: now)
             return LinkDone(request: request.request)
         }
 
@@ -761,7 +761,7 @@ final class LinkServer {
     }
 
     private static func otherVersion(_ version: UInt16) -> String {
-        "This Haven uses version \(LinkProtocol.version) of the messages and the client uses version \(version)."
+        "Haven on the Mac and this app use different versions (\(LinkProtocol.version) and \(version)). Update both to the latest version."
     }
 
     // MARK: - What the clients get

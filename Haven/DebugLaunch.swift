@@ -24,7 +24,7 @@ import ServiceManagement
 //                          shows Login Items in one state: needs-approval or error.
 // --stay-connecting        keeps the state of the start: the app uses no answer of the daemon.
 // --no-portal              shows the app as on a Mac without Portal.
-// --problem                shows the message "Haven could not do this" at the start.
+// --problem                shows the message "That didn't work" at the start.
 enum DebugLaunch {
     static let panelWindowID = "panel-check"
 
@@ -96,7 +96,7 @@ enum DebugLaunch {
         case "done": .done(name: "iPhone", kind: .iPhone)
         case "stopped": .stopped
         case "wrong-codes": .tooManyWrongCodes
-        case "failed": .failed("Haven listens on no network. Choose a network in the settings of Haven first.")
+        case "failed": .failed("Haven has no network address to use right now. Check that this Mac is on a network and that an address is turned on in Haven's settings.")
         default: nil
         }
         guard let stage else {

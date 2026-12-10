@@ -16,8 +16,8 @@ enum EngineError: Error, Equatable, CustomStringConvertible {
         switch self {
         case .cannotStartProgram: "Haven can only start a terminal or Claude Code."
         case .emptySessionName: "A session needs a name."
-        case .noConnection: "Haven has no connection to this session at the moment."
-        case .sessionRuns: "This session still runs. End it first."
+        case .noConnection: "Haven isn't connected to this session right now."
+        case .sessionRuns: "This session is still running. End it first."
         }
     }
 }

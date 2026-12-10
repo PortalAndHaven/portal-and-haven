@@ -49,7 +49,7 @@ struct SessionScreen: View {
         VStack(spacing: 0) {
             if portal.isOffline {
                 WarningBanner(
-                    text: portal.refusal ?? "Portal lost the connection to \(portal.havenName). It tries again every \(PhoneModel.retrySeconds) seconds.",
+                    text: portal.refusal ?? "Lost the connection to \(portal.havenName). Trying again every \(PhoneModel.retrySeconds) seconds.",
                     textSize: 13,
                     iconSize: 16,
                     radius: 0,
@@ -175,7 +175,7 @@ struct SessionScreen: View {
                 }
             }
         } message: {
-            Text("Haven ends this session now. A task that is not finished stops. The changes that the session made to the files stay in the folder.")
+            Text("This session ends right away, and any unfinished task stops. Changes it already made to files stay in the folder.")
         }
         .alert("Open this link?", isPresented: asksAboutALink, presenting: controls.linkToConfirm) { link in
             Button("Open") {
@@ -183,9 +183,9 @@ struct SessionScreen: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { link in
-            Text("The program in the session made this link. Open it only when you know what it does.\n\n\(link.absoluteString)")
+            Text("The program in this session created this link. Only open it if you know what it does.\n\n\(link.absoluteString)")
         }
-        .alert("Haven could not do this", isPresented: hasProblem) {
+        .alert("That didn't work", isPresented: hasProblem) {
             Button("OK") {}
         } message: {
             Text(portal.problem ?? "")
@@ -297,11 +297,11 @@ struct SessionScreen: View {
         case .programEnded:
             streamProblem = nil
         case .detached:
-            streamProblem = "Another program closed this view of the session. The session continues."
+            streamProblem = "Another program closed this view of the session. The session is still running."
         case .refused(let reason):
             streamProblem = reason
         case .connectionLost:
-            streamProblem = "The connection to the session closed. The session continues."
+            streamProblem = "The connection to this session was lost. The session is still running."
         }
     }
 }
@@ -353,7 +353,7 @@ private struct EndedPanel: View {
 
     private var title: String {
         if session.wasLost {
-            return "Haven lost this session"
+            return "Haven lost track of this session"
         }
         return session.endedWithError ? "Session ended with an error" : "Session ended"
     }
@@ -362,7 +362,7 @@ private struct EndedPanel: View {
         let program = session.programName
         let screen = hasScreen ? " The last screen stays visible." : ""
         if session.wasLost {
-            return "Haven did not see the end of \(program), for example because the Mac restarted."
+            return "Haven didn't see \(program) end, for example because the Mac restarted."
         }
         if let code = session.exitCode, session.endedWithError {
             return "\(program) stopped with exit code \(code).\(screen)"
@@ -460,7 +460,7 @@ struct RenameSessionSheet: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 11)
                     }
-                    GroupHint(text: "The session can set its own name. Turn this off to keep your own name.")
+                    GroupHint(text: "When this is on, the session can set its own name. Turn it off to keep the name you chose.")
                 }
                 .padding(16)
             }

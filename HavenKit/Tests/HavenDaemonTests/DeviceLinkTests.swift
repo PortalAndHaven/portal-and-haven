@@ -358,7 +358,7 @@ struct DeviceLinkTests {
         let done = try #require(try test.confirm(false))
 
         #expect(done.device == nil)
-        #expect(throws: ConnectionError.refused("The user did not confirm this device at the Mac.")) {
+        #expect(throws: ConnectionError.refused("This device wasn't confirmed on the Mac.")) {
             _ = try waiting.value()
         }
         #expect(throws: DeviceRouteError.notAccepted) {
@@ -381,7 +381,7 @@ struct DeviceLinkTests {
         try test.app.send(.cancelPairing(CancelPairing(request: request)))
 
         #expect(try test.app.done(request) != nil)
-        #expect(throws: ConnectionError.refused("The user closed \"Add a device\" at the Mac.")) {
+        #expect(throws: ConnectionError.refused("\"Add a device\" was closed on the Mac.")) {
             _ = try waiting.value()
         }
         let confirmation = test.app.nextRequest()
@@ -565,7 +565,7 @@ struct DeviceLinkTests {
         let paired = try test.pair()
 
         for _ in 0..<TryLimiter.mostFailures + 2 {
-            #expect(throws: ConnectionError.refused("This session does not exist anymore.")) {
+            #expect(throws: ConnectionError.refused("This session no longer exists.")) {
                 _ = try KeeperConnection.open(session: .random(), through: .device(paired.route), hello: Hello(kind: .terminal, size: test.haven.size))
             }
         }

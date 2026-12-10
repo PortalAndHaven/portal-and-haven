@@ -471,7 +471,7 @@ package final class Keeper {
             return
         }
         guard hello.version == WireProtocol.version else {
-            refuse(client, "This keeper uses version \(WireProtocol.version) of the messages and the client uses version \(hello.version).")
+            refuse(client, "This session and this app use different versions (\(WireProtocol.version) and \(hello.version)), so the session can't be shown here.")
             return
         }
 

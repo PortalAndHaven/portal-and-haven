@@ -97,13 +97,13 @@ struct MenuBarPanel: View {
     private var statusText: String {
         switch model.status {
         case .connecting:
-            return "Haven starts"
+            return "Starting Haven…"
         case .offline, .refused:
-            return "Haven does not run"
+            return "Not running"
         case .connected:
             let count = model.runningSessionCount
             let sessions = count == 0 ? "No sessions" : count == 1 ? "1 session" : "\(count) sessions"
-            return "Haven runs · \(sessions) · \(deviceText)"
+            return "Running · \(sessions) · \(deviceText)"
         }
     }
 
@@ -127,8 +127,8 @@ struct MenuBarPanel: View {
 
             Text(
                 model.listensOnAHomeNetwork
-                    ? "Your devices can now reach this Mac only on your home network. Turn on the VPN to reach it when you are away from home."
-                    : "Your devices cannot reach this Mac now. Turn on the VPN to reach it."
+                    ? "Right now, your devices can only reach this Mac on your home network. Turn on the VPN to reach it when you're away from home."
+                    : "Your devices can't reach this Mac right now. Turn on the VPN to reach it."
             )
                 .font(.system(size: 12))
                 .fixedSize(horizontal: false, vertical: true)
@@ -162,9 +162,9 @@ struct MenuBarPanel: View {
             Group {
                 if model.devices.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("No device is paired with this Mac")
+                        Text("No devices are paired with this Mac")
                             .font(.system(size: 13, weight: .medium))
-                        Text("Click Add a device to pair an iPhone or an iPad.")
+                        Text("To pair an iPhone or iPad, click Add a device.")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -198,16 +198,16 @@ struct MenuBarPanel: View {
     private var problem: some View {
         if model.daemon.needsApproval {
             ProblemBox(
-                title: "Haven does not run",
-                text: "Click Open Login Items. Then turn on the switch next to Haven. Your sessions still run. Portal can reach them again after this.",
+                title: "Haven is not running",
+                text: "Haven needs to be turned on in Login Items. Click Open Login Items, then turn on the switch next to Haven. Your sessions are still running, and Portal can reach them again after that.",
                 buttonTitle: "Open Login Items"
             ) {
                 model.daemon.openLoginItemsSettings()
             }
         } else {
             ProblemBox(
-                title: "Haven does not run",
-                text: "Haven cannot reach its background program. It tries again every 2 seconds."
+                title: "Haven is not running",
+                text: "The background program isn't responding. Trying again every 2 seconds."
             )
         }
     }

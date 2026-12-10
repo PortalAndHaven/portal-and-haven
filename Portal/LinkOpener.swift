@@ -36,7 +36,7 @@ enum LinkOpener {
         let appName = app.deletingPathExtension().lastPathComponent
         let alert = NSAlert()
         alert.messageText = "Open this link?"
-        alert.informativeText = "The link opens the app “\(appName)”. The program in the session made this link. Open it only when you know what it does."
+        alert.informativeText = "This link opens the app “\(appName)”. The program in this session created it. Only open it if you know what it does."
         alert.accessoryView = linkBox(with: link.absoluteString)
         alert.addButton(withTitle: "Open")
         alert.addButton(withTitle: "Cancel")

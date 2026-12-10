@@ -19,7 +19,7 @@ struct AddDeviceWindow: View {
         VStack(alignment: .leading, spacing: 14) {
             switch model.pairing {
             case nil where model.isOffline:
-                failed("Haven does not run at the moment. Try again when it runs.")
+                failed("Haven isn't running right now. Try again once it's running.")
             case nil, .starting:
                 CodeStage(code: nil)
             case .code(let code):
@@ -31,12 +31,12 @@ struct AddDeviceWindow: View {
             case .stopped:
                 stopped(
                     title: "No device used the code",
-                    text: "Haven showed a code for 15 minutes. For your safety, it shows no more codes now. Click Show a new code to continue."
+                    text: "Haven showed a code for 15 minutes and no device used it. For your safety, it stopped showing codes. To continue, click Show a new code."
                 )
             case .tooManyWrongCodes:
                 stopped(
-                    title: "Haven stopped the code",
-                    text: "A device tried a wrong code five times. For your safety, Haven shows no more codes now. Click Show a new code to continue."
+                    title: "The code was stopped",
+                    text: "A device tried a wrong code five times. For your safety, Haven stopped showing codes. To continue, click Show a new code."
                 )
             case .failed(let reason):
                 failed(reason)
@@ -144,7 +144,7 @@ struct AddDeviceWindow: View {
     }
 
     private func failed(_ reason: String) -> some View {
-        StageBody(title: "Haven cannot add a device now", text: reason) {
+        StageBody(title: "Can't add a device right now", text: reason) {
             StageIcon(icon: .triangleAlert, color: Palette.warningText, fill: Palette.warningFill)
         } buttons: {
             Button("Cancel", action: close)
@@ -166,7 +166,7 @@ private struct CodeStage: View {
     let code: PairingCode?
 
     private static let steps = [
-        "Open Portal on the device that you want to add.",
+        "Open Portal on the device you want to add.",
         "In Portal, choose Add a Haven.",
         "Scan this QR code with your iPhone or iPad.",
     ]
@@ -251,7 +251,7 @@ private struct CodeStage: View {
                 .foregroundStyle(.secondary)
             }
         } else {
-            Text("Haven makes a code.")
+            Text("Generating a code…")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
         }

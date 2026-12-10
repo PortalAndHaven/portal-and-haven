@@ -282,7 +282,7 @@ struct KeeperSessionTests {
         let paths = TestSession.makeHome()
         defer { try? FileManager.default.removeItem(at: paths.home) }
 
-        #expect(throws: LaunchError.keeperFailed("The command no-such-program is not found.")) {
+        #expect(throws: LaunchError.keeperFailed("The command no-such-program wasn't found.")) {
             _ = try TestSession(command: ["no-such-program"], paths: paths)
         }
     }

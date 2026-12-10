@@ -18,10 +18,10 @@ public enum DeviceRouteError: Error, Equatable, LocalizedError, CustomStringConv
 
     public var description: String {
         switch self {
-        case .notReachable: "Portal cannot reach this Haven at the moment."
-        case .notAccepted: "This Haven does not accept this device."
-        case .differentHaven: "The Mac that answered is not the Haven that this device is paired with."
-        case .invitationNotValid: "This QR code is not a code of Haven."
+        case .notReachable: "Portal can't reach this Haven right now."
+        case .notAccepted: "This Haven doesn't accept this device."
+        case .differentHaven: "The Mac that answered isn't the Haven this device is paired with."
+        case .invitationNotValid: "This isn't a Haven QR code."
         }
     }
 

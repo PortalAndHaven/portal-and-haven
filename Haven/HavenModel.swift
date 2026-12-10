@@ -63,7 +63,7 @@ final class HavenModel {
         }
         #if DEBUG
         if DebugLaunch.showsAProblem {
-            problem = "Haven does not run at the moment. Try again when it runs."
+            problem = "Haven isn't running right now. Try again once it's running."
         }
         #endif
     }
@@ -432,7 +432,7 @@ final class HavenModel {
 
     private static func text(of error: Error) -> String {
         if case HavenRequestError.offline = error {
-            return "Haven does not run at the moment. Try again when it runs."
+            return "Haven isn't running right now. Try again once it's running."
         }
         return error.localizedDescription
     }
@@ -468,7 +468,7 @@ final class HavenModel {
         // The daemon stops a pairing when the connection of the app closes.
         if isOffline, pairing?.isActive == true {
             pairingRound += 1
-            pairing = .failed("Haven does not run at the moment. Try again when it runs.")
+            pairing = .failed("Haven isn't running right now. Try again once it's running.")
         }
 
         switch newStatus {
@@ -511,7 +511,7 @@ final class HavenModel {
             do {
                 try await work()
             } catch HavenRequestError.offline {
-                problem = "Haven does not run at the moment. Try again when it runs."
+                problem = "Haven isn't running right now. Try again once it's running."
             } catch {
                 problem = error.localizedDescription
             }

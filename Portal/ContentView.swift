@@ -53,7 +53,7 @@ struct ContentView: View {
             case .endSession(let session): EndSessionSheet(session: session)
             }
         }
-        .alert("Haven could not do this", isPresented: hasProblem) {
+        .alert("That didn't work", isPresented: hasProblem) {
             Button("OK") {}
         } message: {
             Text(model.problem ?? "")

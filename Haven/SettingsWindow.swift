@@ -18,7 +18,7 @@ struct SettingsWindow: View {
         .background(Palette.windowBackground)
         .designTextColors()
         .tint(Palette.primaryButton)
-        .alert("Haven could not do this", isPresented: hasProblem) {
+        .alert("That didn't work", isPresented: hasProblem) {
             Button("OK") {}
         } message: {
             Text(model.problem ?? "")
@@ -60,7 +60,7 @@ private struct GeneralSettings: View {
                 )
 
                 if model.login.needsApproval {
-                    FieldHint("Turn on Haven in System Settings > General > Login Items & Extensions. Then Haven starts at login.", color: Palette.warningText)
+                    FieldHint("To start Haven at login, turn on Haven in System Settings > General > Login Items & Extensions.", color: Palette.warningText)
                 }
                 if let error = model.login.lastError {
                     FieldHint(error, color: Palette.warningText)
@@ -69,21 +69,21 @@ private struct GeneralSettings: View {
 
             SettingsField(label: "Sleep") {
                 SettingsSwitch(
-                    label: "Keep this Mac awake while sessions run",
+                    label: "Keep this Mac awake while a session is busy",
                     isOn: Binding(get: { model.settings?.keepsMacAwake ?? true }, set: { model.setKeepsMacAwake($0) })
                 )
                 .disabled(model.settings == nil || !model.isConnected)
-                FieldHint("Portal cannot reach a Mac that sleeps.")
+                FieldHint("Portal can't reach a Mac that's asleep.")
             }
 
             SettingsField(label: "Addresses") {
                 AddressSwitch(kind: .homeNetwork)
                 AddressSwitch(kind: .vpn)
-                FieldHint("Your devices connect to these addresses. On your home network, Portal uses the address of that network. Haven tells you when an address that is on is not available.")
+                FieldHint("Your devices connect to these addresses. On your home network, Portal uses that network's address. Haven lets you know when an address that's turned on isn't available.")
             }
 
             if model.isOffline {
-                FieldHint("Haven does not run at the moment. The name, the sleep setting and the addresses cannot change now.", color: Palette.warningText)
+                FieldHint("Haven isn't running right now, so the name, the sleep setting and the addresses can't be changed.", color: Palette.warningText)
             }
         }
         .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))
@@ -144,10 +144,11 @@ private struct AddressSwitch: View {
                 Text(networks.isEmpty ? missingText : NetworkNames.list(networks))
                     .font(.system(size: 13))
                     .foregroundStyle(hasProblem ? AnyShapeStyle(Palette.warningText) : AnyShapeStyle(.primary))
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if hasProblem, !networks.isEmpty {
-                Text("Haven cannot listen on this address. A different program can have its port.")
+                Text("Haven can't use this address. Another app may be using the same port.")
                     .font(.system(size: 11))
                     .foregroundStyle(Palette.warningText)
                     .designLineHeight()
@@ -159,8 +160,8 @@ private struct AddressSwitch: View {
 
     private var missingText: String {
         switch kind {
-        case .homeNetwork: "Home network · this Mac is not on a network"
-        case .vpn: "VPN · no VPN is on"
+        case .homeNetwork: "Home network · this Mac isn't on a network"
+        case .vpn: "VPN · no VPN is turned on"
         }
     }
 }
@@ -176,6 +177,7 @@ private struct DeviceSettings: View {
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .designLineHeight()
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 AddDeviceButton()
                     .disabled(!model.isConnected)
@@ -193,8 +195,8 @@ private struct DeviceSettings: View {
 
             FieldHint(
                 model.isOffline
-                    ? "Haven does not run at the moment. The devices cannot change now."
-                    : "Remove a device that you lost or that you do not use anymore.",
+                    ? "Haven isn't running right now, so devices can't be added or removed."
+                    : "Remove a device you've lost or no longer use.",
                 color: model.isOffline ? Palette.warningText : nil
             )
         }
@@ -231,9 +233,9 @@ private struct DeviceSettings: View {
 
     private var emptyList: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("No device is paired with this Mac")
+            Text("No devices are paired with this Mac")
                 .font(.system(size: 13, weight: .medium))
-            Text("Click Add a device to pair an iPhone or an iPad.")
+            Text("To pair an iPhone or iPad, click Add a device.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .designLineHeight()
@@ -254,7 +256,7 @@ private struct RemoveDeviceSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Remove \(device.name)?")
                 .font(.system(size: 15, weight: .semibold))
-            Text("After you remove \(device.name), it cannot open the sessions on this Mac. To add \(device.name) again, click Add a device.")
+            Text("After you remove \(device.name), it can't open the sessions on this Mac anymore. To add \(device.name) again, click Add a device.")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .designLineHeight()

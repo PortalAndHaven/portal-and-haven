@@ -21,7 +21,7 @@ import HavenClient
 // --sample-haven <place>  adds a Haven "Mac mini" that no address reaches, as the first or the
 //                         second Haven. Portal does not keep it.
 // --sample-address <ip>   the address of that Haven. An unused address of the own network keeps
-//                         Portal at "Portal connects" for some seconds.
+//                         Portal at "Connecting…" for some seconds.
 // --stay-connecting and --stay-empty: see PortalModel.
 // --turn <list>           turns the screen, for example landscape,portrait: the first turn after
 //                         8 seconds and each next turn 6 seconds later. The words hide and show
@@ -59,7 +59,7 @@ enum DebugLaunch {
         case "too-old": .failed(.codeTooOld(haven: haven))
         case "no-code": .failed(.notACodeOfHaven)
         case "not-reachable": .failed(.notReachable(haven: haven))
-        case "not-confirmed": .failed(.notConfirmed(haven: haven, reason: "The user of the Mac did not confirm this device."))
+        case "not-confirmed": .failed(.notConfirmed(haven: haven, reason: "This device wasn't confirmed on the Mac."))
         case "connection-closed": .failed(.connectionClosed(haven: haven))
         case "different-mac": .failed(.pairedWithADifferentMac(haven: haven))
         case "other": .failed(.other(HavenRequestError.offline.localizedDescription))

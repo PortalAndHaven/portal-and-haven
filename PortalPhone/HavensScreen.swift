@@ -96,14 +96,14 @@ private struct HavenRow: View {
                     .foregroundStyle(.secondary)
             }
         } else if let portal, portal.isConnecting {
-            Text("Portal connects")
+            Text("Connecting…")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
         } else {
             HStack(spacing: 6) {
                 Icon(.wifiOff, size: 13)
                     .foregroundStyle(Palette.warning)
-                Text(portal?.refusal == nil ? "Not reachable" : "Does not accept this iPhone")
+                Text(portal?.refusal == nil ? "Not reachable" : "Doesn't accept this iPhone")
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.warningText)
             }
@@ -176,7 +176,7 @@ struct HavenScreen: View {
             }
         } message: {
             let name = haven?.name ?? "this Haven"
-            Text("Portal on this iPhone then cannot open the sessions on \(name). The sessions continue to run. To connect again, pair this iPhone with \(name).")
+            Text("After this, Portal on this iPhone can't open the sessions on \(name). The sessions keep running. To connect again, pair this iPhone with \(name).")
         }
         .textColorInTheAlerts()
     }
@@ -211,7 +211,7 @@ private extension AddressKind {
 
     var label: String {
         switch self {
-        case .homeNetwork: "Wi-Fi address"
+        case .homeNetwork: "Home network address"
         case .vpn: "VPN address"
         }
     }
@@ -239,6 +239,8 @@ private struct AddressValue: View {
                 .font(.system(size: 16))
                 .foregroundStyle(.secondary)
         }
+        // An address must stay on one line. So the label of the row wraps when the row is too narrow.
+        .fixedSize()
     }
 }
 
@@ -250,7 +252,7 @@ private struct Problem: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Icon(.wifiOff, size: 18)
-                Text(portal.refusal == nil ? "Portal cannot reach \(haven)" : "\(haven) does not accept this iPhone")
+                Text(portal.refusal == nil ? "Can't reach \(haven)" : "\(haven) doesn't accept this iPhone")
                     .font(.system(size: 16, weight: .semibold))
             }
             .foregroundStyle(Palette.warningText)
@@ -270,13 +272,13 @@ private struct Problem: View {
     }
 
     private var text: String {
-        let retry = "Portal tries again every \(PhoneModel.retrySeconds) seconds."
+        let retry = "Trying again every \(PhoneModel.retrySeconds) seconds."
         if portal.isNotAccepted {
-            return "The Mac at the address of \(haven) did not accept this iPhone. \(retry) If somebody removed this iPhone from the devices of \(haven), remove this Haven from Portal and pair again."
+            return "The Mac at \(haven)'s address didn't accept this iPhone. \(retry) If someone removed this iPhone from \(haven)'s devices, remove this Haven from Portal and pair again."
         }
         if let refusal = portal.refusal {
             return refusal
         }
-        return "Connect this iPhone to the same Wi-Fi as \(haven), or turn on your VPN. Check also that the Mac is on. \(retry)"
+        return "Connect this iPhone to the same network as \(haven), or turn on your VPN. Also check that the Mac is on. \(retry)"
     }
 }

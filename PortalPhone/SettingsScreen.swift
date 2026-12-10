@@ -121,7 +121,7 @@ struct KeyRowSettingsScreen: View {
                     .listRowBackground(Color.clear)
             } footer: {
                 if rowScrolls {
-                    GroupHint(text: "The keys do not all fit, so the row scrolls.")
+                    GroupHint(text: "Not all keys fit, so the row scrolls.")
                 }
             }
 

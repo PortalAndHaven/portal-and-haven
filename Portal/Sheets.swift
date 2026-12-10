@@ -161,7 +161,7 @@ struct NewSessionSheet: View {
     }
 
     var body: some View {
-        SheetFrame(title: "New session", layout: .form, subtitle: "Pick a template and a project. Then start.") {
+        SheetFrame(title: "New session", layout: .form, subtitle: "Pick a template and a project, then start.") {
             Text("Template")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
@@ -297,7 +297,7 @@ struct AddProjectSheet: View {
     }
 
     var body: some View {
-        SheetFrame(title: "Add project", layout: .form, subtitle: "Choose a folder on \(model.havenName). Then give the project a name.") {
+        SheetFrame(title: "Add project", layout: .form, subtitle: "Choose a folder on \(model.havenName), then give the project a name.") {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Button {
@@ -313,8 +313,8 @@ struct AddProjectSheet: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(listing?.path == "/")
-                    .help("Up")
-                    .accessibilityLabel("Up")
+                    .help("Up one folder")
+                    .accessibilityLabel("Up one folder")
 
                     if let listing {
                         Breadcrumb(listing: listing) { open($0) }
@@ -363,7 +363,7 @@ struct AddProjectSheet: View {
                             nameIsFromTheFolder = newName.isEmpty || newName == suggestedName
                         }
                 }
-                Hint(text: "Portal shows this name on each device.", indented: true)
+                Hint(text: "Portal shows this name on every device.", indented: true)
             }
         } buttons: {
             CancelButton()
@@ -505,7 +505,7 @@ struct RenameProjectSheet: View {
     var body: some View {
         SheetFrame(title: "Rename project", layout: .rename, subtitle: model.shortPath(of: project.folder), subtitleIcon: .folder) {
             PortalTextField("Name", text: $name)
-            Hint(text: "Portal shows this name on each device. The folder keeps its name.")
+            Hint(text: "Portal shows this name on every device. The folder itself keeps its name.")
         } buttons: {
             CancelButton()
             MainButton(title: "Rename", isDisabled: name.trimmingCharacters(in: .whitespaces).isEmpty) {
@@ -540,7 +540,7 @@ struct RenameSessionSheet: View {
                     .toggleStyle(PortalSwitchStyle())
                 Text("Allow the session to change its name")
             }
-            Hint(text: "The session can set its own name. Turn this off to keep your own name.")
+            Hint(text: "When this is on, the session can set its own name. Turn it off to keep the name you chose.")
                 .padding(.leading, 34)
         } buttons: {
             CancelButton()
@@ -562,9 +562,9 @@ struct RemoveProjectSheet: View {
         let keep = "The folder and its files stay on \(model.havenName)."
         let count = model.runningSessions(of: project).count
         switch count {
-        case 0: return "The project is then gone on each device. \(keep)"
-        case 1: return "Haven ends the session of this project. The project and its session are then gone on each device. \(keep)"
-        default: return "Haven ends the \(count) sessions of this project. The project and its sessions are then gone on each device. \(keep)"
+        case 0: return "The project is removed from every device. \(keep)"
+        case 1: return "This ends the project's session. The project and its session are removed from every device. \(keep)"
+        default: return "This ends the project's \(count) sessions. The project and its sessions are removed from every device. \(keep)"
         }
     }
 
@@ -586,11 +586,17 @@ struct EndActiveSessionsSheet: View {
     let project: Project
     let sessions: [SessionSummary]
 
+    private var message: String {
+        sessions.count == 1
+            ? "This session ends right away, and any unfinished task stops. Changes it already made to files stay in the folder."
+            : "These sessions end right away, and any unfinished task stops. Changes the sessions already made to files stay in the folder."
+    }
+
     var body: some View {
         SheetFrame(
             title: sessions.count == 1 ? "1 session is still active" : "\(sessions.count) sessions are still active",
             layout: .question,
-            subtitle: "Haven ends these sessions now. A task that is not finished stops. The changes that the sessions made to the files stay in the folder."
+            subtitle: message
         ) {
             Box {
                 ForEach(sessions) { session in
@@ -623,7 +629,7 @@ struct EndSessionSheet: View {
         SheetFrame(
             title: "End \(session.displayName)?",
             layout: .question,
-            subtitle: "Haven ends this session now. A task that is not finished stops. The changes that the session made to the files stay in the folder."
+            subtitle: "This session ends right away, and any unfinished task stops. Changes it already made to files stay in the folder."
         ) {
             EmptyView()
         } buttons: {

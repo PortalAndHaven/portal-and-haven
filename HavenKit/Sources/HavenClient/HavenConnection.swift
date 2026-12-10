@@ -14,7 +14,7 @@ public enum HavenRequestError: Error, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .failed(let reason): reason
-        case .offline: "Portal has no connection to Haven at the moment."
+        case .offline: "Portal isn't connected to Haven right now."
         }
     }
 }
@@ -219,7 +219,7 @@ public final class HavenConnection: @unchecked Sendable {
             report(.connected(opened.haven))
             handle([.welcome(opened.welcome)] + (try opened.takeBufferedMessages()))
         } catch let error as SystemError where error.code == ENOENT || error.code == ECONNREFUSED {
-            lose(.offline("Haven does not run."))
+            lose(.offline("Haven isn't running."))
         } catch ConnectionError.refused(let reason) {
             lose(.refused(reason))
         } catch DeviceRouteError.notReachable {
@@ -342,14 +342,14 @@ extension HavenConnection {
     // the shell stops them.
     public func programRuns(in session: SessionID) async throws -> Bool {
         guard case .programChecked(let check) = try await perform({ .programCheck(ProgramCheck(request: $0, session: session)) }) else {
-            throw HavenRequestError.failed("Haven gave a different answer.")
+            throw HavenRequestError.failed("Haven gave an unexpected answer.")
         }
         return check.programRuns
     }
 
     public func appearance() async throws -> [String] {
         guard case .appearance(let appearance) = try await perform({ .appearanceRequest(AppearanceRequest(request: $0)) }) else {
-            throw HavenRequestError.failed("Haven gave a different answer.")
+            throw HavenRequestError.failed("Haven gave an unexpected answer.")
         }
         return appearance.lines
     }
@@ -357,14 +357,14 @@ extension HavenConnection {
     // The folders inside a folder on the Mac with Haven. Without a path, the home folder of the user.
     public func folders(in path: String? = nil) async throws -> LinkFolders {
         guard case .folders(let folders) = try await perform({ .folderRequest(FolderRequest(request: $0, path: path)) }) else {
-            throw HavenRequestError.failed("Haven gave a different answer.")
+            throw HavenRequestError.failed("Haven gave an unexpected answer.")
         }
         return folders
     }
 
     public func memory() async throws -> [SessionMemory] {
         guard case .memory(let memory) = try await perform({ .memoryRequest(MemoryRequest(request: $0)) }) else {
-            throw HavenRequestError.failed("Haven gave a different answer.")
+            throw HavenRequestError.failed("Haven gave an unexpected answer.")
         }
         return memory.sessions
     }
@@ -375,7 +375,7 @@ extension HavenConnection {
 
     public func settings() async throws -> HavenSettings {
         guard case .settings(let answer) = try await perform({ .settingsRequest(SettingsRequest(request: $0)) }) else {
-            throw HavenRequestError.failed("Haven gave a different answer.")
+            throw HavenRequestError.failed("Haven gave an unexpected answer.")
         }
         return answer.settings
     }
@@ -387,7 +387,7 @@ extension HavenConnection {
     // True when a session of this Haven can open each file on the Mac.
     public func canOpenAllFiles() async throws -> Bool {
         guard case .access(let access) = try await perform({ .accessRequest(AccessRequest(request: $0)) }) else {
-            throw HavenRequestError.failed("Haven gave a different answer.")
+            throw HavenRequestError.failed("Haven gave an unexpected answer.")
         }
         return access.canOpenAllFiles
     }
@@ -398,7 +398,7 @@ extension HavenConnection {
     // Mac with Haven can ask.
     public func startPairing() async throws -> LinkPairing {
         guard case .pairing(let pairing) = try await perform({ .startPairing(StartPairing(request: $0)) }) else {
-            throw HavenRequestError.failed("Haven gave a different answer.")
+            throw HavenRequestError.failed("Haven gave an unexpected answer.")
         }
         return pairing
     }
@@ -426,7 +426,7 @@ extension HavenConnection {
 
     private func done(_ request: @escaping @Sendable (Int) -> LinkMessage) async throws -> LinkDone {
         guard case .done(let done) = try await perform(request) else {
-            throw HavenRequestError.failed("Haven gave a different answer.")
+            throw HavenRequestError.failed("Haven gave an unexpected answer.")
         }
         return done
     }

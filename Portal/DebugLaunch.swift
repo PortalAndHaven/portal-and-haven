@@ -10,7 +10,7 @@ import HavenLink
 // --sheet <name>          opens one sheet: end-session, rename-session, rename-project,
 //                         remove-project or end-active-sessions.
 // --link <text>           asks about this link, as after a click on a link in a session.
-// --problem               shows the message "Haven could not do this".
+// --problem               shows the message "That didn't work".
 // --collapse              closes each project of the sidebar.
 // --stay-connecting and --stay-empty: see PortalModel.
 @MainActor

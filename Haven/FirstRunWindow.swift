@@ -12,17 +12,17 @@ enum ConnectionChoice: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .routerVPN: "Through the VPN of my router"
+        case .routerVPN: "Through my router's VPN"
         case .vpnApp: "Through a VPN app on this Mac"
-        case .homeOnly: "I use Portal only at home"
+        case .homeOnly: "I only use Portal at home"
         }
     }
 
     var detail: String {
         switch self {
-        case .routerVPN: "Your devices connect to your home network first. This Mac needs no VPN app."
+        case .routerVPN: "Your devices connect to your home network first. This Mac doesn't need a VPN app."
         case .vpnApp: "For example Tailscale or WireGuard. Your devices need the same VPN."
-        case .homeOnly: "Your devices reach this Mac only on your home network."
+        case .homeOnly: "Your devices can only reach this Mac on your home network."
         }
     }
 }
@@ -152,7 +152,7 @@ struct FirstRunWindow: View {
                 model.daemon.registerIfNeeded()
             }
         }
-        .alert("Haven could not do this", isPresented: hasProblem) {
+        .alert("That didn't work", isPresented: hasProblem) {
             Button("OK") {}
         } message: {
             Text(model.problem ?? "")
@@ -176,7 +176,7 @@ struct FirstRunWindow: View {
 
             if step == .permissions, !permissionsReady {
                 Spinner(size: 14)
-                Text("Allow Haven to continue.")
+                Text("To continue, allow both.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
@@ -289,7 +289,7 @@ private struct PermissionsStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            StepHeader(title: "Allow Haven", subtitle: "macOS asks you to approve these. Haven needs both to work.")
+            StepHeader(title: "Allow Haven", subtitle: "macOS will ask you to approve these. Haven needs both to work.")
 
             RowGroup(rowHeight: 44) {
                 HStack(spacing: 12) {
@@ -309,11 +309,11 @@ private struct PermissionsStep: View {
             .font(.system(size: 13))
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Background: Haven keeps your sessions running when you close its windows. macOS shows this in Login Items.")
-                Text("Files: a session can then work in each folder on this Mac. macOS calls this Full Disk Access.")
+                Text("Background: your sessions keep running when you close Haven's windows. macOS lists this under Login Items.")
+                Text("Files: lets a session work in any folder on this Mac. macOS calls this Full Disk Access.")
 
                 if !model.canOpenAllFiles {
-                    Text("macOS then asks to quit Haven. Click Quit & Reopen. The setup opens again at this step.")
+                    Text("macOS will then ask you to quit Haven. Choose Quit & Reopen, and setup continues from this step.")
                 }
 
                 if let error = model.daemon.lastError, !model.daemon.isOn {
@@ -323,7 +323,7 @@ private struct PermissionsStep: View {
 
                 // Without an answer of the background program, the step cannot check the files.
                 if model.daemon.isEnabled, model.isOffline {
-                    Text("Haven cannot reach its background program. It tries again every 2 seconds.")
+                    Text("The background program isn't responding. Trying again every 2 seconds.")
                         .foregroundStyle(Palette.warningText)
                 }
             }
@@ -405,10 +405,10 @@ private struct ConnectionStep: View {
         VStack(alignment: .leading, spacing: 12) {
             StepHeader(
                 title: "Reach this Mac from your devices",
-                subtitle: "Haven never listens on the internet. Your devices reach this Mac on your home network or through a VPN."
+                subtitle: "Haven never accepts connections from the internet. Your devices reach this Mac over your home network or through a VPN."
             )
 
-            Text("How do your devices reach this Mac when you are away from home?")
+            Text("How do your devices reach this Mac when you're away from home?")
                 .font(.system(size: 13, weight: .semibold))
 
             RowGroup(rowHeight: 53) {
@@ -425,6 +425,7 @@ private struct ConnectionStep: View {
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                                     .designLineHeight()
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 0)
                         }
@@ -438,9 +439,9 @@ private struct ConnectionStep: View {
             notice
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("You can change this later in the settings of Haven.")
+                Text("You can change this later in Haven's settings.")
                 // The firewall of macOS holds each connection of a device until the user answers.
-                Text("macOS can ask if \"havend\" can accept incoming network connections. This is the background program of Haven. Click Allow.")
+                Text("macOS may ask whether \"havend\" can accept incoming network connections. That's Haven's background program. To let your devices connect, choose Allow.")
             }
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
@@ -458,22 +459,22 @@ private struct ConnectionStep: View {
         let vpn = model.networks(of: .vpn)
 
         if model.isOffline {
-            NoticeBox(kind: .warning, text: "Haven cannot reach its background program. It tries again every 2 seconds.")
+            NoticeBox(kind: .warning, text: "The background program isn't responding. Trying again every 2 seconds.")
         } else if !model.knowsTheNetworks {
             EmptyView()
         } else if home.isEmpty {
-            NoticeBox(kind: .warning, text: "Haven finds no home network on this Mac. Connect this Mac to Wi-Fi or to a cable. Then click Check again.") {
+            NoticeBox(kind: .warning, text: "No home network found on this Mac. Connect to Wi-Fi or plug in a network cable, then click Check again.") {
                 checkAgain
             }
         } else if choice != .vpnApp {
-            NoticeBox(kind: .good, text: "Haven listens on the address of your home network: \(NetworkNames.list(home)).")
+            NoticeBox(kind: .good, text: "Haven will use your home network: \(NetworkNames.list(home)).")
         } else if vpn.isEmpty {
-            NoticeBox(kind: .warning, text: "Haven finds no VPN on this Mac. Turn on your VPN app. Then click Check again.") {
+            NoticeBox(kind: .warning, text: "No VPN found on this Mac. Turn on your VPN app, then click Check again.") {
                 checkAgain
             }
         } else {
             let count = home.count + vpn.count
-            NoticeBox(kind: .good, text: "Haven listens on \(count == 2 ? "two" : "these") addresses: \(NetworkNames.list(home + vpn)).")
+            NoticeBox(kind: .good, text: "Haven will use \(count == 2 ? "two" : "these") addresses: \(NetworkNames.list(home + vpn)).")
         }
     }
 
@@ -521,7 +522,7 @@ private struct DevicesStep: View {
             } else {
                 StepHeader(title: "Add your first device", subtitle: "Portal is the app that opens your sessions.")
                 pairedDevices
-                Text("You can add more devices later. Click the Haven icon in the menu bar. Then choose Add a device.")
+                Text("You can add more devices later: click the Haven icon in the menu bar, then choose Add a device.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .designLineHeight()
@@ -560,11 +561,11 @@ private struct DevicesStep: View {
 
     private var hints: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("A different device: click Add a device. Then follow the steps in the window.")
+            Text("Another device: click Add a device, then follow the steps in the window.")
             Text(
                 model.portalIsInstalled
-                    ? "This Mac: open Portal. It finds Haven on this Mac by itself."
-                    : "This Mac: get Portal from the page of Portal and Haven on GitHub. Then open Portal."
+                    ? "This Mac: open Portal. It finds Haven on this Mac automatically."
+                    : "This Mac: download Portal from the Portal and Haven page on GitHub, then open it."
             )
         }
         .font(.system(size: 11))
@@ -614,14 +615,14 @@ private struct ReadyStep: View {
                 }
 
                 HStack {
-                    Text("Keep this Mac awake while sessions run")
+                    Text("Keep this Mac awake while a session is busy")
                     Spacer()
-                    SmallSwitch(label: "Keep this Mac awake while sessions run", isOn: $keepsMacAwake)
+                    SmallSwitch(label: "Keep this Mac awake while a session is busy", isOn: $keepsMacAwake)
                 }
             }
             .font(.system(size: 13))
 
-            Text("You can change these later in the settings of Haven.")
+            Text("You can change these later in Haven's settings.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .designLineHeight()
@@ -629,7 +630,7 @@ private struct ReadyStep: View {
             HStack(spacing: 10) {
                 Icon(.circleCheck, size: 16)
                     .foregroundStyle(Palette.greenText)
-                Text("Haven made the project \"Home folder\". A session can start there now. You can add more projects in Portal.")
+                Text("Haven created a project called \"Home folder\", so you can start a session right away. You can add more projects in Portal.")
                     .font(.system(size: 12))
                     .designLineHeight()
                     .fixedSize(horizontal: false, vertical: true)
