@@ -1,6 +1,8 @@
 #if DEBUG
 import Foundation
+import HavenCore
 import HavenLink
+import ServiceManagement
 
 // Launch arguments of Haven Dev for a check of the look without a click of a person:
 //
@@ -9,14 +11,57 @@ import HavenLink
 // --ready-step             starts the first run at the step Ready, also without the permissions.
 // --step <name>            starts the first run at the step connection, devices or ready.
 // --add-device             opens the window "Add a device" at the start.
-// --pairing-stage <name>   shows that window in one state without a pairing: confirm, done,
-//                          stopped, wrong-codes or failed.
+// --pairing-stage <name>   shows that window in one state without a pairing: starting, confirm,
+//                          done, stopped, wrong-codes or failed.
 // --pairing-link-file=<path>
 //                          writes the link of each QR code to a file. A test client reads it in
 //                          place of a camera.
 // --sample-devices         shows three devices in each list, in place of the paired devices.
+// --sample-networks <name> shows these networks in place of the networks of the Mac: none, many
+//                          (two home networks and a VPN, with the VPN app chosen) or vpn-off (the
+//                          VPN app chosen, no VPN and a home address that Haven cannot use).
+// --sample-login-items <name>
+//                          shows Login Items in one state: needs-approval or error.
+// --stay-connecting        keeps the state of the start: the app uses no answer of the daemon.
+// --no-portal              shows the app as on a Mac without Portal.
+// --problem                shows the message "Haven could not do this" at the start.
 enum DebugLaunch {
     static let panelWindowID = "panel-check"
+
+    static let showsAProblem = CommandLine.arguments.contains("--problem")
+
+    static let staysConnecting = CommandLine.arguments.contains("--stay-connecting")
+    static let hidesPortal = CommandLine.arguments.contains("--no-portal")
+
+    static let sampleNetworks: [HavenNetwork]? = {
+        func network(_ kind: AddressKind, _ address: String, _ interface: String, listens: Bool = true) -> HavenNetwork? {
+            NetworkAddress(address).map { HavenNetwork(kind: kind, address: $0, interface: interface, isListening: listens) }
+        }
+        return switch value(after: "--sample-networks") {
+        case "none": []
+        case "many": [network(.homeNetwork, "192.168.1.20", "en0"), network(.homeNetwork, "192.168.1.21", "en7"), network(.vpn, "100.64.0.12", "utun4")].compactMap { $0 }
+        case "vpn-off": [network(.homeNetwork, "192.168.1.20", "en0", listens: false)].compactMap { $0 }
+        default: nil
+        }
+    }()
+
+    // The two samples with a VPN show the app as with the VPN app chosen.
+    static var sampleListensOnVPN: Bool {
+        ["many", "vpn-off"].contains(value(after: "--sample-networks"))
+    }
+
+    static var sampleLoginItemStatus: SMAppService.Status? {
+        switch value(after: "--sample-login-items") {
+        case "needs-approval": .requiresApproval
+        case "error": .notRegistered
+        default: nil
+        }
+    }
+
+    // macOS gives this text when it refuses an item.
+    static var sampleLoginItemError: String? {
+        value(after: "--sample-login-items") == "error" ? "Operation not permitted" : nil
+    }
 
     static var showsPanelWindow: Bool {
         CommandLine.arguments.contains("--panel-window")
@@ -46,6 +91,7 @@ enum DebugLaunch {
     @MainActor
     static func showsAPairingStage(in model: HavenModel) -> Bool {
         let stage: PairingStage? = switch value(after: "--pairing-stage") {
+        case "starting": .starting
         case "confirm": .confirm(name: "iPhone", kind: .iPhone, code: nil)
         case "done": .done(name: "iPhone", kind: .iPhone)
         case "stopped": .stopped

@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import HavenClient
 
 // The launch arguments of a debug build. They show a screen of Portal in the simulator without a
 // tap, for a check with `simctl launch` and `simctl io screenshot`. A release build has none.
@@ -7,13 +8,21 @@ import Foundation
 // --pair-link <link>      starts a pairing with the link of a QR code of Haven Dev.
 // --pairing-step <name>   shows "Add a Haven" in one state without a pairing: scan, connects,
 //                         confirm, done, too-old, no-code, not-reachable, not-confirmed,
-//                         connection-closed or different-mac.
+//                         connection-closed, different-mac or other.
 // --ask-link <link>       shows the question of a pairing link from outside Portal.
 // --tab <name>            starts at the tab sessions, havens or settings.
 // --screen <name>         opens one screen: session (the first session), new-session, haven
 //                         (the first Haven), text-size (the setting of the text size) or keys
 //                         (the setting of the row of keys).
-// --session-name <name>   with --screen session: opens the session with this name.
+// --session-name <name>   with --screen session: opens the session with this name or this id.
+// --project-name <name>   with --screen new-session: chooses this project.
+// --ask <name>            with --screen session: shows one question or sheet after 2 seconds:
+//                         end, rename, rename-empty, link or problem.
+// --sample-haven <place>  adds a Haven "Mac mini" that no address reaches, as the first or the
+//                         second Haven. Portal does not keep it.
+// --sample-address <ip>   the address of that Haven. An unused address of the own network keeps
+//                         Portal at "Portal connects" for some seconds.
+// --stay-connecting and --stay-empty: see PortalModel.
 // --turn <list>           turns the screen, for example landscape,portrait: the first turn after
 //                         8 seconds and each next turn 6 seconds later. The words hide and show
 //                         in the list close and open the keyboard.
@@ -31,6 +40,10 @@ enum DebugLaunch {
     static let tab = value(after: "--tab")
     static let screen = value(after: "--screen")
     static let sessionName = value(after: "--session-name")
+    static let projectName = value(after: "--project-name")
+    static let question = value(after: "--ask")
+    static let sampleHaven = value(after: "--sample-haven")
+    static let sampleAddress = value(after: "--sample-address")
     static let turns = (value(after: "--turn") ?? "").split(separator: ",").map(String.init)
     static let keyboardRequest = Notification.Name("portal-debug-keyboard")
     static let opensNoKeyboard = CommandLine.arguments.contains("--no-keyboard")
@@ -49,6 +62,7 @@ enum DebugLaunch {
         case "not-confirmed": .failed(.notConfirmed(haven: haven, reason: "The user of the Mac did not confirm this device."))
         case "connection-closed": .failed(.connectionClosed(haven: haven))
         case "different-mac": .failed(.pairedWithADifferentMac(haven: haven))
+        case "other": .failed(.other(HavenRequestError.offline.localizedDescription))
         default: nil
         }
     }()

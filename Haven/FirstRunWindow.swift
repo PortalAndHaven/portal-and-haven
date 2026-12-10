@@ -131,6 +131,12 @@ struct FirstRunWindow: View {
         // choice starts from what Haven does now. "Continue" must not change that without a
         // choice of the user.
         .onChange(of: model.settings?.listensOnVPN, initial: true) {
+            #if DEBUG
+            if DebugLaunch.sampleListensOnVPN {
+                connectionChoice = .vpnApp
+                return
+            }
+            #endif
             guard let listensOnVPN = model.settings?.listensOnVPN else {
                 return
             }
@@ -442,7 +448,7 @@ private struct ConnectionStep: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .onAppear {
-            model.checkNetworks()
+            model.checkNetworksAtTheStartOfAStep()
         }
     }
 

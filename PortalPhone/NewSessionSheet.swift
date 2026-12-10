@@ -94,6 +94,9 @@ struct NewSessionSheet: View {
             .ignoresSafeArea(.container, edges: .bottom)
             #if DEBUG
             .task {
+                if let chosen = portal?.snapshot.projects.first(where: { $0.name == DebugLaunch.projectName }) {
+                    project = chosen.id
+                }
                 if let template = DebugLaunch.templateToStart {
                     program = template == "claude" ? .claudeCode : .terminal
                     start()

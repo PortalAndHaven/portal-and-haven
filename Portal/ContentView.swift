@@ -58,6 +58,11 @@ struct ContentView: View {
         } message: {
             Text(model.problem ?? "")
         }
+        #if DEBUG
+        .task {
+            await DebugLaunch.apply(to: model)
+        }
+        #endif
     }
 
     private var hasProblem: Binding<Bool> {

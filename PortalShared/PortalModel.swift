@@ -207,6 +207,14 @@ final class PortalModel {
         selection.flatMap(snapshot.session)
     }
 
+    #if DEBUG
+    // Two launch arguments of a debug build, for a check of the look. With --stay-connecting the
+    // model keeps the status of its start: "Portal connects". With --stay-empty it takes no
+    // sessions of Haven.
+    private static let keepsTheFirstStatus = CommandLine.arguments.contains("--stay-connecting")
+    private static let keepsNoSessions = CommandLine.arguments.contains("--stay-empty")
+    #endif
+
     func projectName(of session: SessionSummary) -> String {
         snapshot.project(session.project)?.name ?? ""
     }
@@ -228,6 +236,11 @@ final class PortalModel {
         guard !isClosed else {
             return
         }
+        #if DEBUG
+        guard !Self.keepsNoSessions else {
+            return
+        }
+        #endif
         let earlier = snapshot
         snapshot = newSnapshot
         havenName = newSnapshot.haven?.name ?? havenName
@@ -264,6 +277,11 @@ final class PortalModel {
         guard !isClosed, !connectionIsStopped else {
             return
         }
+        #if DEBUG
+        guard !Self.keepsTheFirstStatus else {
+            return
+        }
+        #endif
         let hadConnection = isConnected
         status = newStatus
         guard case .connected = newStatus else {

@@ -151,6 +151,7 @@ private struct AddressSwitch: View {
                     .font(.system(size: 11))
                     .foregroundStyle(Palette.warningText)
                     .designLineHeight()
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .disabled(model.settings == nil || !model.isConnected)

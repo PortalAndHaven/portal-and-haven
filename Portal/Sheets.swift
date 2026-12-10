@@ -377,9 +377,10 @@ struct AddProjectSheet: View {
         .task { open(nil) }
     }
 
-    // The name of the chosen folder. The home folder has its own project already.
+    // The name of the chosen folder. The home folder has its own project already. The top folder
+    // of the Mac has no name.
     private var suggestedName: String {
-        guard let folder, folder != listing?.home else {
+        guard let folder, folder != listing?.home, folder != "/" else {
             return ""
         }
         return URL(filePath: folder).lastPathComponent

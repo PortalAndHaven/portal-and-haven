@@ -232,6 +232,8 @@ struct EmptyDetail: View {
                     .font(.headline)
                 Text("\(reason) Portal tries again every 2 seconds.")
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 440)
             case .connected:
                 Text("Choose a session, or start a new one.")
                     .foregroundStyle(.secondary)
@@ -241,6 +243,7 @@ struct EmptyDetail: View {
                 .buttonStyle(.borderedProminent)
             }
         }
+        .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle(model.havenName)
     }

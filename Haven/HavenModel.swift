@@ -61,6 +61,11 @@ final class HavenModel {
         connection.onPairingChange = { [weak self] change in
             Task { @MainActor in self?.changed(change) }
         }
+        #if DEBUG
+        if DebugLaunch.showsAProblem {
+            problem = "Haven does not run at the moment. Try again when it runs."
+        }
+        #endif
     }
 
     // A new user first reads in the first run why Haven runs in the background. The user clicks
@@ -118,6 +123,11 @@ final class HavenModel {
 
     // Portal can be installed or removed while Haven runs. So the panel asks at each open.
     func refreshPortal() {
+        #if DEBUG
+        guard !DebugLaunch.hidesPortal else {
+            return
+        }
+        #endif
         portalIsInstalled = NSWorkspace.shared.urlForApplication(toOpen: PortalLink.probe()) != nil
     }
 
@@ -186,7 +196,12 @@ final class HavenModel {
 
     // The network connections of the Mac that the devices can use, as the daemon sees them now.
     var networks: [HavenNetwork] {
-        snapshot.networks
+        #if DEBUG
+        if let sample = DebugLaunch.sampleNetworks {
+            return sample
+        }
+        #endif
+        return snapshot.networks
     }
 
     func networks(of kind: AddressKind) -> [HavenNetwork] {
@@ -194,7 +209,12 @@ final class HavenModel {
     }
 
     func listens(on kind: AddressKind) -> Bool {
-        switch kind {
+        #if DEBUG
+        if kind == .vpn, DebugLaunch.sampleListensOnVPN {
+            return true
+        }
+        #endif
+        return switch kind {
         case .homeNetwork: settings?.listensOnHomeNetwork ?? false
         case .vpn: settings?.listensOnVPN ?? false
         }
@@ -244,6 +264,14 @@ final class HavenModel {
     func checkNetworks() {
         run { [self] in
             try await connection.checkNetworks()
+        }
+    }
+
+    // The step Connection asks for a look when it opens. A failure shows no message then: the
+    // notice of the step already tells the user that Haven does not run.
+    func checkNetworksAtTheStartOfAStep() {
+        Task {
+            try? await connection.checkNetworks()
         }
     }
 
@@ -430,6 +458,11 @@ final class HavenModel {
     // MARK: - The connection
 
     private func changed(_ newStatus: HavenConnection.Status) {
+        #if DEBUG
+        guard !DebugLaunch.staysConnecting else {
+            return
+        }
+        #endif
         status = newStatus
 
         // The daemon stops a pairing when the connection of the app closes.

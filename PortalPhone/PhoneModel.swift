@@ -101,7 +101,25 @@ final class PhoneModel {
         havens = stored.flatMap { try? JSONDecoder().decode([PairedHaven].self, from: $0) } ?? []
         collapsedHavens = Set((UserDefaults.standard.stringArray(forKey: Self.collapsedHavensKey) ?? []).compactMap(UUID.init))
         connectEachHaven()
+        #if DEBUG
+        addTheSampleHaven()
+        #endif
     }
+
+    #if DEBUG
+    // A Haven for a check of the look. No Mac answers at its address. With an unused address of
+    // the own network, Portal stays at "Portal connects" for some seconds. A later start drops
+    // the Haven, because it has no keys.
+    private func addTheSampleHaven() {
+        guard let place = DebugLaunch.sampleHaven, let address = NetworkAddress(DebugLaunch.sampleAddress ?? "192.0.2.10") else {
+            return
+        }
+        var sample = PairedHaven(id: UUID(), name: "Mac mini", addresses: [HavenAddress(kind: .homeNetwork, address: address)], port: 42837)
+        sample.macKind = .desktop
+        havens.insert(sample, at: place == "first" ? 0 : havens.count)
+        connect(sample, with: HavenKeys(device: NoisePrivateKey(), haven: NoisePrivateKey().publicKey))
+    }
+    #endif
 
     var deviceName: String {
         UIDevice.current.name

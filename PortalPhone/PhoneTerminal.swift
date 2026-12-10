@@ -10,6 +10,9 @@ import UIKit
 @Observable
 final class TerminalControls {
     fileprivate(set) var keyboardIsOpen = false
+    // The points at the bottom of the terminal that the keyboard and the row of keys cover. A
+    // message on the terminal stays above them.
+    fileprivate(set) var coveredByTheKeyboard: CGFloat = 0
     // False after the user closed the keyboard. A new terminal view of the session then does not
     // open it again.
     #if DEBUG
@@ -298,6 +301,9 @@ final class PhoneTerminalController: UIViewController {
 
     private func placeTheTerminalAboveTheKeyboard() {
         let covered = coveredByTheKeyboard
+        if controls.terminal === self, controls.coveredByTheKeyboard != covered {
+            controls.coveredByTheKeyboard = covered
+        }
         guard let aboveTheKeyboard, aboveTheKeyboard.constant != -covered else {
             return
         }

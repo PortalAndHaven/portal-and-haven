@@ -54,6 +54,19 @@ struct GroupHint: View {
     }
 }
 
+extension View {
+    // iOS draws the buttons of an alert in gray and takes the tint for their labels. The accent
+    // color is hard to read there, most of all over the black terminal. So the alerts of a screen
+    // go between these two: the screen keeps the accent color and the alerts get the text color.
+    func accentBelowTheAlerts() -> some View {
+        tint(Palette.accent)
+    }
+
+    func textColorInTheAlerts() -> some View {
+        tint(Palette.label)
+    }
+}
+
 extension PairedHaven {
     // The designs show a MacBook with the icon `laptop` and a Mac mini with the icon `server`.
     var icon: ImageResource {

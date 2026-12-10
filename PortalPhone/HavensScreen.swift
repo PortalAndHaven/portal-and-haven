@@ -167,6 +167,7 @@ struct HavenScreen: View {
         }
         .background(Palette.listBackground)
         .navigationTitle(haven?.name ?? "Haven")
+        .accentBelowTheAlerts()
         .alert("Remove \(haven?.name ?? "this Haven") from Portal?", isPresented: $asksToRemove) {
             Button("Cancel", role: .cancel) {}
             Button("Remove", role: .destructive) {
@@ -177,6 +178,7 @@ struct HavenScreen: View {
             let name = haven?.name ?? "this Haven"
             Text("Portal on this iPhone then cannot open the sessions on \(name). The sessions continue to run. To connect again, pair this iPhone with \(name).")
         }
+        .textColorInTheAlerts()
     }
 
     // A Haven can have more than one address of a kind. The row then shows the address that the

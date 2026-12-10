@@ -327,8 +327,17 @@ private struct PortalIcon: View {
         return shape
     }
 
+    private static var portal: URL? {
+        #if DEBUG
+        if DebugLaunch.hidesPortal {
+            return nil
+        }
+        #endif
+        return NSWorkspace.shared.urlForApplication(toOpen: PortalLink.probe())
+    }
+
     var body: some View {
-        if let portal = NSWorkspace.shared.urlForApplication(toOpen: PortalLink.probe()) {
+        if let portal = Self.portal {
             Image(nsImage: Self.shape(ofTheIconAt: portal.path(percentEncoded: false)))
                 .resizable()
                 .interpolation(.high)

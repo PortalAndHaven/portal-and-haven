@@ -28,6 +28,12 @@ final class BackgroundService {
         self.service = service
         self.label = label
         status = service.status
+        #if DEBUG
+        if let sample = DebugLaunch.sampleLoginItemStatus {
+            status = sample
+            lastError = DebugLaunch.sampleLoginItemError
+        }
+        #endif
     }
 
     var isEnabled: Bool {
@@ -45,6 +51,11 @@ final class BackgroundService {
     }
 
     func registerIfNeeded() {
+        #if DEBUG
+        guard DebugLaunch.sampleLoginItemStatus == nil else {
+            return
+        }
+        #endif
         status = service.status
 
         #if DEBUG
@@ -74,6 +85,11 @@ final class BackgroundService {
 
     // The user can change the approval in System Settings while Haven runs.
     func refresh() {
+        #if DEBUG
+        guard DebugLaunch.sampleLoginItemStatus == nil else {
+            return
+        }
+        #endif
         let current = service.status
 
         if current != status {

@@ -82,7 +82,13 @@ struct SessionScreen: View {
                         .ignoresSafeArea(edges: .bottom)
                 }
                 if let streamProblem, runs, portal.isConnected {
-                    StreamProblem(reason: streamProblem, openAgain: openAgain)
+                    // The terminal goes below the keyboard. The message must stay in the part
+                    // that the user sees.
+                    GeometryReader { area in
+                        let visible = area.size.height + area.safeAreaInsets.bottom - controls.coveredByTheKeyboard
+                        StreamProblem(reason: streamProblem, openAgain: openAgain)
+                            .frame(width: area.size.width, height: max(0, visible))
+                    }
                 }
             }
             .overlay {
@@ -160,7 +166,9 @@ struct SessionScreen: View {
                 RenameSessionSheet(portal: portal, session: session)
             }
         }
-        .confirmationDialog("End \(session?.displayName ?? "this session")?", isPresented: $asksToEnd, titleVisibility: .visible) {
+        .accentBelowTheAlerts()
+        .alert("End \(session?.displayName ?? "this session")?", isPresented: $asksToEnd) {
+            Button("Cancel", role: .cancel) {}
             Button("End session", role: .destructive) {
                 if let session {
                     portal.end(session)
@@ -182,6 +190,19 @@ struct SessionScreen: View {
         } message: {
             Text(portal.problem ?? "")
         }
+        .textColorInTheAlerts()
+        #if DEBUG
+        .task {
+            try? await Task.sleep(for: .seconds(2))
+            switch DebugLaunch.question {
+            case "end": asksToEnd = true
+            case "rename", "rename-empty": showsRename = true
+            case "link": controls.linkToConfirm = URL(string: "ssh://build.example.com")
+            case "problem": portal.problem = HavenRequestError.offline.localizedDescription
+            default: break
+            }
+        }
+        #endif
     }
 
     private var asksAboutALink: Binding<Bool> {
@@ -315,6 +336,8 @@ private struct StreamProblem: View {
             Button("Open again", action: openAgain)
                 .buttonStyle(.borderedProminent)
                 .tint(Palette.primaryButton)
+                // The text colors of the design also reach the label of this button.
+                .foregroundStyle(.white)
         }
         .padding(20)
         .frame(maxWidth: 320)
@@ -394,10 +417,24 @@ struct RenameSessionSheet: View {
         self.session = session
         _name = State(initialValue: session.displayName)
         _programCanChangeTheName = State(initialValue: session.programCanChangeTheName)
+        #if DEBUG
+        if DebugLaunch.question == "rename-empty" {
+            _name = State(initialValue: "")
+            _programCanChangeTheName = State(initialValue: false)
+        }
+        #endif
     }
 
     private var canSave: Bool {
         programCanChangeTheName || !name.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private func save() {
+        guard canSave else {
+            return
+        }
+        portal.rename(session, to: name, programCanChangeTheName: programCanChangeTheName)
+        dismiss()
     }
 
     var body: some View {
@@ -409,6 +446,7 @@ struct RenameSessionSheet: View {
                             .font(.system(size: 17))
                             .focused($nameHasFocus)
                             .submitLabel(.done)
+                            .onSubmit(save)
                             .padding(.horizontal, 16)
                             .frame(height: 50)
                             .onChange(of: name) {
@@ -434,11 +472,10 @@ struct RenameSessionSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        portal.rename(session, to: name, programCanChangeTheName: programCanChangeTheName)
-                        dismiss()
-                    }
-                    .disabled(!canSave)
+                    Button("Save", action: save)
+                        .disabled(!canSave)
+                        // The text colors of the design take the faded look from a button that is off.
+                        .foregroundStyle(canSave ? Palette.label : Palette.tertiaryLabel)
                 }
             }
             .onAppear {
