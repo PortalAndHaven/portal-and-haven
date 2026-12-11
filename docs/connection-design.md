@@ -227,8 +227,30 @@ reach Haven on the home Wi-Fi. The text of that question is part of the design o
   key of a keyboard does. The setting "Keys above the keyboard" chooses the keys and their order.
 - The setting "Text size" is in points. The engine draws a size one third larger. So Portal gives
   the engine three quarters of the setting. A pinch changes the size until the user sets it back.
-- Not in the first version: the lock, the devices of a Haven with "Remove device", "Add project",
-  search, and the settings for the colors and the screen orientation.
+- Not in this version: search and the setting for the colors.
+
+## The lock of Portal for the iPhone
+
+- The setting "Lock with Face ID" is on for a new install. Its name follows the iPhone: Face ID,
+  Touch ID or passcode. A change of the setting needs a check of the owner first.
+- iOS does each check of the owner with Face ID or Touch ID. After a face or a finger that iOS
+  does not know, it asks for the passcode of the iPhone. Portal sees only yes or no.
+- Portal locks itself at its start and each time it goes to the background. When it comes to
+  the front, it asks iOS for the check one time by itself. After a no, the lock screen stays
+  with the button "Unlock with Face ID".
+- A locked Portal has no connection to a Haven. The connections start after the unlock.
+- The lock screen is a window of its own above the window of Portal. So it also covers a sheet
+  and a question. It is the key window. So no key reaches a session below it.
+- Portal does not lock while it is paired with no Haven. It also does not lock on an iPhone
+  without a passcode, because nothing could open the lock there.
+- iOS keeps a picture of each app for the app switcher. Portal puts the cover over its screens
+  before iOS takes that picture: the lock screen, or only the icon of Portal without the lock.
+  So the picture has no text of a session (security rule 7).
+- The screen of a Haven lists the devices of that Haven, with this iPhone first. "Remove" has
+  three steps. Portal asks the user. Then iOS checks the owner. Then Portal asks Haven to
+  remove the device. It works only with a connection to that Haven. On an iPhone without a
+  passcode, Portal removes no device.
+- iOS can refuse a check for a reason other than a missing passcode. Portal then stays locked.
 
 ## The firewall of macOS
 
@@ -271,7 +293,7 @@ to click "Allow". This was found with Haven Dev on 2026-12-08.
 
 ## Not in this design
 
-- The lock with Face ID or Touch ID: step 6 of the plan.
+- The lock of Portal for the Mac: the plan proposes phase 5.
 - Portal on a different Mac with the code of 6 numbers: the plan proposes phase 5.
 - A key of the iPhone in the Secure Enclave: a later improvement, after the review of phase 6.
 - Notifications: phase 3.

@@ -872,6 +872,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "$(PORTAL_APP_NAME)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Portal uses the camera to scan the QR code that Haven shows on your Mac.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Portal uses Face ID to unlock itself and to check that it's you before it removes a device.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Rood Fruit B.V.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Portal connects to Haven on your Mac over your home network.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -904,6 +905,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "$(PORTAL_APP_NAME)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Portal uses the camera to scan the QR code that Haven shows on your Mac.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Portal uses Face ID to unlock itself and to check that it's you before it removes a device.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Rood Fruit B.V.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Portal connects to Haven on your Mac over your home network.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

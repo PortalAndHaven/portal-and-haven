@@ -94,13 +94,21 @@ final class PhoneModel {
     private var runningPairing: DevicePairing?
     // One more for each new pairing. The result of an older pairing is dropped.
     private var pairingNumber = 0
-    private var isInForeground = true
+    // False while Portal is in the background or locked, and at its start until the app is in
+    // front. Portal then has no connection to a Haven.
+    private var isInUse = false
 
     init() {
         let stored = UserDefaults.standard.data(forKey: Self.havensKey)
         havens = stored.flatMap { try? JSONDecoder().decode([PairedHaven].self, from: $0) } ?? []
         collapsedHavens = Set((UserDefaults.standard.stringArray(forKey: Self.collapsedHavensKey) ?? []).compactMap(UUID.init))
-        connectEachHaven()
+        // The lock of Portal asks at the start if a Haven is paired. A Haven without keys does
+        // not count.
+        for haven in havens {
+            if case .missing = HavenKeys.stored(for: haven.id) {
+                forget(haven.id)
+            }
+        }
         #if DEBUG
         addTheSampleHaven()
         #endif
@@ -238,21 +246,22 @@ final class PhoneModel {
         UserDefaults.standard.set(try? JSONEncoder().encode(havens), forKey: Self.havensKey)
     }
 
-    // MARK: - The app in front and in the background
+    // MARK: - The app in front, in the background and locked
 
     // iOS stops an app in the background. Its connections then break. So Portal closes them
-    // itself and opens them again when the user comes back.
-    func appMoved(toForeground inForeground: Bool) {
-        if inForeground {
-            // iOS gives the keys only while the iPhone is unlocked. A Haven that got no keys at
-            // the start of the app gets its connection now.
+    // itself and opens them again when the user comes back. A locked Portal has no connection
+    // either. `AppLock` decides when Portal is in use.
+    func setInUse(_ inUse: Bool) {
+        if inUse {
+            // iOS gives the keys only while the iPhone is unlocked. A Haven that got no keys
+            // before gets its connection now.
             connectEachHaven()
         }
-        guard inForeground != isInForeground else {
+        guard inUse != isInUse else {
             return
         }
-        isInForeground = inForeground
-        guard inForeground else {
+        isInUse = inUse
+        guard inUse else {
             portals.values.forEach { $0.stopConnection() }
             return
         }
@@ -443,7 +452,7 @@ final class PhoneModel {
             havens.removeAll { $0.id == haven.id }
             havens.append(haven)
             save()
-            if isInForeground {
+            if isInUse {
                 connect(haven, with: keys)
             }
             if isCurrent {

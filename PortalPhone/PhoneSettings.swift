@@ -96,6 +96,7 @@ final class PhoneSettings {
     private static let keysKey = "phoneRowKeys"
     private static let orientationKey = "phoneScreenOrientation"
     private static let hidesTitleBarKey = "phoneHidesTitleBarInLandscape"
+    private static let locksPortalKey = "phoneLocksPortal"
 
     static let standardTextSize = 12
     static let textSizes = 8...24
@@ -140,6 +141,13 @@ final class PhoneSettings {
         }
     }
 
+    // The setting "Lock with Face ID". See `AppLock`.
+    var locksPortal: Bool {
+        didSet {
+            UserDefaults.standard.set(locksPortal, forKey: Self.locksPortalKey)
+        }
+    }
+
     // iOS asks the app for its orientations before the first screen exists. So the answer comes
     // from the stored setting.
     static var storedScreenOrientation: ScreenOrientation {
@@ -154,6 +162,7 @@ final class PhoneSettings {
         keys = defaults.stringArray(forKey: Self.keysKey)?.compactMap(RowKey.init) ?? RowKey.standard
         screenOrientation = Self.storedScreenOrientation
         hidesTitleBarInLandscape = defaults.object(forKey: Self.hidesTitleBarKey) as? Bool ?? true
+        locksPortal = defaults.object(forKey: Self.locksPortalKey) as? Bool ?? true
     }
 
     var settingEngineSize: Float {

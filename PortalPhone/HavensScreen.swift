@@ -116,6 +116,8 @@ struct HavenScreen: View {
     @Environment(\.dismiss) private var dismiss
     let id: UUID
     @State private var asksToRemove = false
+    @State private var deviceToRemove: Device?
+    @State private var problem: String?
 
     private var haven: PairedHaven? {
         model.havens.first { $0.id == id }
@@ -148,6 +150,24 @@ struct HavenScreen: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    let devices = devices(of: haven, portal: portal)
+                    if !devices.isEmpty {
+                        let canRemove = portal?.isConnected == true
+                        GroupLabel(text: "DEVICES THAT USE THIS HAVEN")
+                        ListCard {
+                            ForEach(devices) { device in
+                                if device.id != devices.first?.id {
+                                    RowSeparator(inset: 50)
+                                }
+                                DeviceRow(device: device, isThisDevice: device.id == devices.first?.id, canRemove: canRemove) {
+                                    deviceToRemove = device
+                                }
+                            }
+                        }
+                        if !canRemove, devices.count > 1 {
+                            GroupHint(text: "A device can only be removed while Portal can reach \(haven.name).")
+                        }
+                    }
                     Button {
                         asksToRemove = true
                     } label: {
@@ -178,8 +198,95 @@ struct HavenScreen: View {
             let name = haven?.name ?? "this Haven"
             Text("After this, Portal on this iPhone can't open the sessions on \(name). The sessions keep running. To connect again, pair this iPhone with \(name).")
         }
+        .alert("Remove \(deviceToRemove?.name ?? "this device") from \(haven?.name ?? "this Haven")?", isPresented: asksToRemoveADevice, presenting: deviceToRemove) { device in
+            Button("Cancel", role: .cancel) {}
+            Button("Remove", role: .destructive) {
+                remove(device)
+            }
+        } message: { device in
+            let name = haven?.name ?? "this Haven"
+            Text("After you remove \(device.name), it can't open the sessions on \(name) anymore. To add \(device.name) again, pair it with \(name).")
+        }
+        .alert("That didn't work", isPresented: hasProblem) {
+            Button("OK") {}
+        } message: {
+            Text(problem ?? "")
+        }
         .textColorInTheAlerts()
+        #if DEBUG
+        .task {
+            await showTheQuestionOfTheLaunchArguments()
+        }
+        #endif
     }
+
+    private var asksToRemoveADevice: Binding<Bool> {
+        Binding(get: { deviceToRemove != nil }, set: { if !$0 { deviceToRemove = nil } })
+    }
+
+    private var hasProblem: Binding<Bool> {
+        Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })
+    }
+
+    // The devices that Haven listed at the last connection, with this iPhone first. Portal keeps
+    // no list. So after a start of Portal without a connection, the screen shows no devices.
+    private func devices(of haven: PairedHaven, portal: PortalModel?) -> [Device] {
+        #if DEBUG
+        if DebugLaunch.showsSampleDevices {
+            return Self.sampleDevices
+        }
+        #endif
+        let own = portal?.snapshot.ownDevice ?? haven.device
+        guard let listed = portal?.snapshot.devices, let this = listed.first(where: { $0.id == own }) else {
+            return []
+        }
+        return [this] + listed.filter { $0.id != own }
+    }
+
+    // A person who holds the open iPhone of the owner must not be able to take a device of the
+    // owner away. So iOS checks the owner before the request goes to Haven.
+    private func remove(_ device: Device) {
+        guard let connection = model.portals[id]?.connection else {
+            return
+        }
+        let name = haven?.name ?? "this Haven"
+        Task {
+            switch await OwnerCheck.ask("Remove \(device.name) from \(name).") {
+            case .confirmed:
+                do {
+                    try await connection.removeDevice(device.id)
+                } catch {
+                    problem = error.localizedDescription
+                }
+            case .refused:
+                break
+            case .notPossible:
+                problem = Self.noPasscodeProblem
+            }
+        }
+    }
+
+    private static let noPasscodeProblem = "Portal checks that it's you before it removes a device. Set a passcode on this iPhone first."
+
+    #if DEBUG
+    private static let sampleDevices = [
+        Device(id: UUID(), name: "iPhone", kind: .iPhone, isConnected: true),
+        Device(id: UUID(), name: "iPad", kind: .iPad, isConnected: false),
+        Device(id: UUID(), name: "MacBook Pro", kind: .mac, isConnected: false),
+    ]
+
+    private func showTheQuestionOfTheLaunchArguments() async {
+        guard let question = DebugLaunch.deviceQuestion else {
+            return
+        }
+        try? await Task.sleep(for: .seconds(2))
+        switch question {
+        case "remove": deviceToRemove = haven.flatMap { devices(of: $0, portal: model.portals[id]).dropFirst().first }
+        case "no-passcode": problem = Self.noPasscodeProblem
+        default: break
+        }
+    }
+    #endif
 
     // A Haven can have more than one address of a kind. The row then shows the address that the
     // connection uses, or else the first one.
@@ -203,6 +310,62 @@ struct HavenScreen: View {
             return "Yesterday at \(time)"
         }
         return lastSeen.formatted(date: .abbreviated, time: .shortened)
+    }
+}
+
+private struct DeviceRow: View {
+    let device: Device
+    let isThisDevice: Bool
+    let canRemove: Bool
+    let remove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Icon(device.kind.icon, size: 20)
+                .foregroundStyle(.secondary)
+            Text(device.name)
+                .font(.system(size: 16))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if isThisDevice {
+                Text("This device")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.secondary)
+            } else {
+                Button(action: remove) {
+                    Text("Remove")
+                        .font(.system(size: 15))
+                        .foregroundStyle(canRemove ? Palette.red : Palette.tertiaryLabel)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(RemoveButtonStyle())
+                .disabled(!canRemove)
+                .accessibilityLabel("Remove \(device.name)")
+            }
+        }
+        .padding(.horizontal, 16)
+        // A name of two lines must not touch the lines between the rows.
+        .padding(.vertical, 3)
+        .frame(minHeight: 50)
+    }
+}
+
+// The plain style of SwiftUI makes a disabled button lighter. The design gives the color of a
+// "Remove" that cannot be used. So this style changes the color only under a finger.
+private struct RemoveButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.5 : 1)
+    }
+}
+
+private extension DeviceKind {
+    var icon: ImageResource {
+        switch self {
+        case .iPhone: .smartphone
+        case .iPad: .tablet
+        case .mac: .laptop
+        }
     }
 }
 

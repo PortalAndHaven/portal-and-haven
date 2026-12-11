@@ -109,13 +109,14 @@ extension PairedHaven {
 struct MainButton: View {
     let title: String
     var icon: ImageResource?
+    var iconSize: CGFloat = 18
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let icon {
-                    Icon(icon, size: 18)
+                    Icon(icon, size: iconSize)
                 }
                 Text(title)
                     .font(.system(size: 17, weight: .semibold))

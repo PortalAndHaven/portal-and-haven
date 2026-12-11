@@ -5,12 +5,18 @@ import UIKit
 @main
 struct PortalPhoneApp: App {
     @UIApplicationDelegateAdaptor(PhoneAppDelegate.self) private var appDelegate
-    @State private var model = PhoneModel()
-    @State private var settings = PhoneSettings()
-    @Environment(\.scenePhase) private var scenePhase
+    @State private var model: PhoneModel
+    @State private var settings: PhoneSettings
+    // The lock starts and stops the connections of the model. The app keeps it for that work.
+    private let lock: AppLock
 
     init() {
         TerminalFonts.register()
+        let model = PhoneModel()
+        let settings = PhoneSettings()
+        _model = State(initialValue: model)
+        _settings = State(initialValue: settings)
+        lock = AppLock(settings: settings, model: model)
     }
 
     var body: some Scene {
@@ -19,15 +25,6 @@ struct PortalPhoneApp: App {
                 .environment(model)
                 .environment(settings)
                 .tint(Palette.accent)
-        }
-        .onChange(of: scenePhase) { _, phase in
-            // A question of iOS makes the app inactive for a moment. The question about the local
-            // network is an example. Only the background stops the connections.
-            switch phase {
-            case .background: model.appMoved(toForeground: false)
-            case .active: model.appMoved(toForeground: true)
-            default: break
-            }
         }
         .onChange(of: settings.screenOrientation) { _, orientation in
             orientation.turnTheScreen()

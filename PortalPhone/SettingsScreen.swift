@@ -1,7 +1,7 @@
 import SwiftUI
 
-// The tab Settings. Phase 2 has the settings of the terminal on this iPhone. The lock comes in
-// the next step. The notifications come in phase 3.
+// The tab Settings. Phase 2 has the settings of the terminal on this iPhone and the lock. The
+// notifications come in phase 3.
 struct SettingsScreen: View {
     private enum Screen: Hashable {
         case textSize
@@ -10,7 +10,12 @@ struct SettingsScreen: View {
     }
 
     @Environment(PhoneSettings.self) private var settings
+    @Environment(\.scenePhase) private var scenePhase
     @State private var path: [Screen] = []
+    @State private var ownerCheck = OwnerCheck.ofThisIPhone
+    // The position of the switch "Lock with Face ID" while iOS checks the owner. Nil at each
+    // other time.
+    @State private var lockSwitchDuringTheCheck: Bool?
 
     var body: some View {
         @Bindable var settings = settings
@@ -27,8 +32,14 @@ struct SettingsScreen: View {
                         SwitchRow(label: "Hide the title bar in landscape", isOn: $settings.hidesTitleBarInLandscape)
                         RowSeparator()
                         row("Keys above the keyboard", value: "\(settings.keys.count) \(settings.keys.count == 1 ? "key" : "keys")", opens: .keys)
+                        RowSeparator()
+                        SwitchRow(label: "Lock with \(ownerCheck.name)", isOn: locksPortal)
+                            .disabled(ownerCheck == .notPossible)
                     }
                     GroupHint(text: "In landscape, the title bar hides while the keyboard is open.")
+                    if ownerCheck == .notPossible {
+                        GroupHint(text: "To lock Portal, set a passcode on this iPhone first.")
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -43,6 +54,10 @@ struct SettingsScreen: View {
                 case .keys: KeyRowSettingsScreen()
                 }
             }
+            // The user can set a passcode or Face ID in the settings of iOS and then come back.
+            .onChange(of: scenePhase) {
+                ownerCheck = .ofThisIPhone
+            }
             #if DEBUG
             .task {
                 switch DebugLaunch.screen {
@@ -54,6 +69,28 @@ struct SettingsScreen: View {
             }
             #endif
         }
+    }
+
+    // The setting changes only after iOS checked the owner. Without this, a person who holds the
+    // open iPhone of the owner could turn the lock off. The switch shows the new position
+    // during the check. It goes back after a no.
+    private var locksPortal: Binding<Bool> {
+        Binding(
+            get: { lockSwitchDuringTheCheck ?? (settings.locksPortal && ownerCheck != .notPossible) },
+            set: { locks in
+                guard lockSwitchDuringTheCheck == nil else {
+                    return
+                }
+                lockSwitchDuringTheCheck = locks
+                Task {
+                    let reason = locks ? "Turn on the lock for Portal." : "Turn off the lock for Portal."
+                    if await OwnerCheck.ask(reason) == .confirmed {
+                        settings.locksPortal = locks
+                    }
+                    lockSwitchDuringTheCheck = nil
+                }
+            }
+        )
     }
 
     private func row(_ label: String, value: String, opens screen: Screen) -> some View {

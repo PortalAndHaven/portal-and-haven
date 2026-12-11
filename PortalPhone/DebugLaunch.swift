@@ -44,6 +44,14 @@ import HavenClient
 // --then-type <text>      types this text after the keys, for example c after control.
 // --start <template>      with --screen new-session: starts a session at once. The template is
 //                         terminal or claude.
+// --owner-check <kind>    Portal acts as on an iPhone with face-id, touch-id, passcode or none.
+//                         iOS then asks nothing. The answer comes after 2 seconds. With a kind
+//                         other than none and a paired Haven, Portal starts locked.
+// --owner-answer <answer> the answer of that check: yes or no. Without it, the answer is no.
+// --sample-devices        with --screen haven: shows an iPhone, an iPad and a MacBook Pro as the
+//                         devices of the Haven.
+// --ask-device <name>     with --screen haven: shows one question after 2 seconds: remove (for
+//                         the second device) or no-passcode.
 enum DebugLaunch {
     static let textAfterTheKeys = value(after: "--then-type")?.replacingOccurrences(of: "\\n", with: "\n")
     static let templateToStart = value(after: "--start")
@@ -62,6 +70,16 @@ enum DebugLaunch {
     static let turns = (value(after: "--turn") ?? "").split(separator: ",").map(String.init)
     static let terminalRequest = Notification.Name("portal-debug-terminal")
     static let terminalRequests = ["hide", "show", "bar", "key"]
+    static let deviceQuestion = value(after: "--ask-device")
+    static let showsSampleDevices = CommandLine.arguments.contains("--sample-devices")
+    static let ownerAnswer: OwnerCheck.Answer = value(after: "--owner-answer") == "yes" ? .confirmed : .refused
+    static let ownerCheck: OwnerCheck? = switch value(after: "--owner-check") {
+    case "face-id": .faceID
+    case "touch-id": .touchID
+    case "passcode": .passcode
+    case "none": .notPossible
+    default: nil
+    }
     static let opensNoKeyboard = CommandLine.arguments.contains("--no-keyboard")
     static let showsNoProjects = CommandLine.arguments.contains("--no-projects")
     static let textToType = value(after: "--type")?.replacingOccurrences(of: "\\n", with: "\n")
