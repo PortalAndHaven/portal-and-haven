@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsScreen: View {
     private enum Screen: Hashable {
         case textSize
+        case orientation
         case keys
     }
 
@@ -12,6 +13,8 @@ struct SettingsScreen: View {
     @State private var path: [Screen] = []
 
     var body: some View {
+        @Bindable var settings = settings
+
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 14) {
@@ -19,8 +22,13 @@ struct SettingsScreen: View {
                     ListCard {
                         row("Text size", value: "\(settings.textSize) pt", opens: .textSize)
                         RowSeparator()
+                        row("Screen orientation", value: settings.screenOrientation.name, opens: .orientation)
+                        RowSeparator()
+                        SwitchRow(label: "Hide the title bar in landscape", isOn: $settings.hidesTitleBarInLandscape)
+                        RowSeparator()
                         row("Keys above the keyboard", value: "\(settings.keys.count) \(settings.keys.count == 1 ? "key" : "keys")", opens: .keys)
                     }
+                    GroupHint(text: "In landscape, the title bar hides while the keyboard is open.")
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -31,6 +39,7 @@ struct SettingsScreen: View {
             .navigationDestination(for: Screen.self) { screen in
                 switch screen {
                 case .textSize: TextSizeSettingsScreen()
+                case .orientation: ScreenOrientationSettingsScreen()
                 case .keys: KeyRowSettingsScreen()
                 }
             }
@@ -38,6 +47,7 @@ struct SettingsScreen: View {
             .task {
                 switch DebugLaunch.screen {
                 case "text-size": path = [.textSize]
+                case "orientation": path = [.orientation]
                 case "keys": path = [.keys]
                 default: break
                 }
@@ -88,6 +98,43 @@ struct TextSizeSettingsScreen: View {
         }
         .background(Palette.listBackground)
         .navigationTitle("Text size")
+    }
+}
+
+struct ScreenOrientationSettingsScreen: View {
+    @Environment(PhoneSettings.self) private var settings
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                ListCard {
+                    ForEach(ScreenOrientation.allCases) { option in
+                        if option != ScreenOrientation.allCases.first {
+                            RowSeparator()
+                        }
+                        Button {
+                            settings.screenOrientation = option
+                        } label: {
+                            ValueRow(label: option.name) {
+                                if option == settings.screenOrientation {
+                                    Icon(.check, size: 18)
+                                        .foregroundStyle(Palette.accent)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(option == settings.screenOrientation ? .isSelected : [])
+                    }
+                }
+                GroupHint(text: "This setting applies to this iPhone only.")
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .background(Palette.listBackground)
+        .navigationTitle("Screen orientation")
     }
 }
 

@@ -4,6 +4,7 @@ import UIKit
 
 @main
 struct PortalPhoneApp: App {
+    @UIApplicationDelegateAdaptor(PhoneAppDelegate.self) private var appDelegate
     @State private var model = PhoneModel()
     @State private var settings = PhoneSettings()
     @Environment(\.scenePhase) private var scenePhase
@@ -28,6 +29,36 @@ struct PortalPhoneApp: App {
             default: break
             }
         }
+        .onChange(of: settings.screenOrientation) { _, orientation in
+            orientation.turnTheScreen()
+        }
+    }
+}
+
+// SwiftUI has no setting for the orientations of an app. iOS asks the app delegate.
+final class PhoneAppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        PhoneSettings.storedScreenOrientation.orientations
+    }
+}
+
+extension ScreenOrientation {
+    var orientations: UIInterfaceOrientationMask {
+        switch self {
+        case .automatic: .allButUpsideDown
+        case .portrait: .portrait
+        case .landscape: .landscape
+        }
+    }
+
+    // iOS asks for the orientations again only on request. Without the geometry update, the
+    // screen stays as it is until the user turns the iPhone.
+    @MainActor
+    func turnTheScreen() {
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientations))
+        }
     }
 }
 
@@ -39,10 +70,14 @@ struct RootView: View {
     }
 
     @Environment(PhoneModel.self) private var model
+    #if DEBUG
+    @Environment(PhoneSettings.self) private var settings
+    #endif
     @State private var showsPairing = false
     @State private var tab = AppTab.sessions
     // The Haven that the tab Havens shows. The menu of a Haven in the list of sessions sets it.
     @State private var shownHavens: [UUID] = []
+    @State private var sideSafeArea: CGFloat = 0
 
     var body: some View {
         Group {
@@ -82,6 +117,13 @@ struct RootView: View {
                 }
             }
         }
+        // A screen that goes to the left and the right edge cannot read this safe area itself.
+        .onGeometryChange(for: CGFloat.self) { screen in
+            max(screen.safeAreaInsets.leading, screen.safeAreaInsets.trailing)
+        } action: { inset in
+            sideSafeArea = inset
+        }
+        .environment(\.sideSafeArea, sideSafeArea)
         .sheet(isPresented: $showsPairing, onDismiss: model.closePairing) {
             PairingSheet {
                 tab = .sessions
@@ -120,8 +162,12 @@ extension RootView {
     fileprivate func turnTheScreenOfTheLaunchArguments() async {
         for (index, name) in DebugLaunch.turns.enumerated() {
             try? await Task.sleep(for: .seconds(index == 0 ? 8 : 6))
-            if name == "hide" || name == "show" {
-                NotificationCenter.default.post(name: DebugLaunch.keyboardRequest, object: name == "show")
+            if DebugLaunch.terminalRequests.contains(name) {
+                NotificationCenter.default.post(name: DebugLaunch.terminalRequest, object: name)
+                continue
+            }
+            if name.hasPrefix("set-"), let orientation = ScreenOrientation(rawValue: String(name.dropFirst(4))) {
+                settings.screenOrientation = orientation
                 continue
             }
             let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first

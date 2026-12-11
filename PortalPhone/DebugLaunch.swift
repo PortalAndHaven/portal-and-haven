@@ -12,8 +12,9 @@ import HavenClient
 // --ask-link <link>       shows the question of a pairing link from outside Portal.
 // --tab <name>            starts at the tab sessions, havens or settings.
 // --screen <name>         opens one screen: session (the first session), new-session, haven
-//                         (the first Haven), text-size (the setting of the text size) or keys
-//                         (the setting of the row of keys).
+//                         (the first Haven), text-size (the setting of the text size),
+//                         orientation (the setting of the screen orientation) or keys (the
+//                         setting of the row of keys).
 // --session-name <name>   with --screen session: opens the session with this name or this id.
 // --project-name <name>   with --screen new-session: chooses this project.
 // --ask <name>            with --screen session: shows one question or sheet after 2 seconds:
@@ -25,7 +26,11 @@ import HavenClient
 // --stay-connecting and --stay-empty: see PortalModel.
 // --turn <list>           turns the screen, for example landscape,portrait: the first turn after
 //                         8 seconds and each next turn 6 seconds later. The words hide and show
-//                         in the list close and open the keyboard.
+//                         in the list close and open the keyboard. The word bar does the swipe
+//                         that shows the title bar in landscape. The word key types one key.
+//                         The words set-automatic, set-portrait and set-landscape choose the
+//                         setting "Screen orientation". The app keeps that choice.
+//                         The argument -phoneScreenOrientation landscape starts the app on its side.
 // --no-keyboard           opens a session without the keyboard.
 // --type <text>           types the text in the session after 3 seconds. "\n" is Return.
 // --press <keys>          presses keys of the row after the text, for example escape,up,up.
@@ -45,7 +50,8 @@ enum DebugLaunch {
     static let sampleHaven = value(after: "--sample-haven")
     static let sampleAddress = value(after: "--sample-address")
     static let turns = (value(after: "--turn") ?? "").split(separator: ",").map(String.init)
-    static let keyboardRequest = Notification.Name("portal-debug-keyboard")
+    static let terminalRequest = Notification.Name("portal-debug-terminal")
+    static let terminalRequests = ["hide", "show", "bar", "key"]
     static let opensNoKeyboard = CommandLine.arguments.contains("--no-keyboard")
     static let textToType = value(after: "--type")?.replacingOccurrences(of: "\\n", with: "\n")
     static let keysToPress = (value(after: "--press") ?? "").split(separator: ",").compactMap { RowKey(rawValue: String($0)) }

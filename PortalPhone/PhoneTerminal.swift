@@ -23,7 +23,19 @@ final class TerminalControls {
     var linkToConfirm: URL?
     // False while Portal has no connection to the Haven. The row of keys is then dim.
     var hasConnection = true
+    // True after a swipe down showed the title bar that hides in landscape. The next key hides
+    // the bar again.
+    fileprivate(set) var showsTitleBarOnRequest = false
+    // The safe area of iOS at the left and the right of the terminal. The row of keys is in
+    // the window of the keyboard and cannot read it from the screen of the session.
+    fileprivate(set) var sideSafeArea: CGFloat = 0
     @ObservationIgnored fileprivate weak var terminal: PhoneTerminalController?
+
+    // On an iPhone on its side, the title bar hides while the keyboard is open. The terminal
+    // then shows about 9 lines in place of 6.
+    func hidesTitleBar(onItsSide: Bool, settings: PhoneSettings) -> Bool {
+        onItsSide && settings.hidesTitleBarInLandscape && keyboardIsOpen && !showsTitleBarOnRequest
+    }
 
     func openKeyboard() {
         terminal?.openKeyboard()
@@ -69,9 +81,31 @@ struct PhoneTerminal: UIViewControllerRepresentable {
 final class PhoneTerminalView: TerminalView {
     var keyRow: UIView?
     var onKeyboardChange: (Bool) -> Void = { _ in }
+    var onTyping: () -> Void = {}
 
     override var inputAccessoryView: UIView? {
         keyRow
+    }
+
+    override func insertText(_ text: String) {
+        super.insertText(text)
+        onTyping()
+    }
+
+    override func deleteBackward() {
+        super.deleteBackward()
+        onTyping()
+    }
+
+    // A key of a hardware keyboard and a paste do not go through `insertText`.
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        super.pressesBegan(presses, with: event)
+        onTyping()
+    }
+
+    override func paste(_ sender: Any?) {
+        super.paste(sender)
+        onTyping()
     }
 
     @discardableResult
@@ -117,10 +151,14 @@ final class PhoneTerminalController: UIViewController {
     private var keyRowHost: UIViewController?
     private var backgroundObserver: (any NSObjectProtocol)?
     private var aboveTheKeyboard: NSLayoutConstraint?
+    private var belowTheTop: NSLayoutConstraint?
+    private var afterTheLeftEdge: NSLayoutConstraint?
+    private var beforeTheRightEdge: NSLayoutConstraint?
+    private lazy var titleBarSwipe = UIPanGestureRecognizer(target: self, action: #selector(swipedForTheTitleBar))
     private var keyboardObservers: [any NSObjectProtocol] = []
     // The frame of the keyboard at the end of its last change, in the coordinates of the screen,
     // with the size of the view at that time. Nil when the keyboard hides.
-    private var announcedKeyboard: (frame: CGRect, viewSize: CGSize)?
+    private var announcedKeyboard: (frame: CGRect, viewWidth: CGFloat)?
     private var lastLaidOutSize = CGSize.zero
 
     init(
@@ -193,6 +231,12 @@ final class PhoneTerminalController: UIViewController {
             }
             controls.keyboardIsOpen = isOpen
             controls.newViewOpensKeyboard = isOpen
+            if !isOpen {
+                controls.showsTitleBarOnRequest = false
+            }
+        }
+        terminalView.onTyping = { [weak self] in
+            self?.hideTheTitleBarOfASwipe()
         }
         terminalView.setStickyModifierChangeHandler { [weak self] in
             self?.showStickyKeys()
@@ -205,17 +249,32 @@ final class PhoneTerminalController: UIViewController {
         let aboveTheKeyboard = terminalView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         aboveTheKeyboard.priority = UILayoutPriority(999)
         self.aboveTheKeyboard = aboveTheKeyboard
+        let belowTheTop = terminalView.topAnchor.constraint(equalTo: view.topAnchor)
+        let afterTheLeftEdge = terminalView.leftAnchor.constraint(equalTo: view.leftAnchor)
+        let beforeTheRightEdge = view.rightAnchor.constraint(equalTo: terminalView.rightAnchor)
+        self.belowTheTop = belowTheTop
+        self.afterTheLeftEdge = afterTheLeftEdge
+        self.beforeTheRightEdge = beforeTheRightEdge
         NSLayoutConstraint.activate([
-            terminalView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            terminalView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
-            terminalView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            belowTheTop,
+            afterTheLeftEdge,
+            beforeTheRightEdge,
             aboveTheKeyboard,
             terminalView.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.smallestHeight),
         ])
+        titleBarSwipe.delegate = self
+        view.addGestureRecognizer(titleBarSwipe)
         followTheKeyboard()
     }
 
     private static let smallestHeight: CGFloat = 60
+
+    // The paddings must be there before the layout. After it, the engine would get one size
+    // with the old paddings first and would wrap its text two times.
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        placeTheTerminalBetweenTheEdges()
+    }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -228,6 +287,58 @@ final class PhoneTerminalController: UIViewController {
         logTheLayout()
         #endif
         terminalView.fitToSize()
+    }
+
+    // MARK: - The iPhone on its side
+
+    private var isOnItsSide: Bool {
+        traitCollection.verticalSizeClass == .compact
+    }
+
+    private var titleBarIsHidden: Bool {
+        controls.hidesTitleBar(onItsSide: isOnItsSide, settings: settings)
+    }
+
+    // The upright terminal fills the safe area of iOS. On its side it has the paddings of the
+    // design, which count from the edge of the screen. A screen without a safe area at its
+    // sides has no round corners, so the terminal keeps its full width there.
+    private func placeTheTerminalBetweenTheEdges() {
+        let safeArea = view.safeAreaInsets
+        let sideSafeArea = max(safeArea.left, safeArea.right)
+        let hasDesignPaddings = isOnItsSide && sideSafeArea > 0
+        let top = titleBarIsHidden ? max(safeArea.top, SideLayout.terminalTop) : safeArea.top
+        let left = hasDesignPaddings ? SideLayout.terminalPadding : safeArea.left
+        let right = hasDesignPaddings ? SideLayout.terminalPadding : safeArea.right
+        for (constraint, constant) in [(belowTheTop, top), (afterTheLeftEdge, left), (beforeTheRightEdge, right)] where constraint?.constant != constant {
+            constraint?.constant = constant
+        }
+        if controls.terminal === self, controls.sideSafeArea != sideSafeArea {
+            controls.sideSafeArea = sideSafeArea
+        }
+    }
+
+    // A swipe down scrolls back in the terminal. So only a swipe that starts in the top part of
+    // the terminal shows the title bar.
+    private static let heightOfTheSwipeArea: CGFloat = 44
+
+    @objc private func swipedForTheTitleBar(_ swipe: UIPanGestureRecognizer) {
+        if swipe.state == .began {
+            showTheTitleBar()
+        }
+    }
+
+    private func showTheTitleBar() {
+        guard controls.terminal === self, titleBarIsHidden else {
+            return
+        }
+        controls.showsTitleBarOnRequest = true
+    }
+
+    private func hideTheTitleBarOfASwipe() {
+        guard controls.terminal === self, controls.showsTitleBarOnRequest else {
+            return
+        }
+        controls.showsTitleBarOnRequest = false
     }
 
     // MARK: - The keyboard
@@ -255,21 +366,27 @@ final class PhoneTerminalController: UIViewController {
         }
         #if DEBUG
         // Nothing can tap in the simulator. The launch argument `--turn` hides and shows the
-        // keyboard with this notification.
-        keyboardObservers.append(NotificationCenter.default.addObserver(forName: DebugLaunch.keyboardRequest, object: nil, queue: .main) { [weak self] note in
-            let opens = note.object as? Bool ?? true
+        // keyboard with this notification. It also does the swipe for the title bar and types a key.
+        keyboardObservers.append(NotificationCenter.default.addObserver(forName: DebugLaunch.terminalRequest, object: nil, queue: .main) { [weak self] note in
+            let request = note.object as? String
             MainActor.assumeIsolated {
                 guard let self, self.controls.terminal === self else {
                     return
                 }
-                opens ? self.openKeyboard() : self.closeKeyboard()
+                switch request {
+                case "show": self.openKeyboard()
+                case "hide": self.closeKeyboard()
+                case "bar": self.showTheTitleBar()
+                case "key": self.terminalView.insertText("x")
+                default: break
+                }
             }
         })
         #endif
     }
 
     private func keyboardChanged(to frame: CGRect?) {
-        announcedKeyboard = frame.map { (frame: $0, viewSize: view.bounds.size) }
+        announcedKeyboard = frame.map { (frame: $0, viewWidth: view.bounds.width) }
         placeTheTerminalAboveTheKeyboard()
         placeTheTerminalAgainAfterTheAnimation()
     }
@@ -291,7 +408,9 @@ final class PhoneTerminalController: UIViewController {
     private var coveredByTheKeyboard: CGFloat {
         var covered = view.safeAreaInsets.bottom
         // A frame from before a turn of the screen is in the coordinates of the old orientation.
-        if let announcedKeyboard, announcedKeyboard.viewSize == view.bounds.size, let screen = view.window?.screen.coordinateSpace {
+        // A turn changes the width of the view. The title bar that hides in landscape changes
+        // only its height, and the frame of the keyboard is then still correct.
+        if let announcedKeyboard, announcedKeyboard.viewWidth == view.bounds.width, let screen = view.window?.screen.coordinateSpace {
             covered = max(covered, view.bounds.maxY - view.convert(announcedKeyboard.frame, from: screen).minY)
         }
         if let row = terminalView.keyRow, row.window != nil {
@@ -449,6 +568,7 @@ final class PhoneTerminalController: UIViewController {
     }
 
     private func press(_ key: RowKey) {
+        hideTheTitleBarOfASwipe()
         switch key {
         case .escape: terminalView.sendKey(.escape)
         case .tab: terminalView.sendKey(.tab)
@@ -489,7 +609,43 @@ private struct PhoneKeyRow: View {
 
     var body: some View {
         // Without a connection, only the key that hides the keyboard has a use.
-        KeyRow(keys: settings.keys, active: stickyKeys.active, isDim: !controls.hasConnection, press: press, hide: hide)
+        KeyRow(
+            keys: settings.keys,
+            active: stickyKeys.active,
+            isDim: !controls.hasConnection,
+            sidePadding: SideLayout.keyRowPadding(for: controls.sideSafeArea),
+            press: press,
+            hide: hide
+        )
+    }
+}
+
+extension PhoneTerminalController: UIGestureRecognizerDelegate {
+    // A touch below the top part belongs to the terminal at once. So a long press there does
+    // not wait for this swipe. A touch on a handle of a text selection stays a drag of that
+    // handle.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        titleBarIsHidden && touch.location(in: view).y < Self.heightOfTheSwipeArea && !isOnASelectionHandle(touch)
+    }
+
+    // The engine gives each handle of a selection a view with a drag of its own. The terminal
+    // view and its scroll view have a drag too, for the scroll of the text.
+    private func isOnASelectionHandle(_ touch: UITouch) -> Bool {
+        guard let touched = touch.view, touched !== terminalView, !(touched is UIScrollView) else {
+            return false
+        }
+        return touched.gestureRecognizers?.contains { $0 is UIPanGestureRecognizer } == true
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        let velocity = titleBarSwipe.velocity(in: view)
+        return velocity.y > abs(velocity.x)
+    }
+
+    // The scroll of the terminal waits until this swipe fails. If it did not wait, the swipe
+    // for the title bar would also scroll the text.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        otherGestureRecognizer is UIPanGestureRecognizer
     }
 }
 

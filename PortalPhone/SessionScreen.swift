@@ -8,6 +8,8 @@ struct SessionScreen: View {
     @Environment(PhoneModel.self) private var model
     @Environment(PhoneSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isOnItsSide) private var isOnItsSide
+    @Environment(\.sideSafeArea) private var sideSafeArea
     let portal: PortalModel
     let id: SessionID
 
@@ -25,6 +27,7 @@ struct SessionScreen: View {
     @State private var lastKnown: SessionSummary?
     // A new session can show here before Haven listed it.
     @State private var wasListed: Bool
+    @State private var widthBetweenTheSafeAreas: CGFloat = 0
 
     init(portal: PortalModel, id: SessionID) {
         self.portal = portal
@@ -55,15 +58,18 @@ struct SessionScreen: View {
                     radius: 0,
                     verticalPadding: 10,
                     horizontalPadding: 16,
+                    reachesTheSides: true,
                     retry: portal.retry
                 )
             }
 
             // The terminal goes down to the edge of the screen. Its own layout keeps the text
-            // above the keyboard and above the home indicator.
+            // above the keyboard and above the home indicator. On an iPhone on its side the
+            // terminal also goes to the left and the right edge. Its layout keeps the paddings
+            // of the design there.
             ZStack {
                 Color.black
-                    .ignoresSafeArea(edges: .bottom)
+                    .ignoresSafeArea(edges: [.bottom, .horizontal])
                 if hasScreen {
                     PhoneTerminal(
                         session: id,
@@ -75,11 +81,11 @@ struct SessionScreen: View {
                         onEnd: ended
                     )
                     .id(paneNumber)
-                    .ignoresSafeArea(edges: .bottom)
+                    .ignoresSafeArea(edges: [.bottom, .horizontal])
                 }
                 if !portal.isConnected {
                     Color.black.opacity(0.5)
-                        .ignoresSafeArea(edges: .bottom)
+                        .ignoresSafeArea(edges: [.bottom, .horizontal])
                 }
                 if let streamProblem, runs, portal.isConnected {
                     // The terminal goes below the keyboard. The message must stay in the part
@@ -93,14 +99,14 @@ struct SessionScreen: View {
             }
             .overlay {
                 if hasScreen, !controls.keyboardIsOpen, runs, portal.isConnected {
-                    // The design measures the place of the button from the bottom of the screen.
+                    // The design measures the place of the button from the edges of the screen.
                     KeyboardButton {
                         controls.openKeyboard()
                     }
-                    .padding(.trailing, 16)
-                    .padding(.bottom, 42)
+                    .padding(.trailing, SideLayout.contentPadding(for: sideSafeArea))
+                    .padding(.bottom, isOnItsSide ? 29 : 42)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .ignoresSafeArea(.container, edges: .bottom)
+                    .ignoresSafeArea(.container, edges: [.bottom, .horizontal])
                 }
             }
 
@@ -116,6 +122,11 @@ struct SessionScreen: View {
             }
         }
         .ignoresSafeArea(.keyboard)
+        .onGeometryChange(for: CGFloat.self) { screen in
+            screen.size.width
+        } action: { width in
+            widthBetweenTheSafeAreas = width
+        }
         .background(Palette.windowBackground)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -126,6 +137,7 @@ struct SessionScreen: View {
                 menu
             }
         }
+        .toolbarVisibility(controls.hidesTitleBar(onItsSide: isOnItsSide, settings: settings) ? .hidden : .visible, for: .navigationBar)
         // The view connects again after a lost connection to Haven. It does the same with a new
         // config for the engine. The last screen of an ended session stays.
         .onChange(of: portal.connectionCount) {
@@ -213,9 +225,12 @@ struct SessionScreen: View {
         Binding(get: { portal.problem != nil }, set: { if !$0 { portal.problem = nil } })
     }
 
-    // The bar of iOS draws this view. So the two texts name their colors themselves.
+    // The bar of iOS draws this view. So the two texts name their colors themselves. On an
+    // iPhone on its side, the design has the name and the state in one row.
     private var title: some View {
-        VStack(spacing: 2) {
+        let layout = isOnItsSide ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 2))
+
+        return layout {
             Text(session?.displayName ?? "Session")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Palette.label)
@@ -232,7 +247,16 @@ struct SessionScreen: View {
             }
             .foregroundStyle(Palette.secondaryLabel)
         }
+        // In one row the bar of iOS gives this view less width than it needs. The state is then
+        // cut off. So the view takes its own width. The room between the two buttons is its
+        // maximum.
+        .frame(maxWidth: isOnItsSide ? max(widthBetweenTheSafeAreas - Self.roomOfTheBarButtons, 0) : nil)
+        .fixedSize(horizontal: isOnItsSide, vertical: false)
     }
+
+    // The design has 644 points for the title on a screen of 852 points, where the safe areas
+    // leave 734.
+    private static let roomOfTheBarButtons: CGFloat = 90
 
     // With more than one Haven the line starts with the name of the Haven, as in the design.
     // The icon in front of the line then shows the state.

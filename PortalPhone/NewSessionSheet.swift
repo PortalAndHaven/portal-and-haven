@@ -12,6 +12,8 @@ struct NewSessionSheet: View {
 
     @Environment(PhoneModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isOnItsSide) private var isOnItsSide
+    @Environment(\.sideSafeArea) private var sideSafeArea
     let started: (SessionRoute) -> Void
 
     @State private var haven: UUID
@@ -39,59 +41,62 @@ struct NewSessionSheet: View {
         return projects.contains { $0.id == project } ? project : projects.first?.id
     }
 
+    private var hasAProjectToStartIn: Bool {
+        chosenProject != nil && portal?.isConnected == true
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 14) {
-                    if model.havens.count > 1 {
-                        havenField
-                    }
-                    step(1, "Template") {
-                        TemplateOption(icon: .terminal, title: "Terminal", detail: "A plain shell · always available", isChosen: program == .terminal) {
-                            program = .terminal
-                        }
-                        RowSeparator(inset: 62)
-                        TemplateOption(icon: .squareTerminal, title: "Claude Code", detail: "Starts empty · always available", isChosen: program == .claudeCode) {
-                            program = .claudeCode
-                        }
-                    }
-                    step(2, "Project") {
-                        let projects = portal?.snapshot.projects ?? []
-                        ForEach(projects) { option in
-                            if option.id != projects.first?.id {
-                                RowSeparator(inset: 62)
+                if isOnItsSide {
+                    // The design for an iPhone on its side: the template at the left and the
+                    // project at the right. Its side padding counts from the edge of the screen.
+                    HStack(alignment: .top, spacing: 24) {
+                        VStack(spacing: 14) {
+                            if model.havens.count > 1 {
+                                havenField
                             }
-                            TemplateOption(
-                                icon: option.isHomeFolder ? .house : .folder,
-                                title: option.name,
-                                detail: portal?.shortPath(of: option.folder) ?? option.folder,
-                                isChosen: option.id == chosenProject
-                            ) {
-                                project = option.id
-                            }
+                            templateStep
                         }
+                        .frame(maxWidth: .infinity)
+                        VStack(spacing: 14) {
+                            projectStep
+                            failureHint
+                        }
+                        .frame(maxWidth: .infinity)
                     }
-                    if let failure {
-                        GroupHint(text: failure, color: Palette.redText)
-                            .padding(.horizontal, 4)
+                    .padding(.horizontal, SideLayout.contentPadding(for: sideSafeArea))
+                    .padding(.top, 4)
+                    .padding(.bottom, 16)
+                } else {
+                    VStack(spacing: 14) {
+                        if model.havens.count > 1 {
+                            havenField
+                        }
+                        templateStep
+                        projectStep
+                        failureHint
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 16)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 16)
             }
             .background(Palette.listBackground)
             .safeAreaInset(edge: .bottom) {
-                MainButton(title: "Start session", icon: .play, action: start)
-                    .disabled(chosenProject == nil || portal?.isConnected != true || isStarting)
-                    .opacity(chosenProject == nil || portal?.isConnected != true ? 0.4 : 1)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 24)
-                    .background(Palette.listBackground)
+                if !isOnItsSide {
+                    MainButton(title: "Start session", icon: .play, action: start)
+                        .disabled(!hasAProjectToStartIn || isStarting)
+                        .opacity(hasAProjectToStartIn ? 1 : 0.4)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+                        .padding(.bottom, 24)
+                        .background(Palette.listBackground)
+                }
             }
-            // The design measures the room below the button from the bottom of the screen.
-            .ignoresSafeArea(.container, edges: .bottom)
+            // The design measures the room below the button from the bottom of the screen. It
+            // measures the side padding of an iPhone on its side from the left and the right edge.
+            .ignoresSafeArea(.container, edges: [.bottom, .horizontal])
             #if DEBUG
             .task {
                 if let chosen = portal?.snapshot.projects.first(where: { $0.name == DebugLaunch.projectName }) {
@@ -109,11 +114,68 @@ struct NewSessionSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
+                // On an iPhone on its side, the design has the start button in the bar. The
+                // screen is too low for a button below the two columns.
+                if isOnItsSide {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(action: start) {
+                            HStack(spacing: 6) {
+                                Icon(.play, size: 14)
+                                Text("Start")
+                                    .font(.system(size: 16, weight: .semibold))
+                            }
+                            // The text colors of the design also reach the label of this button.
+                            .foregroundStyle(.white)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .tint(Palette.primaryButton)
+                        .disabled(!hasAProjectToStartIn || isStarting)
+                        .accessibilityLabel("Start session")
+                    }
+                }
             }
         }
         .tint(Palette.accent)
         .designTextColors()
         .presentationDragIndicator(.visible)
+    }
+
+    private var templateStep: some View {
+        step(1, "Template") {
+            TemplateOption(icon: .terminal, title: "Terminal", detail: "A plain shell · always available", isChosen: program == .terminal) {
+                program = .terminal
+            }
+            RowSeparator(inset: 62)
+            TemplateOption(icon: .squareTerminal, title: "Claude Code", detail: "Starts empty · always available", isChosen: program == .claudeCode) {
+                program = .claudeCode
+            }
+        }
+    }
+
+    private var projectStep: some View {
+        step(2, "Project") {
+            let projects = portal?.snapshot.projects ?? []
+            ForEach(projects) { option in
+                if option.id != projects.first?.id {
+                    RowSeparator(inset: 62)
+                }
+                TemplateOption(
+                    icon: option.isHomeFolder ? .house : .folder,
+                    title: option.name,
+                    detail: portal?.shortPath(of: option.folder) ?? option.folder,
+                    isChosen: option.id == chosenProject
+                ) {
+                    project = option.id
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var failureHint: some View {
+        if let failure {
+            GroupHint(text: failure, color: Palette.redText)
+                .padding(.horizontal, 4)
+        }
     }
 
     // The field "Haven" of the design. Its menu is the menu of iOS. A Haven without a connection

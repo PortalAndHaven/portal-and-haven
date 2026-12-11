@@ -6,7 +6,7 @@ import UIKit
 // the right.
 struct KeyRow: View {
     static let height: CGFloat = 50
-    private static let gap: CGFloat = 6
+    static let gap: CGFloat = 6
     private static let narrowestKey: CGFloat = 35
 
     let keys: [RowKey]
@@ -15,24 +15,27 @@ struct KeyRow: View {
     // The row is dim while the session has no connection. Its keys then do nothing. Only the
     // key that hides the keyboard still works.
     var isDim = false
+    // The room at the left and the right of the keys. On an iPhone on its side, the keys start
+    // where the keys of the keyboard start.
+    var sidePadding = Self.gap
     var press: (RowKey) -> Void = { _ in }
     var hide: () -> Void = {}
 
     // The width of each key when the keys and the key that hides the keyboard share the row.
-    private static func sharedWidth(of keys: Int, in width: CGFloat) -> CGFloat {
-        let room = width - 2 * gap
+    private static func sharedWidth(of keys: Int, in width: CGFloat, sidePadding: CGFloat) -> CGFloat {
+        let room = width - 2 * sidePadding
         return (room - gap * CGFloat(keys)) / CGFloat(keys + 1)
     }
 
     // False when the row must scroll, because a key would be too narrow.
-    static func fits(_ keys: Int, in width: CGFloat) -> Bool {
-        sharedWidth(of: keys, in: width) >= narrowestKey
+    static func fits(_ keys: Int, in width: CGFloat, sidePadding: CGFloat = gap) -> Bool {
+        sharedWidth(of: keys, in: width, sidePadding: sidePadding) >= narrowestKey
     }
 
     var body: some View {
         GeometryReader { area in
-            let sharedWidth = Self.sharedWidth(of: keys.count, in: area.size.width)
-            let fits = Self.fits(keys.count, in: area.size.width)
+            let sharedWidth = Self.sharedWidth(of: keys.count, in: area.size.width, sidePadding: sidePadding)
+            let fits = Self.fits(keys.count, in: area.size.width, sidePadding: sidePadding)
 
             HStack(spacing: Self.gap) {
                 if fits {
@@ -54,7 +57,8 @@ struct KeyRow: View {
                 .frame(width: fits ? sharedWidth : Self.narrowestKey)
                 .accessibilityLabel("Hide the keyboard")
             }
-            .padding(Self.gap)
+            .padding(.vertical, Self.gap)
+            .padding(.horizontal, sidePadding)
         }
         .frame(height: Self.height)
         .background(Palette.keyboardBackground)

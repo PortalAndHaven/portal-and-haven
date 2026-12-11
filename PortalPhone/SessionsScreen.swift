@@ -19,7 +19,14 @@ struct SessionsScreen: View {
     static let paddingAtTheTop: CGFloat = 8
     static let paddingAtTheBottom: CGFloat = 24
 
+    // The design for an iPhone on its side has less room between two blocks.
+    static func gapBetweenBlocks(onItsSide: Bool) -> CGFloat {
+        onItsSide ? 18 : 24
+    }
+
     @Environment(PhoneModel.self) private var model
+    @Environment(\.isOnItsSide) private var isOnItsSide
+    @Environment(\.sideSafeArea) private var sideSafeArea
     // Opens the screen of a Haven in the tab Havens.
     let showDetails: (UUID) -> Void
     @State private var path: [SessionRoute] = []
@@ -28,7 +35,7 @@ struct SessionsScreen: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: Self.gapBetweenBlocks(onItsSide: isOnItsSide)) {
                     ForEach(havensWithABanner) { haven in
                         if let portal = model.portals[haven.id] {
                             WarningBanner(text: portal.offlineText(for: haven.name), retry: portal.retry)
@@ -47,10 +54,12 @@ struct SessionsScreen: View {
                         }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, SideLayout.contentPadding(for: sideSafeArea))
                 .padding(.top, Self.paddingAtTheTop)
                 .padding(.bottom, Self.paddingAtTheBottom)
             }
+            // The side padding of the design counts from the edge of the screen.
+            .ignoresSafeArea(.container, edges: .horizontal)
             .background(Palette.listBackground)
             .refreshable {
                 await model.retryNow()
@@ -172,6 +181,7 @@ struct SessionsScreen: View {
 // The projects of one Haven. With more than one Haven, each Haven has a header.
 private struct HavenSection: View {
     @Environment(PhoneModel.self) private var model
+    @Environment(\.isOnItsSide) private var isOnItsSide
     let haven: PairedHaven
     let portal: PortalModel
     let showsHeader: Bool
@@ -216,7 +226,7 @@ private struct HavenSection: View {
                 NoProjects(haven: haven.name)
             }
         } else {
-            VStack(alignment: .leading, spacing: showsHeader ? 18 : 24) {
+            VStack(alignment: .leading, spacing: showsHeader ? 18 : SessionsScreen.gapBetweenBlocks(onItsSide: isOnItsSide)) {
                 ForEach(portal.snapshot.projects) { project in
                     ProjectSection(portal: portal, project: project, open: open, newSession: { newSession(project.id) })
                 }

@@ -6,6 +6,34 @@ import UIKit
 // The parts that the screens of Portal for the iPhone share. The sizes come from the approved
 // designs.
 
+extension EnvironmentValues {
+    // Each iPhone on its side has a compact height. No iPhone has one when it is upright.
+    var isOnItsSide: Bool {
+        verticalSizeClass == .compact
+    }
+
+    // The safe area of iOS at the left and the right of the screen. It is 0 on an upright
+    // iPhone. It is also 0 on an iPhone without round screen corners that is on its side.
+    @Entry var sideSafeArea: CGFloat = 0
+}
+
+// The sizes of the designs for an iPhone on its side. Each one counts from the edge of the
+// screen, not from the safe area of iOS. The designs show an iPhone with round screen corners.
+// A screen without a safe area at its sides keeps the paddings of the upright screen.
+enum SideLayout {
+    static let terminalPadding: CGFloat = 50
+    // The room above the terminal while the title bar hides.
+    static let terminalTop: CGFloat = 6
+
+    static func contentPadding(for sideSafeArea: CGFloat) -> CGFloat {
+        sideSafeArea > 0 ? 62 : 16
+    }
+
+    static func keyRowPadding(for sideSafeArea: CGFloat) -> CGFloat {
+        sideSafeArea > 0 ? 66 : KeyRow.gap
+    }
+}
+
 struct ListCard<Content: View>: View {
     var radius: CGFloat = 16
     @ViewBuilder let content: Content
@@ -132,6 +160,9 @@ struct WarningBanner: View {
     var radius: CGFloat = 14
     var verticalPadding: CGFloat = 11
     var horizontalPadding: CGFloat = 14
+    // True for a banner above a terminal. Its color then goes to the left and the right edge
+    // of the screen, as the terminal does on an iPhone on its side.
+    var reachesTheSides = false
     // Nil for a banner without "Retry now".
     let retry: (() -> Void)?
 
@@ -153,7 +184,11 @@ struct WarningBanner: View {
         }
         .padding(.vertical, verticalPadding)
         .padding(.horizontal, horizontalPadding)
-        .background(Palette.warningFill, in: RoundedRectangle(cornerRadius: radius))
+        .background {
+            RoundedRectangle(cornerRadius: radius)
+                .fill(Palette.warningFill)
+                .ignoresSafeArea(edges: reachesTheSides ? .horizontal : [])
+        }
     }
 }
 
@@ -190,6 +225,23 @@ struct ValueRow<Trailing: View>: View {
         // A label of two lines must not touch the lines between the rows.
         .padding(.vertical, 8)
         .frame(minHeight: height)
+    }
+}
+
+// A row with a switch, as in the designs of the settings.
+struct SwitchRow: View {
+    let label: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            Text(label)
+                .font(.system(size: 16))
+        }
+        .tint(Palette.green)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 7)
+        .frame(minHeight: 46)
     }
 }
 

@@ -71,12 +71,31 @@ enum RowKey: String, CaseIterable, Identifiable {
     }
 }
 
+// The setting "Screen orientation": the iPhone turns the screen, or Portal keeps one orientation.
+enum ScreenOrientation: String, CaseIterable, Identifiable {
+    case automatic
+    case portrait
+    case landscape
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .automatic: "Automatic"
+        case .portrait: "Portrait"
+        case .landscape: "Landscape"
+        }
+    }
+}
+
 // The settings of Portal that apply to this iPhone only.
 @Observable
 final class PhoneSettings {
     private static let textSizeKey = "phoneTextSize"
     private static let pinchedSizeKey = "phonePinchedTextSize"
     private static let keysKey = "phoneRowKeys"
+    private static let orientationKey = "phoneScreenOrientation"
+    private static let hidesTitleBarKey = "phoneHidesTitleBarInLandscape"
 
     static let standardTextSize = 12
     static let textSizes = 8...24
@@ -108,12 +127,33 @@ final class PhoneSettings {
         }
     }
 
+    var screenOrientation: ScreenOrientation {
+        didSet {
+            UserDefaults.standard.set(screenOrientation.rawValue, forKey: Self.orientationKey)
+        }
+    }
+
+    // On an iPhone on its side, the title bar of a session hides while the keyboard is open.
+    var hidesTitleBarInLandscape: Bool {
+        didSet {
+            UserDefaults.standard.set(hidesTitleBarInLandscape, forKey: Self.hidesTitleBarKey)
+        }
+    }
+
+    // iOS asks the app for its orientations before the first screen exists. So the answer comes
+    // from the stored setting.
+    static var storedScreenOrientation: ScreenOrientation {
+        UserDefaults.standard.string(forKey: orientationKey).flatMap(ScreenOrientation.init) ?? .automatic
+    }
+
     init() {
         let defaults = UserDefaults.standard
         let storedSize = defaults.object(forKey: Self.textSizeKey) as? Int
         textSize = storedSize.map { min(max($0, Self.textSizes.lowerBound), Self.textSizes.upperBound) } ?? Self.standardTextSize
         pinchedEngineSize = defaults.object(forKey: Self.pinchedSizeKey) as? Float
         keys = defaults.stringArray(forKey: Self.keysKey)?.compactMap(RowKey.init) ?? RowKey.standard
+        screenOrientation = Self.storedScreenOrientation
+        hidesTitleBarInLandscape = defaults.object(forKey: Self.hidesTitleBarKey) as? Bool ?? true
     }
 
     var settingEngineSize: Float {
