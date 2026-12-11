@@ -395,7 +395,7 @@ final class PortalModel {
     // The first question names the sessions that end. When sessions are active, the second
     // question takes its place.
     func confirmRemoval(of project: Project) {
-        let active = snapshot.sessions.filter { $0.project == project.id && $0.isActive }
+        let active = activeSessions(of: project)
         guard !active.isEmpty else {
             sheet = nil
             remove(project)

@@ -15,10 +15,16 @@ import HavenClient
 //                         (the first Haven), text-size (the setting of the text size),
 //                         orientation (the setting of the screen orientation) or keys (the
 //                         setting of the row of keys).
+//                         add-project opens the sheet "Add project".
 // --session-name <name>   with --screen session: opens the session with this name or this id.
-// --project-name <name>   with --screen new-session: chooses this project.
+// --project-name <name>   with --screen new-session: chooses this project. With --ask-project:
+//                         the project of the question. Without it, that is the first project.
+// --folder <path>         with --screen add-project: opens this folder of the Mac.
+// --choose-folder <name>  with --screen add-project: chooses this folder in the open folder.
 // --ask <name>            with --screen session: shows one question or sheet after 2 seconds:
 //                         end, rename, rename-empty, link or problem.
+// --ask-project <name>    shows one sheet or question about a project in the list of sessions:
+//                         rename, remove or remove-active.
 // --sample-haven <place>  adds a Haven "Mac mini" that no address reaches, as the first or the
 //                         second Haven. Portal does not keep it.
 // --sample-address <ip>   the address of that Haven. An unused address of the own network keeps
@@ -32,6 +38,7 @@ import HavenClient
 //                         setting "Screen orientation". The app keeps that choice.
 //                         The argument -phoneScreenOrientation landscape starts the app on its side.
 // --no-keyboard           opens a session without the keyboard.
+// --no-projects           shows the list of sessions as for a Haven without a project.
 // --type <text>           types the text in the session after 3 seconds. "\n" is Return.
 // --press <keys>          presses keys of the row after the text, for example escape,up,up.
 // --then-type <text>      types this text after the keys, for example c after control.
@@ -47,12 +54,16 @@ enum DebugLaunch {
     static let sessionName = value(after: "--session-name")
     static let projectName = value(after: "--project-name")
     static let question = value(after: "--ask")
+    static let projectQuestion = value(after: "--ask-project")
+    static let folder = value(after: "--folder")
+    static let folderToChoose = value(after: "--choose-folder")
     static let sampleHaven = value(after: "--sample-haven")
     static let sampleAddress = value(after: "--sample-address")
     static let turns = (value(after: "--turn") ?? "").split(separator: ",").map(String.init)
     static let terminalRequest = Notification.Name("portal-debug-terminal")
     static let terminalRequests = ["hide", "show", "bar", "key"]
     static let opensNoKeyboard = CommandLine.arguments.contains("--no-keyboard")
+    static let showsNoProjects = CommandLine.arguments.contains("--no-projects")
     static let textToType = value(after: "--type")?.replacingOccurrences(of: "\\n", with: "\n")
     static let keysToPress = (value(after: "--press") ?? "").split(separator: ",").compactMap { RowKey(rawValue: String($0)) }
 

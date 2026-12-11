@@ -228,6 +228,85 @@ struct ValueRow<Trailing: View>: View {
     }
 }
 
+// The field "Haven" of the designs, for a sheet of a user with more than one Haven. Its menu is
+// the menu of iOS. A Haven without a connection is in the menu. The user cannot choose it.
+struct HavenField: View {
+    @Environment(PhoneModel.self) private var model
+    @Binding var haven: UUID
+
+    private var chosenName: String {
+        model.havens.first { $0.id == haven }?.name ?? ""
+    }
+
+    var body: some View {
+        Menu {
+            ForEach(model.havens) { option in
+                let isReachable = model.portals[option.id]?.isConnected == true
+                Toggle(isOn: isChosen(option.id)) {
+                    Text(option.name)
+                    if !isReachable {
+                        Text("Not reachable")
+                    }
+                }
+                .disabled(!isReachable)
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Icon(.monitor, size: 17)
+                    .foregroundStyle(Palette.secondaryLabel)
+                Text("Haven")
+                    .font(.system(size: 16))
+                    .foregroundStyle(Palette.label)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(chosenName)
+                    .font(.system(size: 16))
+                    .foregroundStyle(Palette.secondaryLabel)
+                    .lineLimit(1)
+                Icon(.chevronsUpDown, size: 14)
+                    .foregroundStyle(Palette.tertiaryLabel)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 46)
+            .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Haven")
+        .accessibilityValue(chosenName)
+    }
+
+    private func isChosen(_ option: UUID) -> Binding<Bool> {
+        Binding(
+            get: { haven == option },
+            set: { isOn in
+                if isOn {
+                    haven = option
+                }
+            }
+        )
+    }
+}
+
+// The header of a numbered step in a sheet, such as "1 Template".
+struct StepHeader: View {
+    let number: Int
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("\(number)")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Palette.accent)
+                .frame(width: 22, height: 22)
+                .background(Palette.selectedRow, in: Circle())
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+            Spacer()
+        }
+        .padding(.horizontal, 4)
+    }
+}
+
 // A row with a switch, as in the designs of the settings.
 struct SwitchRow: View {
     let label: String

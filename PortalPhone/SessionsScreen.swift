@@ -31,6 +31,17 @@ struct SessionsScreen: View {
     let showDetails: (UUID) -> Void
     @State private var path: [SessionRoute] = []
     @State private var newSession: NewSessionRequest?
+    @State private var addProject: AddProjectRequest?
+    @State private var projectToRename: ProjectRoute?
+    // The question "Remove ...?".
+    @State private var projectToRemove: ProjectRoute?
+    // The second question, when sessions of the project are active.
+    @State private var removalWithActiveSessions: ActiveRemoval?
+
+    private struct ActiveRemoval {
+        let route: ProjectRoute
+        let sessions: Int
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -49,11 +60,17 @@ struct SessionsScreen: View {
                                 showsHeader: model.havens.count > 1,
                                 open: { path.append(SessionRoute(haven: haven.id, session: $0)) },
                                 newSession: { newSession = NewSessionRequest(haven: haven.id, project: $0) },
+                                addProject: { addProject = AddProjectRequest(haven: haven.id) },
+                                rename: { projectToRename = ProjectRoute(haven: haven.id, project: $0) },
+                                remove: { projectToRemove = ProjectRoute(haven: haven.id, project: $0) },
                                 showDetails: { showDetails(haven.id) }
                             )
                         }
                     }
                 }
+                // For a moment after a new connection, the list has no content. Without a
+                // width of its own, the list is then as narrow as its padding.
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, SideLayout.contentPadding(for: sideSafeArea))
                 .padding(.top, Self.paddingAtTheTop)
                 .padding(.bottom, Self.paddingAtTheBottom)
@@ -68,6 +85,15 @@ struct SessionsScreen: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        Button {
+                            if let haven = havenForANewProject {
+                                addProject = AddProjectRequest(haven: haven)
+                            }
+                        } label: {
+                            Label("Add project", icon: .folderPlus, size: 19)
+                        }
+                        .disabled(havenForANewProject == nil)
+                        Divider()
                         Button {
                             collapse(true)
                         } label: {
@@ -111,6 +137,41 @@ struct SessionsScreen: View {
                     path = [route]
                 }
             }
+            .sheet(item: $addProject) { request in
+                AddProjectSheet(request: request)
+            }
+            .sheet(item: $projectToRename) { route in
+                if let portal = model.portals[route.haven] {
+                    RenameProjectSheet(portal: portal, project: route.project)
+                }
+            }
+            .accentBelowTheAlerts()
+            .alert("Remove \(projectToRemove?.project.name ?? "this project")?", isPresented: asksToRemove, presenting: projectToRemove) { route in
+                Button("Cancel", role: .cancel) {}
+                Button("Remove", role: .destructive) {
+                    confirmRemoval(of: route)
+                }
+            } message: { route in
+                Text(model.portals[route.haven]?.removalMessage(for: route.project) ?? "")
+            }
+            .alert(
+                ActiveSessionsQuestion.title(for: removalWithActiveSessions?.sessions ?? 0),
+                isPresented: asksAboutActiveSessions,
+                presenting: removalWithActiveSessions
+            ) { removal in
+                Button("End and remove", role: .destructive) {
+                    model.portals[removal.route.haven]?.remove(removal.route.project)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { removal in
+                Text(ActiveSessionsQuestion.message(for: removal.sessions))
+            }
+            .alert("That didn't work", isPresented: hasProblem) {
+                Button("OK") {}
+            } message: {
+                Text(portalWithAProblem?.problem ?? "")
+            }
+            .textColorInTheAlerts()
             #if DEBUG
             .task {
                 await openTheScreenOfTheLaunchArguments()
@@ -124,11 +185,30 @@ struct SessionsScreen: View {
     #if DEBUG
     // Waits for the first Haven, because its sessions arrive after the start.
     private func openTheScreenOfTheLaunchArguments() async {
-        guard let screen = DebugLaunch.screen, ["session", "new-session"].contains(screen) else {
+        let screen = DebugLaunch.screen ?? ""
+        guard ["session", "new-session", "add-project"].contains(screen) || DebugLaunch.projectQuestion != nil else {
             return
         }
         for _ in 0..<100 {
             if let haven = model.havens.first, let portal = model.portals[haven.id], portal.snapshot.isLoaded {
+                if let question = DebugLaunch.projectQuestion {
+                    let named = portal.snapshot.projects.first { $0.name == DebugLaunch.projectName }
+                    guard let project = DebugLaunch.projectName == nil ? portal.snapshot.projects.first : named else {
+                        return
+                    }
+                    let route = ProjectRoute(haven: haven.id, project: project)
+                    switch question {
+                    case "rename": projectToRename = route
+                    case "remove": projectToRemove = route
+                    case "remove-active": removalWithActiveSessions = ActiveRemoval(route: route, sessions: 4)
+                    default: break
+                    }
+                    return
+                }
+                if screen == "add-project" {
+                    addProject = AddProjectRequest(haven: haven.id)
+                    return
+                }
                 if screen == "new-session" {
                     newSession = NewSessionRequest(haven: haven.id)
                     return
@@ -144,6 +224,49 @@ struct SessionsScreen: View {
         }
     }
     #endif
+
+    private var asksToRemove: Binding<Bool> {
+        Binding(get: { projectToRemove != nil }, set: { if !$0 { projectToRemove = nil } })
+    }
+
+    private var asksAboutActiveSessions: Binding<Bool> {
+        Binding(get: { removalWithActiveSessions != nil }, set: { if !$0 { removalWithActiveSessions = nil } })
+    }
+
+    // The first question names the sessions that end. With active sessions the second question
+    // follows, as in Portal on the Mac.
+    private func confirmRemoval(of route: ProjectRoute) {
+        guard let portal = model.portals[route.haven] else {
+            return
+        }
+        let active = portal.activeSessions(of: route.project)
+        guard !active.isEmpty else {
+            portal.remove(route.project)
+            return
+        }
+        removalWithActiveSessions = ActiveRemoval(route: route, sessions: active.count)
+    }
+
+    private var portalWithAProblem: PortalModel? {
+        model.portals.values.first { $0.problem != nil }
+    }
+
+    // The screen of a session shows the problems of its own requests. So this message is only
+    // for a request from the list, such as "Rename" and "Remove" of a project.
+    private var hasProblem: Binding<Bool> {
+        Binding(
+            get: { path.isEmpty && portalWithAProblem != nil },
+            set: { isShown in
+                if !isShown {
+                    portalWithAProblem?.problem = nil
+                }
+            }
+        )
+    }
+
+    private var havenForANewProject: UUID? {
+        model.havens.first { model.portals[$0.id]?.isConnected == true }?.id
+    }
 
     private var havenForANewSession: UUID? {
         model.havens.first { haven in
@@ -187,10 +310,22 @@ private struct HavenSection: View {
     let showsHeader: Bool
     let open: (SessionID) -> Void
     let newSession: (UUID?) -> Void
+    let addProject: () -> Void
+    let rename: (Project) -> Void
+    let remove: (Project) -> Void
     let showDetails: () -> Void
 
     private var isCollapsed: Bool {
         showsHeader && model.collapsedHavens.contains(haven.id)
+    }
+
+    private var hasNoProjects: Bool {
+        #if DEBUG
+        if DebugLaunch.showsNoProjects {
+            return true
+        }
+        #endif
+        return portal.snapshot.projects.isEmpty
     }
 
     var body: some View {
@@ -216,19 +351,26 @@ private struct HavenSection: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
             }
-        } else if portal.snapshot.projects.isEmpty {
+        } else if hasNoProjects {
             if showsHeader {
                 Text("No projects")
                     .font(.system(size: 16))
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 4)
             } else {
-                NoProjects(haven: haven.name)
+                NoProjects(haven: haven.name, canAdd: portal.isConnected, addProject: addProject)
             }
         } else {
             VStack(alignment: .leading, spacing: showsHeader ? 18 : SessionsScreen.gapBetweenBlocks(onItsSide: isOnItsSide)) {
                 ForEach(portal.snapshot.projects) { project in
-                    ProjectSection(portal: portal, project: project, open: open, newSession: { newSession(project.id) })
+                    ProjectSection(
+                        portal: portal,
+                        project: project,
+                        open: open,
+                        newSession: { newSession(project.id) },
+                        rename: { rename(project) },
+                        remove: { remove(project) }
+                    )
                 }
             }
             .opacity(portal.isConnected ? 1 : 0.45)
@@ -273,6 +415,10 @@ private struct HavenSection: View {
                 Label("New session", icon: .plus, size: 19)
             }
             .disabled(!portal.isConnected || portal.snapshot.projects.isEmpty)
+            Button(action: addProject) {
+                Label("Add project", icon: .folderPlus, size: 19)
+            }
+            .disabled(!portal.isConnected)
             Divider()
             Button(action: showDetails) {
                 Label("Show details", icon: .info, size: 19)
@@ -295,6 +441,8 @@ private struct ProjectSection: View {
     let project: Project
     let open: (SessionID) -> Void
     let newSession: () -> Void
+    let rename: () -> Void
+    let remove: () -> Void
 
     private var isCollapsed: Bool {
         portal.collapsedProjects.contains(project.id)
@@ -323,6 +471,17 @@ private struct ProjectSection: View {
             .contextMenu {
                 Button(action: newSession) {
                     Label("New session", icon: .plus, size: 19)
+                }
+                Divider()
+                Button(action: rename) {
+                    Label("Rename", icon: .pencil, size: 19)
+                }
+                // The project of the home folder has no "Remove", as in Portal on the Mac.
+                if !project.isHomeFolder {
+                    Divider()
+                    Button(role: .destructive, action: remove) {
+                        Label("Remove", icon: .circleMinus, size: 19)
+                    }
                 }
             }
             .accessibilityHint(isCollapsed ? "Shows the sessions" : "Hides the sessions")
@@ -399,6 +558,9 @@ private struct SessionRow: View {
 // Haven makes one project by itself. So this shows only after the user removed each project.
 private struct NoProjects: View {
     let haven: String
+    // False while Portal has no connection to the Haven.
+    let canAdd: Bool
+    let addProject: () -> Void
 
     var body: some View {
         HStack(spacing: 0) {
@@ -416,11 +578,26 @@ private struct NoProjects: View {
                     .background(Palette.selectedRow, in: Circle())
                 Text("No projects")
                     .font(.system(size: 22, weight: .bold))
-                Text("A session needs a project folder. In Portal on \(haven), add a folder as a project.")
+                Text("A session needs a project folder. Add a folder on \(haven) as a project.")
                     .font(.system(size: 16))
                     .designLineHeight(1.3)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                Button(action: addProject) {
+                    HStack(spacing: 8) {
+                        Icon(.folderPlus, size: 18)
+                        Text("Add project")
+                            .font(.system(size: 17, weight: .semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 26)
+                    .frame(height: 50)
+                    .background(Palette.primaryButton, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canAdd)
+                .opacity(canAdd ? 1 : 0.4)
+                .padding(.top, 8)
             }
             .frame(maxWidth: 300)
             .frame(maxWidth: .infinity)

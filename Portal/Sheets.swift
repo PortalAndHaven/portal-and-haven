@@ -293,7 +293,7 @@ struct AddProjectSheet: View {
         guard let listing else {
             return nil
         }
-        return chosen.map { join(listing.path, $0) } ?? listing.path
+        return chosen.map(listing.path(of:)) ?? listing.path
     }
 
     var body: some View {
@@ -302,7 +302,7 @@ struct AddProjectSheet: View {
                 HStack(spacing: 10) {
                     Button {
                         if let listing {
-                            open(parent(of: listing.path))
+                            open(listing.parentPath)
                         }
                     } label: {
                         Icon(.chevronLeft, size: 13)
@@ -335,10 +335,10 @@ struct AddProjectSheet: View {
                             ForEach(listing.folders, id: \.self) { child in
                                 FolderRow(
                                     name: child,
-                                    projectName: model.snapshot.projects.first { $0.folder == join(listing.path, child) }?.name,
+                                    projectName: model.snapshot.projects.first { $0.folder == listing.path(of: child) }?.name,
                                     isChosen: chosen == child
                                 )
-                                .onTapGesture(count: 2) { open(join(listing.path, child)) }
+                                .onTapGesture(count: 2) { open(listing.path(of: child)) }
                                 .onTapGesture { choose(child) }
                             }
                         } else if let failure {
@@ -351,6 +351,8 @@ struct AddProjectSheet: View {
                     }
                     .padding(4)
                 }
+                // A different folder is a new list. So its first folder is in view.
+                .id(listing?.path)
                 .frame(height: 162)
             }
             .background(Palette.groupBackground, in: RoundedRectangle(cornerRadius: 8))
@@ -377,13 +379,11 @@ struct AddProjectSheet: View {
         .task { open(nil) }
     }
 
-    // The name of the chosen folder. The home folder has its own project already. The top folder
-    // of the Mac has no name.
     private var suggestedName: String {
-        guard let folder, folder != listing?.home, folder != "/" else {
+        guard let listing, let folder else {
             return ""
         }
-        return URL(filePath: folder).lastPathComponent
+        return listing.proposedProjectName(for: folder)
     }
 
     private func choose(_ child: String) {
@@ -407,15 +407,6 @@ struct AddProjectSheet: View {
                 failure = error.localizedDescription
             }
         }
-    }
-
-    private func parent(of path: String) -> String {
-        let parent = URL(filePath: path).deletingLastPathComponent().path(percentEncoded: false)
-        return parent.count > 1 && parent.hasSuffix("/") ? String(parent.dropLast()) : parent
-    }
-
-    private func join(_ folder: String, _ child: String) -> String {
-        folder == "/" ? "/\(child)" : "\(folder)/\(child)"
     }
 }
 
@@ -456,19 +447,9 @@ private struct Breadcrumb: View {
     let listing: LinkFolders
     let open: (String) -> Void
 
-    private var parts: [(name: String, path: String)] {
-        let isInHome = listing.path == listing.home || listing.path.hasPrefix(listing.home + "/")
-        let start = isInHome ? listing.home : "/"
-        var result = [(name: isInHome ? "Home folder" : "Mac", path: start)]
-        var path = start
-        for component in listing.path.dropFirst(start.count).split(separator: "/") {
-            path = path == "/" ? "/\(component)" : "\(path)/\(component)"
-            result.append((String(component), path))
-        }
-        return result
-    }
-
     var body: some View {
+        let parts = listing.crumbs
+
         HStack(spacing: 5) {
             Icon(.house, size: 13)
                 .foregroundStyle(.secondary)
@@ -558,18 +539,8 @@ struct RemoveProjectSheet: View {
     @Environment(PortalModel.self) private var model
     let project: Project
 
-    private var message: String {
-        let keep = "The folder and its files stay on \(model.havenName)."
-        let count = model.runningSessions(of: project).count
-        switch count {
-        case 0: return "The project is removed from every device. \(keep)"
-        case 1: return "This ends the project's session. The project and its session are removed from every device. \(keep)"
-        default: return "This ends the project's \(count) sessions. The project and its sessions are removed from every device. \(keep)"
-        }
-    }
-
     var body: some View {
-        SheetFrame(title: "Remove \(project.name)?", layout: .question, subtitle: message) {
+        SheetFrame(title: "Remove \(project.name)?", layout: .question, subtitle: model.removalMessage(for: project)) {
             EmptyView()
         } buttons: {
             CancelButton()
@@ -586,17 +557,11 @@ struct EndActiveSessionsSheet: View {
     let project: Project
     let sessions: [SessionSummary]
 
-    private var message: String {
-        sessions.count == 1
-            ? "This session ends right away, and any unfinished task stops. Changes it already made to files stay in the folder."
-            : "These sessions end right away, and any unfinished task stops. Changes the sessions already made to files stay in the folder."
-    }
-
     var body: some View {
         SheetFrame(
-            title: sessions.count == 1 ? "1 session is still active" : "\(sessions.count) sessions are still active",
+            title: ActiveSessionsQuestion.title(for: sessions.count),
             layout: .question,
-            subtitle: message
+            subtitle: ActiveSessionsQuestion.message(for: sessions.count)
         ) {
             Box {
                 ForEach(sessions) { session in
