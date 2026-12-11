@@ -261,6 +261,11 @@ final class PhoneModel {
             return
         }
         isInUse = inUse
+        #if DEBUG
+        if inUse {
+            DebugLog.writeNetworks()
+        }
+        #endif
         guard inUse else {
             portals.values.forEach { $0.stopConnection() }
             return
