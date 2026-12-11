@@ -258,12 +258,26 @@ struct SessionScreen: View {
                 Label("Rename", icon: .pencil, size: 19)
             }
             .disabled(!portal.isConnected)
-            Button {
-                controls.useTextSizeOfTheSetting()
+            Menu {
+                Button {
+                    controls.changeTextSize(.larger)
+                } label: {
+                    Label("Larger", icon: .aArrowUp, size: 19)
+                }
+                Button {
+                    controls.changeTextSize(.smaller)
+                } label: {
+                    Label("Smaller", icon: .aArrowDown, size: 19)
+                }
+                Button {
+                    controls.changeTextSize(.reset)
+                } label: {
+                    Label("Reset text size", icon: .rotateCcw, size: 19)
+                }
+                .disabled(settings.pinchedEngineSize == nil)
             } label: {
-                Label("Reset text size", icon: .aLargeSmall, size: 19)
+                Label("Text size", icon: .aLargeSmall, size: 19)
             }
-            .disabled(settings.pinchedEngineSize == nil)
             Divider()
             Button(role: .destructive) {
                 asksToEnd = true

@@ -110,6 +110,7 @@ final class PortalModel {
             UserDefaults.standard.set(textSize.ofTheConfig, forKey: Self.configTextSizeKey)
         }
     }
+    private(set) var textSizeRequest: TextSizeRequest?
 
     let connection: HavenConnection
     // How a terminal reaches a session of this Haven.
@@ -322,6 +323,12 @@ final class PortalModel {
         if size != textSize {
             textSize = size
         }
+    }
+
+    // The menu of a session on the Mac asks for a step of the text size. The terminal view of the
+    // window does the step, and the number tells it that the request is new.
+    func changeTextSize(_ step: TextSizeStep) {
+        textSizeRequest = TextSizeRequest(step: step, number: (textSizeRequest?.number ?? 0) + 1)
     }
 
     // MARK: - A link from the Haven app

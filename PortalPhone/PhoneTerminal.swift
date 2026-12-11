@@ -36,6 +36,11 @@ final class TerminalControls {
     func useTextSizeOfTheSetting() {
         terminal?.useTextSizeOfTheSetting()
     }
+
+    // One step of the text size, as a small pinch gives.
+    func changeTextSize(_ step: TextSizeStep) {
+        terminal?.changeTextSize(step)
+    }
 }
 
 // The terminal of one session on the iPhone. The engine of Ghostty draws it. The bytes go through
@@ -381,6 +386,15 @@ final class PhoneTerminalController: UIViewController {
 
     func useTextSizeOfTheSetting() {
         terminalView.performBindingAction("set_font_size:\(settings.settingEngineSize)")
+    }
+
+    // The size of the iPhone without a pinch is the size of the setting, not of a config file.
+    func changeTextSize(_ step: TextSizeStep) {
+        if step == .reset {
+            useTextSizeOfTheSetting()
+        } else {
+            terminalView.performBindingAction(step.engineAction)
+        }
     }
 
     #if DEBUG

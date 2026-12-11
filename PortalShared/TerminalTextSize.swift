@@ -5,3 +5,24 @@ struct TerminalTextSize: Equatable {
     // size of the engine when the file has none. Nil until a terminal reported it.
     var ofTheConfig: Float?
 }
+
+// One item of "Text size" in the menu of a session.
+enum TextSizeStep {
+    case larger
+    case smaller
+    case reset
+
+    // The action of the engine. The keys Cmd+Plus, Cmd+Minus and Cmd+0 of the Mac do the same.
+    var engineAction: String {
+        switch self {
+        case .larger: "increase_font_size:1"
+        case .smaller: "decrease_font_size:1"
+        case .reset: "reset_font_size"
+        }
+    }
+}
+
+struct TextSizeRequest: Equatable {
+    let step: TextSizeStep
+    let number: Int
+}

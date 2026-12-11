@@ -64,6 +64,7 @@ struct SessionDetail: View {
                         session: session.id,
                         configFile: model.engineConfig,
                         textSize: model.textSize,
+                        textSizeRequest: model.textSizeRequest,
                         onSize: { model.lastTerminalSize = $0 },
                         onTextSize: { model.terminalReported($0) },
                         onEnd: ended

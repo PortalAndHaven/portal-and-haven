@@ -12,15 +12,22 @@ struct TerminalPane: NSViewRepresentable {
     let configFile: String?
     // The text size at the start. A later change does not make a new terminal.
     let textSize: TerminalTextSize
+    // The last step of the text size that the menu of the session asked for.
+    let textSizeRequest: TextSizeRequest?
     let onSize: (TerminalSize) -> Void
     let onTextSize: (TerminalTextSize) -> Void
     let onEnd: @MainActor (SessionStream.End) -> Void
 
     func makeNSView(context: Context) -> TerminalHost {
-        TerminalHost(session: session, configFile: configFile, textSize: textSize, onSize: onSize, onTextSize: onTextSize, onEnd: onEnd)
+        let host = TerminalHost(session: session, configFile: configFile, textSize: textSize, onSize: onSize, onTextSize: onTextSize, onEnd: onEnd)
+        // A request of before this terminal is not for this terminal.
+        host.lastTextSizeRequest = textSizeRequest?.number
+        return host
     }
 
-    func updateNSView(_ host: TerminalHost, context: Context) {}
+    func updateNSView(_ host: TerminalHost, context: Context) {
+        host.changeTextSize(for: textSizeRequest)
+    }
 
     static func dismantleNSView(_ host: TerminalHost, coordinator: ()) {
         host.leave()
@@ -102,6 +109,16 @@ final class TerminalHost: NSView {
 
     func leave() {
         stream.leave()
+    }
+
+    var lastTextSizeRequest: Int?
+
+    func changeTextSize(for request: TextSizeRequest?) {
+        guard let request, request.number != lastTextSizeRequest else {
+            return
+        }
+        lastTextSizeRequest = request.number
+        terminalView.performBindingAction(request.step.engineAction)
     }
 }
 

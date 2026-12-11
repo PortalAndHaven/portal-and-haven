@@ -184,6 +184,16 @@ struct SessionMenuItems: View {
     var body: some View {
         Button("Rename…") { model.sheet = .renameSession(session) }
             .disabled(session.isEnded)
+        // The text size is the size of the terminal in the window. So only the session that the
+        // window shows has these items.
+        if session.id == model.selection, !session.isEnded {
+            Menu("Text size") {
+                Button("Larger") { model.changeTextSize(.larger) }
+                Button("Smaller") { model.changeTextSize(.smaller) }
+                Button("Reset text size") { model.changeTextSize(.reset) }
+                    .disabled(model.textSize.chosen == nil)
+            }
+        }
         if session.isEnded {
             Button("Close") { model.close(session) }
         } else {
