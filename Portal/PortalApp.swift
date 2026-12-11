@@ -21,6 +21,7 @@ struct PortalApp: App {
                 }
         }
         .defaultSize(width: 1280, height: 800)
+        .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Session…") { model.sheet = .newSession(project: nil) }

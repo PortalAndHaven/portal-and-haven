@@ -10,25 +10,34 @@ struct Sidebar: View {
     @Environment(PortalModel.self) private var model
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Spacer()
-                Button {
-                    model.sheet = .newSession(project: nil)
-                } label: {
-                    Icon(.plus, size: 12)
-                        .foregroundStyle(.white)
-                        .frame(width: 22, height: 22)
-                        .background(Palette.primaryButton, in: Circle())
-                        .contentShape(Circle())
+        VStack(spacing: 8) {
+            VStack(spacing: 8) {
+                // The room of the window buttons as in the design: 12 points for the buttons and 4
+                // points below them. `WindowButtonPlacer` puts the buttons here.
+                Color.clear
+                    .frame(height: 16)
+
+                HStack {
+                    Spacer()
+                    Button {
+                        model.sheet = .newSession(project: nil)
+                    } label: {
+                        Icon(.plus, size: 12)
+                            .foregroundStyle(.white)
+                            .frame(width: 22, height: 22)
+                            .background(Palette.primaryButton, in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(LabelOnlyButtonStyle(offOpacity: 0.35))
+                    .help("New session")
+                    .accessibilityLabel("New session")
+                    .disabled(!model.isConnected)
                 }
-                .buttonStyle(LabelOnlyButtonStyle(offOpacity: 0.35))
-                .help("New session")
-                .accessibilityLabel("New session")
-                .disabled(!model.isConnected)
+                .frame(height: 28)
             }
+            .padding(.top, 14)
             .padding(.horizontal, 10)
-            .padding(.bottom, 11)
+            .background(WindowDragArea())
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
@@ -72,7 +81,7 @@ struct Sidebar: View {
                     Button("Add project…") { model.sheet = .addProject }
                         .disabled(!model.isConnected)
                 } label: {
-                    BottomBarMenuLabel(icon: .plus)
+                    BottomBarMenuLabel(icon: .plus, label: "Add project")
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
@@ -80,7 +89,6 @@ struct Sidebar: View {
                 .fixedSize()
                 .opacity(model.isConnected ? 1 : 0.45)
                 .help("Add project")
-                .accessibilityLabel("Add project")
 
                 Spacer()
 
@@ -88,28 +96,29 @@ struct Sidebar: View {
                     Button("Collapse all") { model.collapsedProjects = Set(model.snapshot.projects.map(\.id)) }
                     Button("Expand all") { model.collapsedProjects = [] }
                 } label: {
-                    BottomBarMenuLabel(icon: .arrowUpDown)
+                    BottomBarMenuLabel(icon: .arrowUpDown, label: "Collapse or expand all")
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .help("Collapse or expand all")
-                .accessibilityLabel("Collapse or expand all")
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 8)
         }
-        .toolbar(removing: .sidebarToggle)
+        .padding(.bottom, 8)
     }
 }
 
+// The icon has the name of the menu. macOS leaves a menu out of VoiceOver when nothing in its
+// label has a name. A name on the menu itself does not change that.
 private struct BottomBarMenuLabel: View {
     let icon: ImageResource
+    let label: String
 
     var body: some View {
         HStack(spacing: 2) {
-            Icon(icon, size: 15)
+            Icon(icon, size: 15, label: label)
             Icon(.chevronDown, size: 10)
         }
         .foregroundStyle(Palette.secondaryLabel)

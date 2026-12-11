@@ -21,6 +21,38 @@ struct SessionDetail: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            DetailToolbar(title: session.displayName, subtitle: model.projectName(of: session)) {
+                if !model.isConnected {
+                    HStack(spacing: 6) {
+                        Icon(.wifiOff, size: 14)
+                        Text("Offline")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(Palette.secondaryLabel)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Palette.neutralFill, in: Capsule())
+                } else {
+                    StateBadge(session: session)
+                }
+
+                Menu {
+                    SessionMenuItems(session: session)
+                } label: {
+                    // The icon has the name of the menu. Without it VoiceOver does not get the menu.
+                    Icon(.ellipsis, size: 15, label: "Session")
+                        .foregroundStyle(Palette.label)
+                        .frame(width: 26, height: 26)
+                        .background(Palette.neutralFill, in: Circle())
+                        .contentShape(Circle())
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Session")
+            }
+
             if !model.isConnected {
                 ConnectionBanner(havenName: model.havenName)
             }
@@ -51,6 +83,7 @@ struct SessionDetail: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 10))
+            .padding(.top, session.isEnded ? 8 : 0)
             // After a lost connection to Haven, and with a new config for the engine, the view
             // connects again. The last screen of an ended session stays.
             .onChange(of: model.connectionCount) {
@@ -72,40 +105,7 @@ struct SessionDetail: View {
                     .padding(.top, 8)
             }
         }
-        .padding(.top, session.isEnded ? 8 : 0)
-        .padding([.horizontal, .bottom], 8)
         .navigationTitle(session.displayName)
-        .navigationSubtitle(model.projectName(of: session))
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                if !model.isConnected {
-                    HStack(spacing: 6) {
-                        Icon(.wifiOff, size: 14)
-                        Text("Offline")
-                            .font(.system(size: 11, weight: .semibold))
-                    }
-                    .foregroundStyle(Palette.secondaryLabel)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Palette.neutralFill, in: Capsule())
-                } else {
-                    StateBadge(session: session)
-                }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    SessionMenuItems(session: session)
-                } label: {
-                    Label {
-                        Text("Session")
-                    } icon: {
-                        Icon(.ellipsis, size: 15)
-                    }
-                }
-                .menuIndicator(.hidden)
-                .help("Session")
-            }
-        }
     }
 
     private func openAgain() {
@@ -219,32 +219,40 @@ struct EmptyDetail: View {
     @Environment(PortalModel.self) private var model
 
     var body: some View {
-        VStack(spacing: 12) {
-            switch model.status {
-            case .connecting:
-                Spinner(size: 24)
-                Text("Connecting to Haven…")
-                    .foregroundStyle(.secondary)
-            case .offline(let reason), .refused(let reason):
-                Icon(.wifiOff, size: 32)
-                    .foregroundStyle(.secondary)
-                Text("No connection to Haven")
-                    .font(.headline)
-                Text("\(reason) Trying again every 2 seconds.")
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 440)
-            case .connected:
-                Text("Choose a session, or start a new one.")
-                    .foregroundStyle(.secondary)
-                Button("New session…") {
-                    model.sheet = .newSession(project: nil)
-                }
-                .buttonStyle(.borderedProminent)
+        VStack(spacing: 0) {
+            DetailToolbar(title: model.havenName) {}
+
+            VStack(spacing: 12) {
+                state
             }
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle(model.havenName)
+    }
+
+    @ViewBuilder private var state: some View {
+        switch model.status {
+        case .connecting:
+            Spinner(size: 24)
+            Text("Connecting to Haven…")
+                .foregroundStyle(.secondary)
+        case .offline(let reason), .refused(let reason):
+            Icon(.wifiOff, size: 32)
+                .foregroundStyle(.secondary)
+            Text("No connection to Haven")
+                .font(.headline)
+            Text("\(reason) Trying again every 2 seconds.")
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 440)
+        case .connected:
+            Text("Choose a session, or start a new one.")
+                .foregroundStyle(.secondary)
+            Button("New session…") {
+                model.sheet = .newSession(project: nil)
+            }
+            .buttonStyle(.borderedProminent)
+        }
     }
 }

@@ -1,34 +1,9 @@
+#if canImport(AppKit)
 import AppKit
 import SwiftUI
 
-// Gives a view the window that shows it. The menu bar panel uses it to know if a person sees
-// the panel now.
-struct WindowReader: NSViewRepresentable {
-    @Binding var window: NSWindow?
-
-    func makeNSView(context: Context) -> WindowReaderView {
-        let view = WindowReaderView()
-        view.onWindow = { window = $0 }
-        return view
-    }
-
-    func updateNSView(_ view: WindowReaderView, context: Context) {}
-}
-
-final class WindowReaderView: NSView {
-    var onWindow: (NSWindow?) -> Void = { _ in }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        // SwiftUI does not permit a change of its state during this call.
-        DispatchQueue.main.async { [weak self] in
-            self?.onWindow(self?.window)
-        }
-    }
-}
-
-// Puts the three window buttons where the design of the first run has them: inside the box of the
-// steps. macOS puts them closer to the corner of the window, on the border of that box.
+// Puts the three window buttons where a design has them. macOS puts them closer to the corner of
+// the window. The first run of Haven and the main window of Portal use it.
 //
 // macOS centers the buttons in its title bar area. So this makes that area higher and moves the
 // buttons to the right. macOS can put them back when the window changes. So each change of the
@@ -41,7 +16,9 @@ struct WindowButtonPlacer: NSViewRepresentable {
         WindowButtonPlacerView(center: center)
     }
 
-    func updateNSView(_ view: WindowButtonPlacerView, context: Context) {}
+    func updateNSView(_ view: WindowButtonPlacerView, context: Context) {
+        view.center = center
+    }
 }
 
 final class WindowButtonPlacerView: NSView {
@@ -52,9 +29,16 @@ final class WindowButtonPlacerView: NSView {
         NSWindow.didBecomeMainNotification,
         NSWindow.didResignMainNotification,
         NSWindow.didChangeScreenNotification,
+        NSWindow.didExitFullScreenNotification,
     ]
 
-    private let center: CGPoint
+    var center: CGPoint {
+        didSet {
+            if center != oldValue {
+                place()
+            }
+        }
+    }
 
     init(center: CGPoint) {
         self.center = center
@@ -85,7 +69,9 @@ final class WindowButtonPlacerView: NSView {
     }
 
     @objc private func place() {
-        guard let window else {
+        // A window that fills the screen shows its buttons in the bar of macOS at the top of the
+        // screen. Those buttons must stay where macOS puts them.
+        guard let window, !window.styleMask.contains(.fullScreen) else {
             return
         }
 
@@ -112,3 +98,4 @@ final class WindowButtonPlacerView: NSView {
         }
     }
 }
+#endif
