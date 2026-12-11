@@ -264,17 +264,19 @@ struct SessionScreen: View {
                 } label: {
                     Label("Larger", icon: .aArrowUp, size: 19)
                 }
+                .disabled(!settings.canChangeTextSize(.larger))
                 Button {
                     controls.changeTextSize(.smaller)
                 } label: {
                     Label("Smaller", icon: .aArrowDown, size: 19)
                 }
+                .disabled(!settings.canChangeTextSize(.smaller))
                 Button {
                     controls.changeTextSize(.reset)
                 } label: {
                     Label("Reset text size", icon: .rotateCcw, size: 19)
                 }
-                .disabled(settings.pinchedEngineSize == nil)
+                .disabled(!settings.canChangeTextSize(.reset))
             } label: {
                 Label("Text size", icon: .aLargeSmall, size: 19)
             }

@@ -125,6 +125,18 @@ final class PhoneSettings {
         pinchedEngineSize ?? settingEngineSize
     }
 
+    // A pinch stays between these sizes of the engine. A step of the menu "Text size" stays
+    // between them too. Without this, the engine goes on to 1 and to 255.
+    private static let pinchEngineSizes: ClosedRange<Float> = 4...64
+
+    func canChangeTextSize(_ step: TextSizeStep) -> Bool {
+        switch step {
+        case .larger: engineTextSize < Self.pinchEngineSizes.upperBound
+        case .smaller: engineTextSize > Self.pinchEngineSizes.lowerBound
+        case .reset: pinchedEngineSize != nil
+        }
+    }
+
     // The engine reports each size of a terminal. A size that differs from the setting is the
     // size of a pinch.
     func terminalReported(_ engineSize: Float) {

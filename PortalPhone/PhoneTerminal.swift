@@ -390,6 +390,9 @@ final class PhoneTerminalController: UIViewController {
 
     // The size of the iPhone without a pinch is the size of the setting, not of a config file.
     func changeTextSize(_ step: TextSizeStep) {
+        guard settings.canChangeTextSize(step) else {
+            return
+        }
         if step == .reset {
             useTextSizeOfTheSetting()
         } else {

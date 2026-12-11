@@ -326,7 +326,7 @@ final class PortalModel {
     }
 
     // The menu of a session on the Mac asks for a step of the text size. The terminal view of the
-    // window does the step, and the number tells it that the request is new.
+    // window does the step. The number tells it that the request is new.
     func changeTextSize(_ step: TextSizeStep) {
         textSizeRequest = TextSizeRequest(step: step, number: (textSizeRequest?.number ?? 0) + 1)
     }
