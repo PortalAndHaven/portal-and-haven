@@ -76,6 +76,19 @@ public struct Device: Codable, Equatable, Sendable, Identifiable {
     }
 }
 
+// Portal on the Mac with Haven. It needs no pairing. So it is not in the list of devices.
+public struct LocalPortal: Codable, Equatable, Sendable {
+    public var isConnected: Bool
+    // On: the user removed Portal on the Mac from the devices. Haven refuses it until the user
+    // allows it again.
+    public var isBlocked: Bool
+
+    public init(isConnected: Bool = false, isBlocked: Bool = false) {
+        self.isConnected = isConnected
+        self.isBlocked = isBlocked
+    }
+}
+
 public enum AddressKind: String, Codable, Sendable {
     // Wi-Fi or a cable.
     case homeNetwork = "home_network"

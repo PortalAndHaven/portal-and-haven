@@ -11,6 +11,11 @@ package enum UnixSocketError: Error, Equatable, CustomStringConvertible {
     }
 }
 
+// One process at the other end of a socket, by the token that macOS gives it.
+package struct PeerProcess: Hashable, Sendable {
+    let token: [UInt32]
+}
+
 package enum UnixSocket {
     // A Unix socket path has room for 104 bytes with the end byte.
     package static let maximumPathLength = 103
@@ -116,6 +121,17 @@ package enum UnixSocket {
             return false
         }
         return user == getuid()
+    }
+
+    // The process at the other end of the socket. macOS gives each process its own token. A
+    // process id alone is not enough, because a new process can get the id of an old one.
+    package static func peerProcess(_ fd: Int32) -> PeerProcess? {
+        var token = audit_token_t()
+        var length = socklen_t(MemoryLayout<audit_token_t>.size)
+        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &length) == 0 else {
+            return nil
+        }
+        return PeerProcess(token: withUnsafeBytes(of: &token) { Array($0.bindMemory(to: UInt32.self)) })
     }
 
     // Two connected sockets in this process. What goes into one comes out of the other.

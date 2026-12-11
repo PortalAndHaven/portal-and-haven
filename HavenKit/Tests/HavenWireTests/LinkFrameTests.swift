@@ -91,6 +91,10 @@ struct LinkFrameTests {
         .networksChanged(networks),
         .networksChanged([]),
         .state(LinkState(projects: [project], sessions: [], devices: [], networks: networks)),
+        .changeLocalPortal(ChangeLocalPortal(request: 24, isBlocked: true)),
+        .localPortalChanged(LocalPortal(isConnected: true)),
+        .localPortalChanged(LocalPortal(isBlocked: true)),
+        .state(LinkState(projects: [project], sessions: [], localPortal: LocalPortal(isConnected: true))),
     ]
 
     private static let networks = [

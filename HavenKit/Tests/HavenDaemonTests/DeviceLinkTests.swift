@@ -53,12 +53,19 @@ final class DeviceTestHaven {
     let daemon: Process
     let app: TestClient
 
+    // A step that fails after the start of the daemon must not leave the daemon and its folder.
     init() throws {
         haven = try TestHaven()
         daemon = try haven.startDaemon(forDevices: true)
-        app = try haven.client("Haven app")
-        try app.send(.watch)
-        _ = try app.state()
+        do {
+            app = try haven.client("Haven app", app: .havenApp)
+            try app.send(.watch)
+            _ = try app.state()
+        } catch {
+            haven.stop(daemon)
+            haven.cleanUp()
+            throw error
+        }
     }
 
     func cleanUp() {

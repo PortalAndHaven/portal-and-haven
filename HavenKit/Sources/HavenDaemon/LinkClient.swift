@@ -157,11 +157,17 @@ final class LinkClient {
     var network: Network?
     var isWatching = false
     var name: String
+    // The app of a client on the Mac, from its `hello`. A session connection has no `hello`.
+    var app: ClientApp?
+    // The process of a client on the Mac. A session connection of Portal has the process of the
+    // control connection of Portal.
+    let process: PeerProcess?
 
     init(descriptor: Int32) {
         endpoint = Endpoint(descriptor: descriptor)
         origin = .local
         name = "a client"
+        process = UnixSocket.peerProcess(descriptor)
     }
 
     init(descriptor: Int32, peer: NetworkAddress, address: NetworkAddress, greetingDeadline: ContinuousClock.Instant) {
@@ -169,6 +175,20 @@ final class LinkClient {
         origin = .stranger
         network = Network(peer: peer, address: address, greetingDeadline: greetingDeadline)
         name = "a device at \(peer)"
+        process = nil
+    }
+
+    // True for the control connection of Portal on the Mac with Haven.
+    var isLocalPortal: Bool {
+        isLocal && app == .portal
+    }
+
+    // True for a connection on the Mac without a `hello` that one of these processes opened.
+    func isSessionConnection(ofOneOf processes: Set<PeerProcess>) -> Bool {
+        guard isLocal, app == nil, let process else {
+            return false
+        }
+        return processes.contains(process)
     }
 
     var keeper: Endpoint? {

@@ -250,6 +250,7 @@ private struct AddressSwitch: View {
 private struct DeviceSettings: View {
     @Environment(HavenModel.self) private var model
     @State private var deviceToRemove: Device?
+    @State private var asksToRemoveThisMac = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -264,12 +265,15 @@ private struct DeviceSettings: View {
                     .disabled(!model.isConnected)
             }
 
-            if model.devices.isEmpty {
+            if !model.hasDevices {
                 emptyList
             } else {
                 RowGroup(rowHeight: 52) {
                     ForEach(model.devices) { device in
                         row(for: device)
+                    }
+                    if let portal = model.localPortal {
+                        row(forThisMac: portal)
                     }
                 }
             }
@@ -288,6 +292,45 @@ private struct DeviceSettings: View {
                 model.remove(device)
             }
         }
+        .sheet(isPresented: $asksToRemoveThisMac) {
+            RemoveDeviceSheet(
+                title: "Remove Portal on this Mac?",
+                text: "After you remove Portal on this Mac, it can't open the sessions on this Mac anymore. To allow it again, click Allow in this list."
+            ) {
+                model.blockPortalOnThisMac(true)
+            }
+        }
+        .onAppear {
+            model.refreshPortal()
+        }
+    }
+
+    private func row(forThisMac portal: LocalPortal) -> some View {
+        HStack(spacing: 12) {
+            Icon(model.thisMacIcon, size: 18, label: DeviceKind.mac.title)
+                .foregroundStyle(.secondary)
+
+            VStack(alignment: .leading, spacing: 2) {
+                ThisMacName(name: model.havenName, weight: .medium)
+                DeviceStateLabel(portal: portal)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if portal.isBlocked {
+                Button("Allow") {
+                    model.blockPortalOnThisMac(false)
+                }
+                .buttonStyle(HavenButtonStyle())
+                .disabled(!model.isConnected)
+            } else {
+                Button("Remove") {
+                    asksToRemoveThisMac = true
+                }
+                .buttonStyle(.havenRemoval)
+                .disabled(!model.isConnected)
+            }
+        }
+        .padding(.horizontal, 2)
     }
 
     private func row(for device: Device) -> some View {
@@ -330,14 +373,29 @@ private struct DeviceSettings: View {
 
 private struct RemoveDeviceSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let device: Device
+    let title: String
+    let text: String
     let remove: () -> Void
+
+    init(title: String, text: String, remove: @escaping () -> Void) {
+        self.title = title
+        self.text = text
+        self.remove = remove
+    }
+
+    init(device: Device, remove: @escaping () -> Void) {
+        self.init(
+            title: "Remove \(device.name)?",
+            text: "After you remove \(device.name), it can't open the sessions on this Mac anymore. To add \(device.name) again, click Add a device.",
+            remove: remove
+        )
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Remove \(device.name)?")
+            Text(title)
                 .font(.system(size: 15, weight: .semibold))
-            Text("After you remove \(device.name), it can't open the sessions on this Mac anymore. To add \(device.name) again, click Add a device.")
+            Text(text)
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .designLineHeight()

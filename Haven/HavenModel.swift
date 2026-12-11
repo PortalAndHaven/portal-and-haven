@@ -35,7 +35,7 @@ final class HavenModel {
     private static let codesWithoutAClick = 3
 
     private let connection = HavenConnection(client: .havenApp, name: "Haven app")
-    private var restartedTheDaemonAfterARefusal = false
+    private var restartedTheDaemonThatDoesNotFit = false
     private var codesShown = 0
     // Goes up at each new code and at each stop. An answer of the daemon for an earlier round is
     // too late and changes nothing.
@@ -302,13 +302,53 @@ final class HavenModel {
         return snapshot.devices
     }
 
+    // The row "This Mac" of the lists of devices: Portal on this Mac. Nil when this Mac has no
+    // Portal. Also nil for a havend that tells nothing about Portal. A blocked Portal always has
+    // the row, because only the row has the button "Allow".
+    var localPortal: LocalPortal? {
+        #if DEBUG
+        if let sample = DebugLaunch.sampleLocalPortal {
+            return sample
+        }
+        #endif
+        guard let portal = snapshot.localPortal, portalIsInstalled || portal.isConnected || portal.isBlocked else {
+            return nil
+        }
+        guard isConnected else {
+            return LocalPortal(isConnected: false, isBlocked: portal.isBlocked)
+        }
+        return portal
+    }
+
+    // A click on a session in the panel opens it in Portal on this Mac. That works only when this
+    // Mac has Portal and Haven accepts it.
+    var portalCanOpenSessions: Bool {
+        portalIsInstalled && localPortal?.isBlocked != true
+    }
+
+    // The designs show a MacBook with the icon `laptop` and a Mac mini with the icon `server`.
+    var thisMacIcon: ImageResource {
+        snapshot.macKind == .desktop ? .server : .laptop
+    }
+
+    var hasDevices: Bool {
+        !devices.isEmpty || localPortal != nil
+    }
+
     var connectedDeviceCount: Int {
-        devices.count(where: \.isConnected)
+        devices.count(where: \.isConnected) + (localPortal?.isConnected == true ? 1 : 0)
     }
 
     func remove(_ device: Device) {
         run { [self] in
             try await connection.removeDevice(device.id)
+        }
+    }
+
+    // Portal on this Mac has no pairing. So "Remove" makes Haven refuse it. "Allow" ends that.
+    func blockPortalOnThisMac(_ isBlocked: Bool) {
+        run { [self] in
+            try await connection.changeLocalPortal(isBlocked: isBlocked)
         }
     }
 
@@ -485,15 +525,16 @@ final class HavenModel {
         }
     }
 
-    // The havend that runs does not accept this app. That happens after an update: the old havend
-    // still runs and has a different version of the messages. The app holds the havend that fits.
-    // So the app starts havend again, one time. Each session continues.
+    // The havend that runs does not fit this app. That happens after an update: the old havend
+    // still runs. It refuses the app when it has a different version of the messages. An older
+    // havend with the same version tells nothing about Portal on this Mac. The app holds the
+    // havend that fits. So the app starts havend again, one time. Each session continues.
     private func startTheDaemonOfThisAppAgain(after reason: String) {
-        guard !restartedTheDaemonAfterARefusal else {
+        guard !restartedTheDaemonThatDoesNotFit else {
             return
         }
-        restartedTheDaemonAfterARefusal = true
-        Self.log.notice("havend refused the app: \(reason, privacy: .public) The app starts havend again.")
+        restartedTheDaemonThatDoesNotFit = true
+        Self.log.notice("havend does not fit the app: \(reason, privacy: .public) The app starts havend again.")
         Task {
             await daemon.restart()
         }
@@ -501,6 +542,9 @@ final class HavenModel {
 
     private func changed(_ newSnapshot: HavenSnapshot) {
         snapshot = newSnapshot
+        if newSnapshot.isLoaded, newSnapshot.localPortal == nil {
+            startTheDaemonOfThisAppAgain(after: "It tells nothing about Portal on this Mac.")
+        }
         let listed = Set(newSnapshot.sessions.filter { !$0.isEnded }.map(\.id))
         memory = memory.filter { listed.contains($0.key) }
     }

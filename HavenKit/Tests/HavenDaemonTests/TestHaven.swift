@@ -132,8 +132,8 @@ final class TestHaven {
         }
     }
 
-    func client(_ name: String = "test") throws -> TestClient {
-        try TestClient(socket: paths.daemonSocket, name: name)
+    func client(_ name: String = "test", app: ClientApp = .portal) throws -> TestClient {
+        try TestClient(socket: paths.daemonSocket, name: name, app: app)
     }
 
     // Types in the session as a window does, and closes the window again. A keeper can drop what

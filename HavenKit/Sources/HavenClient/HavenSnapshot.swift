@@ -20,6 +20,8 @@ public struct HavenSnapshot: Equatable, Sendable {
     public private(set) var ownDevice: UUID?
     // The network connections of the Mac with Haven. Only a client on that Mac gets them.
     public private(set) var networks: [HavenNetwork] = []
+    // Portal on the Mac with Haven. Only the Haven app gets it, from a Haven that tells it.
+    public private(set) var localPortal: LocalPortal?
     // One more for each `state`. Haven sends one at the start of each connection. So a new number
     // means that the sessions are those of a new connection.
     public private(set) var loadCount = 0
@@ -48,9 +50,12 @@ public struct HavenSnapshot: Equatable, Sendable {
             sessions = state.sessions
             devices = state.devices
             networks = state.networks
+            localPortal = state.localPortal
             loadCount += 1
         case .networksChanged(let changed):
             networks = changed
+        case .localPortalChanged(let changed):
+            localPortal = changed
         case .deviceChanged(let device):
             if let index = devices.firstIndex(where: { $0.id == device.id }) {
                 devices[index] = device

@@ -69,6 +69,11 @@ final class LinkServer {
     // The file of the socket of this daemon. A different daemon can put its own socket at the same path.
     private var socketFile: ino_t?
     private var clients: [LinkClient] = []
+    // What the Haven app got last about Portal on the Mac.
+    private var reportedLocalPortal = LocalPortal()
+    // Each process that sent `hello` as Portal on the Mac. A session connection has no `hello`.
+    // Its process tells that it is of Portal, also while Portal has no control connection.
+    private var localPortalProcesses: Set<PeerProcess> = []
     private var limiter = ChangeLimiter()
     // True while the engine does the work of a request. A change from a request does not wait. A
     // client must get it before the answer.
@@ -87,6 +92,7 @@ final class LinkServer {
         // macOS refuses a connection when more connections wait than the backlog permits.
         listener = try UnixSocket.listen(at: paths.daemonSocket, backlog: Int32(Limits.clients))
         socketFile = Self.fileNumber(of: paths.daemonSocket)
+        reportedLocalPortal.isBlocked = engine.state.blocksLocalPortal
 
         engine.onChange = { [unowned self] change in
             report(change, now: .now)
@@ -264,6 +270,7 @@ final class LinkServer {
         if let device = client.device, client.hasGreeted, !isConnected(device) {
             attempt { try engine.deviceLeft(device) }
         }
+        reportLocalPortal()
     }
 
     private func attempt(_ work: () throws -> Void) {
@@ -587,6 +594,15 @@ final class LinkServer {
         case (.control, .checkNetworks(let request)):
             listenForDevices()
             client.send(.done(LinkDone(request: request.request)))
+        case (.control, .changeLocalPortal(let request)):
+            guard client.isLocal else {
+                client.send(.failed(LinkFailure(request: request.request, reason: "Portal on the Mac can only be changed at the Mac with Haven.")))
+                return
+            }
+            answer(client, request.request) {
+                try blockLocalPortal(request.isBlocked, now: now)
+                return LinkDone(request: request.request)
+            }
         default:
             // The client does not follow the order of the messages. Nothing that it sends next can
             // be trusted. So the connection ends.
@@ -604,9 +620,20 @@ final class LinkServer {
 
         switch client.origin {
         case .local:
+            if hello.client == .portal, let process = client.process {
+                localPortalProcesses.insert(process)
+            }
+            guard hello.client != .portal || !engine.state.blocksLocalPortal else {
+                refuse(client, Self.localPortalIsBlocked, now: now)
+                // After a restart of Haven, Portal can open a session before its first `hello`.
+                closeTheConnectionsOfLocalPortal(except: client, now: now)
+                return
+            }
+            client.app = hello.client
             client.name = "\(hello.client.rawValue) \"\(hello.name)\""
             client.stage = .control
             client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac)))
+            reportLocalPortal()
         case .device(let id):
             welcome(client, asDevice: id)
         case .newDevice(let key):
@@ -643,6 +670,10 @@ final class LinkServer {
         // Only a client on the Mac and a paired device can open a session.
         guard client.isLocal || client.device != nil else {
             client.endpoint.close()
+            return
+        }
+        guard !engine.state.blocksLocalPortal || !client.isSessionConnection(ofOneOf: localPortalProcesses) else {
+            refuse(client, Self.localPortalIsBlocked, now: now)
             return
         }
         client.network?.greetingDeadline = nil
@@ -687,6 +718,48 @@ final class LinkServer {
             return
         }
         broadcast(.deviceChanged(Device(device, isConnected: isConnected(id))))
+    }
+
+    // MARK: - Portal on the Mac with Haven
+
+    private static let localPortalIsBlocked = "Portal on this Mac was removed from Haven's devices. To allow it again, open Haven's settings, click Devices, then click Allow."
+
+    private func localPortal() -> LocalPortal {
+        LocalPortal(
+            isConnected: clients.contains { $0.isLocalPortal && !$0.endpoint.isClosed },
+            isBlocked: engine.state.blocksLocalPortal
+        )
+    }
+
+    // Only the Haven app shows Portal on the Mac. So only the Haven app gets a change.
+    private func reportLocalPortal() {
+        let portal = localPortal()
+        guard portal != reportedLocalPortal else {
+            return
+        }
+        reportedLocalPortal = portal
+        for client in clients where client.app == .havenApp && client.isWatching && client.endpoint.isOpen {
+            client.send(.localPortalChanged(portal))
+        }
+    }
+
+    // Portal on the Mac loses each connection at once, also a session that it shows.
+    private func blockLocalPortal(_ isBlocked: Bool, now: ContinuousClock.Instant) throws {
+        try engine.blockLocalPortal(isBlocked)
+        if isBlocked {
+            closeTheConnectionsOfLocalPortal(now: now)
+        }
+        reportLocalPortal()
+    }
+
+    private func closeTheConnectionsOfLocalPortal(except refused: LinkClient? = nil, now: ContinuousClock.Instant) {
+        for client in clients where client !== refused {
+            guard client.isLocalPortal || client.isSessionConnection(ofOneOf: localPortalProcesses) else {
+                continue
+            }
+            client.endpoint.close()
+            client.keeper?.finish(now: now)
+        }
     }
 
     // The user chooses at the Mac on which networks Haven listens. A device cannot change that.
@@ -773,7 +846,8 @@ final class LinkServer {
             projects: engine.state.projects,
             sessions: running + ended,
             devices: devices(),
-            networks: client.isLocal ? access.networks : []
+            networks: client.isLocal ? access.networks : [],
+            localPortal: client.app == .havenApp ? localPortal() : nil
         )
     }
 

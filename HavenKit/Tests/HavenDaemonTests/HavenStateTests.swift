@@ -65,6 +65,26 @@ struct HavenStateTests {
         #expect(read.projects.map(\.name) == ["Home folder"])
     }
 
+    @Test func aStateOfAnOlderVersionAcceptsPortalOnTheMac() throws {
+        let stored = try JSONEncoder().encode(state())
+        var fields = try #require(try JSONSerialization.jsonObject(with: stored) as? [String: Any])
+        fields["blocksLocalPortal"] = nil
+        let olderState = try JSONSerialization.data(withJSONObject: fields)
+
+        let read = try JSONDecoder().decode(HavenState.self, from: olderState)
+
+        #expect(!read.blocksLocalPortal)
+    }
+
+    @Test func theBlockOfPortalOnTheMacSurvivesTheFile() throws {
+        var state = state()
+        state.blocksLocalPortal = true
+
+        let read = try JSONDecoder().decode(HavenState.self, from: try JSONEncoder().encode(state))
+
+        #expect(read == state)
+    }
+
     @Test func theSettingsSurviveTheFile() throws {
         var state = state()
         state.settings.keepsMacAwake = false

@@ -418,6 +418,12 @@ extension HavenConnection {
         _ = try await done { .removeDevice(RemoveDevice(request: $0, device: device)) }
     }
 
+    // With `isBlocked`, Haven refuses Portal on the Mac with Haven until the next call without
+    // it. Only a client on that Mac can ask.
+    public func changeLocalPortal(isBlocked: Bool) async throws {
+        _ = try await done { .changeLocalPortal(ChangeLocalPortal(request: $0, isBlocked: isBlocked)) }
+    }
+
     // Lets Haven look at the network connections of the Mac now, for example after the user
     // turned on a VPN.
     public func checkNetworks() async throws {

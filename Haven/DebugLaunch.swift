@@ -17,6 +17,9 @@ import ServiceManagement
 //                          writes the link of each QR code to a file. A test client reads it in
 //                          place of a camera.
 // --sample-devices         shows three devices in each list, in place of the paired devices.
+// --sample-local-portal <name>
+//                          shows the row "This Mac" in one state: connected, not-connected or
+//                          blocked.
 // --sample-networks <name> shows these networks in place of the networks of the Mac: none, many
 //                          (two home networks and a VPN, with the VPN app chosen) or vpn-off (the
 //                          VPN app chosen, no VPN and a home address that Haven cannot use).
@@ -79,13 +82,25 @@ enum DebugLaunch {
         value(after: "--pairing-link-file").map { URL(filePath: $0) }
     }
 
-    static let sampleDevices: [Device]? = CommandLine.arguments.contains("--sample-devices")
-        ? [
+    // A sample of Portal on this Mac makes the row "This Mac" the third row, as in the designs.
+    static let sampleDevices: [Device]? = {
+        guard CommandLine.arguments.contains("--sample-devices") else {
+            return nil
+        }
+        let devices = [
             Device(id: UUID(), name: "iPhone", kind: .iPhone, isConnected: true),
             Device(id: UUID(), name: "iPad", kind: .iPad, isConnected: false, lastSeen: Calendar.current.date(bySettingHour: 8, minute: 12, second: 0, of: .now)),
             Device(id: UUID(), name: "MacBook Air", kind: .mac, isConnected: false),
         ]
-        : nil
+        return sampleLocalPortal == nil ? devices : Array(devices.prefix(2))
+    }()
+
+    static let sampleLocalPortal: LocalPortal? = switch value(after: "--sample-local-portal") {
+    case "connected": LocalPortal(isConnected: true)
+    case "not-connected": LocalPortal()
+    case "blocked": LocalPortal(isBlocked: true)
+    default: nil
+    }
 
     // True when the launch asks for one state of "Add a device". The window then starts no pairing.
     @MainActor

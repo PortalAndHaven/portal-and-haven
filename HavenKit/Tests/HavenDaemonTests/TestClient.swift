@@ -13,8 +13,8 @@ final class TestClient {
     private(set) var received: [LinkMessage] = []
     private var lastRequest = 0
 
-    init(socket: URL, name: String) throws {
-        connection = try DaemonConnection.open(socket: socket, hello: LinkHello(client: .portal, name: name))
+    init(socket: URL, name: String, app: ClientApp = .portal) throws {
+        connection = try DaemonConnection.open(socket: socket, hello: LinkHello(client: app, name: name))
     }
 
     init(route: DeviceRoute, name: String, kind: DeviceKind = .iPhone) throws {

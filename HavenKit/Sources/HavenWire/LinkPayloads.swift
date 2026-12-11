@@ -79,12 +79,15 @@ public struct LinkState: Codable, Equatable, Sendable {
     public var devices: [Device]
     // The network connections of the Mac. Only a client on the Mac with Haven gets them.
     public var networks: [HavenNetwork]
+    // Portal on the Mac with Haven. Only the Haven app gets it.
+    public var localPortal: LocalPortal?
 
-    public init(projects: [Project], sessions: [SessionSummary], devices: [Device] = [], networks: [HavenNetwork] = []) {
+    public init(projects: [Project], sessions: [SessionSummary], devices: [Device] = [], networks: [HavenNetwork] = [], localPortal: LocalPortal? = nil) {
         self.projects = projects
         self.sessions = sessions
         self.devices = devices
         self.networks = networks
+        self.localPortal = localPortal
     }
 }
 
@@ -500,5 +503,18 @@ public struct RemoveDevice: Codable, Equatable, Sendable {
     public init(request: Int, device: UUID) {
         self.request = request
         self.device = device
+    }
+}
+
+// With `isBlocked`, Haven closes each connection of Portal on the Mac at once and refuses it
+// after that. Without it, Haven accepts Portal on the Mac again. Only a client on the Mac with
+// Haven can ask. A change arrives as `local portal changed` before `done`.
+public struct ChangeLocalPortal: Codable, Equatable, Sendable {
+    public var request: Int
+    public var isBlocked: Bool
+
+    public init(request: Int, isBlocked: Bool) {
+        self.request = request
+        self.isBlocked = isBlocked
     }
 }

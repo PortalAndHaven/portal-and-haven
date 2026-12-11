@@ -304,6 +304,18 @@ struct HavenSnapshotTests {
         #expect(!summary.endedWithError)
     }
 
+    @Test func theSnapshotFollowsPortalOnTheMacWithHaven() {
+        var snapshot = HavenSnapshot()
+
+        snapshot.apply(.state(LinkState(projects: [home], sessions: [], localPortal: LocalPortal(isConnected: true))))
+        let afterTheState = snapshot.localPortal
+        let changed = snapshot.apply(.localPortalChanged(LocalPortal(isBlocked: true)))
+
+        #expect(afterTheState == LocalPortal(isConnected: true))
+        #expect(changed)
+        #expect(snapshot.localPortal == LocalPortal(isBlocked: true))
+    }
+
     @Test func anAnswerDoesNotChangeTheSnapshot() {
         var snapshot = HavenSnapshot()
 

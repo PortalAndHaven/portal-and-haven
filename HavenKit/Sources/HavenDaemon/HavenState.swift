@@ -39,6 +39,8 @@ struct HavenState: Codable, Equatable {
     var projects: [Project]
     var sessions: [StoredSession] = []
     var devices: [StoredDevice] = []
+    // On: the user removed Portal on the Mac with Haven from the devices.
+    var blocksLocalPortal = false
 
     init(havenName: String, homeFolder: String) {
         haven = HavenInfo(id: UUID(), name: havenName)
@@ -46,7 +48,7 @@ struct HavenState: Codable, Equatable {
     }
 
     // A file of an older version has no settings and no devices. It gets the settings of a new
-    // Haven.
+    // Haven. It accepts Portal on the Mac.
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         version = try values.decode(Int.self, forKey: .version)
@@ -55,6 +57,7 @@ struct HavenState: Codable, Equatable {
         projects = try values.decode([Project].self, forKey: .projects)
         sessions = try values.decode([StoredSession].self, forKey: .sessions)
         devices = try values.decodeIfPresent([StoredDevice].self, forKey: .devices) ?? []
+        blocksLocalPortal = try values.decodeIfPresent(Bool.self, forKey: .blocksLocalPortal) ?? false
     }
 
     var homeFolderProject: Project {

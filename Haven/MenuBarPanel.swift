@@ -108,7 +108,7 @@ struct MenuBarPanel: View {
     }
 
     private var deviceText: String {
-        guard !model.devices.isEmpty else {
+        guard model.hasDevices else {
             return "No devices"
         }
         let count = model.connectedDeviceCount
@@ -160,7 +160,7 @@ struct MenuBarPanel: View {
             .frame(height: 24)
 
             Group {
-                if model.devices.isEmpty {
+                if !model.hasDevices {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("No devices are paired with this Mac")
                             .font(.system(size: 13, weight: .medium))
@@ -183,6 +183,18 @@ struct MenuBarPanel: View {
                                     .lineLimit(1)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 DeviceStateLabel(device: device, fontSize: 12)
+                            }
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                        }
+                        if let portal = model.localPortal {
+                            HStack(spacing: 8) {
+                                Icon(model.thisMacIcon, size: 15, label: DeviceKind.mac.title)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 20, height: 20)
+                                ThisMacName(name: model.havenName)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                DeviceStateLabel(portal: portal, fontSize: 12)
                             }
                             .padding(.horizontal, 10)
                             .frame(height: 30)
@@ -295,48 +307,56 @@ struct MenuBarPanel: View {
     }
 }
 
-// One session of the panel. Without Portal on this Mac the row has no arrow and a click does
-// nothing, as in the design "Menu bar panel · No Portal on this Mac".
+// One session of the panel. A click opens it in Portal on this Mac. When Portal cannot do that,
+// the row is no button and has no arrow, as in the design "Menu bar panel · No Portal on this
+// Mac". So VoiceOver and the keyboard cannot open the session then either.
 private struct PanelSessionRow: View {
     @Environment(HavenModel.self) private var model
     let session: SessionSummary
     let open: () -> Void
 
     var body: some View {
-        Button(action: open) {
-            HStack(spacing: 8) {
-                StateIcon(session: session)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(session.displayName)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(session.isEnded ? .secondary : .primary)
-                        .lineLimit(1)
-                    Text(model.projectName(of: session))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 8)
-
-                if let bytes = model.memory[session.id] {
-                    Text(SessionMemory.text(forBytes: bytes))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-
-                if model.portalIsInstalled {
-                    Icon(.chevronRight, size: 13)
-                        .foregroundStyle(.tertiary)
-                }
+        if model.portalCanOpenSessions {
+            Button(action: open) {
+                row
             }
-            .padding(.horizontal, 10)
-            .frame(height: 40)
-            .contentShape(.rect)
+            .buttonStyle(.plain)
+        } else {
+            row
         }
-        .buttonStyle(.plain)
-        .allowsHitTesting(model.portalIsInstalled)
+    }
+
+    private var row: some View {
+        HStack(spacing: 8) {
+            StateIcon(session: session)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(session.displayName)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(session.isEnded ? .secondary : .primary)
+                    .lineLimit(1)
+                Text(model.projectName(of: session))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            if let bytes = model.memory[session.id] {
+                Text(SessionMemory.text(forBytes: bytes))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+
+            if model.portalCanOpenSessions {
+                Icon(.chevronRight, size: 13)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 40)
+        .contentShape(.rect)
     }
 }

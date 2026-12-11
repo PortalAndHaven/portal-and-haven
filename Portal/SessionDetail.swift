@@ -54,7 +54,7 @@ struct SessionDetail: View {
             }
 
             if !model.isConnected {
-                ConnectionBanner(havenName: model.havenName)
+                ConnectionBanner(text: connectionProblem)
             }
 
             ZStack {
@@ -109,6 +109,15 @@ struct SessionDetail: View {
         .navigationTitle(session.displayName)
     }
 
+    // A Haven that refuses Portal gives its reason, for example after the user removed Portal on
+    // this Mac in Haven. The user must see that reason, also above a session.
+    private var connectionProblem: String {
+        if case .refused(let reason) = model.status {
+            return "\(reason) Trying again every 2 seconds."
+        }
+        return "Lost the connection to \(model.havenName). Trying again every 2 seconds."
+    }
+
     private func openAgain() {
         guard !session.isEnded else {
             return
@@ -151,12 +160,12 @@ private struct StreamProblem: View {
 }
 
 private struct ConnectionBanner: View {
-    let havenName: String
+    let text: String
 
     var body: some View {
         HStack(spacing: 10) {
             Icon(.wifiOff, size: 15)
-            Text("Lost the connection to \(havenName). Trying again every 2 seconds.")
+            Text(text)
                 .font(.system(size: 12, weight: .medium))
             Spacer()
         }

@@ -175,15 +175,46 @@ struct AddDeviceButton: View {
     }
 }
 
-struct DeviceStateLabel: View {
-    let device: Device
-    var fontSize: CGFloat = 11
-    // The settings also show when the device had its last connection.
-    var showsLastSeen = false
+// The name of the Mac with the note "This Mac", for the row of Portal on this Mac.
+struct ThisMacName: View {
+    let name: String
+    var weight = Font.Weight.regular
 
     var body: some View {
         HStack(spacing: 6) {
-            if device.isConnected {
+            Text(name)
+                .font(.system(size: 13, weight: weight))
+                .lineLimit(1)
+            Text("This Mac")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .layoutPriority(1)
+        }
+    }
+}
+
+struct DeviceStateLabel: View {
+    let isConnected: Bool
+    let text: String
+    let fontSize: CGFloat
+
+    // The settings also show when the device had its last connection.
+    init(device: Device, fontSize: CGFloat = 11, showsLastSeen: Bool = false) {
+        isConnected = device.isConnected
+        text = Self.text(for: device, showsLastSeen: showsLastSeen)
+        self.fontSize = fontSize
+    }
+
+    init(portal: LocalPortal, fontSize: CGFloat = 11) {
+        isConnected = portal.isConnected
+        text = Self.text(for: portal)
+        self.fontSize = fontSize
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if isConnected {
                 Circle()
                     .fill(Palette.green)
                     .frame(width: 6, height: 6)
@@ -195,7 +226,7 @@ struct DeviceStateLabel: View {
         }
     }
 
-    private var text: String {
+    private static func text(for device: Device, showsLastSeen: Bool) -> String {
         guard !device.isConnected else {
             return "Connected"
         }
@@ -203,6 +234,13 @@ struct DeviceStateLabel: View {
             return "Not connected"
         }
         return "Not connected · Last seen \(Self.text(for: lastSeen))"
+    }
+
+    private static func text(for portal: LocalPortal) -> String {
+        if portal.isBlocked {
+            return "Blocked"
+        }
+        return portal.isConnected ? "Connected" : "Not connected"
     }
 
     // "today at 08:12", "yesterday at 17:40" or "3 Dec at 09:05".

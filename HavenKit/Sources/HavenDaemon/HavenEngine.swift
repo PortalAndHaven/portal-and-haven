@@ -363,6 +363,10 @@ final class HavenEngine {
         changed(.deviceRemoved(id))
     }
 
+    func blockLocalPortal(_ isBlocked: Bool) throws {
+        try store.update { $0.blocksLocalPortal = isBlocked }
+    }
+
     // The last connection of the device closed. The time can wait for the next save.
     func deviceLeft(_ id: UUID, now: Date = .now) throws {
         try store.update(savingLater: true) { $0.deviceWasSeen(id, at: now) }
