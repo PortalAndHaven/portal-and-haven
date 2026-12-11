@@ -50,13 +50,24 @@ struct HavenApp: App {
                 .environment(model)
         }
         .windowResizability(.contentSize)
-        .windowToolbarStyle(.unifiedCompact(showsTitle: false))
+        .windowStyle(.hiddenTitleBar)
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(Self.opensAddDeviceAtLaunch ? .presented : .suppressed)
 
-        Settings {
+        // A `Settings` scene of SwiftUI keeps a title bar of macOS over the title bar of the design.
+        // So the settings are a normal window. The command keeps Cmd+comma for it.
+        Window("\(HavenVariant.current.havenName) Settings", id: SettingsWindow.id) {
             SettingsWindow()
                 .environment(model)
+        }
+        .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                OpenSettingsButton()
+            }
         }
 
         #if DEBUG

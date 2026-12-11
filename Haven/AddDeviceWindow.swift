@@ -16,6 +16,33 @@ struct AddDeviceWindow: View {
     @Environment(HavenModel.self) private var model
 
     var body: some View {
+        VStack(spacing: 0) {
+            WindowTitleBar(title: "Add a device")
+            stage
+        }
+        .frame(width: 440)
+        .startsAtTheTopOfTheWindow()
+        .containerBackground(Palette.windowBackground, for: .window)
+        .designTextColors()
+        .tint(Palette.primaryButton)
+        .onAppear {
+            NSApplication.shared.activate()
+            #if DEBUG
+            guard !DebugLaunch.showsAPairingStage(in: model) else {
+                return
+            }
+            #endif
+            startWhenConnected()
+        }
+        .onChange(of: model.isConnected) {
+            startWhenConnected()
+        }
+        .onDisappear {
+            model.cancelPairing()
+        }
+    }
+
+    private var stage: some View {
         VStack(alignment: .leading, spacing: 14) {
             switch model.pairing {
             case nil where model.isOffline:
@@ -42,36 +69,7 @@ struct AddDeviceWindow: View {
                 failed(reason)
             }
         }
-        // The title bar of the design is 44 points high. The compact toolbar of macOS is 40. So
-        // the content starts 8 points below it and not 4 as in the design.
-        .padding(EdgeInsets(top: 8, leading: 24, bottom: 20, trailing: 24))
-        .frame(width: 440)
-        .containerBackground(Palette.windowBackground, for: .window)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text("Add a device")
-                    .font(.system(size: 13, weight: .semibold))
-            }
-            .sharedBackgroundVisibility(.hidden)
-        }
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .designTextColors()
-        .tint(Palette.primaryButton)
-        .onAppear {
-            NSApplication.shared.activate()
-            #if DEBUG
-            guard !DebugLaunch.showsAPairingStage(in: model) else {
-                return
-            }
-            #endif
-            startWhenConnected()
-        }
-        .onChange(of: model.isConnected) {
-            startWhenConnected()
-        }
-        .onDisappear {
-            model.cancelPairing()
-        }
+        .padding(EdgeInsets(top: 4, leading: 24, bottom: 20, trailing: 24))
     }
 
     // The window can open before the app has its connection to the daemon, for example directly

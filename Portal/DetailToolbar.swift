@@ -12,9 +12,9 @@ enum SidebarState {
 // Where the designs have the center of the close button, from the top left corner of the window.
 // The buttons are in the sidebar. With a hidden sidebar they are in the toolbar.
 enum WindowButtons {
-    static let centerInTheSidebar = CGPoint(x: 28, y: 28)
-    static let centerInTheToolbar = CGPoint(x: 24, y: 34)
-    // The room that the toolbar keeps for the three buttons of macOS 27.
+    static let centerInTheSidebar = CGPoint(x: 29, y: 29)
+    static let centerInTheToolbar = CGPoint(x: 25, y: 34)
+    // The width of the three buttons of macOS 27. The toolbar keeps this room for them.
     static let width = 60.0
 }
 

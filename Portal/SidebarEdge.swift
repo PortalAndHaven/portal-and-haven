@@ -32,12 +32,6 @@ final class SidebarEdgeView: NSView {
         true
     }
 
-    // The top of the edge is in the title bar area of macOS. A drag there must change the width
-    // and must not move the window.
-    override var mouseDownCanMoveWindow: Bool {
-        false
-    }
-
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: .columnResize)
     }

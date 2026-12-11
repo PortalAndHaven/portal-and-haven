@@ -2,19 +2,43 @@ import AppKit
 import HavenLink
 import SwiftUI
 
+// The settings window as in the designs: a title bar of 44 points with the title in the center,
+// and a row of two large tabs. The window shows no title bar and no tabs of macOS.
 struct SettingsWindow: View {
+    static let id = "settings"
+
     @Environment(HavenModel.self) private var model
+    @State private var tab = SettingsTab.general
 
     var body: some View {
-        TabView {
-            Tab("General", image: "settings") {
-                GeneralSettings()
+        VStack(spacing: 0) {
+            WindowTitleBar(title: "Settings")
+
+            HStack(spacing: 4) {
+                ForEach(SettingsTab.allCases, id: \.self) { item in
+                    SettingsTabButton(tab: item, isSelected: item == tab) {
+                        tab = item
+                    }
+                }
             }
-            Tab("Devices", image: "monitor-smartphone") {
-                DeviceSettings()
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 10)
+            .background(WindowDragArea())
+            // The line is on the edge between the tabs and the content, as in the design.
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(Palette.separator)
+                    .frame(height: 1)
+                    .offset(y: 0.5)
+            }
+
+            switch tab {
+            case .general: GeneralSettings()
+            case .devices: DeviceSettings()
             }
         }
         .frame(width: 620)
+        .startsAtTheTopOfTheWindow()
         .background(Palette.windowBackground)
         .designTextColors()
         .tint(Palette.primaryButton)
@@ -27,6 +51,63 @@ struct SettingsWindow: View {
 
     private var hasProblem: Binding<Bool> {
         Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })
+    }
+}
+
+// The item "Settings…" of the app menu, with Cmd+comma.
+struct OpenSettingsButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Settings…") {
+            openWindow(id: SettingsWindow.id)
+        }
+        .keyboardShortcut(",")
+    }
+}
+
+private enum SettingsTab: CaseIterable {
+    case general
+    case devices
+
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .devices: "Devices"
+        }
+    }
+
+    var icon: ImageResource {
+        switch self {
+        case .general: .settings
+        case .devices: .monitorSmartphone
+        }
+    }
+}
+
+// One tab of the designs: an icon of 20 points above a label. The chosen tab is purple on a light
+// purple fill.
+private struct SettingsTabButton: View {
+    let tab: SettingsTab
+    let isSelected: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            VStack(spacing: 3) {
+                Icon(tab.icon, size: 20)
+                Text(tab.title)
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                    .frame(height: 13)
+            }
+            .foregroundStyle(isSelected ? Palette.accent : Palette.secondaryLabel)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(isSelected ? Palette.selectedRow : .clear, in: .rect(cornerRadius: 8))
+            .contentShape(.rect(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

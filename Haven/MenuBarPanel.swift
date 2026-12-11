@@ -8,7 +8,7 @@ import SwiftUI
 // A click on a session opens it in Portal.
 struct MenuBarPanel: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     @Environment(HavenModel.self) private var model
     @State private var listHeight: CGFloat = 0
     @State private var window: NSWindow?
@@ -269,7 +269,7 @@ struct MenuBarPanel: View {
         HStack(spacing: 8) {
             Button("Settings…") {
                 NSApplication.shared.activate()
-                openSettings()
+                openWindow(id: SettingsWindow.id)
                 close()
             }
             .buttonStyle(.havenWide)

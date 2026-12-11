@@ -37,7 +37,10 @@ struct ContentView: View {
             SidebarEdge(shownWidth: sidebarIsHidden ? 0 : sidebarWidth, onDrag: dragSidebar)
                 .frame(width: 8)
                 .padding(.leading, sidebarIsHidden ? 0 : 8 + sidebarWidth)
-                .padding(.vertical, 8)
+                // The edge starts below the toolbar. A drag at the height of the toolbar moves the
+                // window, as in a window with a toolbar of macOS.
+                .padding(.top, 60)
+                .padding(.bottom, 8)
         }
         .ignoresSafeArea()
         .background(WindowButtonPlacer(center: sidebarIsHidden ? WindowButtons.centerInTheToolbar : WindowButtons.centerInTheSidebar))

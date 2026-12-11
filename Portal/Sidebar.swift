@@ -12,7 +12,7 @@ struct Sidebar: View {
     var body: some View {
         VStack(spacing: 8) {
             VStack(spacing: 8) {
-                // The room of the window buttons as in the design: 12 points for the buttons and 4
+                // The room of the window buttons as in the design: 14 points for the buttons and 2
                 // points below them. `WindowButtonPlacer` puts the buttons here.
                 Color.clear
                     .frame(height: 16)

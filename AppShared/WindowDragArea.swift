@@ -3,7 +3,8 @@ import AppKit
 import SwiftUI
 
 // A part of the window that moves the window when the user drags it, as a title bar of macOS does.
-// A window that draws the title bar of its design itself uses it: the main window of Portal.
+// A window that draws the title bar of its design itself uses it: the main window of Portal, and
+// the windows of Haven with `WindowTitleBar`.
 struct WindowDragArea: NSViewRepresentable {
     func makeNSView(context: Context) -> WindowDragAreaView {
         WindowDragAreaView()

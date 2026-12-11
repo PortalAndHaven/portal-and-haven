@@ -32,7 +32,6 @@ enum ConnectionChoice: String, CaseIterable {
 struct FirstRunWindow: View {
     static let id = "first-run"
     static let connectionChoiceKey = "connectionChoice"
-    private static let titleBarHeight = NSWindow.frameRect(forContentRect: .zero, styleMask: [.titled]).height
 
     enum Step: Int, CaseIterable {
         case permissions = 1
@@ -102,11 +101,10 @@ struct FirstRunWindow: View {
             .padding(EdgeInsets(top: 36, leading: 24, bottom: 28, trailing: 40))
         }
         .frame(width: 940, height: 640)
-        // macOS keeps room for a title bar, also when the window shows none. The content starts
-        // at the top edge of the window, as in the design. So the window is 640 points high.
-        .padding(.top, -Self.titleBarHeight)
+        // Without this the window is higher than the 640 points of the design.
+        .startsAtTheTopOfTheWindow()
         .background(Palette.windowBackground)
-        .background(WindowButtonPlacer(center: CGPoint(x: 28, y: 28)))
+        .background(WindowButtonPlacer(center: CGPoint(x: 29, y: 29)))
         .designTextColors()
         .tint(Palette.primaryButton)
         .onAppear {
