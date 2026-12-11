@@ -140,91 +140,178 @@ struct ScreenOrientationSettingsScreen: View {
 
 struct KeyRowSettingsScreen: View {
     @Environment(PhoneSettings.self) private var settings
-    // Nil until the screen knows the width of the preview.
-    @State private var previewWidth: CGFloat?
+    @Environment(\.sideSafeArea) private var sideSafeArea
+    // The row above the keyboard is as wide as the screen. Nil until the screen knows its width.
+    @State private var widthOfTheScreen: CGFloat?
 
     private var rowScrolls: Bool {
-        guard let previewWidth else {
+        guard let widthOfTheScreen else {
             return false
         }
-        return !KeyRow.fits(settings.keys.count, in: previewWidth)
+        return !KeyRow.fits(settings.keys.count, in: widthOfTheScreen, sidePadding: SideLayout.keyRowPadding(for: sideSafeArea))
     }
 
+    // The screen is a list of iOS, because only a list has the drag control of iOS for the order
+    // of the keys. Each row draws its own part of a card of the design.
     var body: some View {
-        @Bindable var settings = settings
+        let keys = settings.keys
         let more = settings.keysNotInTheRow
 
         List {
-            Section {
-                KeyRow(keys: settings.keys)
+            Group {
+                // The title is too long for the large title of iOS. The design has it here.
+                Text("Keys above the keyboard")
+                    .font(.system(size: 27, weight: .bold))
+                    .foregroundStyle(Palette.label)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, 2)
+                KeyRow(keys: keys, scrolls: rowScrolls)
                     .allowsHitTesting(false)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .onGeometryChange(for: CGFloat.self) { preview in
-                        preview.size.width
-                    } action: { width in
-                        previewWidth = width
-                    }
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-            } footer: {
+                    .padding(.top, Self.gap)
                 if rowScrolls {
                     GroupHint(text: "Not all keys fit, so the row scrolls.")
+                        .padding(.top, Self.gap)
                 }
-            }
-
-            Section {
-                ForEach(settings.keys) { key in
-                    KeyLine(key: key)
-                }
-                .onDelete { settings.keys.remove(atOffsets: $0) }
-                .onMove { settings.keys.move(fromOffsets: $0, toOffset: $1) }
-            } header: {
                 GroupLabel(text: "KEYS IN THE ROW")
-            } footer: {
-                GroupHint(
-                    text: rowScrolls
-                        ? "Drag a key to change the order."
-                        : "Drag a key to change the order. The keys share the width of the row."
-                )
+                    .padding(.vertical, Self.gap)
             }
+            .rowOutsideACard()
+
+            ForEach(keys) { key in
+                KeyLine(key: key) {
+                    Button {
+                        withAnimation {
+                            settings.keys.removeAll { $0 == key }
+                        }
+                    } label: {
+                        KeyLineControl(icon: .circleMinus, color: Palette.red)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove \(key.name)")
+                }
+                .rowOfACard(isFirst: key == keys.first, isLast: key == keys.last)
+            }
+            .onMove { settings.keys.move(fromOffsets: $0, toOffset: $1) }
+
+            GroupHint(
+                text: rowScrolls
+                    ? "Drag a key to change the order."
+                    : "Drag a key to change the order. The keys share the width of the row."
+            )
+            .padding(.top, keys.isEmpty ? 0 : Self.gap)
+            .rowOutsideACard()
 
             if !more.isEmpty {
-                Section {
-                    ForEach(more) { key in
-                        Button {
-                            withAnimation {
-                                settings.keys.append(key)
-                            }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Icon(.circlePlus, size: 20)
-                                    .foregroundStyle(Palette.green)
-                                KeyLine(key: key)
-                            }
+                GroupLabel(text: "MORE KEYS")
+                    .padding(.vertical, Self.gap)
+                    .rowOutsideACard()
+
+                ForEach(more) { key in
+                    Button {
+                        withAnimation {
+                            settings.keys.append(key)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Add \(key.name)")
+                    } label: {
+                        KeyLine(key: key) {
+                            KeyLineControl(icon: .circlePlus, color: Palette.green)
+                        }
                     }
-                } header: {
-                    GroupLabel(text: "MORE KEYS")
-                } footer: {
-                    GroupHint(text: "The key that hides the keyboard is always the last key. This setting applies to this iPhone only.")
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Add \(key.name)")
+                    .rowOfACard(isFirst: key == more.first, isLast: key == more.last)
                 }
             }
+
+            GroupHint(text: "The key that hides the keyboard is always the last key. This setting applies to this iPhone only.")
+                .padding(.top, Self.gap)
+                .padding(.bottom, 24)
+                .rowOutsideACard()
         }
+        .listStyle(.plain)
+        .listRowSpacing(0)
+        // The rows are as wide as the cards. So the drag control of iOS is inside the card.
+        .contentMargins(.horizontal, KeyList.sidePadding, for: .scrollContent)
+        .onGeometryChange(for: CGFloat.self) { list in
+            list.size.width + list.safeAreaInsets.leading + list.safeAreaInsets.trailing
+        } action: { width in
+            widthOfTheScreen = width
+        }
+        .environment(\.defaultMinListRowHeight, 0)
         .environment(\.editMode, .constant(.active))
         .scrollContentBackground(.hidden)
         .background(Palette.listBackground)
         .navigationTitle("Keys above the keyboard")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(removing: .title)
+    }
+
+    private static let gap: CGFloat = 14
+}
+
+// The parts of the screen "Keys above the keyboard" in its list of iOS.
+private enum KeyList {
+    static let sidePadding: CGFloat = 16
+    static let rowHeight: CGFloat = 46
+    static let cardRadius: CGFloat = 16
+}
+
+extension View {
+    // A title, a label or a hint between the cards.
+    fileprivate func rowOutsideACard() -> some View {
+        listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+
+    // One key in a card. The first and the last row have the round corners of the card. Each
+    // row but the last has the line of the design below it.
+    fileprivate func rowOfACard(isFirst: Bool, isLast: Bool) -> some View {
+        frame(height: KeyList.rowHeight)
+            .padding(.bottom, isLast ? 0 : 1)
+            .listRowInsets(EdgeInsets(top: 0, leading: KeyList.sidePadding, bottom: 0, trailing: KeyList.sidePadding))
+            .listRowSeparator(.hidden)
+            .listRowBackground(
+                UnevenRoundedRectangle(
+                    topLeadingRadius: isFirst ? KeyList.cardRadius : 0,
+                    bottomLeadingRadius: isLast ? KeyList.cardRadius : 0,
+                    bottomTrailingRadius: isLast ? KeyList.cardRadius : 0,
+                    topTrailingRadius: isFirst ? KeyList.cardRadius : 0
+                )
+                .fill(Palette.listCard)
+                .overlay(alignment: .bottom) {
+                    if !isLast {
+                        RowSeparator(inset: KeyList.sidePadding)
+                    }
+                }
+            )
     }
 }
 
-private struct KeyLine: View {
+// The icon at the left of a key: the minus that removes it or the plus that adds it.
+private struct KeyLineControl: View {
+    let icon: ImageResource
+    let color: Color
+
+    var body: some View {
+        Icon(icon, size: 20)
+            .foregroundStyle(color)
+            // A finger needs more room than the 20 points of the icon.
+            .frame(width: 20, height: KeyList.rowHeight)
+            .padding(.horizontal, 12)
+            .contentShape(Rectangle())
+            .padding(.horizontal, -12)
+    }
+}
+
+private struct KeyLine<Control: View>: View {
     let key: RowKey
+    @ViewBuilder let control: Control
 
     var body: some View {
         HStack(spacing: 12) {
+            control
             KeyLabel(key: key)
                 .frame(width: 54, height: 30)
                 .background(Palette.keyBackground, in: RoundedRectangle(cornerRadius: 8))

@@ -18,6 +18,9 @@ struct KeyRow: View {
     // The room at the left and the right of the keys. On an iPhone on its side, the keys start
     // where the keys of the keyboard start.
     var sidePadding = Self.gap
+    // The preview in the settings is narrower than the row above the keyboard. It scrolls
+    // when that row scrolls, not when its own keys are too narrow. Nil for the row itself.
+    var scrolls: Bool?
     var press: (RowKey) -> Void = { _ in }
     var hide: () -> Void = {}
 
@@ -35,7 +38,7 @@ struct KeyRow: View {
     var body: some View {
         GeometryReader { area in
             let sharedWidth = Self.sharedWidth(of: keys.count, in: area.size.width, sidePadding: sidePadding)
-            let fits = Self.fits(keys.count, in: area.size.width, sidePadding: sidePadding)
+            let fits = scrolls.map { !$0 } ?? Self.fits(keys.count, in: area.size.width, sidePadding: sidePadding)
 
             HStack(spacing: Self.gap) {
                 if fits {
