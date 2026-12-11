@@ -102,6 +102,25 @@ struct HavenStoreTests {
         #expect(store.state == before)
     }
 
+    @Test func aChangeThatTheFileDoesNotGetLeavesTheStateAsItWas() throws {
+        let path = folder.path(percentEncoded: false)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let store = try store()
+        let before = store.state
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: path)
+
+        #expect(throws: (any Error).self) {
+            try store.update { try $0.renameHaven(to: "Office Mac") }
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path)
+
+        #expect(store.state == before)
+        #expect(try String(contentsOf: stateFile, encoding: .utf8).contains("Test Mac"))
+    }
+
     @Test func aChangeThatWaitsIsInTheFileAfterTheNextSave() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let first = try store()

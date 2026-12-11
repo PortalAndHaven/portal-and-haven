@@ -54,11 +54,19 @@ final class HavenStore {
         guard changed != state else {
             return result
         }
+        let earlier = state
         state = changed
-        if savingLater {
+        guard !savingLater else {
             hasUnsavedChanges = true
-        } else {
+            return result
+        }
+        // A change that the file does not have must not stay in memory. The caller tells the user
+        // that the change failed.
+        do {
             try save()
+        } catch {
+            state = earlier
+            throw error
         }
         return result
     }
