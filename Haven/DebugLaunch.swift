@@ -14,8 +14,8 @@ import ServiceManagement
 //                          change to a tool: found (the plugin is not added yet), on, none,
 //                          failed, no-answer (the check gave no answer), looking (the look
 //                          never ends) or adding (the work on a plugin never ends).
-// --settings-tab <name>    opens the settings at the start, with the tab general, ai-tools or
-//                          devices.
+// --settings-tab <name>    opens the settings at the start, with the tab general, ai-tools,
+//                          devices or network.
 // --add-device             opens the window "Add a device" at the start.
 // --pairing-stage <name>   shows that window in one state without a pairing: starting, confirm,
 //                          done, stopped, wrong-codes or failed.
@@ -27,8 +27,10 @@ import ServiceManagement
 //                          shows the row "This Mac" in one state: connected, not-connected or
 //                          blocked.
 // --sample-networks <name> shows these networks in place of the networks of the Mac: none, many
-//                          (two home networks and a VPN, with the VPN app chosen) or vpn-off (the
-//                          VPN app chosen, no VPN and a home address that Haven cannot use).
+//                          (two home networks and a VPN, with the VPN app chosen), vpn-off (the
+//                          VPN app chosen, no VPN and a home address that Haven cannot use),
+//                          no-vpn (the VPN app chosen and no VPN) or in-use (the VPN app chosen,
+//                          a VPN and a home address that Haven cannot use).
 // --sample-login-items <name>
 //                          shows Login Items in one state: needs-approval or error.
 // --stay-connecting        keeps the state of the start: the app uses no answer of the daemon.
@@ -50,13 +52,16 @@ enum DebugLaunch {
         case "none": []
         case "many": [network(.homeNetwork, "192.168.1.20", "en0"), network(.homeNetwork, "192.168.1.21", "en7"), network(.vpn, "100.64.0.12", "utun4")].compactMap { $0 }
         case "vpn-off": [network(.homeNetwork, "192.168.1.20", "en0", listens: false)].compactMap { $0 }
+        case "no-vpn": [network(.homeNetwork, "192.168.1.20", "en0")].compactMap { $0 }
+        case "in-use": [network(.homeNetwork, "192.168.1.20", "en0", listens: false), network(.vpn, "100.64.0.10", "utun4")].compactMap { $0 }
         default: nil
         }
     }()
 
-    // The two samples with a VPN show the app as with the VPN app chosen.
+    // A sample with a VPN state needs the VPN app chosen. A sample must not change the settings
+    // of Haven for that.
     static var sampleListensOnVPN: Bool {
-        ["many", "vpn-off"].contains(value(after: "--sample-networks"))
+        ["many", "vpn-off", "no-vpn", "in-use"].contains(value(after: "--sample-networks"))
     }
 
     static var sampleLoginItemStatus: SMAppService.Status? {

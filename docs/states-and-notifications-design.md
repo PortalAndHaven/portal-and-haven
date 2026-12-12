@@ -126,7 +126,7 @@ The build added these points:
 - The definition has three commands: check, install and remove. The check command ends with no error when the tool has the extension and uses it. Haven shows a tool when its login shell knows the program of the definition.
 - After the install command and after the remove command, Haven runs the check command. The result of the check tells if the change worked. The status of an install command of a tool is not the same for each case.
 - The commands are in the language of `sh`. A login shell with a different language starts `/bin/sh` for them and still gives its PATH. fish is such a shell. A command has a time limit: 20 seconds for a check and 120 seconds for a change. After that time Haven stops the shell and each program that the command started.
-- A check with no answer is no "tool not found". Haven then keeps what it showed before. When Haven showed nothing before, the step and the tab say "Couldn't check this Mac for AI tools." with the button "Try again". The frames do not have this state.
+- A check with no answer is no "tool not found". Haven then keeps what it showed before. When Haven showed nothing before, the step and the tab say "Couldn't check this Mac for AI tools." with the button "Try again". The frames of this state have the name "No answer".
 - Haven gives the tool a copy of the extension, in its own support folder (`~/Library/Application Support/Haven/Adapters/<id>`). (Changed in the build: the note said "from the folder in the Haven app".) There are two reasons. The first is the path: Claude Code loads a plugin from the folder that it got at the install. A move or an update of the app changes the path of a folder in the app. The second is the name: Haven and Haven Dev can be on one Mac. A tool keeps one extension for each name. So Haven writes its name into the copy: `haven` or `haven-dev`.
 - At each start, the Haven app compares a copy that exists with the extension in the app. It writes the copy again when the two are different. So a new version of Haven brings a new version of the extension, with no command of the tool.
 - The continue command comes with "Continue session".
@@ -281,13 +281,15 @@ Haven stores the templates, and each Portal of that Haven shows the same ones (d
 
 ## The Haven app
 
-- The first run has five steps: Permissions, AI tools, Connection, Devices and Ready. The frames of the step "AI tools" are approved (page Haven, slides 4 to 6).
-- The settings have six tabs: General, AI tools, Devices, Network, Updates and Advanced. The frames are approved (slides 56 to 68). The window has a minimum height of 370 points.
+- The first run has five steps: Permissions, AI tools, Connection, Devices and Ready. The frames of the step "AI tools" are approved (page Haven, slides 4 to 9).
+- The settings have six tabs: General, AI tools, Devices, Network, Updates and Advanced. The frames are slides 62 to 82. Tim approved them. Six of them came later, on 2026-12-12. Three are the states "No network", "VPN off" and "Address in use" of the tab Network (slides 77 to 79). Three are the state "Haven does not run" of the tabs General, Devices and Network (slides 64, 75 and 80). The window has a minimum height of 370 points.
+- While Haven does not run, the tabs General, Devices and Network show a notice at the top of the tab. The app then names no network and shows no empty list of devices, because it does not know them.
 - In the first run of a new user, the switch of each tool that Haven finds starts on. Haven adds and removes the plugins when the user clicks "Continue". When a tool did not take its plugin, the step stays and shows the frame "Plugin not added". The next "Continue" goes on without the plugin. A later first run shows what each tool has now.
 - On the tab "AI tools", a change of a switch adds or removes the plugin at once.
-- The look for the tools and a change of a plugin take one or two seconds. In that time the footer of the step shows "Looking for AI tools…", "Adding the plugin…" or "Removing the plugin…". The tab shows a wait sign next to the switch. The frames do not have these states.
-- The tab General has the switch "Send notifications to your devices" and the state without an iCloud account.
+- The look for the tools and a change of a plugin take one or two seconds. In that time the footer of the step shows "Looking for AI tools…", "Adding the plugin…" or "Removing the plugin…". The tab shows a wait sign next to the switch. The frames of these states have the names "Looking" and "Adding the plugin". Tim approved them on 2026-12-12, with the frames "No answer".
+- The tab General has the switch "Send notifications to your devices" and the state without an iCloud account. The build adds them together with the notifications (point 7 of the order of the work).
 - The tabs Network and Advanced have the same Apple symbols as the Nexus app.
+- The build has four tabs until phase 6: General, AI tools, Devices and Network. The tabs Updates and Advanced come together with the update check and the crash reports. Tim decided this on 2026-12-12.
 
 ## Safety
 
@@ -336,7 +338,7 @@ Each point gets a test before other work depends on it.
 1. The state in the daemon, the report command and the messages for Portal, with tests.
 2. The signals in the keeper.
 3. The adapter for Claude Code, and the step "AI tools" and the tab "AI tools" in the Haven app.
-4. The settings of Haven with six tabs.
+4. The settings of Haven with the tab Network.
 5. The states and the "Needs you" cards in Portal for the Mac and for the iPhone, and the menu bar item of Portal.
 6. "Continue session".
 7. The notifications: the note, the extension and the settings.
@@ -373,4 +375,4 @@ No decision is open.
 - An adapter needs a login shell that can run `/bin/sh -c` with the PATH of the user. A function or an alias of a shell with a different language than `sh` is not found.
 - The answer to a question shows at once only with the progress mark of the terminal. A user who turned off the terminal progress bar of Claude Code sees "input required" until the action that the user allowed is done.
 - A tool that keeps its progress mark on while it waits for the user gets no such answer from the terminal. For such a tool with a terminal notification, the first key of the user in the session counts as the answer.
-- The settings of Haven have three tabs until the settings with six tabs are built: General, AI tools and Devices.
+- The settings of Haven have four of the six tabs of the frames: General, AI tools, Devices and Network. The tabs Updates and Advanced have no code until phase 6. The tab General has no switch for the notifications until the notifications are built.

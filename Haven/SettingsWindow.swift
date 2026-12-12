@@ -36,11 +36,15 @@ struct SettingsWindow: View {
             case .general: GeneralSettings()
             case .aiTools: AIToolSettings()
             case .devices: DeviceSettings()
+            case .network: NetworkSettings()
             }
         }
         // A tab with one setting is as high as the other tabs.
         .frame(width: 620)
         .frame(minHeight: 370, alignment: .top)
+        // The window follows its content only when the height of the content is fixed. Without
+        // this, the window cuts off a tab that gets higher than 370 points while it is open.
+        .fixedSize(horizontal: false, vertical: true)
         .startsAtTheTopOfTheWindow()
         .background(Palette.windowBackground)
         .designTextColors()
@@ -80,22 +84,32 @@ private enum SettingsTab: CaseIterable {
     case general
     case aiTools
     case devices
+    case network
 
     var title: String {
         switch self {
         case .general: "General"
         case .aiTools: "AI tools"
         case .devices: "Devices"
+        case .network: "Network"
         }
     }
 
-    var icon: ImageResource {
+    var icon: TabIcon {
         switch self {
-        case .general: .settings
-        case .aiTools: .sparkles
-        case .devices: .monitorSmartphone
+        case .general: .lucide(.settings)
+        case .aiTools: .lucide(.sparkles)
+        case .devices: .lucide(.monitorSmartphone)
+        case .network: .appleSymbol("network")
         }
     }
+}
+
+// The tab "Network" has the Apple symbol of the same tab in the Nexus app. The designs show an
+// icon of Lucide in its place, because the design tool has no Apple symbols.
+private enum TabIcon {
+    case lucide(ImageResource)
+    case appleSymbol(String)
 }
 
 // One tab of the designs: an icon of 20 points above a label. The chosen tab is purple on a light
@@ -108,7 +122,7 @@ private struct SettingsTabButton: View {
     var body: some View {
         Button(action: choose) {
             VStack(spacing: 3) {
-                Icon(tab.icon, size: 20)
+                icon
                 Text(tab.title)
                     .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
                     .frame(height: 13)
@@ -122,6 +136,21 @@ private struct SettingsTabButton: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
+
+    @ViewBuilder private var icon: some View {
+        switch tab.icon {
+        case .lucide(let image):
+            Icon(image, size: 20)
+        // A Lucide icon leaves a margin in its box of 20 points. An Apple symbol fills its box.
+        case .appleSymbol(let name):
+            Image(systemName: name)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 17, height: 17)
+                .frame(width: 20, height: 20)
+                .accessibilityHidden(true)
+        }
+    }
 }
 
 private struct GeneralSettings: View {
@@ -131,6 +160,10 @@ private struct GeneralSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            if model.isOffline {
+                NoticeBox(kind: .warning, text: "Haven isn't running right now, so some of these settings can't be changed.")
+            }
+
             SettingsField(label: "Name", labelOffset: 5) {
                 TextField("Name", text: $name)
                     .textFieldStyle(.plain)
@@ -168,16 +201,6 @@ private struct GeneralSettings: View {
                 )
                 .disabled(model.settings == nil || !model.isConnected)
                 FieldHint("Portal can't reach a Mac that's asleep.")
-            }
-
-            SettingsField(label: "Addresses") {
-                AddressSwitch(kind: .homeNetwork)
-                AddressSwitch(kind: .vpn)
-                FieldHint("Your devices connect to these addresses. On your home network, Portal uses that network's address. Haven lets you know when an address that's turned on isn't available.")
-            }
-
-            if model.isOffline {
-                FieldHint("Haven isn't running right now, so the name, the sleep setting and the addresses can't be changed.", color: Palette.warningText)
             }
         }
         .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))
@@ -302,6 +325,29 @@ private struct AIToolSettings: View {
     }
 }
 
+private struct NetworkSettings: View {
+    @Environment(HavenModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if model.isOffline {
+                NoticeBox(kind: .warning, text: "Haven isn't running right now, so the addresses can't be changed.")
+            }
+
+            SettingsField(label: "Addresses") {
+                AddressSwitch(kind: .homeNetwork)
+                AddressSwitch(kind: .vpn)
+                FieldHint("Your devices connect to these addresses. On your home network, Portal uses that network's address. Haven lets you know when an address that's turned on isn't available.")
+            }
+        }
+        .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear {
+            Task { await model.loadSettings() }
+        }
+    }
+}
+
 // One switch of "Addresses": the home network or the VPN, with the address that the Mac has for
 // it now. An address that is on and that the Mac does not have shows in orange.
 private struct AddressSwitch: View {
@@ -311,12 +357,12 @@ private struct AddressSwitch: View {
     var body: some View {
         let networks = model.networks(of: kind)
         let isOn = model.listens(on: kind)
-        let hasProblem = isOn && model.isConnected && !networks.contains(where: \.isListening)
+        let hasProblem = isOn && model.knowsTheNetworks && !networks.contains(where: \.isListening)
 
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
                 SmallSwitch(label: kind.title, isOn: Binding(get: { isOn }, set: { model.setListens(on: kind, $0) }))
-                Text(networks.isEmpty ? missingText : NetworkNames.list(networks))
+                Text(text(for: networks))
                     .font(.system(size: 13))
                     .foregroundStyle(hasProblem ? AnyShapeStyle(Palette.warningText) : AnyShapeStyle(.primary))
                     .fixedSize(horizontal: false, vertical: true)
@@ -331,6 +377,15 @@ private struct AddressSwitch: View {
             }
         }
         .disabled(model.settings == nil || !model.isConnected)
+    }
+
+    // Without an answer of Haven, the app does not know the networks of this Mac. So it names
+    // only the kind.
+    private func text(for networks: [HavenNetwork]) -> String {
+        guard model.knowsTheNetworks else {
+            return kind.title
+        }
+        return networks.isEmpty ? missingText : NetworkNames.list(networks)
     }
 
     private var missingText: String {
@@ -348,6 +403,10 @@ private struct DeviceSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if model.isOffline {
+                NoticeBox(kind: .warning, text: "Haven isn't running right now, so devices can't be added or removed.")
+            }
+
             HStack(spacing: 12) {
                 Text("These devices can open the sessions on this Mac.")
                     .font(.system(size: 13))
@@ -360,7 +419,10 @@ private struct DeviceSettings: View {
             }
 
             if !model.hasDevices {
-                emptyList
+                // Without an answer of Haven, the app does not know if a device is paired.
+                if model.knowsTheDevices {
+                    emptyList
+                }
             } else {
                 RowGroup(rowHeight: 52) {
                     ForEach(model.devices) { device in
@@ -372,12 +434,9 @@ private struct DeviceSettings: View {
                 }
             }
 
-            FieldHint(
-                model.isOffline
-                    ? "Haven isn't running right now, so devices can't be added or removed."
-                    : "Remove a device you've lost or no longer use.",
-                color: model.isOffline ? Palette.warningText : nil
-            )
+            if model.hasDevices {
+                FieldHint("Remove a device you've lost or no longer use.")
+            }
         }
         .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))
         .frame(maxWidth: .infinity, alignment: .leading)

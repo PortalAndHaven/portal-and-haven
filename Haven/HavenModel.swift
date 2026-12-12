@@ -225,7 +225,7 @@ final class HavenModel {
     // The user chose a VPN app. The Mac has no VPN connection now. So a device away from home
     // cannot reach Haven.
     var vpnIsOff: Bool {
-        isConnected && listens(on: .vpn) && networks(of: .vpn).isEmpty
+        knowsTheNetworks && listens(on: .vpn) && networks(of: .vpn).isEmpty
     }
 
     // True when a device at home can reach Haven now.
@@ -235,7 +235,12 @@ final class HavenModel {
 
     // The daemon gave the networks of the Mac. Before that, the app cannot say which ones exist.
     var knowsTheNetworks: Bool {
-        isConnected && snapshot.isLoaded
+        #if DEBUG
+        if DebugLaunch.sampleNetworks != nil {
+            return !isOffline
+        }
+        #endif
+        return isConnected && snapshot.isLoaded
     }
 
     func setListens(on kind: AddressKind, _ on: Bool) {
@@ -289,19 +294,20 @@ final class HavenModel {
     // Without a connection to the daemon, the app does not know which device is connected. So
     // it shows no device as connected then.
     var devices: [Device] {
+        var known = snapshot.devices
         #if DEBUG
         if let sample = DebugLaunch.sampleDevices {
-            return sample
+            known = sample
         }
         #endif
         guard isConnected else {
-            return snapshot.devices.map { device in
+            return known.map { device in
                 var device = device
                 device.isConnected = false
                 return device
             }
         }
-        return snapshot.devices
+        return known
     }
 
     // The row "This Mac" of the lists of devices: Portal on this Mac. Nil when this Mac has no
@@ -310,7 +316,7 @@ final class HavenModel {
     var localPortal: LocalPortal? {
         #if DEBUG
         if let sample = DebugLaunch.sampleLocalPortal {
-            return sample
+            return isConnected ? sample : LocalPortal(isConnected: false, isBlocked: sample.isBlocked)
         }
         #endif
         guard let portal = snapshot.localPortal, portalIsInstalled || portal.isConnected || portal.isBlocked else {
@@ -335,6 +341,11 @@ final class HavenModel {
 
     var hasDevices: Bool {
         !devices.isEmpty || localPortal != nil
+    }
+
+    // The daemon gave the list of the devices. Before that, an empty list tells nothing.
+    var knowsTheDevices: Bool {
+        isConnected && snapshot.isLoaded
     }
 
     var connectedDeviceCount: Int {
