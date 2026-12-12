@@ -1,0 +1,8 @@
+{
+  "name": "{{haven}}",
+  "version": "1.0.0",
+  "description": "Tells Haven what Claude Code is doing in a session, so Portal can show when a session is working, needs you or is done.",
+  "author": { "name": "Portal and Haven" },
+  "homepage": "https://github.com/PortalAndHaven/portal-and-haven",
+  "license": "MIT"
+}

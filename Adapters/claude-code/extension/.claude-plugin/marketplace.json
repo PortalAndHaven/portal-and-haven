@@ -1,0 +1,12 @@
+{
+  "name": "{{haven}}",
+  "description": "The plugin that Haven adds to Claude Code.",
+  "owner": { "name": "Portal and Haven" },
+  "plugins": [
+    {
+      "name": "{{haven}}",
+      "source": "./plugin",
+      "description": "Tells Haven what Claude Code is doing in a session, so Portal can show when a session is working, needs you or is done."
+    }
+  ]
+}

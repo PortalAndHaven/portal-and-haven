@@ -87,6 +87,15 @@ public enum HavenVariant: Sendable {
         case .dev: "portal-dev"
         }
     }
+
+    // The name of this Haven in the extension that it adds to an AI tool, such as a plugin. The
+    // tool keeps one extension for each name. So Haven and Haven Dev each have their own.
+    public var extensionName: String {
+        switch self {
+        case .release: "haven"
+        case .dev: "haven-dev"
+        }
+    }
 }
 
 // The ids follow the bundle id of the app. The PRODUCT_BUNDLE_IDENTIFIER of each target in the

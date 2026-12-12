@@ -9,7 +9,7 @@ import HavenLink
 enum SessionEnvironment {
     static let terminalProgram = "ghostty"
     static let terminalVersion = "1.3.2"
-    static let fallbackShell = "/bin/zsh"
+    static let fallbackShell = UserShell.fallback
     static let fallbackLanguage = "en_US.UTF-8"
 
     // HAVEN_KEEPER stays, because a test gives the place of the keeper with it.
@@ -43,15 +43,7 @@ enum SessionEnvironment {
     }
 
     static func shellOfTheUser() -> String? {
-        var record = passwd()
-        var found: UnsafeMutablePointer<passwd>?
-        var buffer = [CChar](repeating: 0, count: 4096)
-        guard getpwuid_r(getuid(), &record, &buffer, buffer.count, &found) == 0, found != nil, let shell = record.pw_shell else {
-            return nil
-        }
-
-        let path = String(cString: shell)
-        return path.isEmpty ? nil : path
+        UserShell.path()
     }
 
     // Haven brings the terminfo files of Ghostty in its app, because Ghostty is not on each Mac.

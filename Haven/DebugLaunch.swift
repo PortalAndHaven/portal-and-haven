@@ -9,7 +9,13 @@ import ServiceManagement
 // --panel-window           shows the menu bar panel in a normal window. A program cannot open the
 //                          real panel without a mouse click. A click takes the pointer of the user.
 // --ready-step             starts the first run at the step Ready, also without the permissions.
-// --step <name>            starts the first run at the step connection, devices or ready.
+// --step <name>            starts the first run at the step ai-tools, connection, devices or ready.
+// --sample-ai-tools <name> shows the AI tools in one state, with no look at this Mac and no
+//                          change to a tool: found (the plugin is not added yet), on, none,
+//                          failed, no-answer (the check gave no answer), looking (the look
+//                          never ends) or adding (the work on a plugin never ends).
+// --settings-tab <name>    opens the settings at the start, with the tab general, ai-tools or
+//                          devices.
 // --add-device             opens the window "Add a device" at the start.
 // --pairing-stage <name>   shows that window in one state without a pairing: starting, confirm,
 //                          done, stopped, wrong-codes or failed.
@@ -64,6 +70,21 @@ enum DebugLaunch {
     // macOS gives this text when it refuses an item.
     static var sampleLoginItemError: String? {
         value(after: "--sample-login-items") == "error" ? "Operation not permitted" : nil
+    }
+
+    static let sampleAIToolsName = value(after: "--sample-ai-tools")
+
+    static let sampleAITools: [AITools.Tool]? = switch sampleAIToolsName {
+    case "found": [AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: false)]
+    case "on": [AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: true)]
+    case "none", "no-answer", "looking": []
+    case "failed": [AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: false, couldNotAdd: true)]
+    case "adding": [AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: false, isBusy: true)]
+    default: nil
+    }
+
+    static var settingsTab: String? {
+        value(after: "--settings-tab")
     }
 
     static var showsPanelWindow: Bool {

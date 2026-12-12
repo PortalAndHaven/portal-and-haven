@@ -18,6 +18,7 @@ final class HavenModel {
 
     let daemon = BackgroundService.daemon()
     let login = BackgroundService.login()
+    let aiTools = AITools()
 
     private(set) var status = HavenConnection.Status.connecting
     private(set) var snapshot = HavenSnapshot()
@@ -76,6 +77,7 @@ final class HavenModel {
             daemon.registerIfNeeded()
         }
         refreshPortal()
+        aiTools.bringPluginsUpToDate()
         connection.start()
     }
 

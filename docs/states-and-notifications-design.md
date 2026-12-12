@@ -1,6 +1,6 @@
 # Design of the session states and the notifications for phase 3
 
-Status: Tim approved this note on 12 December 2026. He made the decisions 4 to 10 of the plan of phase 3 on that day. The build changed four points after that: the version of the messages, the time of a report, the process of the tool and the rule for a tool that leaves at the end of a session. Each point says so.
+Status: Tim approved this note on 12 December 2026. He made the decisions 4 to 10 of the plan of phase 3 on that day. The build changed these points after that: the version of the messages, the time of a report, the process of the tool, the rule for a tool that leaves at the end of a session, the place of the extension of an adapter, the events of the adapter for Claude Code and the one terminal signal that counts while a tool reports. Each point says so.
 Scope: phase 3. Haven knows what a session does, Portal shows it, and the iPhone gets a notification when a session needs the user. This note also has the templates and "Continue session".
 
 ## The job
@@ -27,6 +27,8 @@ Three rules of the project stay fixed:
 | 2. The report command | The `haven` tool, called by an adapter of the tool | One switch for each tool | The exact state at once, the text of a question, the id of the conversation |
 
 A report of layer 2 wins over a signal of layer 1. When a tool has its adapter, Haven ignores the signals of that session while the tool runs.
+
+One signal still counts. (Added in the build.) A tool reports its question at once, but it can be late with the answer of the user. Claude Code reports again only when the action that the user allowed is done. A test with a command of 8 seconds showed "input required" for 8 seconds after the answer "yes". The progress mark of the terminal comes at the moment of the answer. So when the terminal starts to show progress while the tool waits for the user, the tool works again. A report of that same question that arrives after that moment changes nothing. This rule uses a fact about Claude Code from the test: it shows no progress while a question is on the screen.
 
 ## Layer 1: the terminal signals
 
@@ -60,14 +62,14 @@ The build added these points:
 - In a session with the shell of the user, progress counts only from a program that the shell started. The prompt of a shell can send progress marks too. A program that ended directly after its mark could never end it. Such a mark would stay for the life of the session.
 - A tool that leaves sends no signal for that. When the program that showed the progress is gone, the states working and done go away. The session then shows as a terminal again. The keeper looks each second while such a program exists. "Input required" stays until an answer of the user: a short command can ring the bell at the end of long work.
 - In a session that Haven started with a command, such as Claude Code, the program is the tool. Each signal counts there. The session ends when the tool ends. The same applies when the user replaces the shell with a program (`exec`).
-- While an AI tool reports for a session through layer 2, the signals of that session do not count.
+- While an AI tool reports for a session through layer 2, the signals of that session do not count. The one exception is the start of progress while the tool waits for the user.
 
 ## Layer 2: the report command
 
 The `haven` tool gets one new command:
 
 ```
-haven report <state> [--tool <id>] [--process <pid>] [--text <text>] [--conversation <id>] [--conversation-file <path>] [--at <time>]
+haven report <state> [--tool <id>] [--process <pid>] [--text <text>] [--conversation <id>] [--conversation-file <path>] [--at <time>] [--haven <name>]
 ```
 
 | State | Meaning |
@@ -90,10 +92,13 @@ How it works:
 - The daemon keeps the id of the tool in the state file. So a session still shows as a session of its tool after a restart of the daemon. It then has no state until the next report.
 - A report without `--tool` keeps the tool that the session has. An adapter gives `--tool` with each report, so the daemon knows the tool again after its restart.
 - `started` for the conversation that the session has already changes no state. Claude Code sends it after `/compact`. `started` for a new conversation, or without a conversation, removes the state: the tool waits for its first prompt.
+- A tool that starts with a prompt reports its start and its work at almost the same moment. The report of the start can arrive last. Such a report still gives the conversation when the session has none. It does not remove the state "working" that the same process reported. (Added in the build.)
 - A later report of the same conversation can leave out `--conversation-file`. The daemon keeps the file that it has.
 - The daemon refuses a tool id of more than 64 bytes, a conversation id of more than 256 and a file path of more than 1024.
 - When the daemon refuses a report, the command writes one line with the reason to its error output and still ends with no error. A Haven that does not run, that does not answer or that closes the connection gives no line. A Haven of an older version closes the connection, because it does not know a report.
 - A value of an option can start with a hyphen, such as the text "--force push?".
+- `--haven` is the name of the Haven that added the extension: `haven` for Haven and `haven-dev` for Haven Dev. A Haven with a different name ignores the report. A Mac can have the two apps, each with its own copy of an extension. The tool runs the two copies for each event. With this option a session gets each report one time. A Haven without the extension gets none. (Added in the build.)
+- A session from the `haven` tool arrives at Haven with the next look at the folder of the sessions, one time each second. A tool that is the program of such a session can report before that look. Haven then looks first. (Added in the build.)
 
 **The process of the tool.** (Added in the build, after a code review.) `--process` is the process id of the tool. An adapter gives it with each report. It does three things:
 
@@ -115,23 +120,56 @@ An adapter connects one AI tool to the report command. It is a folder in the Hav
 
 Haven shows each adapter whose program it finds on the Mac, in the step "AI tools" of the first run and on the tab "AI tools" of the settings. For a tool with its switch on, Haven runs the install command of the definition. For a switch that goes off, it runs the remove command. Haven runs these commands in the login shell of the user, as it starts a session.
 
+The build added these points:
+
+- The adapters are in the folder `Adapters` of the repository. Each adapter has the file `adapter.json` with the definition and the folder `extension`. A build copies the folder into the resources of the Haven app.
+- The definition has three commands: check, install and remove. The check command ends with no error when the tool has the extension and uses it. Haven shows a tool when its login shell knows the program of the definition.
+- After the install command and after the remove command, Haven runs the check command. The result of the check tells if the change worked. The status of an install command of a tool is not the same for each case.
+- The commands are in the language of `sh`. A login shell with a different language starts `/bin/sh` for them and still gives its PATH. fish is such a shell. A command has a time limit: 20 seconds for a check and 120 seconds for a change. After that time Haven stops the shell and each program that the command started.
+- A check with no answer is no "tool not found". Haven then keeps what it showed before. When Haven showed nothing before, the step and the tab say "Couldn't check this Mac for AI tools." with the button "Try again". The frames do not have this state.
+- Haven gives the tool a copy of the extension, in its own support folder (`~/Library/Application Support/Haven/Adapters/<id>`). (Changed in the build: the note said "from the folder in the Haven app".) There are two reasons. The first is the path: Claude Code loads a plugin from the folder that it got at the install. A move or an update of the app changes the path of a folder in the app. The second is the name: Haven and Haven Dev can be on one Mac. A tool keeps one extension for each name. So Haven writes its name into the copy: `haven` or `haven-dev`.
+- At each start, the Haven app compares a copy that exists with the extension in the app. It writes the copy again when the two are different. So a new version of Haven brings a new version of the extension, with no command of the tool.
+- The continue command comes with "Continue session".
+
 ### The adapter for Claude Code
 
-- The extension is a plugin of Claude Code with a hooks file. Haven installs it with the plugin command of Claude Code, from the folder in the Haven app. Claude Code writes its own settings.
-- Each hook calls `"$HAVEN_TOOL" report ... --tool claude-code --process $PPID` and does not wait for it. In a hook, `$PPID` is the process of Claude Code. A test with Claude Code 2.1.346 on 2026-12-12 showed this for `SessionStart`, `UserPromptSubmit`, `Stop` and `SessionEnd`.
-- The test of 2026-12-12 (`docs/claude-code-events-test.md`) gives the events:
+- The extension is a plugin of Claude Code with a hooks file. Haven installs it with the plugin command of Claude Code (`claude plugin install <name> --marketplace <folder>`). Claude Code writes its own settings.
+- Each hook runs one script of the plugin with the name of its event. The script calls `"$HAVEN_TOOL" report ... --tool claude-code --process $PPID --haven <name>`. Claude Code does not wait for a hook: it starts the script in the background in 1 to 5 milliseconds. In a hook, `$PPID` is the process of Claude Code.
+- The script uses only programs of macOS: `/bin/sh` and `plutil`, which reads one value of the event.
 
-| Event of Claude Code | Report |
+The events changed in the build, after a test with Claude Code 2.1.346 in a test Haven on 2026-12-12. The reason is that more than one question can wait for the user at the same time. Claude Code and each of its subagents can ask one. Claude Code tells when a question starts. It gives no event when the next question comes on the screen. With the first table of this note, a question of a subagent that waited behind a question of Claude Code showed as "done".
+
+So the script keeps two things in a folder for temporary files. The first is one file for each question that waits. The second is what Claude Code itself did last: work, the end of an answer or a stop with an error. Each report gives the state that follows from the two: the oldest question that waits, or else what Claude Code did last.
+
+Claude Code shows the questions in the order in which they came. So when a question has its answer, each question before it has its answer too. The script uses this, because Claude Code gives no event for the answer "yes" to a long action until that action is done.
+
+| Event of Claude Code | What the script does |
 | --- | --- |
-| `SessionStart` | `started`, with the id and the file of the conversation |
-| `UserPromptSubmit` | `working` |
-| `PermissionRequest` | `needs-input`, with the description of the command, the question or "Wants your approval for a plan" |
-| `PostToolUse` | `working` |
-| `Stop` | `done` |
-| `Interrupt` | `done` |
-| `StopFailure` | `needs-input`, with the kind of the error |
+| `SessionStart` | Reports `started`, with the id and the file of the conversation. It forgets the questions, except after `/compact`. It keeps what Claude Code did last: a Claude Code that starts with a prompt can report that prompt first |
+| `UserPromptSubmit` | Claude Code works. Its own question is gone. After a prompt that the user typed, each question is gone |
+| `PermissionRequest` | A question waits for the agent of the event: Claude Code itself or one subagent |
+| `Notification` for a question | A question waits, when no question waits yet. Claude Code sends it about 6 seconds after a question. Some questions give no other event, such as the network question of a command in the sandbox |
+| `PostToolBatch` | The tools of one step of an agent are done. The question of that agent is gone, with each question before it |
+| `SubagentStop` | The question of that subagent is gone |
+| `Stop`, `Interrupt` | Claude Code is done. Its own question is gone, with each question before it. An answer "No" gives `Interrupt` |
+| `StopFailure` | Claude Code stopped with an error. The session needs the user until the next prompt. The card shows the kind of the error |
 | `SessionEnd` with the reason `clear` or `resume` | Nothing. `SessionStart` follows with the new conversation |
-| `SessionEnd` with a different reason | `ended` |
+| `SessionEnd` with a different reason | Reports `ended` |
+
+`PostToolBatch` comes one time for each step, after each tool of the step. `PostToolUse` comes for each tool and also for the tools of a subagent. So with `PostToolUse` a tool of a subagent would end the question of Claude Code. The script starts no `haven` program for a `PostToolBatch` while no question waits.
+
+The text of a question, for the card "Needs you":
+
+| Question | Text |
+| --- | --- |
+| A question with choices | The question itself |
+| A shell command | "Asks to run a command: " and the description that Claude Code wrote, or "Asks to run: " and the command |
+| A change of a file | "Asks to edit README.md", "Asks to write notes.txt" or "Asks to read hosts" |
+| A plan | "Asks you to approve a plan." |
+| A tool of an MCP server | "Asks to use create_issue from github" |
+| A different tool | "Asks to use " and the name of the tool |
+| A question with only a notification | The text of the notification, such as "Claude needs your permission" |
+| An error of the AI service | "Stopped at a usage limit.", "Stopped because the login didn't work." and a text for each other kind |
 
 The text of a report has a maximum of 200 characters. The command cuts a longer text.
 
@@ -245,6 +283,9 @@ Haven stores the templates, and each Portal of that Haven shows the same ones (d
 
 - The first run has five steps: Permissions, AI tools, Connection, Devices and Ready. The frames of the step "AI tools" are approved (page Haven, slides 4 to 6).
 - The settings have six tabs: General, AI tools, Devices, Network, Updates and Advanced. The frames are approved (slides 56 to 68). The window has a minimum height of 370 points.
+- In the first run of a new user, the switch of each tool that Haven finds starts on. Haven adds and removes the plugins when the user clicks "Continue". When a tool did not take its plugin, the step stays and shows the frame "Plugin not added". The next "Continue" goes on without the plugin. A later first run shows what each tool has now.
+- On the tab "AI tools", a change of a switch adds or removes the plugin at once.
+- The look for the tools and a change of a plugin take one or two seconds. In that time the footer of the step shows "Looking for AI tools…", "Adding the plugin…" or "Removing the plugin…". The tab shows a wait sign next to the switch. The frames do not have these states.
 - The tab General has the switch "Send notifications to your devices" and the state without an iCloud account.
 - The tabs Network and Advanced have the same Apple symbols as the Nexus app.
 
@@ -261,7 +302,7 @@ Haven stores the templates, and each Portal of that Haven shows the same ones (d
 - **The state.** Unit tests for each report and each signal, for a report that is older than the last one, and for a report for a session that Haven does not know.
 - **The keeper.** A test program sends each signal. The test checks what the daemon gets.
 - **The report command.** With the variable, without it, and with a daemon that does not answer.
-- **The adapter.** A script runs Claude Code in a session of Haven Dev with the plugin, as the test of 2026-12-12 did, and checks each state.
+- **The adapter.** Unit tests give the script of the plugin each event as Claude Code sends it and read what it reports. Unit tests with a test tool check the copy of an extension and the three commands. One test runs the plugin commands of the real Claude Code with a config folder of the test. A Mac without Claude Code skips it. A test by hand ran Claude Code with the plugin in a session of a test Haven: a permission question with the answers "yes" and "No", a question with choices, a question of a subagent behind it, `/clear` and `/exit`.
 - **The templates.** Unit tests for the values and the final text, and a test that types a text into a test program.
 - **The notifications.** The test of step 1, and tap tests in the simulator for the screens of Portal.
 
@@ -276,9 +317,9 @@ Each point gets a test before other work depends on it.
 | The background program of Haven can write to iCloud. | Step 1. | The Haven app writes the notes. The daemon asks the app. |
 | A subscription in iCloud counts for one device, so the two switches of Portal work for each device. | Step 6. | The notification extension hides a notification that the device does not want. That needs a permission of Apple. |
 | The notification extension can read the number of Havens. | Step 6. | The title always has the name of the Haven. |
-| The plugin command of Claude Code installs a plugin from a folder in the Haven app, and the plugin still works after an update of Haven. | Step 4. | Haven installs the plugin again after each update. |
-| A hook that does not wait adds no delay to Claude Code. | Step 4. | The hooks send the reports through a small background process. |
-| Claude Code reports a login that expired with `StopFailure`. | When it happens. | The session shows "done". The signal of layer 1 still gives "input required". |
+| The plugin command of Claude Code installs a plugin from a folder of Haven, and the plugin still works after an update of Haven. | Step 4. It passed on 2026-12-12 with a folder in the support folder of Haven: Claude Code runs the hooks from that folder. | Haven installs the plugin again after each update. |
+| A hook that does not wait adds no delay to Claude Code. | Step 4. It passed on 2026-12-12: Claude Code moves a hook to the background in 1 to 5 milliseconds. | The hooks send the reports through a small background process. |
+| Claude Code reports a login that expired with `StopFailure`. | It passed on 2026-12-12 for a Claude Code with no login: the kind is `authentication_failed`. | The session shows "done". The signal of layer 1 still gives "input required". |
 
 ## Not in this design
 
@@ -326,3 +367,10 @@ No decision is open.
 - The terminal signals are a guess without a setup. Three cases give a state that is not correct. Inside a second shell, for example after `ssh` or `bash`, a program that ends directly after its progress mark leaves "working" until that shell ends. A tool that the user stops with Ctrl+Z keeps its state. A program that leaves a helper process behind keeps its state while the helper runs.
 - After the report `ended` of a tool, the session can show the state of the terminal signals for a moment, until its shell is back.
 - Portal for the Mac still decides with the kind of the program if a session is active. It uses the new state when Portal shows the states (point 5 of the order of the work).
+- A question of Claude Code itself that is no permission question gives no event at once. The session shows "input required" about 6 seconds later, with the fixed text of the notification of Claude Code. A question of an MCP server is such a question. The notification does not tell which agent asked. So such a question of a subagent stays in the list of the plugin until the next step of Claude Code itself ends. The progress mark of the terminal still shows the answer at once.
+- When two questions wait, the card shows the text of the oldest one. After the answer "yes" to a long action of Claude Code, a new question of a subagent shows with the text of the question before it.
+- The adapter for Claude Code assumes that Claude Code shows the questions in the order in which they came. If a later version shows a newer question first, the answer to it also removes an older question that still waits. The notification of Claude Code after about 6 seconds does not come again for that question.
+- An adapter needs a login shell that can run `/bin/sh -c` with the PATH of the user. A function or an alias of a shell with a different language than `sh` is not found.
+- The answer to a question shows at once only with the progress mark of the terminal. A user who turned off the terminal progress bar of Claude Code sees "input required" until the action that the user allowed is done.
+- A tool that keeps its progress mark on while it waits for the user gets no such answer from the terminal. For such a tool with a terminal notification, the first key of the user in the session counts as the answer.
+- The settings of Haven have three tabs until the settings with six tabs are built: General, AI tools and Devices.

@@ -27,6 +27,14 @@ struct HavenApp: App {
         #endif
     }
 
+    private static var opensSettingsAtLaunch: Bool {
+        #if DEBUG
+        DebugLaunch.settingsTab != nil
+        #else
+        false
+        #endif
+    }
+
     var body: some Scene {
         MenuBarExtra {
             MenuBarPanel()
@@ -63,7 +71,7 @@ struct HavenApp: App {
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
         .restorationBehavior(.disabled)
-        .defaultLaunchBehavior(.suppressed)
+        .defaultLaunchBehavior(Self.opensSettingsAtLaunch ? .presented : .suppressed)
         .commands {
             CommandGroup(replacing: .appSettings) {
                 OpenSettingsButton()

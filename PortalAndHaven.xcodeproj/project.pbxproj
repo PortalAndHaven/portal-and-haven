@@ -19,6 +19,7 @@
 		0000000000000000000000E9 /* HavenClient in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000D9 /* HavenClient */; };
 		0000000000000000000000EA /* HavenLink in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000DA /* HavenLink */; };
 		0000000000000000000000EB /* HavenWire in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000DB /* HavenWire */; };
+		0000000000000000000000EC /* HavenAdapters in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000DC /* HavenAdapters */; };
 		0000000000000000000006E1 /* HavenCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000006D1 /* HavenCore */; };
 		0000000000000000000006E2 /* HavenClient in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000006D2 /* HavenClient */; };
 		0000000000000000000006E3 /* HavenLink in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000006D3 /* HavenLink */; };
@@ -81,6 +82,7 @@
 		0000000000000000000000C3 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		0000000000000000000000C4 /* Portal-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Portal-Info.plist"; sourceTree = "<group>"; };
 		0000000000000000000000C5 /* launchd-jobs.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "launchd-jobs.sh"; sourceTree = "<group>"; };
+		0000000000000000000000C6 /* adapters.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = adapters.sh; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -135,6 +137,7 @@
 				0000000000000000000000E9 /* HavenClient in Frameworks */,
 				0000000000000000000000EA /* HavenLink in Frameworks */,
 				0000000000000000000000EB /* HavenWire in Frameworks */,
+				0000000000000000000000EC /* HavenAdapters in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -234,6 +237,7 @@
 				0000000000000000000000C3 /* Signing.xcconfig */,
 				0000000000000000000000C4 /* Portal-Info.plist */,
 				0000000000000000000000C5 /* launchd-jobs.sh */,
+				0000000000000000000000C6 /* adapters.sh */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -250,6 +254,7 @@
 				000000000000000000000106 /* Resources */,
 				000000000000000000000107 /* Embed Command Line Tools */,
 				00000000000000000000010C /* Write the launchd job */,
+				00000000000000000000010D /* Copy the adapters */,
 			);
 			buildRules = (
 			);
@@ -268,6 +273,7 @@
 				0000000000000000000000D9 /* HavenClient */,
 				0000000000000000000000DA /* HavenLink */,
 				0000000000000000000000DB /* HavenWire */,
+				0000000000000000000000DC /* HavenAdapters */,
 			);
 			productName = Haven;
 			productReference = 0000000000000000000000B1 /* Haven.app */;
@@ -501,6 +507,26 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "\"$SRCROOT/Config/launchd-jobs.sh\"\n";
+		};
+		00000000000000000000010D /* Copy the adapters */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Config/adapters.sh",
+			);
+			name = "Copy the adapters";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/Config/adapters.sh\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -1064,6 +1090,10 @@
 		0000000000000000000000DB /* HavenWire */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = HavenWire;
+		};
+		0000000000000000000000DC /* HavenAdapters */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HavenAdapters;
 		};
 		0000000000000000000006D1 /* HavenCore */ = {
 			isa = XCSwiftPackageProductDependency;

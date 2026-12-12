@@ -260,6 +260,32 @@ struct NoticeBox<Trailing: View>: View {
     enum Kind {
         case good
         case warning
+        // A fact that is no problem, such as a list with nothing in it.
+        case neutral
+
+        var icon: ImageResource {
+            switch self {
+            case .good: .circleCheck
+            case .warning: .triangleAlert
+            case .neutral: .info
+            }
+        }
+
+        var iconColor: Color {
+            switch self {
+            case .good: Palette.greenText
+            case .warning: Palette.warningText
+            case .neutral: Palette.secondaryLabel
+            }
+        }
+
+        var fill: Color {
+            switch self {
+            case .good: Palette.greenFill
+            case .warning: Palette.warningFill
+            case .neutral: Palette.groupBackground
+            }
+        }
     }
 
     let kind: Kind
@@ -268,8 +294,8 @@ struct NoticeBox<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Icon(kind == .good ? .circleCheck : .triangleAlert, size: 16)
-                .foregroundStyle(kind == .good ? Palette.greenText : Palette.warningText)
+            Icon(kind.icon, size: 16)
+                .foregroundStyle(kind.iconColor)
             Text(text)
                 .font(.system(size: 12))
                 .designLineHeight()
@@ -279,7 +305,7 @@ struct NoticeBox<Trailing: View>: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(kind == .good ? Palette.greenFill : Palette.warningFill, in: .rect(cornerRadius: 10))
+        .background(kind.fill, in: .rect(cornerRadius: 10))
     }
 }
 

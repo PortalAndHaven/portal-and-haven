@@ -28,13 +28,14 @@ enum ConnectionChoice: String, CaseIterable {
 }
 
 // The first run shows at each start until the user clicks "Done". It has the steps Permissions,
-// Connection, Devices and Ready.
+// AI tools, Connection, Devices and Ready.
 struct FirstRunWindow: View {
     static let id = "first-run"
     static let connectionChoiceKey = "connectionChoice"
 
     enum Step: Int, CaseIterable {
         case permissions = 1
+        case aiTools
         case connection
         case devices
         case ready
@@ -42,6 +43,7 @@ struct FirstRunWindow: View {
         var title: String {
             switch self {
             case .permissions: "Permissions"
+            case .aiTools: "AI tools"
             case .connection: "Connection"
             case .devices: "Devices"
             case .ready: "Ready"
@@ -71,9 +73,21 @@ struct FirstRunWindow: View {
     private var canContinue: Bool {
         switch step {
         case .permissions: permissionsReady
+        case .aiTools: model.aiTools.takesAChange
         case .connection: connectionReady
         case .devices, .ready: true
         }
+    }
+
+    // What the footer shows while the step AI tools has work to do.
+    private var aiToolsProgress: String? {
+        guard step == .aiTools else {
+            return nil
+        }
+        if let busy = model.aiTools.tools.first(where: \.isBusy) {
+            return busy.isOn ? "Adding the plugin…" : "Removing the plugin…"
+        }
+        return model.aiTools.isLoaded && !model.aiTools.isLooking ? nil : "Looking for AI tools…"
     }
 
     var body: some View {
@@ -86,6 +100,8 @@ struct FirstRunWindow: View {
                 switch step {
                 case .permissions:
                     PermissionsStep()
+                case .aiTools:
+                    AIToolsStep()
                 case .connection:
                     ConnectionStep(choice: $connectionChoice)
                 case .devices:
@@ -115,10 +131,14 @@ struct FirstRunWindow: View {
             }
 
             #if DEBUG
-            if let start = Step.allCases.first(where: { $0.title.lowercased() == DebugLaunch.firstRunStep }) {
+            if let start = Step.allCases.first(where: { $0.title.lowercased().replacing(" ", with: "-") == DebugLaunch.firstRunStep }) {
                 step = start
             }
             #endif
+        }
+        // The look takes a moment. So it starts with the window, before the user is at the step.
+        .task {
+            await model.aiTools.look()
         }
         .onChange(of: model.settings?.keepsMacAwake, initial: true) {
             if let settings = model.settings {
@@ -168,6 +188,7 @@ struct FirstRunWindow: View {
                     step = earlier
                 }
                 .buttonStyle(.havenSmall)
+                .disabled(model.aiTools.isBusy)
             }
 
             Spacer()
@@ -175,6 +196,13 @@ struct FirstRunWindow: View {
             if step == .permissions, !permissionsReady {
                 Spinner(size: 14)
                 Text("To continue, allow both.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+
+            if let aiToolsProgress {
+                Spinner(size: 14)
+                Text(aiToolsProgress)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
@@ -189,6 +217,21 @@ struct FirstRunWindow: View {
     }
 
     private func next() {
+        // Haven adds and removes the plugins when the user leaves the step AI tools with
+        // "Continue". When a tool did not take its plugin, the step stays and tells that. The
+        // next "Continue" then goes on without the plugin.
+        if step == .aiTools, model.aiTools.toolThatCouldNotGetThePlugin == nil {
+            Task {
+                // A tool that keeps its plugin after a removal has its switch on again. So the
+                // next "Continue" goes on.
+                if let tool = await model.aiTools.apply() {
+                    model.problem = AITools.removalProblem(with: tool)
+                } else if model.aiTools.toolThatCouldNotGetThePlugin == nil, step == .aiTools {
+                    step = .connection
+                }
+            }
+            return
+        }
         // Haven starts to listen when the user leaves the step Connection with "Continue".
         if step == .connection {
             model.setListens(onHomeNetwork: true, onVPN: connectionChoice == .vpnApp)
@@ -390,6 +433,95 @@ private struct StepIcon: View {
             .foregroundStyle(Palette.accent)
             .frame(width: 26, height: 26)
             .background(Palette.selectedRow, in: .rect(cornerRadius: 7))
+    }
+}
+
+// The step shows each AI tool on this Mac that Haven has a plugin for. A tool with its switch on
+// gets the plugin when the user continues.
+private struct AIToolsStep: View {
+    @Environment(HavenModel.self) private var model
+
+    private static let whatPortalShows = "Portal can tell you when a session is working, needs you or is done."
+
+    var body: some View {
+        let tools = model.aiTools
+
+        VStack(alignment: .leading, spacing: 12) {
+            if tools.isLoaded, tools.tools.isEmpty {
+                StepHeader(title: "Know when a session needs you", subtitle: "\(Self.whatPortalShows) That takes a small plugin in each AI tool you use.")
+                if tools.couldNotLook {
+                    NoticeBox(kind: .warning, text: "Couldn't check this Mac for AI tools. You can try again, or continue without them.") {
+                        Button("Try again") {
+                            Task { await tools.look() }
+                        }
+                        .buttonStyle(.havenSmall)
+                        .disabled(!tools.takesAChange)
+                    }
+                    hints(["Your sessions still work. You'll just see less about them in Portal."])
+                } else {
+                    NoticeBox(kind: .neutral, text: "No AI tools found on this Mac.")
+                    hints([
+                        "Your sessions still work. You'll just see less about them in Portal.",
+                        "Right now, there's a plugin for \(tools.knownToolNames). If you install \(tools.knownToolNames) later, you can turn it on in Haven's settings.",
+                    ])
+                }
+            } else {
+                StepHeader(title: "Know when a session needs you", subtitle: "\(Self.whatPortalShows) Turn on the AI tools you use, and a small plugin is added to each one.")
+                if !tools.tools.isEmpty {
+                    list(of: tools.tools)
+                }
+                if let tool = tools.toolThatCouldNotGetThePlugin {
+                    NoticeBox(kind: .warning, text: "The plugin couldn't be added to \(tool.name). You can try again, or continue without it.") {
+                        Button("Try again") {
+                            Task { await tools.apply() }
+                        }
+                        .buttonStyle(.havenSmall)
+                        .disabled(!tools.takesAChange)
+                    }
+                    hints(["Your sessions still work without it. You can also try again later in Haven's settings."])
+                } else if tools.isLoaded {
+                    hints([
+                        "The plugin only reports what a session is doing. It never sees your login.",
+                        "It's added through the tool itself, so you can also remove it there.",
+                        "Leave a tool off and its sessions still work. You'll just see less about them in Portal.",
+                        "You can change this later in Haven's settings.",
+                    ])
+                }
+            }
+        }
+    }
+
+    private func list(of tools: [AITools.Tool]) -> some View {
+        RowGroup(rowHeight: 44) {
+            ForEach(tools) { tool in
+                HStack(spacing: 12) {
+                    StepIcon(icon: .squareTerminal)
+                    Text(tool.name)
+                    Spacer()
+                    Text(tool.couldNotAdd ? "Plugin not added" : "Installed on this Mac")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    SmallSwitch(
+                        label: tool.name,
+                        isOn: Binding(get: { tool.isOn }, set: { model.aiTools.choose(tool.id, isOn: $0) })
+                    )
+                    .disabled(!model.aiTools.takesAChange)
+                }
+            }
+        }
+        .font(.system(size: 13))
+    }
+
+    private func hints(_ texts: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(texts, id: \.self) { text in
+                Text(text)
+            }
+        }
+        .font(.system(size: 11))
+        .foregroundStyle(.secondary)
+        .designLineHeight()
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

@@ -46,9 +46,18 @@ struct ReportCommand: ParsableCommand {
     @Option(parsing: .unconditional, help: "When this happened, in seconds since 1970. Without it, the time is now.")
     var at: Double?
 
+    @Option(parsing: .unconditional, help: "The Haven that added the extension: \(HavenVariant.release.extensionName) or \(HavenVariant.dev.extensionName). A different Haven ignores the report.")
+    var haven: String?
+
     func run() {
         let environment = ProcessInfo.processInfo.environment
         guard let session = environment[HavenVariable.session].flatMap({ SessionID($0) }) else {
+            return
+        }
+        // A Mac can have Haven and Haven Dev, each with its own copy of an extension. The tool
+        // runs the two copies for each event. Only the copy of this Haven counts. So the session
+        // gets each report one time, and a Haven without the extension gets none.
+        if let haven, haven != HavenVariant.current.extensionName {
             return
         }
 

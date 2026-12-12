@@ -66,6 +66,9 @@ final class HavenEngine {
         // The tool that left the session and the time when it left. It stays until a tool
         // reports in the session again.
         var toolThatLeft: (id: String, at: Date)?
+        // The question that got its answer because the terminal started to show work, and the
+        // time of that start.
+        var answered: (text: String?, at: Date)?
     }
 
     private enum Keeper {
@@ -247,7 +250,11 @@ final class HavenEngine {
         for message in messages {
             switch message {
             case .info(let info):
+                let startsToShowWork = info.activity == .working && watchers[id]?.info.activity != .working
                 watchers[id]?.info = info
+                if startsToShowWork {
+                    theTerminalShowsWork(in: id, now: now)
+                }
                 // A title can change many times in a second. So the file gets it at the next save.
                 try store.update(savingLater: true) { try $0.changeSession(id) { $0.setTitle(info.title) } }
                 changed(.sessionChanged(id))
@@ -357,12 +364,30 @@ final class HavenEngine {
     // arrive in the wrong order. So a report that is older than the last one changes nothing.
     func report(_ report: SessionReport, table: () -> ProcessTable = { .current() }, now: Date = .now) throws {
         let id = report.session
+        // A session from the haven tool arrives with the next look at the run folder. A tool that
+        // is the program of such a session can report before that look. A session that the user
+        // removed keeps its socket for a moment, and it is no new session.
+        let isKnown = store.state.sessions.contains { $0.id == id }
+        if !isKnown, !ending.contains(id), removedSessions[id] == nil, keeperSockets().contains(id) {
+            // The loop of the daemon looks again each second. So a look that fails here is no
+            // reason to refuse the report with a different message.
+            try? refresh(now: now)
+        }
         guard let stored = store.state.sessions.first(where: { $0.id == id }) else {
             throw StateError.sessionNotFound
         }
         // A clock that is ahead must not make each later report an old report.
         let event = min(report.at, now)
-        if let last = reported[id]?.lastEvent, event < last {
+        let isOld = (reported[id]?.lastEvent).map { event < $0 } ?? false
+        // A tool that starts with a prompt reports its start and its work at almost the same
+        // moment. The report of the start has more to read, so it can arrive last. It then still
+        // gives the conversation, when the session has none.
+        let isLateStart = isOld && report.state == .started && stored.conversation == nil
+        if isOld, !isLateStart {
+            return
+        }
+        // The report of a question can arrive after the terminal showed the answer to it.
+        if report.state == .needsInput, let answered = reported[id]?.answered, event < answered.at, SessionReport.cardText(report.text) == answered.text {
             return
         }
 
@@ -403,11 +428,14 @@ final class HavenEngine {
         case .started:
             // A tool reports `started` again for the same conversation, for example after it made
             // the conversation shorter. It then still does what it did. A new conversation waits
-            // for its first prompt.
-            if conversation == nil || conversation != stored.conversation?.id {
+            // for its first prompt. A tool that already works on that prompt keeps its work: its
+            // report of the work arrived before this report of its start.
+            let isNewConversation = conversation == nil || conversation != stored.conversation?.id
+            let worksOnTheFirstPrompt = activity?.activity == .working && report.process != nil && report.process == stored.toolProcess
+            if isNewConversation, !isLateStart, !worksOnTheFirstPrompt {
                 activity = nil
             }
-            if conversation == nil {
+            if conversation == nil, !isLateStart {
                 session.conversation = nil
             }
         case .working:
@@ -432,10 +460,28 @@ final class HavenEngine {
             try store.update { try $0.changeSession(id) { $0 = session } }
         }
         let clientsSeeAChange = session.tool != stored.tool || activity != reported[id]?.activity
-        reported[id] = Reported(lastEvent: event, activity: activity, toolThatLeft: toolThatLeft)
+        reported[id] = Reported(
+            lastEvent: max(event, reported[id]?.lastEvent ?? event),
+            activity: activity,
+            toolThatLeft: toolThatLeft,
+            answered: reported[id]?.answered
+        )
         if clientsSeeAChange {
             changed(.sessionChanged(id))
         }
+    }
+
+    // A tool reports its question at once. It can be late with the answer of the user: Claude Code
+    // reports again when the action that the user allowed is done, and that can take minutes. The
+    // progress mark of the terminal comes at once. So a tool that waited for the user works again
+    // when its terminal starts to show work. This is the only terminal signal that counts while a
+    // tool reports.
+    private func theTerminalShowsWork(in id: SessionID, now: Date) {
+        guard let question = reported[id]?.activity, question.activity == .needsInput else {
+            return
+        }
+        reported[id]?.activity = ToolActivity(activity: .working)
+        reported[id]?.answered = (question.text, now)
     }
 
     // An AI tool that crashes cannot report `ended`. A report can also get lost. So a session

@@ -3,7 +3,7 @@ import HavenLink
 import SwiftUI
 
 // The settings window as in the designs: a title bar of 44 points with the title in the center,
-// and a row of two large tabs. The window shows no title bar and no tabs of macOS.
+// and a row of large tabs. The window shows no title bar and no tabs of macOS.
 struct SettingsWindow: View {
     static let id = "settings"
 
@@ -34,10 +34,13 @@ struct SettingsWindow: View {
 
             switch tab {
             case .general: GeneralSettings()
+            case .aiTools: AIToolSettings()
             case .devices: DeviceSettings()
             }
         }
+        // A tab with one setting is as high as the other tabs.
         .frame(width: 620)
+        .frame(minHeight: 370, alignment: .top)
         .startsAtTheTopOfTheWindow()
         .background(Palette.windowBackground)
         .designTextColors()
@@ -47,6 +50,13 @@ struct SettingsWindow: View {
         } message: {
             Text(model.problem ?? "")
         }
+        #if DEBUG
+        .onAppear {
+            if let start = SettingsTab.allCases.first(where: { $0.title.lowercased().replacing(" ", with: "-") == DebugLaunch.settingsTab }) {
+                tab = start
+            }
+        }
+        #endif
     }
 
     private var hasProblem: Binding<Bool> {
@@ -68,11 +78,13 @@ struct OpenSettingsButton: View {
 
 private enum SettingsTab: CaseIterable {
     case general
+    case aiTools
     case devices
 
     var title: String {
         switch self {
         case .general: "General"
+        case .aiTools: "AI tools"
         case .devices: "Devices"
         }
     }
@@ -80,6 +92,7 @@ private enum SettingsTab: CaseIterable {
     var icon: ImageResource {
         switch self {
         case .general: .settings
+        case .aiTools: .sparkles
         case .devices: .monitorSmartphone
         }
     }
@@ -205,6 +218,87 @@ private struct GeneralSettings: View {
             return
         }
         model.rename(to: trimmed)
+    }
+}
+
+// The tab "AI tools": one switch for each AI tool on this Mac that Haven has a plugin for. A
+// change of a switch adds or removes the plugin at once.
+private struct AIToolSettings: View {
+    @Environment(HavenModel.self) private var model
+
+    var body: some View {
+        let tools = model.aiTools
+
+        VStack(alignment: .leading, spacing: 16) {
+            SettingsField(label: "Session status") {
+                if tools.isLoaded, tools.tools.isEmpty, tools.couldNotLook {
+                    warning("Couldn't check this Mac for AI tools.")
+                    Button("Try again") {
+                        Task { await tools.look() }
+                    }
+                    .buttonStyle(HavenButtonStyle())
+                    .disabled(!tools.takesAChange)
+                } else if tools.isLoaded, tools.tools.isEmpty {
+                    Text("No AI tools found on this Mac.")
+                        .font(.system(size: 13))
+                    FieldHint("Right now, there's a plugin for \(tools.knownToolNames). If you install \(tools.knownToolNames) later, you can turn it on here.")
+                } else if tools.isLoaded {
+                    ForEach(tools.tools) { tool in
+                        row(for: tool)
+                    }
+
+                    if let tool = tools.toolThatCouldNotGetThePlugin {
+                        warning("The plugin couldn't be added to \(tool.name).")
+                        Button("Try again") {
+                            Task { await tools.apply() }
+                        }
+                        .buttonStyle(HavenButtonStyle())
+                        .disabled(!tools.takesAChange)
+                    } else {
+                        FieldHint("Portal can tell you when a session is working, needs you or is done. This adds a small plugin to the tool.")
+                        FieldHint("The plugin only reports what a session is doing. It never sees your login.")
+                    }
+                }
+            }
+        }
+        .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task {
+            await tools.look()
+        }
+    }
+
+    private func warning(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Icon(.triangleAlert, size: 13)
+            Text(text)
+                .font(.system(size: 11))
+                .designLineHeight()
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Palette.warningText)
+    }
+
+    private func row(for tool: AITools.Tool) -> some View {
+        HStack(spacing: 8) {
+            SettingsSwitch(
+                label: tool.name,
+                isOn: Binding(get: { tool.isOn }, set: { turn(tool, on: $0) })
+            )
+            .disabled(!model.aiTools.takesAChange)
+
+            if tool.isBusy {
+                Spinner(size: 12)
+            }
+        }
+    }
+
+    private func turn(_ tool: AITools.Tool, on isOn: Bool) {
+        Task {
+            if let kept = await model.aiTools.turn(tool.id, on: isOn) {
+                model.problem = AITools.removalProblem(with: kept)
+            }
+        }
     }
 }
 

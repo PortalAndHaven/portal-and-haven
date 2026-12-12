@@ -206,6 +206,21 @@ struct SessionReportTests {
         }
     }
 
+    @Test func aReportForASessionOfTheHavenToolCountsBeforeTheNextLookAtTheRunFolder() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        let id = try haven.launchKeeper(in: haven.userHome)
+        #expect(engine.session(id) == nil)
+
+        try engine.report(report(.started, for: id, conversation: "conversation-1"))
+
+        let session = try #require(engine.session(id))
+        #expect(session.stored.tool == "claude-code")
+        #expect(session.stored.conversation?.id == "conversation-1")
+    }
+
     @Test func aToolIdThatIsTooLongIsRefusedAndChangesNothing() throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }
@@ -272,6 +287,48 @@ struct SessionReportTests {
         #expect(engine.session(id)?.activity == nil)
         #expect(engine.session(id)?.stored.tool == "claude-code")
         #expect(haven.storedState()?.sessions.first?.conversation?.id == "conversation-2")
+    }
+
+    @Test func aStartThatArrivesAfterTheFirstPromptStillGivesTheConversation() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        let id = try startTerminal(engine, store, haven)
+        try engine.report(report(.working, for: id, second: 1))
+
+        try engine.report(report(.started, for: id, conversation: "conversation-1", file: "/Users/someone/conversation-1.jsonl"))
+
+        #expect(engine.session(id)?.activity == ToolActivity(activity: .working))
+        #expect(haven.storedState()?.sessions.first?.conversation == StoredConversation(tool: "claude-code", id: "conversation-1", file: "/Users/someone/conversation-1.jsonl"))
+    }
+
+    @Test func anOldStartDoesNotReplaceTheConversationOfTheSession() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        let id = try startTerminal(engine, store, haven)
+        try engine.report(report(.started, for: id, conversation: "conversation-2", second: 2))
+
+        try engine.report(report(.started, for: id, conversation: "conversation-1"))
+
+        #expect(haven.storedState()?.sessions.first?.conversation?.id == "conversation-2")
+    }
+
+    @Test func aStartWithALaterTimeThanTheFirstPromptKeepsTheWork() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        let id = try startTerminal(engine, store, haven)
+        let table = try processTable(of: id, engine, tools: [Self.firstTool, Self.laterTool])
+        try engine.report(report(.working, for: id, process: Self.firstTool), table: { table })
+
+        try engine.report(report(.started, for: id, process: Self.firstTool, conversation: "conversation-1", second: 1), table: { table })
+
+        #expect(engine.session(id)?.activity == ToolActivity(activity: .working))
+        #expect(haven.storedState()?.sessions.first?.conversation?.id == "conversation-1")
     }
 
     @Test func startedWithoutAConversationForgetsTheConversationBeforeIt() throws {
@@ -742,6 +799,72 @@ struct SessionReportTests {
         #expect(calls.tool == nil)
     }
 
+    private static let progressOn = "printf \"\\033]9;4;3\\007\""
+    private static let progressOff = "printf \"\\033]9;4;0\\007\""
+
+    @Test func aToolThatWaitedForTheUserWorksAgainWhenItsTerminalShowsWork() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        let id = try startTerminal(engine, store, haven)
+        try engine.report(report(.needsInput, for: id, text: "Run the tests?"))
+
+        try haven.type("sh -c '\(Self.progressOn); sleep 30'\r", in: id)
+
+        #expect(try haven.wait(engine) { engine.session(id)?.activity == ToolActivity(activity: .working) })
+        #expect(engine.session(id)?.stored.tool == "claude-code")
+    }
+
+    @Test func onlyTheReportOfTheAnsweredQuestionIsTooLateAfterItsAnswer() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        let id = try startTerminal(engine, store, haven)
+        try engine.report(report(.needsInput, for: id, text: "Run the tests?"))
+        try haven.type("sh -c '\(Self.progressOn); sleep 30'\r", in: id)
+        #expect(try haven.wait(engine) { engine.session(id)?.activity?.activity == .working })
+
+        try engine.report(report(.needsInput, for: id, text: "Run the tests?", second: 1))
+        #expect(engine.session(id)?.activity == ToolActivity(activity: .working))
+
+        try engine.report(report(.needsInput, for: id, text: "Deploy?", second: 2))
+        #expect(engine.session(id)?.activity == ToolActivity(activity: .needsInput, text: "Deploy?"))
+
+        try engine.report(report(.needsInput, for: id, text: "Run the tests?", at: .now))
+        #expect(engine.session(id)?.activity == ToolActivity(activity: .needsInput, text: "Run the tests?"))
+    }
+
+    @Test func aTerminalThatShowsWorkChangesNoOtherStateOfATool() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        let id = try startTerminal(engine, store, haven)
+        try engine.report(report(.done, for: id))
+
+        try haven.type("sh -c '\(Self.progressOn); sleep 30'\r", in: id)
+
+        #expect(try haven.wait(engine) { engine.session(id)?.live?.activity == .working })
+        #expect(engine.session(id)?.activity == ToolActivity(activity: .done))
+    }
+
+    @Test func aTerminalThatStillShowsWorkDoesNotAnswerAQuestion() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        let id = try startTerminal(engine, store, haven)
+        try haven.type("sh -c '\(Self.progressOn); sleep 2; \(Self.progressOff); sleep 30'\r", in: id)
+        #expect(try haven.wait(engine) { engine.session(id)?.live?.activity == .working })
+
+        try engine.report(report(.needsInput, for: id, text: "Run the tests?"))
+
+        #expect(try haven.wait(engine) { engine.session(id)?.live?.activity == .done })
+        #expect(engine.session(id)?.activity == ToolActivity(activity: .needsInput, text: "Run the tests?"))
+    }
+
     @Test func aLostSessionOfAToolNeedsACloseAndALostTerminalDoesNot() {
         let lost = StoredSession(id: .random(), project: UUID(), program: .terminal, command: [], folder: "/Users/someone", startedAt: .now)
         var withATool = lost
@@ -859,6 +982,25 @@ struct ReportCommandTests {
         #expect(reported.tool == "claude-code")
         #expect(reported.activityText == "Run the tests?")
         #expect(haven.storedState()?.sessions.first?.conversation == StoredConversation(tool: "claude-code", id: "conversation-1", file: "/Users/someone/conversation-1.jsonl"))
+    }
+
+    @Test func aReportOfTheExtensionOfADifferentHavenChangesNothing() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let watcher = try haven.client("watcher")
+        try watcher.send(.watch)
+        let home = try #require(try watcher.state()?.projects.first)
+        let id = try #require(try watcher.startSession(in: home.id, size: haven.size))
+
+        let ofTheOtherHaven = try runTool(["needs-input", "--tool", "claude-code", "--haven", HavenVariant.release.extensionName], session: id, home: haven.paths)
+        let ofThisHaven = try runTool(["working", "--tool", "claude-code", "--haven", HavenVariant.dev.extensionName], session: id, home: haven.paths)
+
+        #expect([ofTheOtherHaven.code, ofThisHaven.code] == [0, 0])
+        #expect(ofTheOtherHaven.output + ofTheOtherHaven.errors + ofThisHaven.output + ofThisHaven.errors == "")
+        #expect(try watcher.session(id) { $0.activity == .working } != nil)
+        #expect(try watcher.session(id, seconds: 0.5) { $0.activity == .needsInput } == nil)
     }
 
     @Test func aReportWithAnEarlierTimeThanTheLastOneChangesNothing() throws {

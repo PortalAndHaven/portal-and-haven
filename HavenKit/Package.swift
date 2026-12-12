@@ -19,6 +19,7 @@ let package = Package(
         .library(name: "HavenDaemon", targets: ["HavenDaemon"]),
         .library(name: "HavenLink", targets: ["HavenLink"]),
         .library(name: "HavenNoise", targets: ["HavenNoise"]),
+        .library(name: "HavenAdapters", targets: ["HavenAdapters"]),
         .executable(name: "haven", targets: ["haven"]),
         .executable(name: "haven-keeper", targets: ["haven-keeper"]),
         .executable(name: "havend", targets: ["havend"]),
@@ -63,6 +64,8 @@ let package = Package(
         .executableTarget(name: "haven-keeper", dependencies: ["HavenKeeperTool"]),
         .target(name: "HavenDaemon", dependencies: ["CHavenSystem", "HavenCore", "HavenWire", "HavenClient", "HavenLink", "HavenNoise"]),
         .executableTarget(name: "havend", dependencies: ["HavenDaemon"]),
+        // The adapters connect an AI tool to the command `haven report`. The Haven app uses them.
+        .target(name: "HavenAdapters", dependencies: ["HavenCore"]),
         // The places of the programs of this build and of a home folder for a test.
         .target(name: "HavenTestSupport", dependencies: ["HavenCore"], path: "Tests/HavenTestSupport"),
         .testTarget(name: "HavenCoreTests", dependencies: ["HavenCore"]),
@@ -70,6 +73,8 @@ let package = Package(
         // These tests start real sessions, the daemon and the haven tool. So they need the three programs.
         .testTarget(name: "HavenDaemonTests", dependencies: ["HavenDaemon", "HavenLink", "HavenCore", "HavenWire", "HavenClient", "HavenNoise", "HavenTestSupport", "haven", "haven-keeper", "havend"]),
         .testTarget(name: "HavenWireTests", dependencies: ["HavenWire", "HavenLink", "HavenCore", "HavenNoise"]),
+        // These tests run the extension of an adapter, which is in the folder Adapters of the repository.
+        .testTarget(name: "HavenAdaptersTests", dependencies: ["HavenAdapters", "HavenCore"]),
         .testTarget(name: "HavenScreenTests", dependencies: ["HavenScreen"]),
         .testTarget(name: "HavenClientTests", dependencies: ["HavenClient", "HavenWire", "HavenLink", "HavenCore", "HavenNoise"]),
         // These tests start real sessions, so they need the two programs.
