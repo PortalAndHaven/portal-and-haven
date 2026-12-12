@@ -576,7 +576,7 @@
 				HAVEN_APP_NAME = "Haven Dev";
 				HAVEN_BUNDLE_ID = nl.roodfruit.haven.dev;
 				PORTAL_APP_NAME = "Portal Dev";
-				PORTAL_BUNDLE_ID = nl.roodfruit.portal.dev;
+				PORTAL_BUNDLE_ID = nl.roodfruit.portaldev;
 				PORTAL_LINK_SCHEME = "portal-dev";
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ANALYZER_NONNULL = YES;

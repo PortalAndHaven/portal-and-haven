@@ -55,7 +55,7 @@ public enum HavenVariant: Sendable {
     public var portalBundleIdentifier: String {
         switch self {
         case .release: "nl.roodfruit.portal"
-        case .dev: "nl.roodfruit.portal.dev"
+        case .dev: "nl.roodfruit.portaldev"
         }
     }
 

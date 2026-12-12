@@ -5,7 +5,7 @@ import Foundation
 // folder of the app: each layout, each size of the engine and each block of output. A problem
 // that shows only on a real iPhone can then be read from the file. This command gets the file:
 // xcrun devicectl device copy from --device <id> --domain-type appDataContainer
-//     --domain-identifier nl.roodfruit.portal.dev --source Documents/debug.log --destination <file>
+//     --domain-identifier nl.roodfruit.portaldev --source Documents/debug.log --destination <file>
 nonisolated enum DebugLog {
     private static let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appending(path: "debug.log")
     private static let queue = DispatchQueue(label: "portal.debug-log")

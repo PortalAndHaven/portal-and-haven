@@ -18,7 +18,7 @@ struct HavenVariantTests {
         "nl.roodfruit.haven.dev.daemon",
         "nl.roodfruit.haven.dev.keeper",
         "nl.roodfruit.haven.dev.cli",
-        "nl.roodfruit.portal.dev",
+        "nl.roodfruit.portaldev",
     ])
     func theIdsOfTheDevAppsGiveTheDevVariant(bundleIdentifier: String) {
         #expect(HavenVariant.variant(for: bundleIdentifier) == .dev)
@@ -47,7 +47,7 @@ struct HavenVariantTests {
         #expect(dev.havenName == "Haven Dev")
         #expect(dev.portalName == "Portal Dev")
         #expect(dev.havenBundleIdentifier == "nl.roodfruit.haven.dev")
-        #expect(dev.portalBundleIdentifier == "nl.roodfruit.portal.dev")
+        #expect(dev.portalBundleIdentifier == "nl.roodfruit.portaldev")
         #expect(dev.homeFolderName == ".haven-dev")
         #expect(dev.supportFolderName == "Haven Dev")
         #expect(dev.portalLinkScheme == "portal-dev")
