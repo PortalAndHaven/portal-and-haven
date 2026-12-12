@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import HavenClient
+import HavenCore
 
 // The launch arguments of a debug build. They show a screen of Portal in the simulator without a
 // tap, for a check with `simctl launch` and `simctl io screenshot`. A release build has none.
@@ -48,6 +49,9 @@ import HavenClient
 //                         iOS then asks nothing. The answer comes after 2 seconds. With a kind
 //                         other than none and a paired Haven, Portal starts locked.
 // --owner-answer <answer> the answer of that check: yes or no. Without it, the answer is no.
+// --reach-problem <name>  the reason that Portal gives for a Haven that does not answer:
+//                         vpn-off, vpn-on, same-range or no-network. Without it, the network
+//                         connections of the simulator decide. Those are the ones of the Mac.
 // --sample-devices        with --screen haven: shows an iPhone, an iPad and a MacBook Pro as the
 //                         devices of the Haven.
 // --ask-device <name>     with --screen haven: shows one question after 2 seconds: remove (for
@@ -70,6 +74,13 @@ enum DebugLaunch {
     static let turns = (value(after: "--turn") ?? "").split(separator: ",").map(String.init)
     static let terminalRequest = Notification.Name("portal-debug-terminal")
     static let terminalRequests = ["hide", "show", "bar", "key"]
+    static let reachProblem: ReachProblem? = switch value(after: "--reach-problem") {
+    case "vpn-off": .vpnOff
+    case "vpn-on": .vpnOn
+    case "same-range": .sameRange
+    case "no-network": .noNetwork
+    default: nil
+    }
     static let deviceQuestion = value(after: "--ask-device")
     static let showsSampleDevices = CommandLine.arguments.contains("--sample-devices")
     static let ownerAnswer: OwnerCheck.Answer = value(after: "--owner-answer") == "yes" ? .confirmed : .refused

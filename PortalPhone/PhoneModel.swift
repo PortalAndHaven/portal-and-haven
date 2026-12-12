@@ -4,6 +4,7 @@ import HavenCore
 import HavenLink
 import HavenNoise
 import HavenWire
+import Network
 import Observation
 import UIKit
 
@@ -97,6 +98,10 @@ final class PhoneModel {
     // False while Portal is in the background or locked, and at its start until the app is in
     // front. Portal then has no connection to a Haven.
     private var isInUse = false
+    // The network connections of the iPhone, for the reason of a Haven that does not answer.
+    private var networks = DeviceNetworks.current()
+    // iOS reports a change of the Wi-Fi, the mobile network and most VPNs here.
+    @ObservationIgnored private let networkMonitor = NWPathMonitor()
 
     init() {
         let stored = UserDefaults.standard.data(forKey: Self.havensKey)
@@ -109,6 +114,7 @@ final class PhoneModel {
                 forget(haven.id)
             }
         }
+        followTheNetworks()
         #if DEBUG
         addTheSampleHaven()
         #endif
@@ -131,6 +137,35 @@ final class PhoneModel {
 
     var deviceName: String {
         UIDevice.current.name
+    }
+
+    // The most probable reason that this iPhone cannot reach a Haven that does not answer.
+    func reachProblem(of haven: PairedHaven) -> ReachProblem {
+        #if DEBUG
+        if let sample = DebugLaunch.reachProblem {
+            return sample
+        }
+        #endif
+        let homeAddresses = haven.addresses.filter { $0.kind == .homeNetwork }.map(\.address)
+        return networks.problem(reaching: homeAddresses)
+    }
+
+    // The user can change the Wi-Fi and the VPN at each moment. A screen that shows a reason
+    // must then show the new reason. So the list is a value that the screens follow.
+    private func readNetworks() {
+        let current = DeviceNetworks.current()
+        if current != networks {
+            networks = current
+        }
+    }
+
+    private func followTheNetworks() {
+        networkMonitor.pathUpdateHandler = { [weak self] _ in
+            Task { @MainActor in
+                self?.readNetworks()
+            }
+        }
+        networkMonitor.start(queue: .global(qos: .utility))
     }
 
     // MARK: - The paired Havens
@@ -256,6 +291,9 @@ final class PhoneModel {
             // iOS gives the keys only while the iPhone is unlocked. A Haven that got no keys
             // before gets its connection now.
             connectEachHaven()
+            // A VPN that routes only the home network can change without a report of iOS. The
+            // user turns it on in a different app or in the Control Center and comes back.
+            readNetworks()
         }
         guard inUse != isInUse else {
             return

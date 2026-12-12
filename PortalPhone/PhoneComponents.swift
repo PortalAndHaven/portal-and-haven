@@ -1,4 +1,5 @@
 import HavenClient
+import HavenCore
 import HavenLink
 import SwiftUI
 import UIKit
@@ -404,6 +405,33 @@ struct AppIconImage: View {
             .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous).strokeBorder(Palette.separator))
             .accessibilityHidden(true)
+    }
+}
+
+// The texts for the most probable reason that the iPhone cannot reach a Haven. The first text of
+// each kind is the text of the designs.
+//
+// The iPhone cannot be sure about two reasons. A VPN that is on can be a VPN to a different
+// place. A network with the address range of the Haven can be a different network with the
+// same range. So those two texts also name the other cause.
+extension ReachProblem {
+    // The status of the Haven in the list of Havens. Each text fits on one line of the row.
+    var status: String {
+        switch self {
+        case .vpnOff: "Not reachable · your VPN is off"
+        case .vpnOn: "Not reachable · no answer over VPN"
+        case .sameRange: "Not reachable · Mac doesn't answer"
+        case .noNetwork: "Not reachable · no network"
+        }
+    }
+
+    func text(for haven: String) -> String {
+        switch self {
+        case .vpnOff: "Your VPN is off. Turn on your VPN to reach \(haven) from outside your home."
+        case .vpnOn: "Your VPN is on, but \(haven) doesn't answer. Check that the Mac is on and that this VPN connects to your home network."
+        case .sameRange: "\(haven) doesn't answer on this network. Check that the Mac is on. Away from home? Turn on your VPN."
+        case .noNetwork: "This iPhone has no network connection. Turn on Wi-Fi or mobile data."
+        }
     }
 }
 

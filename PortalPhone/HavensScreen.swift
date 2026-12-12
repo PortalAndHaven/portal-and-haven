@@ -23,7 +23,7 @@ struct HavensScreen: View {
                                 RowSeparator(inset: 62)
                             }
                             NavigationLink(value: haven.id) {
-                                HavenRow(haven: haven, portal: model.portals[haven.id])
+                                HavenRow(haven: haven, portal: model.portals[haven.id], problem: model.reachProblem(of: haven))
                             }
                             .buttonStyle(.plain)
                         }
@@ -64,6 +64,15 @@ struct HavensScreen: View {
 private struct HavenRow: View {
     let haven: PairedHaven
     let portal: PortalModel?
+    let problem: ReachProblem
+
+    // A Haven without a connection object has no keys now. The network is not the reason then.
+    private var reason: String {
+        guard let portal else {
+            return "Not reachable"
+        }
+        return portal.refusal == nil ? problem.status : "Doesn't accept this iPhone"
+    }
 
     var body: some View {
         HStack(spacing: 14) {
@@ -103,7 +112,7 @@ private struct HavenRow: View {
             HStack(spacing: 6) {
                 Icon(.wifiOff, size: 13)
                     .foregroundStyle(Palette.warning)
-                Text(portal?.refusal == nil ? "Not reachable" : "Doesn't accept this iPhone")
+                Text(reason)
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.warningText)
             }
@@ -129,7 +138,7 @@ struct HavenScreen: View {
                 let portal = model.portals[id]
                 VStack(spacing: 14) {
                     if let portal, portal.isOffline {
-                        Problem(haven: haven.name, portal: portal)
+                        Problem(haven: haven.name, portal: portal, problem: model.reachProblem(of: haven))
                     }
                     ListCard {
                         ForEach(AddressKind.shown, id: \.self) { kind in
@@ -410,6 +419,7 @@ private struct AddressValue: View {
 private struct Problem: View {
     let haven: String
     let portal: PortalModel
+    let problem: ReachProblem
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -435,13 +445,12 @@ private struct Problem: View {
     }
 
     private var text: String {
-        let retry = "Trying again every \(PhoneModel.retrySeconds) seconds."
         if portal.isNotAccepted {
-            return "The Mac at \(haven)'s address didn't accept this iPhone. \(retry) If someone removed this iPhone from \(haven)'s devices, remove this Haven from Portal and pair again."
+            return "The Mac at \(haven)'s address didn't accept this iPhone. Trying again every \(PhoneModel.retrySeconds) seconds. If someone removed this iPhone from \(haven)'s devices, remove this Haven from Portal and pair again."
         }
         if let refusal = portal.refusal {
             return refusal
         }
-        return "Connect this iPhone to the same network as \(haven), or turn on your VPN. Also check that the Mac is on. \(retry)"
+        return problem.text(for: haven)
     }
 }

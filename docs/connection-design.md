@@ -227,6 +227,20 @@ reach Haven on the home Wi-Fi. The text of that question is part of the design o
   key of a keyboard does. The setting "Keys above the keyboard" chooses the keys and their order.
 - The setting "Text size" is in points. The engine draws a size one third larger. So Portal gives
   the engine three quarters of the setting. A pinch changes the size until the user sets it back.
+- For a Haven that does not answer, Portal names the most probable reason. It reads the network
+  connections of the iPhone for that. The list of Havens and the screen of the Haven show it.
+  - The iPhone has no Wi-Fi and no mobile network: it has no network.
+  - The iPhone is on a network with the address range of a home address of the Haven: the Mac
+    does not answer. A different network can use the same range. So the text also names the VPN.
+  - A VPN of the iPhone is on: there is no answer over the VPN. The iPhone cannot tell if it
+    is the VPN to the home network. So the text also asks the user to check that.
+  - The iPhone has a different Wi-Fi or only the mobile network: the VPN is off.
+- A VPN that is on is a connection with the name `utun`, `ipsec` or `ppp` and a private IPv4
+  address. A test on an iPhone showed this on 2026-12-11. The mobile network (`pdp_ip`) also
+  has a private address and is also a connection from one point to one other point. The rule
+  of Haven for the Mac looks only at those two facts. So it does not work on an iPhone.
+- Portal reads the network connections again when iOS reports a change and when the user
+  comes back to Portal.
 - Not in this version: search and the setting for the colors.
 
 ## The lock of Portal for the iPhone
