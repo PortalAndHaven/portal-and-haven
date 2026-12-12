@@ -61,6 +61,132 @@ struct KeeperWatcherTests {
         #expect(session.waitUntilGone())
     }
 
+    @Test func aWatcherGetsWhatTheSignalsOfTheProgramSay() throws {
+        let session = try TestSession()
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+        #expect(terminal.waitForText("$"))
+        let watcher = try TestWatcher(session)
+
+        try terminal.type("printf '\\033]9;4;3\\007'\r")
+        let works = watcher.waitForInfo { $0.activity == .working }
+        try terminal.type("printf '\\033]9;4;0\\007'\r")
+
+        #expect(works)
+        #expect(watcher.waitForInfo { $0.activity == .done })
+        #expect(watcher.welcome.activity == nil)
+    }
+
+    @Test func aWatcherGetsTheTextOfANotificationUntilTheUserTypes() throws {
+        let session = try TestSession()
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+        #expect(terminal.waitForText("$"))
+        let watcher = try TestWatcher(session)
+
+        try terminal.type("printf '\\033]777;notify;Tool;Run the tests?\\007'\r")
+        let calls = watcher.waitForInfo { $0.activity == .needsInput && $0.activityText == "Run the tests?" }
+        try terminal.type("x")
+
+        #expect(calls)
+        #expect(watcher.wait { watcher.infos.last?.activity == nil })
+        #expect(watcher.infos.last?.activityText == nil)
+    }
+
+    @Test func aNewWatcherGetsTheActivityAtOnceAndAControlClientNever() throws {
+        let session = try TestSession()
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+        #expect(terminal.waitForText("$"))
+        let first = try TestWatcher(session)
+        try terminal.type("printf '\\033]9;4;3\\007'\r")
+        #expect(first.waitForInfo { $0.activity == .working })
+
+        let second = try TestWatcher(session)
+        let control = try session.control()
+        try control.send(.infoRequest)
+        let answer = try control.nextMessage(timeout: 2000)
+
+        #expect(second.welcome.activity == .working)
+        #expect(control.session.activity == nil)
+        guard case .info(let info) = answer else {
+            Issue.record("The answer is no session.")
+            return
+        }
+        #expect(info.activity == nil)
+        #expect(session.info?.activity == nil)
+    }
+
+    @Test func inASessionWithAShellTheActivityGoesWhenTheProgramThatWorkedEnds() throws {
+        let session = try TestSession(command: [], environment: ["SHELL": "/bin/sh"])
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+        #expect(terminal.waitForText("$"))
+        let watcher = try TestWatcher(session)
+
+        try terminal.type("sh -c 'printf \"\\033]9;4;3\\007\"; sleep 1'\r")
+
+        #expect(watcher.waitForInfo { $0.activity == .working })
+        #expect(watcher.wait { watcher.infos.last?.activity == nil })
+    }
+
+    @Test func inASessionWithAShellAProgressMarkOfTheShellItselfIsNoActivity() throws {
+        let session = try TestSession(command: [], environment: ["SHELL": "/bin/sh"])
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+        #expect(terminal.waitForText("$"))
+        let watcher = try TestWatcher(session)
+
+        try terminal.type("printf '\\033]9;4;3\\007\\033]9;4;0\\007'; echo marker-$((40 + 2))\r")
+        #expect(terminal.waitForText("marker-42"))
+        try terminal.type("printf '\\033]9;The build is ready\\007'\r")
+
+        #expect(watcher.waitForInfo { $0.activity == .needsInput && $0.activityText == "The build is ready" })
+        #expect(!watcher.infos.contains { $0.activity == .working || $0.activity == .done })
+    }
+
+    @Test func theActivityGoesWhenTheProgramThatWorkedEndsAndNothingElseOccurs() throws {
+        let session = try TestSession(command: [], environment: ["SHELL": "/bin/sh"])
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+        #expect(terminal.waitForText("$"))
+        let watcher = try TestWatcher(session)
+
+        try terminal.type("sh -c 'printf \"\\033]9;4;3\\007\"; sleep 1'; sleep 6\r")
+
+        #expect(watcher.waitForInfo { $0.activity == .working })
+        #expect(watcher.wait(seconds: 4) { watcher.infos.last?.activity == nil })
+    }
+
+    @Test func aProgramThatReplacesTheShellIsTheProgramOfTheSession() throws {
+        let session = try TestSession(command: [], environment: ["SHELL": "/bin/sh"])
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+        #expect(terminal.waitForText("$"))
+        let watcher = try TestWatcher(session)
+
+        try terminal.type("exec /bin/zsh -f -c 'printf \"\\033]9;4;3\\007\"; sleep 3'\r")
+
+        #expect(watcher.waitForInfo { $0.activity == .working })
+    }
+
+    @Test func aMoveOfTheMouseOverAWindowDoesNotAnswerACall() throws {
+        let session = try TestSession()
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+        #expect(terminal.waitForText("$"))
+        let watcher = try TestWatcher(session)
+        try terminal.type("stty -echo; printf '\\033]9;Run the tests?\\007'; read line\r")
+        #expect(watcher.waitForInfo { $0.activity == .needsInput })
+
+        try terminal.type("\u{1B}[<35;10;5M")
+        let afterTheMouse = watcher.wait(seconds: 0.5) { watcher.infos.last?.activity == nil }
+        try terminal.type("y\r")
+
+        #expect(!afterTheMouse)
+        #expect(watcher.wait { watcher.infos.last?.activity == nil })
+    }
+
     @Test func theExitAfterARequestTellsHowLongTheProgramTook() throws {
         let session = try TestSession()
         defer { session.end() }

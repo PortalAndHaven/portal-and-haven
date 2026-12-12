@@ -223,4 +223,88 @@ struct ScreenCopyTests {
 
         #expect(session.plainText() == "one line of exactly\nforty characters ...")
     }
+
+    @Test(arguments: [
+        ("9;4;3", true),
+        ("9;4;1;40", true),
+        ("9;4;2", true),
+        ("9;4;4", true),
+        ("9;4;0", false),
+    ])
+    func theProgressOfTheProgramIsASignal(sequence: String, isShown: Bool) throws {
+        let session = try screen("before \(escape)]\(sequence)\u{07}after")
+
+        #expect(session.takeSignals() == [.progress(isShown: isShown)])
+        #expect(session.plainText() == "before after")
+    }
+
+    @Test func aNotificationOfTheProgramIsASignalWithItsText() throws {
+        let session = try screen("\(escape)]777;notify;Claude Code;Claude needs your permission\u{07}\(escape)]9;Build finished\(escape)\\")
+
+        #expect(session.takeSignals() == [.notification("Claude needs your permission"), .notification("Build finished")])
+        #expect(session.plainText() == "")
+    }
+
+    @Test func aNotificationWithOnlyATitleHasTheTitleAsItsText() throws {
+        let session = try screen("\(escape)]777;notify;Tests passed;\u{07}")
+
+        #expect(session.takeSignals() == [.notification("Tests passed")])
+    }
+
+    @Test func theBellIsASignalAndTheEndOfATitleIsNot() throws {
+        let session = try screen("\(escape)]2;a title\u{07}text\u{07}")
+
+        #expect(session.takeSignals() == [.bell])
+        #expect(session.title == "a title")
+    }
+
+    @Test func aNotificationOfTheKittyProtocolIsNoSignal() throws {
+        let session = try screen("\(escape)]99;;Build finished\(escape)\\")
+
+        #expect(session.takeSignals() == [])
+        #expect(session.plainText() == "")
+    }
+
+    @Test func theSignalsAreTakenOneTime() throws {
+        let session = try screen("\u{07}")
+        _ = session.takeSignals()
+
+        session.write(Array("text".utf8))
+
+        #expect(session.takeSignals().isEmpty)
+    }
+
+    @Test func aResetOfTheTerminalRemovesTheProgress() throws {
+        let session = try screen("\(escape)]9;4;3\u{07}")
+        _ = session.takeSignals()
+
+        session.write(Array("\(escape)c".utf8))
+
+        #expect(session.takeSignals() == [.progress(isShown: false)])
+    }
+
+    @Test func onlyTheNewestSignalsWaitWhenNobodyTakesThem() throws {
+        let session = try screen(String(repeating: "\(escape)]9;note\u{07}", count: 200) + "\(escape)]9;4;3\u{07}")
+
+        let signals = session.takeSignals()
+
+        #expect(signals.count == 64)
+        #expect(signals.first == .notification("note"))
+        #expect(signals.last == .progress(isShown: true))
+    }
+
+    @Test func manyBellsDoNotPushOutTheProgressBeforeThem() throws {
+        let session = try screen("\(escape)]9;4;3\u{07}" + String(repeating: "\u{07}", count: 200))
+
+        #expect(session.takeSignals() == [.progress(isShown: true), .bell])
+    }
+
+    @Test func aNotificationOfMoreThanTheLimitOfTheLibraryIsNoSignal() throws {
+        let short = try screen("\(escape)]9;" + String(repeating: "é", count: 1000) + "\u{07}")
+        let long = try screen("\(escape)]9;" + String(repeating: "é", count: 3000) + "\u{07}after")
+
+        #expect(short.takeSignals() == [.notification(String(repeating: "é", count: 1000))])
+        #expect(long.takeSignals() == [])
+        #expect(long.plainText() == "after")
+    }
 }

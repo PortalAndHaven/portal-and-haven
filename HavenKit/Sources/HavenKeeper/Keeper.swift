@@ -18,6 +18,7 @@ package final class Keeper {
         static let screenWait = Duration.milliseconds(250)
         static let hangupGrace = Duration.seconds(3)
         static let lastMessages = Duration.seconds(2)
+        static let workerCheck = Duration.seconds(1)
         static let logAge: TimeInterval = 7 * 24 * 60 * 60
     }
 
@@ -41,6 +42,12 @@ package final class Keeper {
     private var endRequestedAt: ContinuousClock.Instant?
     private var killSent = false
     private var programExit: ProgramExit?
+    private var signals = SignalActivity()
+    // The program file of the shell, in a session that runs the shell of the user. The keeper
+    // reads it at the first output of the session. The shell runs by then. The user did not type
+    // yet. The path of the command does not tell it: `/bin/sh` of macOS starts a different shell
+    // program.
+    private var shellOfTheUser: String?
     private var readBuffer = [UInt8](repeating: 0, count: Limits.readBufferSize)
     private var clientBuffer = [UInt8](repeating: 0, count: Limits.readBufferSize)
 
@@ -210,6 +217,7 @@ package final class Keeper {
         admitWaitingClients()
         updateFocus()
         escalateEnd()
+        signals.forgetAWorkerThatIsGone(Self.groupIsGone)
         tellWatchers()
     }
 
@@ -227,6 +235,11 @@ package final class Keeper {
         }
         if let endRequestedAt, !killSent {
             deadlines.append(endRequestedAt + Limits.hangupGrace)
+        }
+        // A worker can leave while nothing else occurs in the session, for example when the shell
+        // starts a silent command after it.
+        if signals.workerGroup != nil {
+            deadlines.append(clock.now + Limits.workerCheck)
         }
 
         guard let next = deadlines.min() else {
@@ -311,6 +324,20 @@ package final class Keeper {
             return
         }
         screen.write(bytes)
+
+        if options.command.isEmpty, shellOfTheUser == nil, let program {
+            shellOfTheUser = Self.programFile(of: program.processID)
+        }
+        let signalsOfTheProgram = screen.takeSignals()
+        if !signalsOfTheProgram.isEmpty {
+            // The shell can call for the user directly after its program ended. That call must
+            // not count as noise of a program that works.
+            signals.forgetAWorkerThatIsGone(Self.groupIsGone)
+            let sender = signalSender()
+            for signal in signalsOfTheProgram {
+                signals.take(signal, from: sender, now: clock.now)
+            }
+        }
 
         // A connected terminal answers the questions of the program itself. The copy answers only
         // when nobody else can, so the program never gets two answers.
@@ -418,6 +445,7 @@ package final class Keeper {
             if client !== activeClient {
                 makeActive(client)
             }
+            signals.userTyped(bytes, now: clock.now)
             program?.queueInput(bytes)
         case .reply(let bytes):
             guard client.isLive, client === activeClient else {
@@ -448,7 +476,7 @@ package final class Keeper {
                 client.answer(with: sessionInfo(), limit: Limits.outboxBytes)
                 return
             }
-            client.sendSession(sessionInfo(), limit: Limits.outboxBytes)
+            client.sendSession(sessionInfo(forAWatcher: true), limit: Limits.outboxBytes)
         case .endProgram:
             guard client.stage != .greeting else {
                 return
@@ -481,7 +509,7 @@ package final class Keeper {
             client.stage = .control
             client.send(.welcome(Welcome(session: sessionInfo())))
         case .watcher:
-            let session = sessionInfo()
+            let session = sessionInfo(forAWatcher: true)
             client.stage = .watcher
             client.knownSession = session
             client.send(.welcome(Welcome(session: session)))
@@ -655,13 +683,49 @@ package final class Keeper {
             return
         }
 
-        let session = sessionInfo()
+        let session = sessionInfo(forAWatcher: true)
         for watcher in watchers where watcher.knownSession != session {
             watcher.sendSession(session, limit: Limits.outboxBytes)
         }
     }
 
-    private func sessionInfo() -> SessionInfo {
+    // Who is in the foreground of the terminal now. A session without a command runs the shell
+    // of the user. That shell gives each program that it starts its own process group. The user
+    // can also replace the shell with a program (`exec`). That program is then the program of
+    // the session.
+    private func signalSender() -> SignalActivity.Sender {
+        guard options.command.isEmpty, let program else {
+            return .sessionProgram
+        }
+        guard let foreground = program.foregroundGroup else {
+            return .shell
+        }
+        guard foreground == program.processID else {
+            return .job(foreground)
+        }
+        guard let shellOfTheUser, let programFile = Self.programFile(of: program.processID) else {
+            return .shell
+        }
+        return programFile == shellOfTheUser ? .shell : .sessionProgram
+    }
+
+    private static func programFile(of process: pid_t) -> String? {
+        var path = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        let length = proc_pidpath(process, &path, UInt32(path.count))
+        guard length > 0 else {
+            return nil
+        }
+        return URL(filePath: String(decoding: path[..<Int(length)], as: UTF8.self)).resolvingSymlinksInPath().path(percentEncoded: false)
+    }
+
+    // A process group is gone when its last process ended.
+    private static func groupIsGone(_ group: Int32) -> Bool {
+        killpg(group, 0) != 0 && errno == ESRCH
+    }
+
+    // Only a watcher gets what the signals of the program say. The text can be a question of the
+    // program. A control client such as `haven list` prints the data of a session.
+    private func sessionInfo(forAWatcher: Bool = false) -> SessionInfo {
         SessionInfo(
             id: options.id,
             name: options.name,
@@ -672,7 +736,9 @@ package final class Keeper {
             startedAt: startedAt,
             size: sessionSize,
             terminalClients: clients.count { $0.isTerminal && !$0.isClosed },
-            title: screen?.title
+            title: screen?.title,
+            activity: forAWatcher ? signals.activity : nil,
+            activityText: forAWatcher ? signals.text : nil
         )
     }
 }

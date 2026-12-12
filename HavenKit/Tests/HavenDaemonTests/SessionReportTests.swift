@@ -672,6 +672,76 @@ struct SessionReportTests {
         #expect(closed.tool == "claude-code")
     }
 
+    private func liveSession(_ stored: StoredSession, activity: SessionActivity?, text: String? = nil) -> SessionInfo {
+        SessionInfo(
+            id: stored.id,
+            name: nil,
+            command: [],
+            workingDirectory: stored.folder,
+            keeperProcess: 100,
+            programProcess: 101,
+            startedAt: stored.startedAt,
+            size: TerminalSize(columns: 80, rows: 24),
+            terminalClients: 0,
+            title: nil,
+            activity: activity,
+            activityText: text
+        )
+    }
+
+    @Test func aSessionWithoutAToolShowsWhatItsTerminalSignalsSay() {
+        let stored = StoredSession(id: .random(), project: UUID(), program: .terminal, command: [], folder: "/Users/someone", startedAt: .now)
+
+        let summary = SessionSummary(stored, live: liveSession(stored, activity: .needsInput, text: "The build is ready"))
+
+        #expect(summary.tool == nil)
+        #expect(summary.activity == .needsInput)
+        #expect(summary.activityText == "The build is ready")
+    }
+
+    @Test func theReportsOfAToolWinOverTheTerminalSignals() {
+        var stored = StoredSession(id: .random(), project: UUID(), program: .terminal, command: [], folder: "/Users/someone", startedAt: .now)
+        stored.tool = "claude-code"
+        let live = liveSession(stored, activity: .needsInput, text: "Claude needs your permission")
+
+        let beforeTheFirstPrompt = SessionSummary(stored, live: live)
+        let atWork = SessionSummary(stored, live: live, activity: ToolActivity(activity: .working))
+
+        #expect(beforeTheFirstPrompt.activity == nil)
+        #expect(beforeTheFirstPrompt.activityText == nil)
+        #expect(atWork.activity == .working)
+        #expect(atWork.activityText == nil)
+    }
+
+    @Test func aReportWithoutAToolAlsoWinsOverTheTerminalSignals() {
+        let stored = StoredSession(id: .random(), project: UUID(), program: .terminal, command: [], folder: "/Users/someone", startedAt: .now)
+        let live = liveSession(stored, activity: .working)
+
+        let summary = SessionSummary(stored, live: live, activity: ToolActivity(activity: .needsInput, text: "Run the tests?"))
+
+        #expect(summary.activity == .needsInput)
+        #expect(summary.activityText == "Run the tests?")
+    }
+
+    @Test func aWatcherGetsWhatTheTerminalSignalsOfASessionSay() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let watcher = try haven.client("watcher")
+        try watcher.send(.watch)
+        let home = try #require(try watcher.state()?.projects.first)
+        let id = try #require(try watcher.startSession(in: home.id, size: haven.size))
+
+        try haven.type("sh -c 'printf \"\\033]9;4;3\\007\"; sleep 2; printf \"\\033]9;4;0\\007\\033]777;notify;Tool;Run the tests?\\007\"; sleep 2'\r", in: id)
+
+        let works = try #require(try watcher.session(id) { $0.activity == .working })
+        let calls = try #require(try watcher.session(id) { $0.activity == .needsInput })
+        #expect(works.tool == nil)
+        #expect(calls.activityText == "Run the tests?")
+        #expect(calls.tool == nil)
+    }
+
     @Test func aLostSessionOfAToolNeedsACloseAndALostTerminalDoesNot() {
         let lost = StoredSession(id: .random(), project: UUID(), program: .terminal, command: [], folder: "/Users/someone", startedAt: .now)
         var withATool = lost

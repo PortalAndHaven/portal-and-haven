@@ -37,6 +37,20 @@ struct WireFrameTests {
         .programExit(ProgramExit(code: nil, signal: 9)),
         .programExit(ProgramExit(code: 1, signal: nil, requested: true)),
         .info(info),
+        .info(SessionInfo(
+            id: SessionID("abcdefgh")!,
+            name: nil,
+            command: [],
+            workingDirectory: "/tmp/project",
+            keeperProcess: 100,
+            programProcess: 101,
+            startedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            size: TerminalSize(columns: 80, rows: 24),
+            terminalClients: 0,
+            title: nil,
+            activity: .needsInput,
+            activityText: "Run the tests?"
+        )),
         .detached,
         .refused("The version is too old."),
     ]
@@ -127,6 +141,28 @@ struct WireFrameTests {
         decoder.append([66, UInt8(json.count), 0, 0, 0] + json)
 
         #expect(try decoder.next() == .programExit(ProgramExit(code: 0, signal: 2)))
+    }
+
+    @Test func theSessionOfAKeeperOfBeforeTheSignalsHasNoActivity() throws {
+        var decoder = WireDecoder()
+        let json = "{\"command\":[],\"id\":\"abcdefgh\",\"keeperProcess\":100,\"programProcess\":101,\"size\":{\"cellHeight\":0,\"cellWidth\":0,\"columns\":80,\"rows\":24},\"startedAt\":1800000000000,\"terminalClients\":0,\"workingDirectory\":\"/tmp/project\"}"
+        decoder.append(WireFrame.frame(type: 67, Array(json.utf8)))
+
+        guard case .info(let info) = try decoder.next() else {
+            Issue.record("The message is no session.")
+            return
+        }
+
+        #expect(info.activity == nil)
+        #expect(info.activityText == nil)
+    }
+
+    @Test func aSessionWithoutAnActivityHasNoPartForItInTheJSON() {
+        let frame = WireFrame.encode(.info(Self.info))
+
+        let json = String(decoding: frame.dropFirst(WireFrame.headerLength), as: UTF8.self)
+
+        #expect(!json.contains("activity"))
     }
 
     @Test func theExitCodeFollowsTheShell() {

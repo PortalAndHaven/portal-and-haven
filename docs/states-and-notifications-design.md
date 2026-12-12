@@ -34,8 +34,8 @@ A terminal program can send messages to its terminal that are no text for the sc
 
 | Signal | Who sends it | Meaning for Haven |
 | --- | --- | --- |
-| Progress (`OSC 9;4`) | Claude Code and other tools | State 1, 2 or 3 means working. State 0 means not working |
-| Notification (`OSC 9`, `OSC 777`, `OSC 99`) | Claude Code 6 seconds after a question. The Codex CLI for "approval requested" and "turn complete" | Input required, with the text of the notification |
+| Progress (`OSC 9;4`) | Claude Code and other tools | State 1, 2, 3 or 4 means working. State 0 means not working |
+| Notification (`OSC 9`, `OSC 777`) | Claude Code 6 seconds after a question. The Codex CLI for "approval requested" and "turn complete" | Input required, with the text of the notification |
 | Bell (`BEL`) | Many programs | Input required, with no text |
 
 The rules:
@@ -46,9 +46,21 @@ The rules:
 - A key of the user in the session: input required goes back to done.
 - A session that never sent a signal has no state. It shows as a terminal.
 
-The keeper sends each signal to the daemon over the watcher connection, as it does for the title. The keeper sends no text of the screen.
+The keeper keeps the state that the signals give. It sends that state to the daemon over the watcher connection, as it does for the title. The keeper sends no text of the screen. Only the daemon gets the state: `haven list` does not print the text of a notification.
 
-A tool that sends a notification at the end of its work shows as "input required" and not as "done". That is correct enough for a tool without an adapter: the tool asked for the user.
+A tool that sends a notification at the end of its work shows as "input required" and not as "done". That is correct enough for a tool without an adapter: the tool asked for the user. Tim approved this on 2026-12-12.
+
+The build added these points:
+
+- The terminal library gives the three signals. So the keeper does not look for them in the bytes of the program. The library gives no notification of the kitty protocol (`OSC 99`). It also gives no notification of more than about 2000 bytes. A tool that knows Ghostty uses `OSC 777` or `OSC 9`.
+- A bell less than 1 second after a key of the user does not count. A shell rings the bell when the user types something that it does not accept.
+- A notification counts also while the program works: the program asks for the user with it. A bell during work does not count, because a build can ring it. This changes the third rule above for a notification. It agrees with the decision of Tim about a notification at the end of the work.
+- A key of the user takes "input required" back to the state before it. That is working or done for a tool that showed progress. A session that had no state has no state again. So a terminal in which only a bell rang shows as a terminal again. A paste and a click count as a key. A move of the mouse over a window does not.
+- The end of the progress gives "done" only after "working". It does not answer a question: a session with "input required" keeps that state until an answer of the user or new progress. A shell that removes a progress mark at each prompt gives no state.
+- In a session with the shell of the user, progress counts only from a program that the shell started. The prompt of a shell can send progress marks too. A program that ended directly after its mark could never end it. Such a mark would stay for the life of the session.
+- A tool that leaves sends no signal for that. When the program that showed the progress is gone, the states working and done go away. The session then shows as a terminal again. The keeper looks each second while such a program exists. "Input required" stays until an answer of the user: a short command can ring the bell at the end of long work.
+- In a session that Haven started with a command, such as Claude Code, the program is the tool. Each signal counts there. The session ends when the tool ends. The same applies when the user replaces the shell with a program (`exec`).
+- While an AI tool reports for a session through layer 2, the signals of that session do not count.
 
 ## Layer 2: the report command
 
@@ -260,7 +272,7 @@ Each point gets a test before other work depends on it.
 | Point | When | If it fails |
 | --- | --- | --- |
 | The notifications of iCloud arrive each time and fast. | Step 1, the result comes on 2026-12-15. | Tim chooses between iCloud with its faults and a service such as ntfy. |
-| The keeper gets the three signals from the terminal library. | Step 4. | The keeper looks for the signals in the bytes of the program itself. |
+| The keeper gets the three signals from the terminal library. | Step 4. It passed on 2026-12-12. | The keeper looks for the signals in the bytes of the program itself. |
 | The background program of Haven can write to iCloud. | Step 1. | The Haven app writes the notes. The daemon asks the app. |
 | A subscription in iCloud counts for one device, so the two switches of Portal work for each device. | Step 6. | The notification extension hides a notification that the device does not want. That needs a permission of Apple. |
 | The notification extension can read the number of Havens. | Step 6. | The title always has the name of the Haven. |
@@ -302,14 +314,15 @@ Made on 2026-12-12:
 - Decision 9: Haven itself shows a notification on the Mac for a pairing and for a VPN that is off. Phase 3 builds it, with the row "Show notifications" of the first run.
 - Decision 10: the tap tests stay outside the repository until phase 6.
 - A tool without an adapter can send a notification when it is done. Haven cannot see if the tool is done or has a question. Such a session shows "input required", and the user gets a notification for it.
+- Claude Code can stop with an error of the AI service, such as a rate limit or a login that expired. The session then shows "input required" with the kind of the error, because the user must do something. The user gets a notification for it.
 
-Open:
-
-1. **An error of the AI service.** Claude Code can stop with an error such as a rate limit or a login that expired. Proposal: the session shows "input required" with the kind of the error, because the user must do something.
+No decision is open.
 
 ## Known limits of the build
 
 - A tool whose adapter gives no `--process` and that crashes in a terminal session sends no `ended`. The session then shows as a session of that tool, with its last state, until the next report or the end of the session.
 - Two tools that run side by side in one session, for example in a terminal multiplexer, share one state. The session shows the tool of the last report.
 - A terminal session counts as a session of its tool when the user leaves the tool and ends the shell less than 3 seconds later. The same applies to a tool that crashed about a second before that. Haven then keeps the ended session for search. It is not in the sidebar.
+- The terminal signals are a guess without a setup. Three cases give a state that is not correct. Inside a second shell, for example after `ssh` or `bash`, a program that ends directly after its progress mark leaves "working" until that shell ends. A tool that the user stops with Ctrl+Z keeps its state. A program that leaves a helper process behind keeps its state while the helper runs.
+- After the report `ended` of a tool, the session can show the state of the terminal signals for a moment, until its shell is back.
 - Portal for the Mac still decides with the kind of the program if a session is active. It uses the new state when Portal shows the states (point 5 of the order of the work).

@@ -952,7 +952,11 @@ extension SessionSummary {
         self.init(session.stored, live: session.live, activity: session.activity)
     }
 
+    // What an AI tool reports wins over the terminal signals of the program. A report has more
+    // detail: it comes at once and it has the question of the tool. So while a tool reports, the
+    // signals of the session do not count.
     init(_ stored: StoredSession, live: SessionInfo?, activity: ToolActivity? = nil) {
+        let toolReports = stored.tool != nil || activity != nil
         self.init(
             id: stored.id,
             project: stored.project,
@@ -970,8 +974,8 @@ extension SessionSummary {
             closedAt: stored.closedAt,
             windows: live?.terminalClients,
             tool: stored.tool,
-            activity: activity?.activity,
-            activityText: activity?.text
+            activity: toolReports ? activity?.activity : live?.activity,
+            activityText: toolReports ? activity?.text : live?.activityText
         )
     }
 }

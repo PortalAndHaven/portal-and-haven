@@ -41,7 +41,7 @@ let package = Package(
         .target(name: "HavenWire", dependencies: ["HavenCore", "HavenLink", "HavenNoise"]),
         // The copy of the screen that the keeper uses for a redraw.
         .target(name: "HavenScreen", dependencies: ["GhosttyVt", "HavenCore"]),
-        .target(name: "HavenKeeper", dependencies: ["CHavenSystem", "HavenCore", "HavenWire", "HavenScreen"]),
+        .target(name: "HavenKeeper", dependencies: ["CHavenSystem", "HavenCore", "HavenLink", "HavenWire", "HavenScreen"]),
         // The client does not use the terminal engine. The terminal of the user draws the session.
         .target(name: "HavenClient", dependencies: ["CHavenSystem", "HavenCore", "HavenWire", "HavenLink", "HavenNoise"]),
         // Each program is one line that calls its library. So a target of the Xcode project and a

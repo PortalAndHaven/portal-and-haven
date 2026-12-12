@@ -1,5 +1,6 @@
 import Foundation
 import HavenCore
+import HavenLink
 
 package enum WireProtocol {
     package static let version: UInt16 = 1
@@ -62,6 +63,12 @@ package struct SessionInfo: Codable, Equatable, Sendable {
     package var size: TerminalSize
     package var terminalClients: Int
     package var title: String?
+    // What the terminal signals of the program say that it does now. Nil when the program sent
+    // no such signal, and from a keeper of before the signals. Only a watcher gets it. The text
+    // can be a question of the program. `haven list` must not print that.
+    package var activity: SessionActivity?
+    // The text of the notification of the program. Only with `needsInput`.
+    package var activityText: String?
 
     package init(
         id: SessionID,
@@ -73,7 +80,9 @@ package struct SessionInfo: Codable, Equatable, Sendable {
         startedAt: Date,
         size: TerminalSize,
         terminalClients: Int,
-        title: String?
+        title: String?,
+        activity: SessionActivity? = nil,
+        activityText: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -85,6 +94,8 @@ package struct SessionInfo: Codable, Equatable, Sendable {
         self.size = size
         self.terminalClients = terminalClients
         self.title = title
+        self.activity = activity
+        self.activityText = activityText
     }
 }
 

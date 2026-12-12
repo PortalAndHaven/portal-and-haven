@@ -11,6 +11,16 @@ package struct ScreenPosition: Equatable, Sendable {
     package var row: Int
 }
 
+// A message of the program for its terminal that is no text for the screen. It tells what the
+// program does without a read of the screen.
+package enum TerminalSignal: Equatable, Sendable {
+    // The program shows or removes a progress mark (OSC 9;4).
+    case progress(isShown: Bool)
+    // The program asks its terminal for a notification with this text (OSC 9 and OSC 777).
+    case notification(String)
+    case bell
+}
+
 // The copy of the screen of one session. It reads the same bytes as the clients, so it can write
 // the screen again for a client that connects.
 package final class ScreenCopy {
@@ -18,9 +28,12 @@ package final class ScreenCopy {
     package static let defaultScrollbackBytes = 10_000_000
 
     private static let continuationBytes = 4096
+    // A program can ring the bell without an end. The signals that nobody took yet have a limit.
+    private static let mostPendingSignals = 64
 
     private let terminal: GhosttyTerminal
     private var pendingReplies: [UInt8] = []
+    private var pendingSignals: [TerminalSignal] = []
 
     package private(set) var columns: UInt16
     package private(set) var rows: UInt16
@@ -52,6 +65,9 @@ package final class ScreenCopy {
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_XTVERSION, unsafeBitCast(Self.reportVersion, to: UnsafeRawPointer.self))
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_DEVICE_ATTRIBUTES, unsafeBitCast(Self.reportDeviceAttributes, to: UnsafeRawPointer.self))
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SIZE, unsafeBitCast(Self.reportSize, to: UnsafeRawPointer.self))
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_BELL, unsafeBitCast(Self.collectBell, to: UnsafeRawPointer.self))
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION, unsafeBitCast(Self.collectNotification, to: UnsafeRawPointer.self))
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_PROGRESS_REPORT, unsafeBitCast(Self.collectProgress, to: UnsafeRawPointer.self))
 
         markDefaultCursorShape()
     }
@@ -77,6 +93,25 @@ package final class ScreenCopy {
     package func takeReplies() -> [UInt8] {
         defer { pendingReplies.removeAll(keepingCapacity: true) }
         return pendingReplies
+    }
+
+    // The signals of the program since the last call, in the order of their arrival.
+    package func takeSignals() -> [TerminalSignal] {
+        defer { pendingSignals.removeAll(keepingCapacity: true) }
+        return pendingSignals
+    }
+
+    // The newest signals stay, because the last one tells what the program does now.
+    private func collect(_ signal: TerminalSignal) {
+        // A second bell says nothing new. Without this, many bells push out the progress signal
+        // that tells if they count.
+        if signal == .bell, pendingSignals.last == .bell {
+            return
+        }
+        if pendingSignals.count >= Self.mostPendingSignals {
+            pendingSignals.removeFirst()
+        }
+        pendingSignals.append(signal)
     }
 
     package func resize(columns: UInt16, rows: UInt16, cellWidth: UInt16, cellHeight: UInt16) {
@@ -434,6 +469,42 @@ package final class ScreenCopy {
         }
         let screen = Unmanaged<ScreenCopy>.fromOpaque(userdata).takeUnretainedValue()
         screen.pendingReplies.append(contentsOf: UnsafeBufferPointer(start: data, count: length))
+    }
+
+    private static let collectBell: @convention(c) (GhosttyTerminal?, UnsafeMutableRawPointer?) -> Void = { _, userdata in
+        guard let userdata else {
+            return
+        }
+        Unmanaged<ScreenCopy>.fromOpaque(userdata).takeUnretainedValue().collect(.bell)
+    }
+
+    // The text is the body of the notification. A notification without a body has only a title.
+    private static let collectNotification: @convention(c) (GhosttyTerminal?, UnsafeMutableRawPointer?, UnsafePointer<GhosttyTerminalDesktopNotification>?) -> Void = { _, userdata, notification in
+        guard let userdata, let notification else {
+            return
+        }
+        let body = text(notification.pointee.body)
+        let screen = Unmanaged<ScreenCopy>.fromOpaque(userdata).takeUnretainedValue()
+        screen.collect(.notification(body.isEmpty ? text(notification.pointee.title) : body))
+    }
+
+    // A program shows its progress in more than one way: with a number, without one, as an error
+    // or as paused. Each one means that the program has work that is not done.
+    private static let collectProgress: @convention(c) (GhosttyTerminal?, UnsafeMutableRawPointer?, UnsafePointer<GhosttyTerminalProgressReport>?) -> Void = { _, userdata, report in
+        guard let userdata, let report else {
+            return
+        }
+        let screen = Unmanaged<ScreenCopy>.fromOpaque(userdata).takeUnretainedValue()
+        screen.collect(.progress(isShown: report.pointee.state != GHOSTTY_TERMINAL_PROGRESS_STATE_REMOVE))
+    }
+
+    // The library owns the bytes only during the callback. It gives no notification of more than
+    // about 2000 bytes. So the text needs no limit here.
+    private static func text(_ string: GhosttyString) -> String {
+        guard let pointer = string.ptr, string.len > 0 else {
+            return ""
+        }
+        return String(decoding: UnsafeBufferPointer(start: pointer, count: string.len), as: UTF8.self)
     }
 
     // The library reads the string before the next call, so the bytes must stay alive until then.

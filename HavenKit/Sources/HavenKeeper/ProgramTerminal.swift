@@ -107,6 +107,16 @@ final class ProgramTerminal {
         _ = haven_set_window_size(master, size.columns, size.rows, size.widthInPixels, size.heightInPixels)
     }
 
+    // The process group that reads the keyboard of the terminal now: the program itself, or a
+    // program that its shell started. Nil when the terminal is closed or does not tell it.
+    var foregroundGroup: Int32? {
+        guard isOpen else {
+            return nil
+        }
+        let group = tcgetpgrp(master)
+        return group > 0 ? group : nil
+    }
+
     // The program is the leader of its own process group, so the signal goes to the whole group.
     func signal(_ number: Int32) {
         _ = killpg(processID, number)
