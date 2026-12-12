@@ -17,7 +17,7 @@ struct HavenCommand: ParsableCommand {
         CommandConfiguration(
             commandName: "haven",
             abstract: "Keeps terminal sessions alive. You can leave a session and come back to it.",
-            subcommands: [StartCommand.self, AttachCommand.self, ListCommand.self, DetachCommand.self, EndCommand.self]
+            subcommands: [StartCommand.self, AttachCommand.self, ListCommand.self, DetachCommand.self, EndCommand.self, ReportCommand.self]
         )
     }
 }

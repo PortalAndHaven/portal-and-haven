@@ -51,7 +51,8 @@ struct KeeperCommand: ParsableCommand {
             workingDirectory: directory,
             size: TerminalSize(columns: columns, rows: rows, cellWidth: cellWidth, cellHeight: cellHeight),
             environment: environment,
-            statusDescriptor: environment[HavenVariable.statusDescriptor].flatMap { Int32($0) }
+            statusDescriptor: environment[HavenVariable.statusDescriptor].flatMap { Int32($0) },
+            toolPath: KeeperOptions.tool(nextTo: Bundle.main.executableURL)
         )
 
         // The keeper must not keep the folder of the user busy. The program gets its own folder.

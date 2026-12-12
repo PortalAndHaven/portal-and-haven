@@ -61,6 +61,21 @@ struct KeeperWatcherTests {
         #expect(session.waitUntilGone())
     }
 
+    @Test func theExitAfterARequestTellsHowLongTheProgramTook() throws {
+        let session = try TestSession()
+        defer { session.end() }
+        let watcher = try TestWatcher(session)
+
+        try session.control().send(.endProgram)
+
+        #expect(watcher.wait { watcher.connectionClosed })
+        let exit = try #require(watcher.programExit)
+        let seconds = try #require(exit.secondsSinceRequest)
+        #expect(exit.requested == true)
+        #expect(seconds >= 0)
+        #expect(seconds < 4)
+    }
+
     @Test func aWatcherGetsNoOutput() throws {
         let session = try TestSession()
         defer { session.end() }

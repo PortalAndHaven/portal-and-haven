@@ -260,9 +260,10 @@ package final class Keeper {
 
         let terminatingSignal = status & 0x7F
         let requested = endRequestedAt != nil
+        let sinceRequest = endRequestedAt.map { (clock.now - $0) / .seconds(1) }
         programExit = terminatingSignal == 0
-            ? ProgramExit(code: (status >> 8) & 0xFF, signal: nil, requested: requested)
-            : ProgramExit(code: nil, signal: terminatingSignal, requested: requested)
+            ? ProgramExit(code: (status >> 8) & 0xFF, signal: nil, requested: requested, secondsSinceRequest: sinceRequest)
+            : ProgramExit(code: nil, signal: terminatingSignal, requested: requested, secondsSinceRequest: sinceRequest)
     }
 
     private func requestEnd() {

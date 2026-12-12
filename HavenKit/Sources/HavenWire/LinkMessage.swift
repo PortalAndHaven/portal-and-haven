@@ -5,6 +5,9 @@ import HavenLink
 // The messages between a client and the daemon. Portal, the Haven app and the haven tool use them,
 // so they are public. They use the frame of the keeper messages, with JSON as the content.
 //
+// A new message type and a new optional part of a message do not change the version. A client and
+// a daemon of different versions refuse each other. Portal on a device then needs a new build.
+//
 // A client opens one control connection that starts with `hello`. For each session that it shows,
 // it opens one more connection that starts with `open session`. After `session opened`, the daemon
 // passes each byte on to the keeper of the session and back. Then the keeper messages apply.
@@ -35,6 +38,7 @@ public enum LinkMessage: Equatable, Sendable {
     case removeDevice(RemoveDevice)
     case checkNetworks(CheckNetworks)
     case changeLocalPortal(ChangeLocalPortal)
+    case report(SessionReport)
 
     // From the daemon.
     case welcome(LinkWelcome)
@@ -92,6 +96,7 @@ enum LinkType: UInt8 {
     case removeDevice = 150
     case checkNetworks = 151
     case changeLocalPortal = 152
+    case report = 153
 
     case welcome = 192
     case refused = 193
@@ -144,6 +149,7 @@ public enum LinkFrame {
         case .removeDevice(let request): frame(.removeDevice, request)
         case .checkNetworks(let request): frame(.checkNetworks, request)
         case .changeLocalPortal(let request): frame(.changeLocalPortal, request)
+        case .report(let report): frame(.report, report)
         case .welcome(let welcome): frame(.welcome, welcome)
         case .refused(let refusal): frame(.refused, refusal)
         case .state(let state): frame(.state, state)
@@ -199,6 +205,7 @@ public enum LinkFrame {
         case .removeDevice: return .removeDevice(try WireFrame.value(type, payload))
         case .checkNetworks: return .checkNetworks(try WireFrame.value(type, payload))
         case .changeLocalPortal: return .changeLocalPortal(try WireFrame.value(type, payload))
+        case .report: return .report(try WireFrame.value(type, payload))
         case .welcome: return .welcome(try WireFrame.value(type, payload))
         case .refused: return .refused(try WireFrame.value(type, payload))
         case .state: return .state(try WireFrame.value(type, payload))

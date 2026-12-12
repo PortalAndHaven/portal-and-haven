@@ -104,11 +104,16 @@ package struct ProgramExit: Codable, Equatable, Sendable {
     // True when the program ended after a request to end it, from Haven or from `haven end`. False
     // when the program ended by itself. A keeper of an older version does not send it.
     package var requested: Bool?
+    // The time between the request and the end of the program, in seconds. The daemon learns
+    // from it if an AI tool left the session before the request or because of it. Nil without a
+    // request, and from a keeper of an older version.
+    package var secondsSinceRequest: Double?
 
-    package init(code: Int32?, signal: Int32?, requested: Bool? = nil) {
+    package init(code: Int32?, signal: Int32?, requested: Bool? = nil, secondsSinceRequest: Double? = nil) {
         self.code = code
         self.signal = signal
         self.requested = requested
+        self.secondsSinceRequest = secondsSinceRequest
     }
 
     // The exit code that a shell gives for the same end of a program.

@@ -146,6 +146,15 @@ public enum SessionProgram: String, Codable, Sendable {
     case other
 }
 
+// What the AI tool in a session does now, as the tool itself reports it.
+public enum SessionActivity: String, Codable, Sendable {
+    case working
+    // The tool waits for the user: it has a question, or it needs a permission for an action.
+    case needsInput = "needs_input"
+    // The tool ended its answer and waits for the next prompt.
+    case done
+}
+
 // One session as a client sees it: what Haven stores and what the keeper reports now.
 public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
     public var id: SessionID
@@ -172,6 +181,15 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
     // The number of windows that show the session. Nil for an ended session, and while Haven has
     // no connection to the session.
     public var windows: Int?
+    // The id of the AI tool that reports in the session, such as claude-code. For an ended session
+    // it is the tool that ran at the end. Nil when no tool reports, and from a Haven of before
+    // this field.
+    public var tool: String?
+    // Nil when no tool reported what it does, for example before the first prompt.
+    public var activity: SessionActivity?
+    // What the tool waits for: its question, or the description of the action that it wants to
+    // do. Only with `needsInput`.
+    public var activityText: String?
 
     public init(
         id: SessionID,
@@ -188,7 +206,10 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         exitSignal: Int32? = nil,
         endedOnRequest: Bool? = nil,
         closedAt: Date? = nil,
-        windows: Int?
+        windows: Int?,
+        tool: String? = nil,
+        activity: SessionActivity? = nil,
+        activityText: String? = nil
     ) {
         self.id = id
         self.project = project
@@ -205,10 +226,19 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         self.endedOnRequest = endedOnRequest
         self.closedAt = closedAt
         self.windows = windows
+        self.tool = tool
+        self.activity = activity
+        self.activityText = activityText
     }
 
     public var isEnded: Bool {
         endedAt != nil
+    }
+
+    // A session that Haven started as Claude Code, or a session in which an AI tool reports. Haven
+    // keeps such a session after its end, because its conversation can continue.
+    public var isOfAnAITool: Bool {
+        program == .claudeCode || tool != nil
     }
 
     // Haven and the haven tool end a program with one of these signals. Such an end is no error.
@@ -249,13 +279,13 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         isEnded && exitCode == nil && exitSignal == nil
     }
 
-    // A session that crashed, or a session of Claude Code that Haven lost. It stays in the sidebar
+    // A session that crashed, or a session of an AI tool that Haven lost. It stays in the sidebar
     // until the user closes it. A terminal that Haven lost has nothing to continue.
     public var needsClose: Bool {
         guard isEnded, closedAt == nil else {
             return false
         }
-        return endedWithError || (wasLost && program == .claudeCode)
+        return endedWithError || (wasLost && isOfAnAITool)
     }
 
     public var isInSidebar: Bool {

@@ -10,8 +10,18 @@ extension Date {
     }
 }
 
+// The conversation of an AI tool in a session. Haven keeps its id and the place of its file, and
+// never its text.
+struct StoredConversation: Codable, Equatable, Sendable {
+    // The id of the tool of the conversation. Nil when the tool did not give its id.
+    var tool: String?
+    var id: String
+    var file: String?
+}
+
 // What the daemon keeps of one session. The size, the number of windows and the memory use are
-// not here, because the keeper and macOS give them while the session runs.
+// not here, because the keeper and macOS give them while the session runs. What the AI tool of
+// the session does now is not here either: the text of its question must be in no file.
 struct StoredSession: Codable, Equatable, Sendable {
     static let mostEarlierNames = 20
 
@@ -25,6 +35,14 @@ struct StoredSession: Codable, Equatable, Sendable {
     var exit: ProgramExit?
     // When the user closed a session that crashed or that Haven lost.
     var closedAt: Date?
+    // The id of the AI tool that reports in the session, such as claude-code. Nil while no tool
+    // runs in the session. For an ended session it is the tool that ran at the end.
+    var tool: String?
+    // The process of that tool, when the tool gave it and it is a process of the session.
+    var toolProcess: Int32?
+    // The last conversation of an AI tool in the session. It stays when the tool leaves, because
+    // a session of Claude Code ends after Claude Code left it.
+    var conversation: StoredConversation?
 
     // The title that the program set for its terminal.
     private(set) var title: String?

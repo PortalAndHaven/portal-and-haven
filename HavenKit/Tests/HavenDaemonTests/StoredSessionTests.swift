@@ -83,4 +83,15 @@ struct StoredSessionTests {
         #expect(session.earlierNames.first == "name 10")
         #expect(session.earlierNames.last == "name 29")
     }
+
+    @Test func aSessionOfAFileOfBeforeTheReportsHasNoToolAndNoConversation() throws {
+        let line = "{\"command\":[\"claude\"],\"earlierNames\":[],\"folder\":\"/Users/someone\",\"id\":\"abcdefgh\",\"program\":\"claude_code\",\"programCanChangeTheName\":true,\"project\":\"\(UUID().uuidString)\",\"startedAt\":\"2026-12-01T10:00:00Z\"}"
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        let session = try decoder.decode(StoredSession.self, from: Data(line.utf8))
+
+        #expect(session.tool == nil)
+        #expect(session.conversation == nil)
+    }
 }

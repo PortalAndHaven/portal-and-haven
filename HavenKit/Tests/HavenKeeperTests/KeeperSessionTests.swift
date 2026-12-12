@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import HavenTestSupport
 import Testing
 @testable import HavenClient
 @testable import HavenCore
@@ -239,6 +240,17 @@ struct KeeperSessionTests {
         try terminal.type("echo id=$HAVEN_SESSION=\r")
 
         #expect(terminal.waitForText("id=\(session.id.rawValue)="))
+    }
+
+    @Test func theProgramKnowsTheHavenToolOfItsSession() throws {
+        let session = try TestSession(environment: [HavenVariable.tool: "/the/tool/of/a/different/haven"])
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+        let tool = URL(filePath: TestProducts.haven).resolvingSymlinksInPath().path(percentEncoded: false)
+
+        try terminal.type("[ \"$HAVEN_TOOL\" = '\(tool)' ] && echo same-$((40 + 2))\r")
+
+        #expect(terminal.waitForText("same-42"))
     }
 
     @Test func theListShowsTheSessionWithItsName() throws {

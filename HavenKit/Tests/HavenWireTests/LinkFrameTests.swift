@@ -95,7 +95,28 @@ struct LinkFrameTests {
         .localPortalChanged(LocalPortal(isConnected: true)),
         .localPortalChanged(LocalPortal(isBlocked: true)),
         .state(LinkState(projects: [project], sessions: [], localPortal: LocalPortal(isConnected: true))),
+        .report(SessionReport(request: 25, session: id, state: .started, tool: "claude-code", conversation: "conversation-1", conversationFile: "/Users/someone/conversation-1.jsonl", at: Date(timeIntervalSince1970: 1_800_000_000.25))),
+        .report(SessionReport(request: 26, session: id, state: .needsInput, text: "Run the tests?", at: Date(timeIntervalSince1970: 1_800_000_001))),
+        .sessionChanged(sessionOfATool),
     ]
+
+    private static let sessionOfATool = SessionSummary(
+        id: id,
+        project: project.id,
+        program: .terminal,
+        command: [],
+        folder: "/Users/someone/shop",
+        name: nil,
+        earlierNames: [],
+        programCanChangeTheName: true,
+        startedAt: Date(timeIntervalSince1970: 1_800_000_000),
+        endedAt: nil,
+        exitCode: nil,
+        windows: 1,
+        tool: "claude-code",
+        activity: .needsInput,
+        activityText: "Run the tests?"
+    )
 
     private static let networks = [
         HavenNetwork(kind: .homeNetwork, address: NetworkAddress("192.168.1.20")!, interface: "en0", isListening: true),
@@ -172,6 +193,67 @@ struct LinkFrameTests {
         #expect(throws: WireError.badPayload(130)) {
             _ = try decoder.next()
         }
+    }
+
+    @Test func aSessionOfAHavenOfBeforeTheReportsHasNoToolAndNoActivity() throws {
+        let json = "{\"command\":[],\"earlierNames\":[],\"folder\":\"/Users/someone/shop\",\"id\":\"abcdefgh\",\"program\":\"terminal\",\"programCanChangeTheName\":true,\"project\":\"\(Self.project.id.uuidString)\",\"startedAt\":1800000000000,\"windows\":1}"
+        var decoder = LinkDecoder()
+        decoder.append(WireFrame.frame(type: 196, Array(json.utf8)))
+
+        guard case .sessionChanged(let session) = try decoder.next() else {
+            Issue.record("The message is no session.")
+            return
+        }
+
+        #expect(session.tool == nil)
+        #expect(session.activity == nil)
+        #expect(session.activityText == nil)
+    }
+
+    @Test func aSessionWithoutAToolHasNoPartForItInTheJSON() {
+        let frame = LinkFrame.encode(.sessionChanged(Self.session))
+
+        let json = String(decoding: frame.dropFirst(WireFrame.headerLength), as: UTF8.self)
+
+        #expect(!json.contains("tool"))
+        #expect(!json.contains("activity"))
+    }
+
+    @Test func theNamesOfAReportInTheJSONAreStable() {
+        let frame = LinkFrame.encode(.report(SessionReport(request: 26, session: Self.id, state: .needsInput, tool: "claude-code", process: 4321, text: "Run the tests?", at: Date(timeIntervalSince1970: 1_800_000_001))))
+
+        let json = String(decoding: frame.dropFirst(WireFrame.headerLength), as: UTF8.self)
+
+        #expect(frame.first == 153)
+        #expect(json == "{\"at\":1800000001000,\"process\":4321,\"request\":26,\"session\":\"abcdefgh\",\"state\":\"needs_input\",\"text\":\"Run the tests?\",\"tool\":\"claude-code\"}")
+    }
+
+    @Test func theTextForACardIsOneLineWithoutControlCharacters() {
+        #expect(SessionReport.cardText("  Run\n the\ttests?  ") == "Run the tests?")
+        #expect(SessionReport.cardText("Red \u{1B}[31mtext\u{07}") == "Red [31mtext")
+        #expect(SessionReport.cardText(String(repeating: "é", count: 250))?.count == 200)
+        #expect(SessionReport.cardText(" \n ") == nil)
+        #expect(SessionReport.cardText(nil) == nil)
+    }
+
+    @Test func theTextForACardKeepsItsDirection() {
+        #expect(SessionReport.cardText("Delete \u{202E}txt.stnuocca\u{202C}?") == "Delete txt.stnuocca?")
+        #expect(SessionReport.cardText("One \u{2066}two\u{2069}") == "One two")
+        #expect(SessionReport.cardText("Delete \u{200F}txt.stnuocca\u{200E}\u{061C}?") == "Delete txt.stnuocca?")
+    }
+
+    @Test func aCharacterWithManyMarksDoesNotMakeTheTextForACardLong() {
+        let marks = String(repeating: "\u{0301}", count: 5000)
+
+        #expect(SessionReport.cardText("Run it? e\(marks)") == "Run it?")
+        #expect(SessionReport.cardText("e\(marks)") == nil)
+    }
+
+    @Test func anExitOfAKeeperOfBeforeTheTimeOfTheRequestHasNoSuchTime() throws {
+        var decoder = WireDecoder()
+        decoder.append(WireFrame.frame(type: 66, Array("{\"code\":0,\"requested\":true}".utf8)))
+
+        #expect(try decoder.next() == .programExit(ProgramExit(code: 0, signal: nil, requested: true, secondsSinceRequest: nil)))
     }
 
     @Test func theNamesInTheJSONAreStable() throws {

@@ -14,6 +14,8 @@ package struct KeeperOptions: Sendable {
     package var scrollbackBytes: Int
     // The launcher reads one line from this descriptor: "ready" or the reason of a failed start.
     package var statusDescriptor: Int32?
+    // The haven tool of the Haven of this keeper. Nil when the keeper finds no such tool.
+    package var toolPath: String?
 
     package init(
         id: SessionID,
@@ -23,7 +25,8 @@ package struct KeeperOptions: Sendable {
         size: TerminalSize,
         environment: [String: String],
         scrollbackBytes: Int = ScreenCopy.defaultScrollbackBytes,
-        statusDescriptor: Int32? = nil
+        statusDescriptor: Int32? = nil,
+        toolPath: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -33,15 +36,37 @@ package struct KeeperOptions: Sendable {
         self.environment = environment
         self.scrollbackBytes = scrollbackBytes
         self.statusDescriptor = statusDescriptor
+        self.toolPath = toolPath
     }
 
     // The program gets the environment of the terminal that started the session. So it sees the
     // same terminal as in a direct start. HAVEN_SESSION tells a tool that it runs inside a session.
+    // HAVEN_TOOL never keeps the value of that terminal, which can be the tool of a different Haven.
     var programEnvironment: [String: String] {
         var result = environment
         result[HavenVariable.statusDescriptor] = nil
         result[HavenVariable.session] = id.rawValue
+        result[HavenVariable.tool] = toolPath
         return result
+    }
+
+    // The haven tool is in the folder of the keeper, in the app and in a build folder.
+    package static func tool(nextTo keeper: URL?) -> String? {
+        guard let keeper else {
+            return nil
+        }
+
+        let path = keeper
+            .resolvingSymlinksInPath()
+            .deletingLastPathComponent()
+            .appending(path: "haven", directoryHint: .notDirectory)
+            .path(percentEncoded: false)
+        // A folder with the name of the tool also passes the check of `access`.
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), !isFolder.boolValue else {
+            return nil
+        }
+        return access(path, X_OK) == 0 ? path : nil
     }
 
     // The answer to "which terminal are you?" when no client is connected: the terminal that started the session.

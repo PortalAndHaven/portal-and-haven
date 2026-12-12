@@ -11,6 +11,7 @@ enum EngineError: Error, Equatable, CustomStringConvertible {
     case emptySessionName
     case noConnection
     case sessionRuns
+    case reportTooLong
 
     var description: String {
         switch self {
@@ -18,6 +19,7 @@ enum EngineError: Error, Equatable, CustomStringConvertible {
         case .emptySessionName: "A session needs a name."
         case .noConnection: "Haven isn't connected to this session right now."
         case .sessionRuns: "This session is still running. End it first."
+        case .reportTooLong: "The tool id, the conversation id or the conversation file in this report is too long."
         }
     }
 }
@@ -36,10 +38,34 @@ final class HavenEngine {
     private static let keeperWait: Int32 = 1000
     private static let waitAfterNoAnswer: TimeInterval = 30
     private static let deadSocketAge: TimeInterval = 10
+    // A keeper of an older version does not tell how long before the end of the program the end
+    // was requested. It stops a program that does not stop by itself after 3 seconds.
+    private static let longestEndOnRequest: TimeInterval = 4
+    // A tool reports `ended` and stops a moment later. A session that ends in this time ends
+    // together with its tool.
+    private static let toolLeavesWithTheSession: TimeInterval = 3
+
+    // In bytes, because the values go into the state file.
+    private enum ReportLimits {
+        static let tool = 64
+        static let conversation = 256
+        // The longest path of macOS.
+        static let conversationFile = 1024
+    }
 
     private struct Watcher {
         let connection: KeeperConnection
         var info: SessionInfo
+    }
+
+    // What the reports of the AI tool of one session gave. It is only in memory.
+    private struct Reported {
+        // The time of the event of the last report that counted.
+        var lastEvent: Date
+        var activity: ToolActivity?
+        // The tool that left the session and the time when it left. It stays until a tool
+        // reports in the session again.
+        var toolThatLeft: (id: String, at: Date)?
     }
 
     private enum Keeper {
@@ -58,6 +84,7 @@ final class HavenEngine {
     private let terminfoFolder: String?
 
     private var watchers: [SessionID: Watcher] = [:]
+    private var reported: [SessionID: Reported] = [:]
     // The connections to the keepers of the sessions of a removed project. A keeper can drop a
     // message when the connection closes directly after it. So each connection stays open until
     // the keeper closes it.
@@ -81,7 +108,7 @@ final class HavenEngine {
     var state: HavenState { store.state }
 
     func sessions() -> [EngineSession] {
-        store.state.sessions.map { EngineSession(stored: $0, live: watchers[$0.id]?.info) }
+        store.state.sessions.map { EngineSession(stored: $0, live: watchers[$0.id]?.info, activity: reported[$0.id]?.activity) }
     }
 
     func session(_ id: SessionID) -> EngineSession? {
@@ -236,11 +263,30 @@ final class HavenEngine {
 
     private func end(_ id: SessionID, exit: ProgramExit?, now: Date) throws {
         watchers[id] = nil
-        guard let ended = try store.endSession(id, at: now, exit: exit) else {
+        let toolAtTheEnd = Self.toolAtTheEnd(reported[id]?.toolThatLeft, exit: exit, now: now)
+        let ended = try store.endSession(id, at: now, exit: exit, toolAtTheEnd: toolAtTheEnd)
+        // After an error of the store the session is still there. It then keeps what its tool
+        // reported for the next try.
+        reported[id] = nil
+        guard let ended else {
             changed(.sessionsRemoved([id]))
             return
         }
         changed(.sessionEnded(ended))
+    }
+
+    // A session can end because its tool left: the tool is the program of the session. A tool
+    // can also leave because Haven ends the session. In the two cases the tool leaves a moment
+    // before the end starts, or after it. Such a tool is the tool of the session at its end. A
+    // tool that left earlier is not.
+    private static func toolAtTheEnd(_ left: (id: String, at: Date)?, exit: ProgramExit?, now: Date) -> String? {
+        guard let left else {
+            return nil
+        }
+        // An end on request starts with the request. Each other end starts when the program stops.
+        let sinceTheStartOfTheEnd = exit?.requested == true ? exit?.secondsSinceRequest ?? longestEndOnRequest : 0
+        let earliest = now.addingTimeInterval(-sinceTheStartOfTheEnd - toolLeavesWithTheSession)
+        return left.at >= earliest ? left.id : nil
     }
 
     // MARK: - Sessions
@@ -303,6 +349,148 @@ final class HavenEngine {
     func letTheProgramChangeTheName(of id: SessionID, _ allowed: Bool) throws {
         try store.update { try $0.changeSession(id) { $0.letTheProgramChangeTheName(allowed) } }
         changed(.sessionChanged(id))
+    }
+
+    // MARK: - Reports of an AI tool
+
+    // What the command `haven report` sends for an extension of an AI tool. Two reports can
+    // arrive in the wrong order. So a report that is older than the last one changes nothing.
+    func report(_ report: SessionReport, table: () -> ProcessTable = { .current() }, now: Date = .now) throws {
+        let id = report.session
+        guard let stored = store.state.sessions.first(where: { $0.id == id }) else {
+            throw StateError.sessionNotFound
+        }
+        // A clock that is ahead must not make each later report an old report.
+        let event = min(report.at, now)
+        if let last = reported[id]?.lastEvent, event < last {
+            return
+        }
+
+        let tool = try Self.value(report.tool, limit: ReportLimits.tool)
+        let conversation = try Self.value(report.conversation, limit: ReportLimits.conversation)
+        let conversationFile = try Self.value(report.conversationFile, limit: ReportLimits.conversationFile)
+
+        var session = stored
+        if let process = report.process, process != stored.toolProcess {
+            let table = table()
+            let processes = programProcesses(of: id, in: table)
+            // A session shows one tool. A second tool can run in it, for example a tool that the
+            // first tool started. Its `ended` must not take away the first tool, which still runs.
+            // Without the processes of the session, nothing tells that the first tool is gone.
+            if let first = stored.toolProcess, processes.isEmpty || processes.contains(first) {
+                return
+            }
+            // A report can arrive after its tool crashed. Such a report must not give the session
+            // a tool that nothing takes away again.
+            if report.state != .ended, !processes.isEmpty, !table.contains(process) {
+                return
+            }
+            // A process that runs outside the session says nothing about the tool. A tool in a
+            // terminal multiplexer has such a process.
+            session.toolProcess = processes.contains(process) ? process : nil
+        }
+        var activity = reported[id]?.activity
+        var toolThatLeft = reported[id]?.toolThatLeft
+
+        session.tool = tool ?? session.tool
+        if let conversation {
+            // A later report of the same conversation can leave out the file.
+            let knownFile = conversation == stored.conversation?.id ? stored.conversation?.file : nil
+            session.conversation = StoredConversation(tool: session.tool, id: conversation, file: conversationFile ?? knownFile)
+        }
+
+        switch report.state {
+        case .started:
+            // A tool reports `started` again for the same conversation, for example after it made
+            // the conversation shorter. It then still does what it did. A new conversation waits
+            // for its first prompt.
+            if conversation == nil || conversation != stored.conversation?.id {
+                activity = nil
+            }
+            if conversation == nil {
+                session.conversation = nil
+            }
+        case .working:
+            activity = ToolActivity(activity: .working)
+        case .needsInput:
+            activity = ToolActivity(activity: .needsInput, text: SessionReport.cardText(report.text))
+        case .done:
+            activity = ToolActivity(activity: .done)
+        case .ended:
+            // The session can have lost its tool already, for example because the process of the
+            // tool is gone. The tool that left then stays known.
+            toolThatLeft = session.tool.map { ($0, event) } ?? toolThatLeft
+            session.tool = nil
+            session.toolProcess = nil
+            activity = nil
+        }
+        if session.tool != nil {
+            toolThatLeft = nil
+        }
+
+        if session != stored {
+            try store.update { try $0.changeSession(id) { $0 = session } }
+        }
+        let clientsSeeAChange = session.tool != stored.tool || activity != reported[id]?.activity
+        reported[id] = Reported(lastEvent: event, activity: activity, toolThatLeft: toolThatLeft)
+        if clientsSeeAChange {
+            changed(.sessionChanged(id))
+        }
+    }
+
+    // An AI tool that crashes cannot report `ended`. A report can also get lost. So a session
+    // loses its tool when the process of that tool is gone. The loop of the daemon calls this
+    // each second.
+    func removeToolsThatAreGone(table: () -> ProcessTable = { .current() }, now: Date = .now) throws {
+        let sessions = store.state.sessions.filter { $0.toolProcess != nil && watchers[$0.id] != nil }
+        guard !sessions.isEmpty else {
+            return
+        }
+
+        let table = table()
+        for session in sessions {
+            guard let process = session.toolProcess, let program = watchers[session.id]?.info.programProcess else {
+                continue
+            }
+            // Without the program of the session, the list of macOS says nothing about its tool.
+            guard table.contains(program), !table.family(of: program).contains(process) else {
+                continue
+            }
+
+            try store.update { state in
+                try state.changeSession(session.id) { stored in
+                    stored.tool = nil
+                    stored.toolProcess = nil
+                }
+            }
+            reported[session.id] = Reported(
+                lastEvent: reported[session.id]?.lastEvent ?? .distantPast,
+                activity: nil,
+                toolThatLeft: session.tool.map { ($0, now) }
+            )
+            changed(.sessionChanged(session.id))
+        }
+    }
+
+    // The program of a session and each process that descends from it. Empty when the daemon has
+    // no connection to the keeper of the session.
+    private func programProcesses(of id: SessionID, in table: ProcessTable) -> [pid_t] {
+        guard let program = watchers[id]?.info.programProcess else {
+            return []
+        }
+        return table.family(of: program)
+    }
+
+    // Nil for no value. A part of an id is a wrong id. So a value that is too long is refused
+    // and not cut.
+    private static func value(_ text: String?, limit: Int) throws -> String? {
+        guard let text, !text.isEmpty else {
+            return nil
+        }
+        guard text.utf8.count <= limit else {
+            throw EngineError.reportTooLong
+        }
+        return text
     }
 
     func removeOldEndedSessions(now: Date = .now) throws {
@@ -418,6 +606,7 @@ final class HavenEngine {
         }
         for session in running {
             ending.insert(session)
+            reported[session] = nil
             askToEnd(session)
         }
         let ended = try store.removeEndedSessions { $0.project == id }.map(\.id)

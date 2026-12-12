@@ -3,6 +3,10 @@ package enum HavenVariable {
     package static let home = "HAVEN_HOME"
     // The id of the session that a program runs in. The keeper sets it for the program.
     package static let session = "HAVEN_SESSION"
+    // The full path of the haven tool of the Haven that runs the session. The keeper sets it for
+    // the program. An extension of an AI tool calls it. Its report then goes to the Haven of the
+    // session and not to a different Haven on the Mac.
+    package static let tool = "HAVEN_TOOL"
     // The path of haven-keeper, when it is not next to haven.
     package static let keeper = "HAVEN_KEEPER"
     // One address and port on which the daemon listens for devices, for example 127.0.0.1:0. The

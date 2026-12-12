@@ -1,12 +1,23 @@
 import Foundation
 import HavenCore
+import HavenLink
 import HavenWire
 
-// One session as a client of the daemon sees it: what the store keeps and what the keeper reports.
+// What the AI tool of a session reported last.
+struct ToolActivity: Equatable, Sendable {
+    var activity: SessionActivity
+    // What the tool waits for. Only with `needsInput`.
+    var text: String?
+}
+
+// One session as a client of the daemon sees it: what the store keeps, what the keeper reports
+// and what the AI tool of the session reports.
 struct EngineSession: Equatable, Sendable {
     var stored: StoredSession
     // Nil when the daemon has no connection to the keeper of the session.
     var live: SessionInfo?
+    // Nil when no tool reported what it does.
+    var activity: ToolActivity?
 }
 
 // What the engine reports after each change. The part of the daemon that serves the clients

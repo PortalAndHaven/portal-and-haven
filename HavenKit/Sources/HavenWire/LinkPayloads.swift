@@ -389,6 +389,95 @@ public struct OpenSession: Codable, Equatable, Sendable {
     }
 }
 
+// MARK: - Reports of an AI tool
+
+// What an AI tool tells Haven about itself in a session.
+public enum ReportedState: String, Codable, Sendable, CaseIterable {
+    // The tool started in the session, or it has a new conversation.
+    case started
+    case working
+    // The tool waits for the user.
+    case needsInput = "needs_input"
+    // The tool ended its answer, or the user stopped it.
+    case done
+    // The tool left the session.
+    case ended
+}
+
+// The command `haven report` sends this for an extension of an AI tool. Only a program on the Mac
+// with Haven can send it. Haven ignores a report that is older than the last report of the session.
+public struct SessionReport: Codable, Equatable, Sendable {
+    // A card of Portal shows the text. Haven cuts a longer text.
+    public static let longestText = 200
+    // One character can have many marks. This is four bytes for each character of the text.
+    private static let mostBytesOfText = 4 * longestText
+
+    public var request: Int
+    public var session: SessionID
+    public var state: ReportedState
+    // The id of the tool, such as claude-code. Without it, the session keeps the tool that it has.
+    public var tool: String?
+    // The process id of the tool. With it, Haven sees that the tool is gone when the tool could
+    // not report that. Haven also ignores a second tool that runs while the first tool runs,
+    // for example a tool that the first tool started.
+    public var process: Int32?
+    // With `needsInput`: the question of the tool, or the description of the action that it wants
+    // to do.
+    public var text: String?
+    // The id of the conversation of the tool, and the file that holds it. Haven keeps the two.
+    // The conversation can then continue after the end of the session.
+    public var conversation: String?
+    public var conversationFile: String?
+    // The time of the event in the tool.
+    public var at: Date
+
+    public init(
+        request: Int,
+        session: SessionID,
+        state: ReportedState,
+        tool: String? = nil,
+        process: Int32? = nil,
+        text: String? = nil,
+        conversation: String? = nil,
+        conversationFile: String? = nil,
+        at: Date
+    ) {
+        self.request = request
+        self.session = session
+        self.state = state
+        self.tool = tool
+        self.process = process
+        self.text = text
+        self.conversation = conversation
+        self.conversationFile = conversationFile
+        self.at = at
+    }
+
+    // The text as a card shows it: on one line and with the maximum length. Nil when nothing is
+    // left. A control character can change the terminal of a person who reads a log. A character
+    // that changes the direction of the text can show a different text than the tool sent.
+    public static func cardText(_ text: String?) -> String? {
+        guard let text else {
+            return nil
+        }
+
+        var scalars = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars where scalar.properties.generalCategory != .control || scalar.properties.isWhitespace {
+            if !directionChanges.contains(scalar.value) {
+                scalars.append(scalar)
+            }
+        }
+        var line = String(String(scalars).split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(longestText))
+        while line.utf8.count > mostBytesOfText || line.last == " " {
+            line.removeLast()
+        }
+        return line.isEmpty ? nil : line
+    }
+
+    // The characters of Unicode that set or change the direction of the text around them.
+    private static let directionChanges: Set<UInt32> = Set(0x202A...0x202E).union(0x2066...0x2069).union([0x200E, 0x200F, 0x061C])
+}
+
 // MARK: - Devices
 
 // What a new device needs to connect to a Haven for the first time. The QR code of "Add a device"

@@ -79,17 +79,22 @@ final class HavenStore {
 
     // MARK: - Ended sessions
 
-    // A session of Claude Code goes to the history, so a search finds it later. A terminal goes to
-    // the history only when it crashed, so the sidebar can show the crash. Each other terminal is
-    // gone. Nil means that the session is gone.
+    // A session of an AI tool goes to the history. A search then finds it later. A terminal goes
+    // to the history only when it crashed. The sidebar can then show the crash. Each other
+    // terminal is gone. Nil means that the session is gone.
+    //
+    // `toolAtTheEnd` is the tool that left the session because the session ended. The session
+    // then counts as a session of that tool.
     @discardableResult
-    func endSession(_ id: SessionID, at time: Date, exit: ProgramExit?) throws -> StoredSession? {
+    func endSession(_ id: SessionID, at time: Date, exit: ProgramExit?, toolAtTheEnd: String? = nil) throws -> StoredSession? {
         guard var session = state.sessions.first(where: { $0.id == id }) else {
             throw StateError.sessionNotFound
         }
         session.endedAt = time.toTheSecond
         session.exit = exit
-        let staysInTheHistory = session.program == .claudeCode || SessionSummary(session, live: nil).needsClose
+        session.tool = session.tool ?? toolAtTheEnd
+        let summary = SessionSummary(session, live: nil)
+        let staysInTheHistory = summary.isOfAnAITool || summary.needsClose
 
         if staysInTheHistory {
             try append(session)
@@ -99,13 +104,13 @@ final class HavenStore {
     }
 
     // The user closed a session that crashed or that Haven lost. A terminal leaves the history. A
-    // session of Claude Code stays, so a search finds it later. Nil means that the session is gone.
+    // session of an AI tool stays. A search then finds it later. Nil means that the session is gone.
     @discardableResult
     func closeEndedSession(_ id: SessionID, at time: Date) throws -> StoredSession? {
         guard var session = endedSessions().first(where: { $0.id == id }) else {
             throw StateError.sessionNotFound
         }
-        guard session.program == .claudeCode else {
+        guard SessionSummary(session, live: nil).isOfAnAITool else {
             try rewriteHistory { $0.id == id ? .remove : .keep }
             return nil
         }

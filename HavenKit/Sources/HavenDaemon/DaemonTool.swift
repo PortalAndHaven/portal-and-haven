@@ -98,6 +98,7 @@ public enum DaemonTool {
             }
             if clock.now >= nextRefresh {
                 attempt { try engine.refresh() }
+                attempt { try engine.removeToolsThatAreGone() }
                 attempt { try engine.save() }
                 nextRefresh = clock.now + refreshTime
             }

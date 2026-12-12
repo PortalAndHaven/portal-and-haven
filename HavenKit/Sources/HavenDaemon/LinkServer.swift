@@ -603,6 +603,16 @@ final class LinkServer {
                 try blockLocalPortal(request.isBlocked, now: now)
                 return LinkDone(request: request.request)
             }
+        case (.control, .report(let report)):
+            // An AI tool runs inside a session, on the Mac with Haven. A device has no such tool.
+            guard client.isLocal else {
+                client.send(.failed(LinkFailure(request: report.request, reason: "Only a program on the Mac with Haven can report for a session.")))
+                return
+            }
+            answer(client, report.request) {
+                try engine.report(report)
+                return LinkDone(request: report.request)
+            }
         default:
             // The client does not follow the order of the messages. Nothing that it sends next can
             // be trusted. So the connection ends.
@@ -939,10 +949,10 @@ final class LinkServer {
 
 extension SessionSummary {
     init(_ session: EngineSession) {
-        self.init(session.stored, live: session.live)
+        self.init(session.stored, live: session.live, activity: session.activity)
     }
 
-    init(_ stored: StoredSession, live: SessionInfo?) {
+    init(_ stored: StoredSession, live: SessionInfo?, activity: ToolActivity? = nil) {
         self.init(
             id: stored.id,
             project: stored.project,
@@ -958,7 +968,10 @@ extension SessionSummary {
             exitSignal: stored.exit?.signal,
             endedOnRequest: stored.exit?.requested,
             closedAt: stored.closedAt,
-            windows: live?.terminalClients
+            windows: live?.terminalClients,
+            tool: stored.tool,
+            activity: activity?.activity,
+            activityText: activity?.text
         )
     }
 }
