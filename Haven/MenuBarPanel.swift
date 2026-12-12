@@ -23,7 +23,7 @@ struct MenuBarPanel: View {
 
             if model.isOffline {
                 problem
-            } else {
+            } else if !model.waitsForTheStateOfHaven {
                 if model.vpnIsOff {
                     vpnProblem
                 }
@@ -88,6 +88,7 @@ struct MenuBarPanel: View {
 
     private var statusColor: Color {
         switch model.status {
+        case .connected where model.waitsForTheStateOfHaven: Palette.idle
         case .connected: model.vpnIsOff ? Palette.warning : Palette.green
         case .connecting: Palette.idle
         case .offline, .refused: Palette.red
@@ -97,6 +98,8 @@ struct MenuBarPanel: View {
     private var statusText: String {
         switch model.status {
         case .connecting:
+            return "Starting Haven…"
+        case .connected where model.waitsForTheStateOfHaven:
             return "Starting Haven…"
         case .offline, .refused:
             return "Not running"

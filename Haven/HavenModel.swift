@@ -22,6 +22,9 @@ final class HavenModel {
 
     private(set) var status = HavenConnection.Status.connecting
     private(set) var snapshot = HavenSnapshot()
+    // Haven sends one `state` at the start of each connection. So a higher count in the snapshot
+    // means that the state of this connection arrived.
+    private var loadCountBeforeThisConnection = 0
     private(set) var memory: [SessionID: UInt64] = [:]
     // Nil until the daemon gave the settings.
     private(set) var settings: HavenSettings?
@@ -52,15 +55,31 @@ final class HavenModel {
         UserDefaults.standard.bool(forKey: firstRunDoneKey)
     }
 
+    private enum ConnectionReport: Sendable {
+        case status(HavenConnection.Status)
+        case snapshot(HavenSnapshot)
+        case pairing(PairingChange)
+    }
+
     init() {
-        connection.onStatus = { [weak self] status in
-            Task { @MainActor in self?.changed(status) }
-        }
-        connection.onChange = { [weak self] snapshot in
-            Task { @MainActor in self?.changed(snapshot) }
-        }
-        connection.onPairingChange = { [weak self] change in
-            Task { @MainActor in self?.changed(change) }
+        // One stream keeps the reports in the order of the connection. `waitsForTheStateOfHaven`
+        // compares a status with the snapshots that came after it. A task for each report gives
+        // no fixed order.
+        let (reports, reporter) = AsyncStream.makeStream(of: ConnectionReport.self)
+        connection.onStatus = { reporter.yield(.status($0)) }
+        connection.onChange = { reporter.yield(.snapshot($0)) }
+        connection.onPairingChange = { reporter.yield(.pairing($0)) }
+        Task { @MainActor [weak self] in
+            for await report in reports {
+                guard let self else {
+                    return
+                }
+                switch report {
+                case .status(let status): changed(status)
+                case .snapshot(let snapshot): changed(snapshot)
+                case .pairing(let change): changed(change)
+                }
+            }
         }
         #if DEBUG
         if DebugLaunch.showsAProblem {
@@ -99,6 +118,16 @@ final class HavenModel {
         switch status {
         case .offline, .refused: true
         case .connecting, .connected: false
+        }
+    }
+
+    // Before Haven gave its state, the lists of the snapshot are empty or they are those of the
+    // connection before. So a screen must not say "No devices" or "No sessions" then.
+    var waitsForTheStateOfHaven: Bool {
+        switch status {
+        case .connecting: true
+        case .connected: snapshot.loadCount == loadCountBeforeThisConnection
+        case .offline, .refused: false
         }
     }
 
@@ -240,7 +269,7 @@ final class HavenModel {
             return !isOffline
         }
         #endif
-        return isConnected && snapshot.isLoaded
+        return isConnected && !waitsForTheStateOfHaven
     }
 
     func setListens(on kind: AddressKind, _ on: Bool) {
@@ -300,7 +329,7 @@ final class HavenModel {
             known = sample
         }
         #endif
-        guard isConnected else {
+        guard knowsTheDevices else {
             return known.map { device in
                 var device = device
                 device.isConnected = false
@@ -316,13 +345,13 @@ final class HavenModel {
     var localPortal: LocalPortal? {
         #if DEBUG
         if let sample = DebugLaunch.sampleLocalPortal {
-            return isConnected ? sample : LocalPortal(isConnected: false, isBlocked: sample.isBlocked)
+            return knowsTheDevices ? sample : LocalPortal(isConnected: false, isBlocked: sample.isBlocked)
         }
         #endif
         guard let portal = snapshot.localPortal, portalIsInstalled || portal.isConnected || portal.isBlocked else {
             return nil
         }
-        guard isConnected else {
+        guard knowsTheDevices else {
             return LocalPortal(isConnected: false, isBlocked: portal.isBlocked)
         }
         return portal
@@ -345,7 +374,7 @@ final class HavenModel {
 
     // The daemon gave the list of the devices. Before that, an empty list tells nothing.
     var knowsTheDevices: Bool {
-        isConnected && snapshot.isLoaded
+        isConnected && !waitsForTheStateOfHaven
     }
 
     var connectedDeviceCount: Int {
@@ -516,6 +545,12 @@ final class HavenModel {
             return
         }
         #endif
+        switch newStatus {
+        case .connected:
+            break
+        case .connecting, .offline, .refused:
+            loadCountBeforeThisConnection = snapshot.loadCount
+        }
         status = newStatus
 
         // The daemon stops a pairing when the connection of the app closes.
