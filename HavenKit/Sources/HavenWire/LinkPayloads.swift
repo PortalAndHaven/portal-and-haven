@@ -298,6 +298,21 @@ public struct CloseSession: Codable, Equatable, Sendable {
     }
 }
 
+// Starts a new session for the conversation of an ended session of an AI tool. The new session
+// takes the place of the ended one. `done` gives its id.
+public struct ContinueSession: Codable, Equatable, Sendable {
+    public var request: Int
+    public var session: SessionID
+    // The size of the terminal view of the client. The program gets it at once.
+    public var size: TerminalSize
+
+    public init(request: Int, session: SessionID, size: TerminalSize) {
+        self.request = request
+        self.session = session
+        self.size = size
+    }
+}
+
 // Asks if a program other than the shell runs in the foreground of a terminal. Portal asks before
 // it ends a terminal without a question.
 public struct ProgramCheck: Codable, Equatable, Sendable {

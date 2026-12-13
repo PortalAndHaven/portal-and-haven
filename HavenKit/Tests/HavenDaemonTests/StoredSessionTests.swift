@@ -93,5 +93,63 @@ struct StoredSessionTests {
 
         #expect(session.tool == nil)
         #expect(session.conversation == nil)
+        #expect(session.toolOfTheProgram == nil)
+        #expect(session.continues == nil)
+    }
+
+    private func continued(_ ended: StoredSession) -> StoredSession {
+        ended.continued(as: .random(), tool: "claude-code", program: .claudeCode, command: ["/bin/zsh", "-l", "-i", "-c", "claude --resume 'a'"], at: .now)
+    }
+
+    @Test func aContinuedSessionKeepsTheTitleOfTheEndedOneUntilItsProgramSetsATitle() {
+        var ended = session()
+        ended.setTitle("Fix payment retry")
+        var new = continued(ended)
+
+        new.setTitle(nil)
+        new.setTitle("")
+        let nameWithoutATitleOfTheProgram = new.name
+        new.setTitle("Retry with a queue")
+
+        #expect(nameWithoutATitleOfTheProgram == "Fix payment retry")
+        #expect(new.name == "Retry with a queue")
+        #expect(new.earlierNames == ["Fix payment retry"])
+    }
+
+    @Test func aProgramThatSetATitleCanRemoveItAgain() {
+        var ended = session()
+        ended.setTitle("Fix payment retry")
+        var new = continued(ended)
+
+        new.setTitle("Retry with a queue")
+        new.setTitle(nil)
+
+        #expect(new.name == nil)
+    }
+
+    @Test func aContinuedSessionOfAnEndedOneWithoutATitleTakesEachTitle() {
+        var new = continued(session())
+
+        new.setTitle("Retry with a queue")
+        new.setTitle(nil)
+
+        #expect(new.name == nil)
+        #expect(new.earlierNames == ["Retry with a queue"])
+    }
+
+    @Test func theFileKeepsThatAContinuedSessionHasTheTitleOfTheEndedOne() throws {
+        var ended = session()
+        ended.setTitle("Fix payment retry")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        var fromTheFile = try decoder.decode(StoredSession.self, from: encoder.encode(continued(ended)))
+        fromTheFile.setTitle(nil)
+
+        #expect(fromTheFile.name == "Fix payment retry")
+        #expect(fromTheFile.continues == ended.id)
+        #expect(fromTheFile.toolOfTheProgram == "claude-code")
     }
 }

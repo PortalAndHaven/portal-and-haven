@@ -13,6 +13,8 @@ struct PortalButtonStyle: ButtonStyle {
     }
 
     var kind = Kind.plain
+    // The panel of an ended session has less room at the sides of a button than a sheet has.
+    var isInThePanel = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -20,7 +22,7 @@ struct PortalButtonStyle: ButtonStyle {
             .font(.system(size: 13, weight: kind == .plain ? .regular : .semibold))
             .foregroundStyle(textColor)
             .lineLimit(1)
-            .padding(.horizontal, kind == .neutral ? 12 : 14)
+            .padding(.horizontal, kind == .neutral || isInThePanel ? 12 : 14)
             .frame(height: 26)
             .background(fill, in: .rect(cornerRadius: 7))
             .overlay {

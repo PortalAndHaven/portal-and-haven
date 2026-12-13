@@ -92,7 +92,7 @@ final class HavenStore {
         }
         session.endedAt = time.toTheSecond
         session.exit = exit
-        session.tool = session.tool ?? toolAtTheEnd
+        session.tool = session.tool ?? toolAtTheEnd ?? session.toolOfTheProgram
         let summary = SessionSummary(session, live: nil)
         let staysInTheHistory = summary.isOfAnAITool || summary.needsClose
 

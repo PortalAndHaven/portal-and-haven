@@ -62,16 +62,17 @@ let package = Package(
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
         ]),
         .executableTarget(name: "haven-keeper", dependencies: ["HavenKeeperTool"]),
-        .target(name: "HavenDaemon", dependencies: ["CHavenSystem", "HavenCore", "HavenWire", "HavenClient", "HavenLink", "HavenNoise"]),
+        .target(name: "HavenDaemon", dependencies: ["CHavenSystem", "HavenCore", "HavenWire", "HavenClient", "HavenLink", "HavenNoise", "HavenAdapters"]),
         .executableTarget(name: "havend", dependencies: ["HavenDaemon"]),
-        // The adapters connect an AI tool to the command `haven report`. The Haven app uses them.
+        // The adapters connect an AI tool to the command `haven report`. The Haven app installs
+        // them, and the daemon reads how a tool opens an old conversation.
         .target(name: "HavenAdapters", dependencies: ["HavenCore"]),
         // The places of the programs of this build and of a home folder for a test.
         .target(name: "HavenTestSupport", dependencies: ["HavenCore"], path: "Tests/HavenTestSupport"),
         .testTarget(name: "HavenCoreTests", dependencies: ["HavenCore"]),
         .testTarget(name: "HavenNoiseTests", dependencies: ["HavenNoise"]),
         // These tests start real sessions, the daemon and the haven tool. So they need the three programs.
-        .testTarget(name: "HavenDaemonTests", dependencies: ["HavenDaemon", "HavenLink", "HavenCore", "HavenWire", "HavenClient", "HavenNoise", "HavenTestSupport", "haven", "haven-keeper", "havend"]),
+        .testTarget(name: "HavenDaemonTests", dependencies: ["HavenDaemon", "HavenLink", "HavenCore", "HavenWire", "HavenClient", "HavenNoise", "HavenAdapters", "HavenTestSupport", "haven", "haven-keeper", "havend"]),
         .testTarget(name: "HavenWireTests", dependencies: ["HavenWire", "HavenLink", "HavenCore", "HavenNoise"]),
         // These tests run the extension of an adapter, which is in the folder Adapters of the repository.
         .testTarget(name: "HavenAdaptersTests", dependencies: ["HavenAdapters", "HavenCore"]),

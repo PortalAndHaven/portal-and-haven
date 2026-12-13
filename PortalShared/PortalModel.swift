@@ -88,6 +88,9 @@ final class PortalModel {
     var lastTerminalSize: TerminalSize?
     // The sessions that Cmd+W ends or closes now. A second Cmd+W for such a session does nothing.
     private var sessionsThatClose: Set<SessionID> = []
+    // The ended sessions that Haven starts again now. A second "Continue session" for such a
+    // session does nothing.
+    private var sessionsThatContinue: Set<SessionID> = []
     // The session of a link that arrived before the sessions.
     private var sessionOfTheLink: SessionID?
 
@@ -305,11 +308,22 @@ final class PortalModel {
         let earlier = snapshot
         snapshot = newSnapshot
         havenName = newSnapshot.haven?.name ?? havenName
-        onSnapshot?(newSnapshot)
+        // The owner of the model stores what a Haven tells about itself. The sample sessions are
+        // of no Haven.
+        if takesTheReportsOfHaven {
+            onSnapshot?(newSnapshot)
+        }
         sessionsThatClose = sessionsThatClose.filter(newSnapshot.listsSession)
         closeQuestionOfASessionThatEnded()
         revealSessionOfTheLink()
         guard let selection, newSnapshot.isLoaded, !newSnapshot.listsSession(selection) else {
+            return
+        }
+        // The session that continues an ended session takes its place, not a neighbor. This
+        // applies to each Portal that shows the ended session, not only to the one that asked.
+        if let continued = newSnapshot.sessionThatContinues(selection) {
+            collapsedProjects.remove(continued.project)
+            self.selection = continued.id
             return
         }
         self.selection = newSnapshot.neighbor(of: selection, in: earlier, collapsed: collapsedProjects)
@@ -488,6 +502,28 @@ final class PortalModel {
     func close(_ session: SessionSummary) {
         run { [self] in
             try await connection.closeSession(session.id)
+        }
+    }
+
+    // Haven starts the AI tool of an ended session again with its conversation. The new session
+    // arrives with the sessions of Haven and takes the place of the ended one there.
+    func continueSession(_ session: SessionSummary) {
+        guard !sessionsThatContinue.contains(session.id) else {
+            return
+        }
+        #if DEBUG
+        if SampleSessions.isOn {
+            for step in SampleSessions.continued(session, in: snapshot) {
+                changed(step)
+            }
+            return
+        }
+        #endif
+        sessionsThatContinue.insert(session.id)
+        let size = lastTerminalSize ?? Self.fallbackSize
+        run { [self] in
+            defer { sessionsThatContinue.remove(session.id) }
+            _ = try await connection.continueSession(session.id, size: size)
         }
     }
 

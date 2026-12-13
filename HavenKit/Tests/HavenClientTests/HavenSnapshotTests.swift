@@ -179,6 +179,31 @@ struct HavenSnapshotTests {
         #expect(ended.isInSidebar == isError)
     }
 
+    @Test func theSessionThatContinuesAnEndedSessionIsKnownWhenTheEndedOneLeaves() {
+        var crashed = session("aaaaaaaa", in: home, startedAt: -600, endedAt: -10, exitCode: 1)
+        crashed.endedOnRequest = false
+        var continued = session("bbbbbbbb", in: home, startedAt: 0)
+        continued.continues = crashed.id
+        var sessions = snapshot(of: [crashed, session("cccccccc", in: home, startedAt: -300)])
+
+        let before = sessions.sessionThatContinues(crashed.id)
+        sessions.apply(.sessionChanged(continued))
+        sessions.apply(.removed(LinkRemoval(sessions: [crashed.id])))
+
+        #expect(before == nil)
+        #expect(sessions.sessionThatContinues(crashed.id)?.id == continued.id)
+        #expect(sessions.sessionThatContinues(SessionID("cccccccc")!) == nil)
+    }
+
+    @Test func aSessionThatLeftTheSidebarContinuesNoSession() {
+        var continued = session("bbbbbbbb", in: home, startedAt: -60, endedAt: -10)
+        continued.continues = SessionID("aaaaaaaa")!
+
+        let sessions = snapshot(of: [continued])
+
+        #expect(sessions.sessionThatContinues(SessionID("aaaaaaaa")!) == nil)
+    }
+
     @Test func theNextSessionBelowFollowsASessionThatLeftAndElseTheNearestOneAbove() {
         let all = snapshot(
             of: [

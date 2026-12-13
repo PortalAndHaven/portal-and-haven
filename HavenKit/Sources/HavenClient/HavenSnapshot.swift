@@ -104,6 +104,12 @@ public struct HavenSnapshot: Equatable, Sendable {
         session(id)?.isInSidebar ?? false
     }
 
+    // The session that opened the conversation of an ended session again. Haven sends it before
+    // it removes the ended session. So a view of the ended session can go to this one.
+    public func sessionThatContinues(_ ended: SessionID) -> SessionSummary? {
+        sessions.first { $0.continues == ended && $0.isInSidebar }
+    }
+
     // The sessions of the sidebar from top to bottom. A collapsed project shows no sessions.
     public func sidebarSessions(collapsed: Set<UUID> = []) -> [SessionID] {
         projects

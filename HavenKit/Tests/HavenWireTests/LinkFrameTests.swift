@@ -98,7 +98,17 @@ struct LinkFrameTests {
         .report(SessionReport(request: 25, session: id, state: .started, tool: "claude-code", conversation: "conversation-1", conversationFile: "/Users/someone/conversation-1.jsonl", at: Date(timeIntervalSince1970: 1_800_000_000.25))),
         .report(SessionReport(request: 26, session: id, state: .needsInput, text: "Run the tests?", at: Date(timeIntervalSince1970: 1_800_000_001))),
         .sessionChanged(sessionOfATool),
+        .continueSession(ContinueSession(request: 27, session: id, size: TerminalSize(columns: 120, rows: 40, cellWidth: 8, cellHeight: 17))),
+        .sessionChanged(sessionThatCanContinue),
     ]
+
+    private static let sessionThatCanContinue: SessionSummary = {
+        var ended = session
+        ended.tool = "claude-code"
+        ended.canContinue = true
+        ended.continues = SessionID("hgfedcba")
+        return ended
+    }()
 
     private static let sessionOfATool = SessionSummary(
         id: id,
@@ -208,6 +218,8 @@ struct LinkFrameTests {
         #expect(session.tool == nil)
         #expect(session.activity == nil)
         #expect(session.activityText == nil)
+        #expect(session.canContinue == nil)
+        #expect(session.continues == nil)
     }
 
     @Test func aSessionWithoutAToolHasNoPartForItInTheJSON() {
@@ -217,6 +229,26 @@ struct LinkFrameTests {
 
         #expect(!json.contains("tool"))
         #expect(!json.contains("activity"))
+        #expect(!json.contains("canContinue"))
+        #expect(!json.contains("continues"))
+    }
+
+    @Test func theNamesOfTheRequestThatContinuesASessionAreStable() {
+        let frame = LinkFrame.encode(.continueSession(ContinueSession(request: 27, session: Self.id, size: TerminalSize(columns: 80, rows: 24))))
+
+        let json = String(decoding: frame.dropFirst(WireFrame.headerLength), as: UTF8.self)
+
+        #expect(frame.first == 154)
+        #expect(json == "{\"request\":27,\"session\":\"abcdefgh\",\"size\":{\"cellHeight\":0,\"cellWidth\":0,\"columns\":80,\"rows\":24}}")
+    }
+
+    @Test func aSessionThatCanContinueHasTheMarkInTheJSON() {
+        let frame = LinkFrame.encode(.sessionChanged(Self.sessionThatCanContinue))
+
+        let json = String(decoding: frame.dropFirst(WireFrame.headerLength), as: UTF8.self)
+
+        #expect(json.contains("\"canContinue\":true"))
+        #expect(json.contains("\"continues\":\"hgfedcba\""))
     }
 
     @Test func theNamesOfAReportInTheJSONAreStable() {

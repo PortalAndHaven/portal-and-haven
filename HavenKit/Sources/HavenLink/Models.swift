@@ -195,15 +195,21 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
     // The number of windows that show the session. Nil for an ended session, and while Haven has
     // no connection to the session.
     public var windows: Int?
-    // The id of the AI tool that reports in the session, such as claude-code. For an ended session
-    // it is the tool that ran at the end. Nil when no tool reports, and from a Haven of before
-    // this field.
+    // The id of the AI tool that reports in the session, such as claude-code. A tool that Haven
+    // started for "Continue session" counts from the start. For an ended session it is the tool
+    // that ran at the end. Nil when no tool reports, and from a Haven of before this field.
     public var tool: String?
     // Nil when no tool reported what it does, for example before the first prompt.
     public var activity: SessionActivity?
     // What the tool waits for: its question, or the description of the action that it wants to
     // do. Only with `needsInput`.
     public var activityText: String?
+    // True for an ended session whose AI tool can open its conversation again. Nil for each other
+    // session, and from a Haven of before this field.
+    public var canContinue: Bool?
+    // The ended session whose conversation this session opened again. Haven removed that session.
+    // A client that showed it shows this session in its place.
+    public var continues: SessionID?
 
     public init(
         id: SessionID,
@@ -223,7 +229,9 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         windows: Int?,
         tool: String? = nil,
         activity: SessionActivity? = nil,
-        activityText: String? = nil
+        activityText: String? = nil,
+        canContinue: Bool? = nil,
+        continues: SessionID? = nil
     ) {
         self.id = id
         self.project = project
@@ -243,6 +251,8 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         self.tool = tool
         self.activity = activity
         self.activityText = activityText
+        self.canContinue = canContinue
+        self.continues = continues
     }
 
     public var isEnded: Bool {

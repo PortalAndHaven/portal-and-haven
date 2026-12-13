@@ -489,6 +489,26 @@ struct HavenEngineTests {
         #expect(store.endedSessions().map(\.id) == [recent.id])
     }
 
+    @Test func aSessionThatTheStateFileCannotTakeDoesNotStart() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try haven.engine(store)
+        let support = haven.paths.support.path(percentEncoded: false)
+        let permissions = try #require(try FileManager.default.attributesOfItem(atPath: support)[.posixPermissions])
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: support)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: support) }
+
+        #expect(throws: (any Error).self) {
+            try engine.startSession(project: store.state.homeFolderProject.id, program: .terminal, size: haven.size)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: support)
+
+        #expect(try haven.wait { SessionDirectory(paths: haven.paths).sessions().isEmpty })
+        try engine.refresh()
+        #expect(store.state.sessions.isEmpty)
+    }
+
     @Test func theCallbackGetsEachChange() throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }

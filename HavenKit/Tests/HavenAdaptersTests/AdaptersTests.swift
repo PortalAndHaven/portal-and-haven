@@ -65,6 +65,36 @@ struct AdaptersTests {
         #expect(adapters.map(\.name) == ["Claude Code"])
     }
 
+    @Test func theAdapterForClaudeCodeOpensAConversationWithItsId() throws {
+        let definition = try Repository.adapter("claude-code").definition
+
+        #expect(definition.program == "claude")
+        #expect(definition.continueCommand(forConversation: "0b9f6a0c-1d2e-4f3a-8b7c-9d0e1f2a3b4c") == "claude --resume '0b9f6a0c-1d2e-4f3a-8b7c-9d0e1f2a3b4c'")
+    }
+
+    @Test func anAdapterWithoutAContinueCommandOpensNoConversation() throws {
+        let folder = try TestFolder()
+        defer { folder.remove() }
+        try folder.write(Self.definition, to: "Adapters/test-tool/adapter.json")
+
+        let adapter = try #require(Adapter.all(in: folder.url.appending(path: "Adapters", directoryHint: .isDirectory)).first)
+
+        #expect(adapter.definition.continueCommand(forConversation: "conversation-1") == nil)
+    }
+
+    @Test(arguments: ["", "-c", "--resume", "one two", "a;b", "a'b", "$(id)", "a\nb", ".hidden", "é"])
+    func anIdThatAToolCanReadAsSomethingElseOpensNoConversation(id: String) {
+        let definition = AdapterDefinition(id: "test-tool", name: "Test Tool", program: "testtool", check: "true", install: "true", remove: "true", continueCommand: "testtool open {conversation}")
+
+        #expect(definition.continueCommand(forConversation: id) == nil)
+    }
+
+    @Test func anIdWithLettersDigitsAndThreeMarksOpensAConversation() {
+        let definition = AdapterDefinition(id: "test-tool", name: "Test Tool", program: "testtool", check: "true", install: "true", remove: "true", continueCommand: "testtool open {conversation} --fast")
+
+        #expect(definition.continueCommand(forConversation: "Chat_2026-12.13") == "testtool open 'Chat_2026-12.13' --fast")
+    }
+
     @Test func aFolderWithoutADefinitionIsNoAdapter() throws {
         let folder = try TestFolder()
         defer { folder.remove() }

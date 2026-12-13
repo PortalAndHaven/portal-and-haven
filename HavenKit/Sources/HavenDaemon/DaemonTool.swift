@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import HavenAdapters
 import HavenCore
 
 enum DaemonError: Error, Equatable, CustomStringConvertible {
@@ -61,7 +62,9 @@ public enum DaemonTool {
             store: store,
             paths: paths,
             environment: environment,
-            terminfoFolder: SessionEnvironment.terminfoFolder(forExecutable: Bundle.main.executableURL)
+            terminfoFolder: SessionEnvironment.terminfoFolder(forExecutable: Bundle.main.executableURL),
+            adapters: adaptersFolder(environment: environment, executable: Bundle.main.executableURL)
+                .map { Adapter.all(in: $0).map(\.definition) } ?? []
         )
         // The socket for the clients opens after the engine found the keepers. So the first
         // client gets each session that runs.
@@ -126,6 +129,19 @@ public enum DaemonTool {
             // The server also has work when no socket is ready, such as a change that waited.
             server.handle(entries[serverStart...], now: clock.now)
         }
+    }
+
+    // The adapters are in the folder Resources of the Haven app, and the daemon is in its folder
+    // Helpers. A daemon outside an app gets the folder from its environment.
+    static func adaptersFolder(environment: [String: String], executable: URL?) -> URL? {
+        if let folder = environment[HavenVariable.adapters], !folder.isEmpty {
+            return URL(filePath: folder, directoryHint: .isDirectory)
+        }
+        return executable?
+            .resolvingSymlinksInPath()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appending(path: "Resources/Adapters", directoryHint: .isDirectory)
     }
 
     private static func milliseconds(until moment: ContinuousClock.Instant, on clock: ContinuousClock) -> Int32 {

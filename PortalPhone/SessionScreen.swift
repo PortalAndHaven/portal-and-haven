@@ -12,6 +12,8 @@ struct SessionScreen: View {
     @Environment(\.sideSafeArea) private var sideSafeArea
     let portal: PortalModel
     let id: SessionID
+    // Shows the session that continues this ended session, in the place of this screen.
+    let showContinued: (SessionID) -> Void
 
     @State private var controls = TerminalControls()
     // A session that ended before this screen opened has no screen. Haven does not keep the text
@@ -29,9 +31,10 @@ struct SessionScreen: View {
     @State private var wasListed: Bool
     @State private var widthBetweenTheSafeAreas: CGFloat = 0
 
-    init(portal: PortalModel, id: SessionID) {
+    init(portal: PortalModel, id: SessionID, showContinued: @escaping (SessionID) -> Void) {
         self.portal = portal
         self.id = id
+        self.showContinued = showContinued
         let session = portal.snapshot.session(id)
         _lastKnown = State(initialValue: session)
         _wasListed = State(initialValue: portal.snapshot.listsSession(id))
@@ -118,6 +121,8 @@ struct SessionScreen: View {
                     } else {
                         dismiss()
                     }
+                } continueSession: {
+                    portal.continueSession(session)
                 }
             }
         }
@@ -166,9 +171,14 @@ struct SessionScreen: View {
                 wasListed = true
             }
             // A session that left the list also leaves this screen, as in Portal on the Mac.
-            // A session that crashed stays in the list until the user closes it.
+            // A session that crashed stays in the list until the user closes it. The session
+            // that continues an ended session takes its place on this screen.
             if wasListed, !isListed, portal.snapshot.isLoaded {
-                dismiss()
+                if let continued = portal.snapshot.sessionThatContinues(id) {
+                    showContinued(continued.id)
+                } else {
+                    dismiss()
+                }
             } else if !runs {
                 controls.closeKeyboard()
             }
@@ -390,6 +400,7 @@ private struct EndedPanel: View {
     let session: SessionSummary
     let hasScreen: Bool
     let close: () -> Void
+    let continueSession: () -> Void
 
     private var title: String {
         if session.wasLost {
@@ -427,15 +438,28 @@ private struct EndedPanel: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Button(action: close) {
-                Text("Close")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(Palette.neutralFill, in: Capsule())
+            HStack(spacing: 10) {
+                Button(action: close) {
+                    Text("Close")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(Palette.neutralFill, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                if session.canContinue == true {
+                    Button(action: continueSession) {
+                        Text("Continue session")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 50)
+                            .background(Palette.primaryButton, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 20)
         .padding(.top, 20)

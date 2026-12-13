@@ -129,7 +129,8 @@ The build added these points:
 - A check with no answer is no "tool not found". Haven then keeps what it showed before. When Haven showed nothing before, the step and the tab say "Couldn't check this Mac for AI tools." with the button "Try again". The frames of this state have the name "No answer".
 - Haven gives the tool a copy of the extension, in its own support folder (`~/Library/Application Support/Haven/Adapters/<id>`). (Changed in the build: the note said "from the folder in the Haven app".) There are two reasons. The first is the path: Claude Code loads a plugin from the folder that it got at the install. A move or an update of the app changes the path of a folder in the app. The second is the name: Haven and Haven Dev can be on one Mac. A tool keeps one extension for each name. So Haven writes its name into the copy: `haven` or `haven-dev`.
 - At each start, the Haven app compares a copy that exists with the extension in the app. It writes the copy again when the two are different. So a new version of Haven brings a new version of the extension, with no command of the tool.
-- The continue command comes with "Continue session".
+- The definition has the continue command in the part `continue`, with the mark `{conversation}` for the id. For Claude Code it is `claude --resume {conversation}`. An adapter without this part gives no "Continue session".
+- The background program of Haven reads the definitions at its start, from the folder of the adapters in the Haven app. It needs only the continue command.
 
 ### The adapter for Claude Code
 
@@ -207,9 +208,9 @@ The conversation of a session stays when its tool reports `ended`. A session tha
 
 ## What Portal gets
 
-The message with a session gets four new optional parts: the state, the text for the card, the id of the tool that runs, and a mark that the session can continue. The first three are built. The mark comes with "Continue session", together with the request that continues a session.
+The message with a session gets five new optional parts: the state, the text for the card, the id of the tool that runs, a mark that the session can continue, and the id of the ended session that this session continues. The request that continues a session is a new message type.
 
-The version of the messages stays 4. (Changed in the build: an earlier text of this note said 5.) Haven refuses a client with a different version. A version 5 would stop each Portal that is installed until it gets a new build. With the same version, an older Portal ignores the new parts and shows the two states of phase 1. The report of the `haven` tool is a new message type. An older Haven closes the connection of a tool that sends it, and the command then ends with no error.
+The version of the messages stays 4. (Changed in the build: an earlier text of this note said 5.) Haven refuses a client with a different version. A version 5 would stop each Portal that is installed until it gets a new build. With the same version, an older Portal ignores the new parts and shows the two states of phase 1. The report of the `haven` tool is a new message type. An older Haven closes the connection of a tool that sends it, and the command then ends with no error. Portal sends the request that continues a session only for a session with the mark. An older Haven gives no mark, so it never gets that request.
 
 Portal gets the id of the tool, such as `claude-code`. The name of the tool for the user comes from its adapter, with the adapters.
 
@@ -285,6 +286,21 @@ Haven stores the templates, and each Portal of that Haven shows the same ones (d
 - An ended session with a conversation shows "Continue session". Haven then starts a new session in the same folder, with the continue command of the adapter and the id.
 - The daemon looks one time each day if the file of the conversation still exists. It never reads the file. When the file is gone and the 30 days are over, Haven removes the ended session (decision of 2026-12-05).
 
+The build added these points:
+
+- An ended session can continue when four things are true. It was a session of an AI tool at its end. Haven has its conversation. The adapter of that tool has a continue command. The file of the conversation still exists, when the tool gave the place of the file. A terminal that crashed after its tool left has nothing to continue. A folder does not count as the file of a conversation.
+- The id of a conversation comes from a program in a session. So Haven accepts only an id of letters, digits, `-`, `_` and `.` that starts with a letter or a digit. A different id could be read as an option of the tool. Such a session gets no "Continue session".
+- The tool starts through the login shell of the user, as a new session of Claude Code does. The tool is the program of the new session, also when the ended session was a terminal.
+- The new session takes the place of the ended one. It has the same project, the same folder, the same names and the same conversation. Haven removes the ended session from its history. So a search finds one session for one conversation.
+- The message of the new session names the ended session that it continues. Haven sends the new session first and removes the ended one after that. So each Portal that shows the ended session shows the new session in its place, also a Portal that did not ask.
+- The program of the new session has no terminal title at its start. The new session keeps the title of the ended one until its program sets a title. The state file keeps this, so a new start of the background program does not remove the title.
+- The new session is a session of its tool from its start, also before the first report of the tool. At its end it counts as a session of that tool, also when the tool reported nothing. So a new session that stops at once keeps the conversation and shows "Continue session" again.
+- Haven starts no tool for a folder that is gone. Portal then shows the reason.
+- The state file gets the new session and the history loses the ended one, or neither. When a file does not take its change, Haven stops the new program and the ended session stays. A new session from Portal follows the same rule since this unit: Haven stops its program when the state file does not take it.
+- Until search exists, Portal shows an ended session only when it crashed or when Haven lost it. So "Continue session" is in the panel of those two states. The frames are "Session · iPhone · Ended", "Session · Mac · Ended" and the two frames "Lost". A session that cannot continue shows only "Close": the frames "Ended · Cannot continue" and "Lost · Cannot continue".
+- On the Mac the panel is at the top of the session, below the toolbar. Before, it was below the terminal. Tim asked for this on 2026-12-13. On the iPhone the panel stays at the bottom, where the thumb reaches its buttons.
+- After the 30 days, an ended session stays while the file of its conversation exists. An ended session with no file of a conversation goes after the 30 days.
+
 ## The Haven app
 
 - The first run has five steps: Permissions, AI tools, Connection, Devices and Ready. The frames of the step "AI tools" are approved (page Haven, slides 4 to 9).
@@ -312,6 +328,7 @@ Haven stores the templates, and each Portal of that Haven shows the same ones (d
 - **The keeper.** A test program sends each signal. The test checks what the daemon gets.
 - **The report command.** With the variable, without it, and with a daemon that does not answer.
 - **The adapter.** Unit tests give the script of the plugin each event as Claude Code sends it and read what it reports. Unit tests with a test tool check the copy of an extension and the three commands. One test runs the plugin commands of the real Claude Code with a config folder of the test. A Mac without Claude Code skips it. A test by hand ran Claude Code with the plugin in a session of a test Haven: a permission question with the answers "yes" and "No", a question with choices, a question of a subagent behind it, `/clear` and `/exit`.
+- **Continue session.** Unit tests with a test tool as the continue command: the tool gets the id in the folder of the session, the new session takes the place of the ended one, and each case that cannot continue. One test sends the request to the real daemon. A test by hand ran the real Claude Code in a test Haven: the new session showed the conversation of the session that stopped.
 - **The templates.** Unit tests for the values and the final text, and a test that types a text into a test program.
 - **The notifications.** The test of step 1, and tap tests in the simulator for the screens of Portal.
 
@@ -383,4 +400,8 @@ No decision is open.
 - An adapter needs a login shell that can run `/bin/sh -c` with the PATH of the user. A function or an alias of a shell with a different language than `sh` is not found.
 - The answer to a question shows at once only with the progress mark of the terminal. A user who turned off the terminal progress bar of Claude Code sees "input required" until the action that the user allowed is done.
 - A tool that keeps its progress mark on while it waits for the user gets no such answer from the terminal. For such a tool with a terminal notification, the first key of the user in the session counts as the answer.
+- A session of an AI tool that the user ended has no "Continue session" in Portal yet, because it is not in the sidebar. Search shows it in phase 4. Until then the user opens the conversation with the tool itself, for example with `/resume` in Claude Code.
+- "Continue session" starts the tool with its continue command only. An option that the user gave to the tool in the ended session, such as a model, is not there in the new session.
+- A terminal in which the user started the tool continues as a session of the tool. When the user leaves the tool, the new session ends. It does not go back to a shell.
+- Portal knows that a file of a conversation is gone only from its next connection. Until then the panel can still show "Continue session". Haven then starts nothing, and Portal shows the reason.
 - The settings of Haven have four of the six tabs of the frames: General, AI tools, Devices and Network. The tabs Updates and Advanced have no code until phase 6. The tab General has no switch for the notifications until the notifications are built.

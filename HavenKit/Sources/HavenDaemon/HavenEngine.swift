@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import HavenAdapters
 import HavenClient
 import HavenCore
 import HavenLink
@@ -12,6 +13,7 @@ enum EngineError: Error, Equatable, CustomStringConvertible {
     case noConnection
     case sessionRuns
     case reportTooLong
+    case cannotContinue
 
     var description: String {
         switch self {
@@ -20,6 +22,7 @@ enum EngineError: Error, Equatable, CustomStringConvertible {
         case .noConnection: "Haven isn't connected to this session right now."
         case .sessionRuns: "This session is still running. End it first."
         case .reportTooLong: "The tool id, the conversation id or the conversation file in this report is too long."
+        case .cannotContinue: "This session can't be continued, because its conversation no longer exists."
         }
     }
 }
@@ -85,6 +88,8 @@ final class HavenEngine {
     private let paths: HavenPaths
     private let environment: [String: String]
     private let terminfoFolder: String?
+    // The adapters of the AI tools. An adapter tells how its tool opens an old conversation.
+    private let adapters: [AdapterDefinition]
 
     private var watchers: [SessionID: Watcher] = [:]
     private var reported: [SessionID: Reported] = [:]
@@ -97,11 +102,19 @@ final class HavenEngine {
     private var ending: Set<SessionID> = []
     private var silentUntil: [SessionID: Date] = [:]
 
-    init(store: HavenStore, paths: HavenPaths, environment: [String: String], terminfoFolder: String?, now: Date = .now) throws {
+    init(
+        store: HavenStore,
+        paths: HavenPaths,
+        environment: [String: String],
+        terminfoFolder: String?,
+        adapters: [AdapterDefinition] = [],
+        now: Date = .now
+    ) throws {
         self.store = store
         self.paths = paths
         self.environment = environment
         self.terminfoFolder = terminfoFolder
+        self.adapters = adapters
 
         try refresh(now: now)
     }
@@ -316,8 +329,13 @@ final class HavenEngine {
         let request = LaunchRequest(id: id, name: nil, command: command, workingDirectory: project.folder, size: size, environment: sessionEnvironment)
         try KeeperLauncher.launch(request, paths: paths)
 
-        try store.update { state in
-            state.addSession(StoredSession(id: id, project: project.id, program: program, command: command, folder: project.folder, startedAt: now))
+        do {
+            try store.update { state in
+                state.addSession(StoredSession(id: id, project: project.id, program: program, command: command, folder: project.folder, startedAt: now))
+            }
+        } catch {
+            stopKeeperWithoutASession(id)
+            throw error
         }
         guard case .connected(let connection) = keeper(of: id) else {
             changed(.sessionChanged(id))
@@ -539,13 +557,125 @@ final class HavenEngine {
         return text
     }
 
+    // An ended session stays for 30 days. After that it stays while the file of its conversation
+    // exists, because its tool can then still open the conversation (decision of 2026-12-05).
     func removeOldEndedSessions(now: Date = .now) throws {
         let removed = try store.removeEndedSessions { session in
-            session.endedAt.map { now.timeIntervalSince($0) > Self.endedSessionAge } ?? false
+            guard let endedAt = session.endedAt, now.timeIntervalSince(endedAt) > Self.endedSessionAge else {
+                return false
+            }
+            return !(session.conversation?.file.map(Self.isFile) ?? false)
         }
         if !removed.isEmpty {
             changed(.sessionsRemoved(removed.map(\.id)))
         }
+    }
+
+    // MARK: - Continue session
+
+    // True when Haven can start the tool of an ended session again with its conversation. The
+    // session must be a session of an AI tool at its end: a terminal in which a tool ran earlier
+    // has nothing to continue. A conversation file that is gone means that the tool deleted the
+    // conversation. Haven looks only if the file exists and never reads it.
+    func canContinue(_ session: StoredSession) -> Bool {
+        continuation(of: session) != nil
+    }
+
+    private func continuation(of session: StoredSession) -> (adapter: AdapterDefinition, command: String)? {
+        guard session.isEnded, SessionSummary(session, live: nil).isOfAnAITool, let conversation = session.conversation else {
+            return nil
+        }
+        guard let adapter = adapters.first(where: { $0.id == conversation.tool }), let command = adapter.continueCommand(forConversation: conversation.id) else {
+            return nil
+        }
+        if let file = conversation.file, !Self.isFile(file) {
+            return nil
+        }
+        return (adapter, command)
+    }
+
+    // A program in a session gives this path. A folder is no file of a conversation: a path such
+    // as `/` would keep an ended session for ever.
+    private static func isFile(_ path: String) -> Bool {
+        var isFolder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && !isFolder.boolValue
+    }
+
+    // Starts the tool of an ended session again with its conversation, in the folder of that
+    // session. The new session takes the place of the ended one: it has the same project and the
+    // same names, and the ended session leaves the history. The tool starts through the login
+    // shell of the user, as a new session of Claude Code does.
+    @discardableResult
+    func continueSession(_ id: SessionID, size: TerminalSize, now: Date = .now) throws -> SessionID {
+        guard !store.state.sessions.contains(where: { $0.id == id }) else {
+            throw EngineError.sessionRuns
+        }
+        guard let ended = store.endedSessions().first(where: { $0.id == id }) else {
+            throw StateError.sessionNotFound
+        }
+        guard let (adapter, text) = continuation(of: ended) else {
+            throw EngineError.cannotContinue
+        }
+        guard HavenState.isFolder(ended.folder) else {
+            throw StateError.folderNotFound(ended.folder)
+        }
+
+        let sessionEnvironment = SessionEnvironment.make(from: environment, terminfoFolder: terminfoFolder)
+        let shell = sessionEnvironment["SHELL"] ?? SessionEnvironment.fallbackShell
+        let command = [shell, "-l", "-i", "-c", text]
+        let new = SessionID.random()
+        let request = LaunchRequest(id: new, name: nil, command: command, workingDirectory: ended.folder, size: size, environment: sessionEnvironment)
+        try KeeperLauncher.launch(request, paths: paths)
+
+        // The state gets the new session and the history loses the ended one, or neither. With
+        // the two, a second request would start a second tool for the same conversation.
+        do {
+            try store.update { state in
+                var session = ended.continued(as: new, tool: adapter.id, program: SessionProgram(ofCommand: [adapter.program]), command: command, at: now)
+                if !state.projects.contains(where: { $0.id == session.project }) {
+                    session.project = state.project(forFolder: session.folder).id
+                }
+                state.addSession(session)
+            }
+            do {
+                try store.removeEndedSessions { $0.id == id }
+            } catch {
+                try? store.update { $0.sessions.removeAll { $0.id == new } }
+                throw error
+            }
+        } catch {
+            stopKeeperWithoutASession(new)
+            throw error
+        }
+
+        // A client gets the new session before the ended one leaves. So its view of the ended
+        // session can go to the new session without an empty moment between the two. The two
+        // stores are correct now. So after an error here, the next look at the run folder takes
+        // the keeper.
+        var clientsKnowTheNewSession = false
+        if case .connected(let connection) = keeper(of: new) {
+            clientsKnowTheNewSession = (try? take(connection, now: now)) != nil
+        }
+        if !clientsKnowTheNewSession {
+            changed(.sessionChanged(new))
+        }
+        changed(.sessionsRemoved([id]))
+        return new
+    }
+
+    // A keeper runs and the state file did not take its session. Without this, the next look at
+    // the run folder takes the keeper as a session that the user started with the haven tool.
+    // A keeper that does not get the request is taken that way, so the user can still end it.
+    private func stopKeeperWithoutASession(_ id: SessionID) {
+        // The keeper has nothing to send to a new control client. So it reads this request, also
+        // when the connection closes directly after it.
+        guard let control = try? KeeperConnection.open(socket: paths.socket(for: id), hello: Hello(kind: .control), timeout: Self.keeperWait) else {
+            return
+        }
+        guard (try? control.send(.endProgram)) != nil else {
+            return
+        }
+        ending.insert(id)
     }
 
     // Only an ended session can be closed. A session that runs must end first.

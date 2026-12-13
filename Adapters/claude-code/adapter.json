@@ -4,5 +4,6 @@
   "program": "claude",
   "check": "claude plugin list --json | tr -d ' \\n' | grep -q '\"id\":\"{haven}@{haven}\"[^}]*\"enabled\":true'",
   "install": "claude plugin install {haven} --marketplace {extension} || { claude plugin marketplace remove {haven}; claude plugin install {haven} --marketplace {extension}; }",
-  "remove": "claude plugin uninstall {haven}@{haven}; claude plugin marketplace remove {haven}"
+  "remove": "claude plugin uninstall {haven}@{haven}; claude plugin marketplace remove {haven}",
+  "continue": "claude --resume {conversation}"
 }

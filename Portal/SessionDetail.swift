@@ -57,6 +57,11 @@ struct SessionDetail: View {
                 ConnectionBanner(text: connectionProblem)
             }
 
+            if session.isEnded {
+                EndedPanel(session: session, hasScreen: hasScreen)
+                    .padding(.top, 8)
+            }
+
             ZStack {
                 RoundedRectangle(cornerRadius: 10).fill(.black)
                 if hasScreen {
@@ -100,11 +105,6 @@ struct SessionDetail: View {
                     streamProblem = nil
                 }
             }
-
-            if session.isEnded {
-                EndedPanel(session: session, hasScreen: hasScreen)
-                    .padding(.top, 8)
-            }
         }
         .navigationTitle(session.displayName)
     }
@@ -126,7 +126,7 @@ struct SessionDetail: View {
         paneNumber += 1
     }
 
-    // The end of the program shows in the panel below the terminal. Each other end leaves the view
+    // The end of the program shows in the panel above the terminal. Each other end leaves the view
     // without a connection while the session continues.
     private func ended(_ end: SessionStream.End) {
         switch end {
@@ -214,10 +214,18 @@ private struct EndedPanel: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Button("Close") {
-                model.close(session)
+            HStack(spacing: 10) {
+                Button("Close") {
+                    model.close(session)
+                }
+                .buttonStyle(PortalButtonStyle(kind: .neutral))
+                if session.canContinue == true {
+                    Button("Continue session") {
+                        model.continueSession(session)
+                    }
+                    .buttonStyle(PortalButtonStyle(kind: .main, isInThePanel: true))
+                }
             }
-            .buttonStyle(PortalButtonStyle(kind: .neutral))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)

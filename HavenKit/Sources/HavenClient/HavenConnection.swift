@@ -338,6 +338,12 @@ extension HavenConnection {
         _ = try await done { .closeSession(CloseSession(request: $0, session: session)) }
     }
 
+    // Gives the id of the new session. Send this only for a session with `canContinue`: a Haven
+    // of before this request closes the connection.
+    public func continueSession(_ session: SessionID, size: TerminalSize) async throws -> SessionID? {
+        try await done { .continueSession(ContinueSession(request: $0, session: session, size: size)) }.session
+    }
+
     // Also true for a program in the background and for a program after Ctrl+Z, because the end of
     // the shell stops them.
     public func programRuns(in session: SessionID) async throws -> Bool {

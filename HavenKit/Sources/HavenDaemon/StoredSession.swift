@@ -43,6 +43,13 @@ struct StoredSession: Codable, Equatable, Sendable {
     // The last conversation of an AI tool in the session. It stays when the tool leaves, because
     // a session of Claude Code ends after Claude Code left it.
     var conversation: StoredConversation?
+    // The id of the AI tool that Haven started as the program of the session, with the continue
+    // command of its adapter. The session ends when that tool ends. So it is the tool of the
+    // session at its end, also when it reported nothing.
+    var toolOfTheProgram: String?
+    // The ended session whose conversation this session opened again. That session is gone. A
+    // client that showed it shows this session in its place.
+    var continues: SessionID?
 
     // The title that the program set for its terminal.
     private(set) var title: String?
@@ -51,6 +58,10 @@ struct StoredSession: Codable, Equatable, Sendable {
     private(set) var programCanChangeTheName = true
     // A search finds the session by each name that it had.
     private(set) var earlierNames: [String] = []
+    // True while the title is the title of the ended session that this session continues. The
+    // program of this session has no title at its start. So an empty title does not count until
+    // the program set a title.
+    private(set) var hasTheTitleOfTheEndedSession: Bool?
 
     init(id: SessionID, project: UUID, program: SessionProgram, command: [String], folder: String, startedAt: Date) {
         self.id = id
@@ -71,9 +82,36 @@ struct StoredSession: Codable, Equatable, Sendable {
         endedAt != nil
     }
 
+    // The session that opens the conversation of this ended session again. It keeps the project,
+    // the folder, the conversation and each name. So for the user it is the same session.
+    func continued(as id: SessionID, tool: String, program: SessionProgram, command: [String], at time: Date) -> StoredSession {
+        var session = self
+        session.id = id
+        session.program = program
+        session.command = command
+        session.startedAt = time.toTheSecond
+        session.endedAt = nil
+        session.exit = nil
+        session.closedAt = nil
+        session.tool = nil
+        session.toolProcess = nil
+        session.toolOfTheProgram = tool
+        session.continues = self.id
+        session.hasTheTitleOfTheEndedSession = title == nil ? nil : true
+        return session
+    }
+
     mutating func setTitle(_ newTitle: String?) {
+        let newTitle = newTitle.flatMap { $0.isEmpty ? nil : $0 }
+        if hasTheTitleOfTheEndedSession == true {
+            guard newTitle != nil else {
+                return
+            }
+            hasTheTitleOfTheEndedSession = nil
+        }
+
         let oldName = name
-        title = newTitle.flatMap { $0.isEmpty ? nil : $0 }
+        title = newTitle
         keep(oldName)
     }
 

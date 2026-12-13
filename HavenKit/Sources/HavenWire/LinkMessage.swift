@@ -39,6 +39,7 @@ public enum LinkMessage: Equatable, Sendable {
     case checkNetworks(CheckNetworks)
     case changeLocalPortal(ChangeLocalPortal)
     case report(SessionReport)
+    case continueSession(ContinueSession)
 
     // From the daemon.
     case welcome(LinkWelcome)
@@ -97,6 +98,7 @@ enum LinkType: UInt8 {
     case checkNetworks = 151
     case changeLocalPortal = 152
     case report = 153
+    case continueSession = 154
 
     case welcome = 192
     case refused = 193
@@ -150,6 +152,7 @@ public enum LinkFrame {
         case .checkNetworks(let request): frame(.checkNetworks, request)
         case .changeLocalPortal(let request): frame(.changeLocalPortal, request)
         case .report(let report): frame(.report, report)
+        case .continueSession(let request): frame(.continueSession, request)
         case .welcome(let welcome): frame(.welcome, welcome)
         case .refused(let refusal): frame(.refused, refusal)
         case .state(let state): frame(.state, state)
@@ -206,6 +209,7 @@ public enum LinkFrame {
         case .checkNetworks: return .checkNetworks(try WireFrame.value(type, payload))
         case .changeLocalPortal: return .changeLocalPortal(try WireFrame.value(type, payload))
         case .report: return .report(try WireFrame.value(type, payload))
+        case .continueSession: return .continueSession(try WireFrame.value(type, payload))
         case .welcome: return .welcome(try WireFrame.value(type, payload))
         case .refused: return .refused(try WireFrame.value(type, payload))
         case .state: return .state(try WireFrame.value(type, payload))

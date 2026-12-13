@@ -99,7 +99,8 @@ final class TestHaven {
     // of the user.
     //
     // With `forDevices`, the daemon also listens for devices. It uses a free port on the Mac itself.
-    func startDaemon(forDevices: Bool = false) throws -> Process {
+    // With `adapters`, the daemon reads the adapters of that folder.
+    func startDaemon(forDevices: Bool = false, adapters: String? = nil) throws -> Process {
         let daemon = Process()
         daemon.executableURL = URL(filePath: TestProducts.daemon)
         daemon.environment = [
@@ -107,7 +108,9 @@ final class TestHaven {
             HavenVariable.keeper: TestProducts.keeper,
             "PATH": "/usr/bin:/bin",
             "SHELL": "/bin/sh",
-        ].merging(forDevices ? [HavenVariable.listen: "127.0.0.1:0"] : [:]) { $1 }
+        ]
+        .merging(forDevices ? [HavenVariable.listen: "127.0.0.1:0"] : [:]) { $1 }
+        .merging(adapters.map { [HavenVariable.adapters: $0] } ?? [:]) { $1 }
         daemon.standardOutput = FileHandle.nullDevice
         daemon.standardError = FileHandle.nullDevice
         try daemon.run()

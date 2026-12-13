@@ -9,8 +9,11 @@ import HavenWire
 // launch argument --sample-sessions shows them. Portal then takes nothing from its Haven. The
 // designs have a group "PR Reviews". Its two sessions are in the project of the group here.
 //
-// --sample-sessions designs   the sessions as the designs show them: two of them need the user.
-// --sample-sessions calm      the same sessions, and no session needs the user.
+// --sample-sessions designs   the sessions as the designs show them: two of them need the user,
+//                             and the ended session can continue. "Continue session" then shows
+//                             a new session in its place, with no Haven.
+// --sample-sessions calm      the same sessions, and no session needs the user. The ended
+//                             session cannot continue.
 enum SampleSessions {
     private static let kind: String? = {
         let arguments = CommandLine.arguments
@@ -79,7 +82,8 @@ enum SampleSessions {
                     windows: sample.exitCode == nil ? 0 : nil,
                     tool: sample.program == .claudeCode ? "claude-code" : nil,
                     activity: kind == "calm" && sample.activity == .needsInput ? .working : sample.activity,
-                    activityText: kind == "calm" ? nil : sample.text
+                    activityText: kind == "calm" ? nil : sample.text,
+                    canContinue: sample.exitCode == nil || kind == "calm" ? nil : true
                 ))
             }
         }
@@ -87,6 +91,31 @@ enum SampleSessions {
         snapshot.apply(.welcome(LinkWelcome(haven: haven)))
         snapshot.apply(.state(LinkState(projects: listedProjects, sessions: sessions)))
         return snapshot
+    }
+
+    // What Haven sends after "Continue session", as two steps: the new session arrives, and then
+    // the ended session leaves. So a click on the button shows what Portal does then.
+    static func continued(_ ended: SessionSummary, in snapshot: HavenSnapshot) -> [HavenSnapshot] {
+        let lastCharacter = ended.id.rawValue.hasSuffix("9") ? "8" : "9"
+        guard let id = SessionID(String(ended.id.rawValue.dropLast()) + lastCharacter) else {
+            return []
+        }
+        var new = ended
+        new.id = id
+        new.startedAt = .now
+        new.endedAt = nil
+        new.exitCode = nil
+        new.exitSignal = nil
+        new.endedOnRequest = nil
+        new.windows = 0
+        new.canContinue = nil
+        new.continues = ended.id
+
+        var withTheNewSession = snapshot
+        withTheNewSession.apply(.sessionChanged(new))
+        var withoutTheEndedSession = withTheNewSession
+        withoutTheEndedSession.apply(.removed(LinkRemoval(sessions: [ended.id])))
+        return [withTheNewSession, withoutTheEndedSession]
     }
 }
 #endif

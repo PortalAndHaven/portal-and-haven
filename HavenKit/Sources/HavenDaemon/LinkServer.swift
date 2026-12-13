@@ -549,6 +549,10 @@ final class LinkServer {
                 try engine.closeSession(request.session)
                 return LinkDone(request: request.request)
             }
+        case (.control, .continueSession(let request)):
+            answer(client, request.request) {
+                LinkDone(request: request.request, session: try engine.continueSession(request.session, size: request.size))
+            }
         case (.control, .programCheck(let request)):
             do {
                 client.send(.programChecked(LinkProgramCheck(request: request.request, programRuns: try engine.programRuns(in: request.session))))
@@ -851,7 +855,7 @@ final class LinkServer {
 
     private func state(for client: LinkClient) -> LinkState {
         let running = engine.sessions().map(SessionSummary.init)
-        let ended = engine.endedSessions().map { SessionSummary($0, live: nil) }
+        let ended = engine.endedSessions().map(endedSummary)
         return LinkState(
             projects: engine.state.projects,
             sessions: running + ended,
@@ -910,7 +914,7 @@ final class LinkServer {
             }
         case .sessionEnded(let session):
             limiter.forget(session.id)
-            broadcast(.sessionChanged(SessionSummary(session, live: nil)))
+            broadcast(.sessionChanged(endedSummary(session)))
         case .sessionsRemoved(let ids):
             for id in ids {
                 limiter.forget(id)
@@ -926,6 +930,10 @@ final class LinkServer {
             }
             broadcast(.removed(LinkRemoval(devices: [id])))
         }
+    }
+
+    private func endedSummary(_ session: StoredSession) -> SessionSummary {
+        SessionSummary(session, live: nil, canContinue: engine.canContinue(session))
     }
 
     private func reportSession(_ id: SessionID) {
@@ -955,7 +963,7 @@ extension SessionSummary {
     // What an AI tool reports wins over the terminal signals of the program. A report has more
     // detail: it comes at once and it has the question of the tool. So while a tool reports, the
     // signals of the session do not count.
-    init(_ stored: StoredSession, live: SessionInfo?, activity: ToolActivity? = nil) {
+    init(_ stored: StoredSession, live: SessionInfo?, activity: ToolActivity? = nil, canContinue: Bool = false) {
         let toolReports = stored.tool != nil || activity != nil
         self.init(
             id: stored.id,
@@ -973,9 +981,13 @@ extension SessionSummary {
             endedOnRequest: stored.exit?.requested,
             closedAt: stored.closedAt,
             windows: live?.terminalClients,
-            tool: stored.tool,
+            // A tool that Haven started as the program of the session is the tool of the session
+            // from the start, also before its first report.
+            tool: stored.tool ?? stored.toolOfTheProgram,
             activity: toolReports ? activity?.activity : live?.activity,
-            activityText: toolReports ? activity?.text : live?.activityText
+            activityText: toolReports ? activity?.text : live?.activityText,
+            canContinue: canContinue ? true : nil,
+            continues: stored.continues
         )
     }
 }

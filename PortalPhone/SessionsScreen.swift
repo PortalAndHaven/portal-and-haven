@@ -132,7 +132,12 @@ struct SessionsScreen: View {
             }
             .navigationDestination(for: SessionRoute.self) { route in
                 if let portal = model.portals[route.haven] {
-                    SessionScreen(portal: portal, id: route.session)
+                    SessionScreen(portal: portal, id: route.session) { continued in
+                        showContinued(SessionRoute(haven: route.haven, session: continued), inPlaceOf: route)
+                    }
+                    // The screen keeps state of its session. So a new session at the same place
+                    // of the path must get a new screen.
+                    .id(route)
                 }
             }
             .sheet(item: $newSession) { request in
@@ -248,6 +253,19 @@ struct SessionsScreen: View {
             return
         }
         removalWithActiveSessions = ActiveRemoval(route: route, sessions: active.count)
+    }
+
+    // The new session takes the place of the ended one on the screen, with no move between two
+    // screens. It does nothing when the user left the screen of the ended session.
+    private func showContinued(_ continued: SessionRoute, inPlaceOf ended: SessionRoute) {
+        guard path.last == ended else {
+            return
+        }
+        var change = Transaction()
+        change.disablesAnimations = true
+        withTransaction(change) {
+            path = path.dropLast() + [continued]
+        }
     }
 
     private var portalWithAProblem: PortalModel? {
