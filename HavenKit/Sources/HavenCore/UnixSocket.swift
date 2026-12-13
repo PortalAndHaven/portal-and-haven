@@ -99,8 +99,13 @@ package enum UnixSocket {
         while true {
             let fd = Darwin.accept(listener, nil, nil)
             if fd >= 0 {
-                try Descriptor.setCloseOnExec(fd)
-                try Descriptor.setNonBlocking(fd)
+                do {
+                    try Descriptor.setCloseOnExec(fd)
+                    try Descriptor.setNonBlocking(fd)
+                } catch {
+                    Descriptor.close(fd)
+                    throw error
+                }
                 disableSigpipe(fd)
                 return fd
             }

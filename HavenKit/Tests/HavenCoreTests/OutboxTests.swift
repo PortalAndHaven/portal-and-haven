@@ -88,9 +88,22 @@ struct OutboxTests {
         var enabled: Int32 = 1
         setsockopt(writer, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout<Int32>.size))
         Descriptor.close(reader)
-        var outbox = Outbox()
-        outbox.append([1])
 
-        #expect(outbox.write(to: writer) == .failed)
+        #expect(resultOfAWriteAfterTheClose(to: writer) == .failed)
+    }
+
+    // Another test of this process can start a program with fork at this moment. The new child
+    // then keeps a copy of the other end open for a moment, and a write still works in that time.
+    private func resultOfAWriteAfterTheClose(to writer: Int32) -> OutboxResult {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while true {
+            var outbox = Outbox()
+            outbox.append([1])
+            let result = outbox.write(to: writer)
+            guard result != .failed, ContinuousClock.now < deadline else {
+                return result
+            }
+            usleep(1000)
+        }
     }
 }
