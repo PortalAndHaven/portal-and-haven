@@ -49,7 +49,13 @@ extension SessionInfo {
         name.map { "\($0) (\(id.rawValue))" } ?? id.rawValue
     }
 
+    // Haven starts an AI tool through the login shell of the user: `<shell> -l -i -c <command>`.
+    // The program of such a session is the first word of that command and not the shell.
     var programName: String {
-        command.first.map { URL(filePath: $0).lastPathComponent } ?? "shell"
+        let startsThroughTheShell = command.count == 5 && command[1...3].elementsEqual(["-l", "-i", "-c"])
+        let program = startsThroughTheShell
+            ? command[4].split(separator: " ").first.map(String.init)
+            : command.first
+        return program.map { URL(filePath: $0).lastPathComponent } ?? "shell"
     }
 }

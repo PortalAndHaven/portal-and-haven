@@ -160,6 +160,16 @@ struct HavenToolTests {
         #expect(result.output.contains("\(session.id.rawValue)  ticket-9  sh"))
     }
 
+    @Test func listNamesTheProgramThatStartedThroughTheLoginShell() throws {
+        let (home, environment) = try makeHome()
+        defer { cleanUp(home, environment) }
+        let session = try TestSession(command: ["/bin/sh", "-l", "-i", "-c", "/bin/sleep 30"], name: "ticket-9", paths: home)
+
+        let result = try Tool.run(["list"], environment: environment)
+
+        #expect(result.output.contains("\(session.id.rawValue)  ticket-9  sleep"))
+    }
+
     @Test func listWithoutSessionsSaysSo() throws {
         let (home, environment) = try makeHome()
         defer { cleanUp(home, environment) }

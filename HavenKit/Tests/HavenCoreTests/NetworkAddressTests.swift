@@ -86,14 +86,23 @@ struct TCPSocketTests {
         #expect(Array(buffer[..<3]) == [1, 2, 3])
     }
 
+    // The port that this test gives back can go to a test that runs at the same time, and that
+    // test then listens there. So a connect that works says nothing, and the test takes a new port.
     @Test func aConnectToAPortWithoutAListenerFails() throws {
-        let listener = try TCPSocket.listen(on: loopback, port: 0)
-        let port = try TCPSocket.port(of: listener)
-        Descriptor.close(listener)
+        var wasRefused = false
+        for _ in 0..<5 where !wasRefused {
+            let listener = try TCPSocket.listen(on: loopback, port: 0)
+            let port = try TCPSocket.port(of: listener)
+            Descriptor.close(listener)
 
-        #expect(throws: SystemError.self) {
-            _ = try TCPSocket.connect(to: loopback, port: port, milliseconds: 2000)
+            do {
+                Descriptor.close(try TCPSocket.connect(to: loopback, port: port, milliseconds: 2000))
+            } catch is SystemError {
+                wasRefused = true
+            }
         }
+
+        #expect(wasRefused)
     }
 
     @Test func theTwoEndsOfAPairReachEachOther() throws {
