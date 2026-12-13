@@ -38,4 +38,6 @@ enum HavenChange: Equatable, Sendable {
     // A new device, or a device with a new time of its last connection.
     case deviceChanged(UUID)
     case deviceRemoved(UUID)
+    // A template is new, changed or gone, or the order of the templates changed.
+    case templatesChanged
 }

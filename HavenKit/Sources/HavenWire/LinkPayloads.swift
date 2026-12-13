@@ -22,12 +22,17 @@ public struct LinkHello: Codable, Equatable, Sendable {
     public var name: String
     // The kind of the device. A client on the Mac with Haven does not give it.
     public var device: DeviceKind?
+    // True from a client that knows the message `templates changed`. A client of before the
+    // templates closes its connection when it gets a message type that it does not know. So
+    // Haven sends that message only to a client that says this.
+    public var followsTemplates: Bool?
 
-    public init(client: ClientApp, name: String, device: DeviceKind? = nil, version: UInt16 = LinkProtocol.version) {
+    public init(client: ClientApp, name: String, device: DeviceKind? = nil, followsTemplates: Bool? = nil, version: UInt16 = LinkProtocol.version) {
         self.version = version
         self.client = client
         self.name = name
         self.device = device
+        self.followsTemplates = followsTemplates
     }
 }
 
@@ -81,13 +86,24 @@ public struct LinkState: Codable, Equatable, Sendable {
     public var networks: [HavenNetwork]
     // Portal on the Mac with Haven. Only the Haven app gets it.
     public var localPortal: LocalPortal?
+    // The templates of the user. Nil from a Haven of before the templates. Portal sends a
+    // request about a template only to a Haven that gives this.
+    public var templates: TemplateList?
 
-    public init(projects: [Project], sessions: [SessionSummary], devices: [Device] = [], networks: [HavenNetwork] = [], localPortal: LocalPortal? = nil) {
+    public init(
+        projects: [Project],
+        sessions: [SessionSummary],
+        devices: [Device] = [],
+        networks: [HavenNetwork] = [],
+        localPortal: LocalPortal? = nil,
+        templates: TemplateList? = nil
+    ) {
         self.projects = projects
         self.sessions = sessions
         self.devices = devices
         self.networks = networks
         self.localPortal = localPortal
+        self.templates = templates
     }
 }
 
@@ -184,12 +200,53 @@ public struct StartSession: Codable, Equatable, Sendable {
     public var program: SessionProgram
     // The size of the terminal view of the client. The program gets it at once.
     public var size: TerminalSize
+    // The text of a template with its values. Haven types it into the program when the program
+    // is ready for it, and then the Enter key. Nil for a session that starts empty.
+    public var text: String?
 
-    public init(request: Int, project: UUID, program: SessionProgram, size: TerminalSize) {
+    public init(request: Int, project: UUID, program: SessionProgram, size: TerminalSize, text: String? = nil) {
         self.request = request
         self.project = project
         self.program = program
         self.size = size
+        self.text = text
+    }
+}
+
+// Adds a template, or changes the template with the same id. Each client that follows the
+// templates then gets `templates changed`. Portal sends the three requests about a template only
+// to a Haven that gave its templates: a Haven of before them closes the connection.
+public struct SaveTemplate: Codable, Equatable, Sendable {
+    public var request: Int
+    public var template: Template
+
+    public init(request: Int, template: Template) {
+        self.request = request
+        self.template = template
+    }
+}
+
+public struct RemoveTemplate: Codable, Equatable, Sendable {
+    public var request: Int
+    public var template: UUID
+
+    public init(request: Int, template: UUID) {
+        self.request = request
+        self.template = template
+    }
+}
+
+// How the lists show the templates of the user. With `templates`, those templates come first in
+// the order that the user set by hand.
+public struct OrderTemplates: Codable, Equatable, Sendable {
+    public var request: Int
+    public var order: TemplateOrder
+    public var templates: [UUID]?
+
+    public init(request: Int, order: TemplateOrder, templates: [UUID]? = nil) {
+        self.request = request
+        self.order = order
+        self.templates = templates
     }
 }
 

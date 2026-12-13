@@ -31,6 +31,8 @@ struct WireFrameTests {
         .infoRequest,
         .endProgram,
         .detachClients,
+        .startText(Array("/jira-auto FCT-415".utf8)),
+        .programIsReady,
         .welcome(Welcome(session: info)),
         .output([0x00, 0xFF, 0x1B, 0x5B]),
         .programExit(ProgramExit(code: 3, signal: nil)),

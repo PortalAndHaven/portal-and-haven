@@ -454,14 +454,67 @@ final class PortalModel {
         }
     }
 
-    func startSession(in project: UUID, program: SessionProgram) {
+    // With a text, Haven types that text into the program at the start of the session.
+    func startSession(in project: UUID, program: SessionProgram, text: String? = nil) {
         let size = lastTerminalSize ?? Self.fallbackSize
         run { [self] in
-            if let id = try await connection.startSession(in: project, program: program, size: size) {
+            if let id = try await connection.startSession(in: project, program: program, size: size, text: text) {
                 collapsedProjects.remove(project)
                 selection = id
             }
         }
+    }
+
+    // MARK: - Templates
+
+    // The templates of the user. Nil from a Haven of before the templates. Portal then shows
+    // only the two fixed templates, and it sends no request about a template.
+    var templates: TemplateList? {
+        snapshot.templates
+    }
+
+    // Adds the template, or changes the template with the same id.
+    func save(_ template: Template) async throws {
+        try await changeTemplates { try $0.save(template) } onHaven: { [connection] in
+            try await connection.saveTemplate(template)
+        }
+    }
+
+    func removeTemplate(_ id: UUID) async throws {
+        try await changeTemplates { $0.remove(id) } onHaven: { [connection] in
+            try await connection.removeTemplate(id)
+        }
+    }
+
+    // With `first`, those templates come first in the order that the user set by hand.
+    func orderTemplates(_ order: TemplateOrder, first: [UUID]? = nil) async throws {
+        try await changeTemplates { templates in
+            templates.order = order
+            if let first {
+                templates.put(first: first)
+            }
+        } onHaven: { [connection] in
+            try await connection.orderTemplates(order, first: first)
+        }
+    }
+
+    // The sample templates of a look check are of no Haven. A change of them stays in this model.
+    private func changeTemplates(_ change: (inout TemplateList) throws -> Void, onHaven request: () async throws -> Void) async throws {
+        #if DEBUG
+        if SampleSessions.isOn {
+            var templates = snapshot.templates ?? TemplateList()
+            try change(&templates)
+            var withTheChange = snapshot
+            withTheChange.apply(.templatesChanged(templates))
+            changed(withTheChange)
+            return
+        }
+        #endif
+        // A Haven of before the templates closes the connection on a request about a template.
+        guard snapshot.templates != nil else {
+            throw isConnected ? TemplateProblem.havenIsTooOld : HavenRequestError.offline
+        }
+        try await request()
     }
 
     func addProject(name: String, folder: String) {

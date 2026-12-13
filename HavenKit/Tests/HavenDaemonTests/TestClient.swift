@@ -13,8 +13,10 @@ final class TestClient {
     private(set) var received: [LinkMessage] = []
     private var lastRequest = 0
 
-    init(socket: URL, name: String, app: ClientApp = .portal) throws {
-        connection = try DaemonConnection.open(socket: socket, hello: LinkHello(client: app, name: name))
+    // Without `followsTemplates`, the client is a Portal of before the templates.
+    init(socket: URL, name: String, app: ClientApp = .portal, followsTemplates: Bool = false) throws {
+        let hello = LinkHello(client: app, name: name, followsTemplates: followsTemplates ? true : nil)
+        connection = try DaemonConnection.open(socket: socket, hello: hello)
     }
 
     init(route: DeviceRoute, name: String, kind: DeviceKind = .iPhone) throws {
@@ -135,10 +137,19 @@ final class TestClient {
         return try done(request)?.project
     }
 
-    func startSession(in project: UUID, program: SessionProgram = .terminal, size: TerminalSize) throws -> SessionID? {
+    func startSession(in project: UUID, program: SessionProgram = .terminal, size: TerminalSize, text: String? = nil) throws -> SessionID? {
         let request = nextRequest()
-        try send(.startSession(StartSession(request: request, project: project, program: program, size: size)))
+        try send(.startSession(StartSession(request: request, project: project, program: program, size: size, text: text)))
         return try done(request)?.session
+    }
+
+    func templates(seconds: Double = 10, from start: Int = 0, where match: (TemplateList) -> Bool = { _ in true }) throws -> TemplateList? {
+        try wait(seconds: seconds, from: start) { message -> TemplateList? in
+            guard case .templatesChanged(let templates) = message, match(templates) else {
+                return nil
+            }
+            return templates
+        }
     }
 }
 

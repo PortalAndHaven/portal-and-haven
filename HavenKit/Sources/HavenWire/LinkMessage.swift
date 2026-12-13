@@ -40,6 +40,9 @@ public enum LinkMessage: Equatable, Sendable {
     case changeLocalPortal(ChangeLocalPortal)
     case report(SessionReport)
     case continueSession(ContinueSession)
+    case saveTemplate(SaveTemplate)
+    case removeTemplate(RemoveTemplate)
+    case orderTemplates(OrderTemplates)
 
     // From the daemon.
     case welcome(LinkWelcome)
@@ -63,6 +66,8 @@ public enum LinkMessage: Equatable, Sendable {
     case deviceChanged(Device)
     case networksChanged([HavenNetwork])
     case localPortalChanged(LocalPortal)
+    // Only for a client whose `hello` said that it follows the templates.
+    case templatesChanged(TemplateList)
 }
 
 public enum LinkProtocol {
@@ -99,6 +104,9 @@ enum LinkType: UInt8 {
     case changeLocalPortal = 152
     case report = 153
     case continueSession = 154
+    case saveTemplate = 155
+    case removeTemplate = 156
+    case orderTemplates = 157
 
     case welcome = 192
     case refused = 193
@@ -121,6 +129,7 @@ enum LinkType: UInt8 {
     case deviceChanged = 210
     case networksChanged = 211
     case localPortalChanged = 212
+    case templatesChanged = 213
 }
 
 public enum LinkFrame {
@@ -153,6 +162,9 @@ public enum LinkFrame {
         case .changeLocalPortal(let request): frame(.changeLocalPortal, request)
         case .report(let report): frame(.report, report)
         case .continueSession(let request): frame(.continueSession, request)
+        case .saveTemplate(let request): frame(.saveTemplate, request)
+        case .removeTemplate(let request): frame(.removeTemplate, request)
+        case .orderTemplates(let request): frame(.orderTemplates, request)
         case .welcome(let welcome): frame(.welcome, welcome)
         case .refused(let refusal): frame(.refused, refusal)
         case .state(let state): frame(.state, state)
@@ -174,6 +186,7 @@ public enum LinkFrame {
         case .deviceChanged(let device): frame(.deviceChanged, device)
         case .networksChanged(let networks): frame(.networksChanged, networks)
         case .localPortalChanged(let portal): frame(.localPortalChanged, portal)
+        case .templatesChanged(let templates): frame(.templatesChanged, templates)
         }
     }
 
@@ -210,6 +223,9 @@ public enum LinkFrame {
         case .changeLocalPortal: return .changeLocalPortal(try WireFrame.value(type, payload))
         case .report: return .report(try WireFrame.value(type, payload))
         case .continueSession: return .continueSession(try WireFrame.value(type, payload))
+        case .saveTemplate: return .saveTemplate(try WireFrame.value(type, payload))
+        case .removeTemplate: return .removeTemplate(try WireFrame.value(type, payload))
+        case .orderTemplates: return .orderTemplates(try WireFrame.value(type, payload))
         case .welcome: return .welcome(try WireFrame.value(type, payload))
         case .refused: return .refused(try WireFrame.value(type, payload))
         case .state: return .state(try WireFrame.value(type, payload))
@@ -231,6 +247,7 @@ public enum LinkFrame {
         case .deviceChanged: return .deviceChanged(try WireFrame.value(type, payload))
         case .networksChanged: return .networksChanged(try WireFrame.value(type, payload))
         case .localPortalChanged: return .localPortalChanged(try WireFrame.value(type, payload))
+        case .templatesChanged: return .templatesChanged(try WireFrame.value(type, payload))
         }
     }
 

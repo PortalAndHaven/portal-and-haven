@@ -521,7 +521,22 @@ final class LinkServer {
             }
         case (.control, .startSession(let request)):
             answer(client, request.request) {
-                LinkDone(request: request.request, session: try engine.startSession(project: request.project, program: request.program, size: request.size))
+                LinkDone(request: request.request, session: try engine.startSession(project: request.project, program: request.program, size: request.size, text: request.text))
+            }
+        case (.control, .saveTemplate(let request)):
+            answer(client, request.request) {
+                try engine.saveTemplate(request.template)
+                return LinkDone(request: request.request)
+            }
+        case (.control, .removeTemplate(let request)):
+            answer(client, request.request) {
+                try engine.removeTemplate(request.template)
+                return LinkDone(request: request.request)
+            }
+        case (.control, .orderTemplates(let request)):
+            answer(client, request.request) {
+                try engine.orderTemplates(request.order, first: request.templates)
+                return LinkDone(request: request.request)
             }
         case (.control, .endSession(let request)):
             answer(client, request.request) {
@@ -631,6 +646,7 @@ final class LinkServer {
             return
         }
         client.network?.greetingDeadline = nil
+        client.followsTemplates = hello.followsTemplates == true
 
         switch client.origin {
         case .local:
@@ -861,7 +877,8 @@ final class LinkServer {
             sessions: running + ended,
             devices: devices(),
             networks: client.isLocal ? access.networks : [],
-            localPortal: client.app == .havenApp ? localPortal() : nil
+            localPortal: client.app == .havenApp ? localPortal() : nil,
+            templates: engine.state.templates
         )
     }
 
@@ -929,6 +946,9 @@ final class LinkServer {
                 client.keeper?.finish(now: now)
             }
             broadcast(.removed(LinkRemoval(devices: [id])))
+        case .templatesChanged:
+            // A client of before the templates closes its connection when it gets this message.
+            broadcast(.templatesChanged(engine.state.templates)) { $0.followsTemplates }
         }
     }
 
@@ -943,9 +963,9 @@ final class LinkServer {
         broadcast(.sessionChanged(SessionSummary(session)))
     }
 
-    private func broadcast(_ message: LinkMessage) {
+    private func broadcast(_ message: LinkMessage, to takes: (LinkClient) -> Bool = { _ in true }) {
         let frame = LinkFrame.encode(message)
-        for client in clients where client.isWatching && client.endpoint.isOpen {
+        for client in clients where client.isWatching && client.endpoint.isOpen && takes(client) {
             client.send(frame)
             if client.endpoint.outbox.byteCount > Limits.outboxBytes {
                 log("\(client.name) does not read its changes. Its connection ends.")

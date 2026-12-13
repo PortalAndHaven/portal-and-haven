@@ -22,6 +22,9 @@ public struct HavenSnapshot: Equatable, Sendable {
     public private(set) var networks: [HavenNetwork] = []
     // Portal on the Mac with Haven. Only the Haven app gets it, from a Haven that tells it.
     public private(set) var localPortal: LocalPortal?
+    // The templates of the user. Nil until the first `state`, and from a Haven of before the
+    // templates. Portal then shows only the two fixed templates.
+    public private(set) var templates: TemplateList?
     // One more for each `state`. Haven sends one at the start of each connection. So a new number
     // means that the sessions are those of a new connection.
     public private(set) var loadCount = 0
@@ -51,7 +54,10 @@ public struct HavenSnapshot: Equatable, Sendable {
             devices = state.devices
             networks = state.networks
             localPortal = state.localPortal
+            templates = state.templates
             loadCount += 1
+        case .templatesChanged(let changed):
+            templates = changed
         case .networksChanged(let changed):
             networks = changed
         case .localPortalChanged(let changed):
@@ -90,6 +96,10 @@ public struct HavenSnapshot: Equatable, Sendable {
 
     public func project(_ id: UUID) -> Project? {
         projects.first { $0.id == id }
+    }
+
+    public func template(_ id: UUID) -> Template? {
+        templates?.templates.first { $0.id == id }
     }
 
     // The sessions that the sidebar shows for a project, in the order of their start: each session

@@ -41,14 +41,16 @@ struct HavenState: Codable, Equatable {
     var devices: [StoredDevice] = []
     // On: the user removed Portal on the Mac with Haven from the devices.
     var blocksLocalPortal = false
+    // The templates that the user made in Portal.
+    var templates = TemplateList()
 
     init(havenName: String, homeFolder: String) {
         haven = HavenInfo(id: UUID(), name: havenName)
         projects = [Project(id: UUID(), name: Self.homeFolderName, folder: Self.clean(homeFolder), isHomeFolder: true)]
     }
 
-    // A file of an older version has no settings and no devices. It gets the settings of a new
-    // Haven. It accepts Portal on the Mac.
+    // A file of an older version has no settings, no devices and no templates. It gets the
+    // settings of a new Haven. It accepts Portal on the Mac.
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         version = try values.decode(Int.self, forKey: .version)
@@ -58,6 +60,7 @@ struct HavenState: Codable, Equatable {
         sessions = try values.decode([StoredSession].self, forKey: .sessions)
         devices = try values.decodeIfPresent([StoredDevice].self, forKey: .devices) ?? []
         blocksLocalPortal = try values.decodeIfPresent(Bool.self, forKey: .blocksLocalPortal) ?? false
+        templates = try values.decodeIfPresent(TemplateList.self, forKey: .templates) ?? TemplateList()
     }
 
     var homeFolderProject: Project {
@@ -108,7 +111,20 @@ struct HavenState: Codable, Equatable {
         }
 
         projects.removeAll { $0.id == id }
+        templates.forgetProject(id)
         return sessions.filter { $0.project == id }
+    }
+
+    // MARK: - Templates
+
+    // A template can name a project that a different device removed a moment before. Such a
+    // template asks for the project at the start.
+    mutating func saveTemplate(_ template: Template) throws {
+        var template = template
+        if let project = template.project, !projects.contains(where: { $0.id == project }) {
+            template.project = nil
+        }
+        try templates.save(template)
     }
 
     // A session from the haven tool goes to the project with the deepest folder that contains the

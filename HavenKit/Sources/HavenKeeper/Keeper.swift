@@ -19,6 +19,8 @@ package final class Keeper {
         static let hangupGrace = Duration.seconds(3)
         static let lastMessages = Duration.seconds(2)
         static let workerCheck = Duration.seconds(1)
+        // The longest time that the login shell of a session takes for its start files.
+        static let longestStartOfTheCommand = Duration.seconds(10)
         static let logAge: TimeInterval = 7 * 24 * 60 * 60
     }
 
@@ -43,6 +45,30 @@ package final class Keeper {
     private var killSent = false
     private var programExit: ProgramExit?
     private var signals = SignalActivity()
+    private var startText = StartText()
+    // The program file that the keeper started for a session with a command. A session of an AI
+    // tool starts through the login shell of the user. The tool reads the keyboard only after
+    // that shell read its start files.
+    private var programFileAtTheStart: String?
+    private var programStartedAt: ContinuousClock.Instant?
+    // What tells the keeper that the program of the command runs, and not the login shell.
+    private enum ProgramSign: Equatable {
+        case none
+        // A different process group than the shell has the keyboard. This sign holds only while
+        // that group keeps the keyboard.
+        case hasTheKeyboard(pid_t)
+        // The shell became the program, or the shell is the program of the session.
+        case isTheProgram
+        // The time for the start files of the shell is over, and the keeper saw no sign. It
+        // cannot tell the output of the start files from the output of the program then.
+        case timeIsOver
+
+        var isFinal: Bool {
+            self == .isTheProgram || self == .timeIsOver
+        }
+    }
+
+    private var signOfTheProgram = ProgramSign.none
     // The program file of the shell, in a session that runs the shell of the user. The keeper
     // reads it at the first output of the session. The shell runs by then. The user did not type
     // yet. The path of the command does not tell it: `/bin/sh` of macOS starts a different shell
@@ -102,6 +128,8 @@ package final class Keeper {
 
         listener = try UnixSocket.listen(at: paths.socket(for: options.id))
         program = try ProgramTerminal.start(command, environment: environment, workingDirectory: options.workingDirectory, size: sessionSize)
+        programFileAtTheStart = URL(filePath: command.executable).resolvingSymlinksInPath().path(percentEncoded: false)
+        programStartedAt = clock.now
 
         log.write("started session \(options.id) with program \(command.executable), process \(program?.processID ?? 0)")
     }
@@ -218,6 +246,7 @@ package final class Keeper {
         updateFocus()
         escalateEnd()
         signals.forgetAWorkerThatIsGone(Self.groupIsGone)
+        typeTheStartText()
         tellWatchers()
     }
 
@@ -240,6 +269,9 @@ package final class Keeper {
         // starts a silent command after it.
         if signals.workerGroup != nil {
             deadlines.append(clock.now + Limits.workerCheck)
+        }
+        if let deadline = startText.deadline(now: clock.now) {
+            deadlines.append(deadline)
         }
 
         guard let next = deadlines.min() else {
@@ -328,6 +360,7 @@ package final class Keeper {
         if options.command.isEmpty, shellOfTheUser == nil, let program {
             shellOfTheUser = Self.programFile(of: program.processID)
         }
+        startText.theSessionWrote(now: clock.now, programRuns: theProgramOfTheCommandRuns())
         let signalsOfTheProgram = screen.takeSignals()
         if !signalsOfTheProgram.isEmpty {
             // The shell can call for the user directly after its program ended. That call must
@@ -489,6 +522,19 @@ package final class Keeper {
             for other in clients where other.isTerminal {
                 dismiss(other)
             }
+        case .startText(let text):
+            // A window of the session types its own keys. Only the daemon gives a start text.
+            guard client.isWatcher || client.stage == .control else {
+                return
+            }
+            if startText.take(text, now: clock.now) {
+                log.write("got a start text of \(text.count) bytes")
+            }
+        case .programIsReady:
+            guard client.isWatcher || client.stage == .control else {
+                return
+            }
+            startText.theToolReportedItsStart()
         case .welcome, .output, .programExit, .info, .detached, .refused:
             client.close()
         }
@@ -671,6 +717,96 @@ package final class Keeper {
             program?.queueInput(focused ? Self.focusGained : Self.focusLost)
         }
         log.write("the session \(focused ? "has" : "lost") focus\(programListens ? ", the program is told" : "")")
+    }
+
+    // MARK: - The start text
+
+    private func typeTheStartText() {
+        guard let program, let screen else {
+            return
+        }
+        let waits = startText.isWaiting
+        if waits {
+            // The command that wrote last can be gone by now. The text then waits for the program.
+            _ = theProgramOfTheCommandRuns()
+        }
+        let step = startText.next(
+            now: clock.now,
+            shellIsIdle: waits && theShellHasTheKeyboard(),
+            textIsRead: !program.hasPendingInput,
+            aCommandHasTheKeyboard: waits && aCommandOfATerminalHasTheKeyboard()
+        )
+        switch step {
+        case .text(let text):
+            program.queueInput(StartText.typed(text, withPasteMarks: screen.isModeSet(.bracketedPaste)))
+            log.write("typed the start text")
+        case .enter:
+            program.queueInput(StartText.enter(allKeysAsEscapeCodes: screen.kittyKeyboardFlags & Self.reportAllKeysAsEscapeCodes != 0))
+        case nil:
+            if waits, !startText.isWaiting {
+                log.write("the program was not ready for the start text in time, so the text is gone")
+            }
+        }
+    }
+
+    // The flag of the kitty keyboard protocol with which a program gets each key as an escape
+    // sequence, also the Enter key.
+    private static let reportAllKeysAsEscapeCodes: UInt8 = 8
+
+    // False while the program that the keeper started is still the program of the session and
+    // has the keyboard. For a session of an AI tool that program is the login shell of the user,
+    // which reads its start files first. The shell then becomes the tool, or it starts the tool
+    // and gives it the keyboard. A session without a command runs only the shell of the user.
+    private func theProgramOfTheCommandRuns() -> Bool {
+        if signOfTheProgram.isFinal {
+            return true
+        }
+        let before = signOfTheProgram
+        signOfTheProgram = signOfTheProgramNow()
+        // An interactive shell also gives the keyboard to each command of its start files. Such
+        // a command leaves again. Its output was not the output of the program.
+        if case .hasTheKeyboard = before, signOfTheProgram != before, !signOfTheProgram.isFinal {
+            startText.theOutputWasNotOfTheProgram()
+        }
+        // A program that drew its screen in this time writes nothing more. So its screen counts.
+        if signOfTheProgram == .timeIsOver {
+            startText.theEarlierOutputCounts()
+        }
+        return signOfTheProgram != .none
+    }
+
+    private func signOfTheProgramNow() -> ProgramSign {
+        guard !options.command.isEmpty, let program, let programStartedAt else {
+            return .isTheProgram
+        }
+        // A shell can start the program in a way that shows none of the two changes below. A
+        // command that is the program itself shows none of them either.
+        guard clock.now < programStartedAt + Limits.longestStartOfTheCommand else {
+            return .timeIsOver
+        }
+        // A new process is a copy of the keeper for a moment, until it becomes its program.
+        if let now = Self.programFile(of: program.processID), now != programFileAtTheStart, now != Self.programFile(of: getpid()) {
+            return .isTheProgram
+        }
+        if let foreground = program.foregroundGroup, foreground != program.processID {
+            return .hasTheKeyboard(foreground)
+        }
+        return .none
+    }
+
+    private func theShellHasTheKeyboard() -> Bool {
+        options.command.isEmpty && signalSender() == .shell
+    }
+
+    // In a terminal session, a command of the start files of the shell can read the keyboard
+    // before the first prompt. The text of a template is for the prompt, so it waits for the
+    // shell. After the time for the start files the text waits no longer: the command can be a
+    // program that stays, such as a terminal multiplexer.
+    private func aCommandOfATerminalHasTheKeyboard() -> Bool {
+        guard case .job = signalSender(), let programStartedAt else {
+            return false
+        }
+        return clock.now < programStartedAt + Limits.longestStartOfTheCommand
     }
 
     // MARK: - Information

@@ -127,8 +127,10 @@ private struct LabeledRow<Control: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
+            // The question of a template can be long. It then takes more lines.
             Text(label)
                 .frame(width: 100, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
             control
         }
     }
@@ -149,76 +151,263 @@ private struct Hint: View {
 
 // MARK: - New session
 
-// Phase 1 has the two fixed templates. The templates of the user come in phase 3.
+// The two fixed templates and the templates of the user. A template with variables asks for
+// each value and shows the text that Haven types at the start.
 struct NewSessionSheet: View {
+    // A box with more templates scrolls. So the sheet fits a small window.
+    private static let rowHeight: CGFloat = 34
+    private static let mostRowsInView = 7
+
     @Environment(PortalModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var program = SessionProgram.claudeCode
+    @Environment(\.openWindow) private var openWindow
+    @State private var chosen = StartTemplate.claudeCode.id
     @State private var project: UUID?
+    @State private var values: [Int: String] = [:]
 
     init(project: UUID?) {
         _project = State(initialValue: project)
     }
 
+    private var templates: [StartTemplate] {
+        StartTemplate.all(with: model.templates)
+    }
+
+    // A template can go away while the sheet is open, on this Mac or on a different device.
+    private var template: StartTemplate {
+        templates.first { $0.id == chosen } ?? .claudeCode
+    }
+
+    private var canStart: Bool {
+        project != nil && model.isConnected && template.accepts(values)
+    }
+
     var body: some View {
         SheetFrame(title: "New session", layout: .form, subtitle: "Pick a template and a project, then start.") {
-            Text("Template")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.secondary)
+            HStack {
+                Text("Template")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if model.templates != nil {
+                    Button("Edit templates…") {
+                        openWindow(id: TemplatesWindow.id)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.accent)
+                }
+            }
             Box {
-                TemplateRow(program: .terminal, title: "Terminal", detail: "A plain shell · always available", icon: .terminal, selection: $program)
-                TemplateRow(program: .claudeCode, title: "Claude Code", detail: "Starts empty · always available", icon: .squareTerminal, selection: $program)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(templates) { option in
+                            TemplateRow(template: option, isChosen: option.id == template.id) {
+                                choose(option)
+                            }
+                        }
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: Self.rowHeight * CGFloat(min(templates.count, Self.mostRowsInView)))
             }
 
             LabeledRow(label: "Project") {
                 ProjectField(projects: model.snapshot.projects, selection: $project)
             }
+            ForEach(template.variables) { variable in
+                LabeledRow(label: variable.question) {
+                    ValueField(variable: variable, value: value(of: variable))
+                }
+            }
+            // The text of a template without a variable is always the same. So only a template
+            // with values shows it.
+            if !template.variables.isEmpty, let text = template.text(with: values) {
+                SendPreview(text: text)
+            }
         } buttons: {
             CancelButton()
-            MainButton(title: "Start session", isDisabled: project == nil || !model.isConnected) {
+            MainButton(title: "Start session", isDisabled: !canStart) {
                 if let project {
-                    model.startSession(in: project, program: program)
+                    model.startSession(in: project, program: template.program, text: template.text(with: values))
                 }
                 dismiss()
             }
         }
         .onAppear {
             project = project ?? model.selectedSession?.project ?? model.snapshot.projects.first?.id
+            #if DEBUG
+            if let start = templates.first(where: { $0.title == DebugLaunch.templateName }) {
+                choose(start)
+                values.merge(DebugLaunch.templateValues) { $1 }
+            }
+            #endif
         }
+        // The template can change on a different device while the sheet is open. A value of a
+        // variable that is gone or that has a different kind then counts no more.
+        .onChange(of: template.variables) {
+            values = template.valuesThatStillFit(values)
+        }
+    }
+
+    // The fixed project of a template is chosen at once. The user can still choose a different one.
+    private func choose(_ option: StartTemplate) {
+        chosen = option.id
+        values = option.firstValues
+        if let fixed = option.template?.project, model.snapshot.project(fixed) != nil {
+            project = fixed
+        }
+    }
+
+    private func value(of variable: TemplateVariable) -> Binding<String> {
+        Binding(get: { values[variable.number] ?? "" }, set: { values[variable.number] = $0 })
     }
 }
 
 private struct TemplateRow: View {
-    let program: SessionProgram
-    let title: String
-    let detail: String
-    let icon: ImageResource
-    @Binding var selection: SessionProgram
+    let template: StartTemplate
+    let isChosen: Bool
+    let choose: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
-            Icon(icon, size: 13)
+            Icon(template.icon, size: 13)
                 .foregroundStyle(Palette.accent)
                 .frame(width: 22, height: 22)
                 .background(Palette.selectedRow, in: RoundedRectangle(cornerRadius: 6))
-            Text(title)
+            Text(template.title)
                 .font(.system(size: 13, weight: .medium))
-            Text(detail)
+                .lineLimit(1)
+                .layoutPriority(1)
+            Text(template.detail)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
-            Spacer()
-            if selection == program {
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if isChosen {
                 Icon(.check, size: 14)
                     .foregroundStyle(Palette.accent)
             }
         }
         .padding(.horizontal, 10)
         .frame(height: 34)
-        .background(selection == program ? Palette.selectedRow : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .background(isChosen ? Palette.selectedRow : .clear, in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
-        .onTapGesture { selection = program }
+        .onTapGesture(perform: choose)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(selection == program ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+// The field for one value of a template. A number takes only digits. A choice with a few
+// choices is a row of segments, as in the designs. More choices are in a menu.
+private struct ValueField: View {
+    private static let mostSegments = 4
+
+    let variable: TemplateVariable
+    @Binding var value: String
+
+    var body: some View {
+        if !variable.asksForAChoice {
+            PortalTextField(variable.question, text: $value)
+                .onChange(of: value) { _, typed in
+                    if variable.kind == .number {
+                        value = typed.filter { $0.isASCII && $0.isNumber }
+                    }
+                }
+        } else if variable.choices.count <= Self.mostSegments {
+            HStack {
+                Segments(options: variable.choices, selection: $value)
+                Spacer(minLength: 0)
+            }
+        } else {
+            MenuField(name: variable.question, options: variable.choices, selection: $value)
+        }
+    }
+}
+
+// The row of segments of the designs: the chosen segment is white on a gray bar.
+struct Segments: View {
+    let options: [String]
+    @Binding var selection: String
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.self) { option in
+                let isChosen = option == selection
+                Text(option)
+                    .font(.system(size: 12, weight: isChosen ? .semibold : .medium))
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+                    .frame(height: 21)
+                    .background(isChosen ? Palette.controlBackground : .clear, in: RoundedRectangle(cornerRadius: 5))
+                    .contentShape(Rectangle())
+                    .onTapGesture { selection = option }
+                    .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
+            }
+        }
+        .padding(2)
+        .background(Palette.neutralFill, in: RoundedRectangle(cornerRadius: 7))
+    }
+}
+
+// A field with the chosen option. A click opens the menu of macOS with each option.
+struct MenuField: View {
+    let name: String
+    let options: [String]
+    @Binding var selection: String
+
+    var body: some View {
+        Menu {
+            Picker(name, selection: $selection) {
+                ForEach(options, id: \.self) { option in
+                    Text(option).tag(option)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 6) {
+                Text(selection)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.label)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Icon(.chevronsUpDown, size: 12)
+                    .foregroundStyle(Palette.secondaryLabel)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background(Palette.controlBackground, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.controlBorder))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel(name)
+    }
+}
+
+// The text that Haven types at the start of the session, below the fields.
+private struct SendPreview: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("Sends")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            Text(text)
+                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .lineSpacing(2)
+                .lineLimit(6)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
+        .padding(.leading, 112)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -546,6 +735,24 @@ struct RemoveProjectSheet: View {
             CancelButton()
             MainButton(title: "Remove", isDestructive: true) {
                 model.confirmRemoval(of: project)
+            }
+        }
+    }
+}
+
+struct DeleteTemplateSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let template: Template
+    let delete: () -> Void
+
+    var body: some View {
+        SheetFrame(title: TemplateQuestion.deleteTitle(for: template.name), layout: .question, subtitle: TemplateQuestion.deleteMessage) {
+            EmptyView()
+        } buttons: {
+            CancelButton()
+            MainButton(title: "Delete", isDestructive: true) {
+                delete()
+                dismiss()
             }
         }
     }

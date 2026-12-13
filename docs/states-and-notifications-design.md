@@ -268,6 +268,7 @@ Haven stores the templates, and each Portal of that Haven shows the same ones (d
 | Part of a template | Content |
 | --- | --- |
 | Name | The text in the list |
+| Icon | One of 12 icons, for the lists |
 | Program | Terminal, or a tool that Haven has an adapter for |
 | Text | What Haven types at the start, with `{1}`, `{2}` and so on for the values |
 | Variables | For each number: a question and a type (number, text or a choice from a list) |
@@ -279,6 +280,39 @@ Haven stores the templates, and each Portal of that Haven shows the same ones (d
 - Haven types the text when the program is ready: after the report `started` for a tool with an adapter, and after the shell is idle for a terminal. Without a report, Haven waits until the session gave no output for 2 seconds.
 - Haven types the text and the Enter key as two parts with a short wait between them. The test of 2026-12-12 showed that Claude Code takes a fast text with its Enter as a paste.
 - The field "Group" of a template waits for the groups of phase 4.
+
+The build added these points:
+
+- A template has an icon. The user chooses one of 12 icons. Tim decided this on 2026-12-13.
+- The keeper of a session types the text. The background program does not. The keeper sees the output of the session and it has the clock.
+- The background program gives the text to the keeper directly after the start of the session, with the keeper message `start text`. It tells the keeper about the report `started` with the keeper message `program is ready`. The keeper takes the two messages only from the background program, and not from a window of the session.
+- The keeper types the text in one of three cases. In the first case, the tool reported `started` and the session gave no output for 0.5 seconds. In the second case, the shell of a terminal session has the keyboard and the session gave no output for 0.5 seconds. In the third case, the program wrote to the screen and the session gave no output for 2 seconds.
+- A session of an AI tool starts through the login shell of the user. The output of that shell before the tool runs does not count. The keeper uses three signs that the tool runs: the program file of the process changed, a different process group has the keyboard, or 10 seconds passed. An interactive shell also gives the keyboard to each command of its start files. So the second sign counts only while the same group keeps the keyboard. When that group leaves, its output does not count. After 10 seconds with no sign, the output of before counts too.
+- In a terminal session the text is for the prompt of the shell. So it waits while a command of the start files of the shell has the keyboard, for a maximum of 10 seconds. After that time the command can be a program that stays, such as a terminal multiplexer.
+- The Enter key comes 0.25 seconds after the text. It waits longer while the program did not read the text yet. A program that does not read the text for 60 seconds gets no Enter key.
+- A text that waited 60 seconds is gone. The user can type in the session by then.
+- A program that asked for paste marks gets the text as a paste. It then reads a line break as a part of the text. A program that asked for each key as an escape sequence gets the Enter key in that form.
+- The keeper never types a control character of a text. Only the line break and the tab stay. So a template cannot send a key such as Escape or Ctrl+C. Without paste marks the keeper types a tab as four spaces, because the Tab key completes a word in a shell.
+- The limits: a name of 64 characters, a text of 10,000 characters, the marks `{1}` to `{20}`, 20 choices of 64 characters for one variable and a value of 1,000 characters. A Haven stores a maximum of 100 templates.
+- The variables follow the text. A new mark gives a new variable that asks for a text. Its question is "Value 2" for the mark `{2}`. A variable whose mark left the text goes away. While the screen of the template is open, that variable comes back with its question, its type and its choices when its mark comes back. A cut and a paste of a mark then loses nothing.
+- A change of the sort keeps the order that the user set by hand. The user gets that order back after a time with the sort by name.
+- A number takes only digits. A choice with no choices asks for a text.
+- Portal sends three new requests: save a template (155), remove a template (156) and set the order (157). Haven sends the new message `templates changed` (213). The state message has the templates. The version of the messages stays 4.
+- An older Portal closes its connection on a message type that it does not know. So Haven sends `templates changed` only to a client whose `hello` has the mark `followsTemplates`. Portal sends a request about a template only to a Haven whose state has templates. For a Haven with no templates in its state, Portal tells the user to update Haven.
+- The start request has the new optional part `text`. Portal fills in the values and sends the final text. Haven does not get the values as separate parts.
+- Haven starts no session for a final text of more than 128 KB. Portal then shows the reason. The keeper takes a text of twice that length, so it never drops a text that Haven accepted.
+- The tool can report `started` before the keeper has the text. The background program then tells the keeper about the report directly after the text.
+- A fixed project of a template is the chosen project in step 2 of "New session". The user can choose a different one there. A template with no fixed project keeps the project that the user chose before.
+- "New session" shows a choice with a few choices as a row of segments. It shows a choice with more choices as a menu: from 4 choices on the iPhone and from 5 on the Mac.
+- "New session" shows the text "Sends ..." only for a template with variables. A variable with no value yet shows as its mark in that text. On the iPhone the sheet scrolls so that the text stays in view above the keyboard, when the field with the keyboard is the last field or the one before it. The row of a template tells what the template asks for: a number, 3 values or nothing.
+- "Delete template" asks first, as "Remove project" does. Haven deletes the template from every device. Sessions that the template started keep running.
+- On the iPhone the screen of a template has no cancel. "Done" and the back button save. A close of "New session" saves too, also from the screen of a variable, the icon or the project. Portal does not keep a new template that the user did not change. An empty name keeps the name of before.
+- The screen of a template follows a change from a different device while the user has no change of their own. When a different device deletes the template, the screen closes and saves nothing. The window of the Mac does the same.
+- On the Mac the templates have a window of their own. The window saves 0.4 seconds after a change. An empty name keeps the name of before there too, and the other changes still go to Haven. A save that fails shows its reason one time until a save works again, and the next save sends the change again. The user cannot choose the fixed templates in its list.
+- The window "Templates" opens from the sheet "New session", and the sheet stays open. Cmd+W closes the window "Templates" then. Cmd+Up and Cmd+Down move the cursor in its text fields and do not change the session of the main window.
+- The field for the text shows each mark in the colors of a token of the frames. The editor of the system cannot draw the round box of the frames around a part of its text. So a mark has a color box with square corners and no room around it.
+- A test by hand with Claude Code 2.1.346 passed on 2026-12-13. The text `/cost` ran as a command. A text of two lines went in as one prompt. With the plugin of Haven the text came 1.1 seconds after the start. Without the plugin it came after 2.8 seconds.
+- The frames are in the sections "Templates" and "New session" of the page Portal. The build added these frames: "Templates · iPhone · Own order", "Template · iPhone · New", "Template · iPhone · Icon", "Template · iPhone · Project", "Template · iPhone · Delete", "Variable · iPhone · Text", "Templates · Mac · New template", "Templates · Mac · No templates", "Templates · Mac · Delete", "New Session · iPhone · Many choices" and "New Session · Mac · Many choices". Each one has a dark version.
 
 ## Continue session
 
@@ -404,4 +438,12 @@ No decision is open.
 - "Continue session" starts the tool with its continue command only. An option that the user gave to the tool in the ended session, such as a model, is not there in the new session.
 - A terminal in which the user started the tool continues as a session of the tool. When the user leaves the tool, the new session ends. It does not go back to a shell.
 - Portal knows that a file of a conversation is gone only from its next connection. Until then the panel can still show "Continue session". Haven then starts nothing, and Portal shows the reason.
+- A program that writes nothing to the screen gets no text of a template. The keeper waits for output first. After 60 seconds the text is gone.
+- A command of the start files of the shell that asks a question can get the text of a template. In a session of an AI tool with no report of its start, this occurs after 2 seconds with no output. In a terminal session with zsh the text waits 10 seconds for such a command. bash does not show the keeper that a command of its start files has the keyboard.
+- With `/bin/sh` as the login shell, macOS starts a different shell in its place. The keeper takes that change as the start of the tool. So the output of the start files counts as output of the tool.
+- When one device saves a template at the moment at which a different device deletes it, Haven adds the template again. Portal sends no save for a template that it knows is gone.
+- Each change of a template sends the complete list of the templates to each Portal. With 100 templates of 10,000 characters that is more than 1 MB for each change.
+- A change in the window "Templates" of the Mac in the last 0.4 seconds before Portal quits can get lost.
+- The keeper cannot see what a program asks. When Claude Code asks at its start if the user trusts the folder, the text of the template can go to that question.
+- A template has no field "Group", on its own screen and in "New session", until the groups of phase 4. The frames show the field.
 - The settings of Haven have four of the six tabs of the frames: General, AI tools, Devices and Network. The tabs Updates and Advanced have no code until phase 6. The tab General has no switch for the notifications until the notifications are built.

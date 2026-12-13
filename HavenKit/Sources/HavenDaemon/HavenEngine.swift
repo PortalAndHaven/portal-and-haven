@@ -14,6 +14,7 @@ enum EngineError: Error, Equatable, CustomStringConvertible {
     case sessionRuns
     case reportTooLong
     case cannotContinue
+    case startTextTooLong
 
     var description: String {
         switch self {
@@ -23,6 +24,7 @@ enum EngineError: Error, Equatable, CustomStringConvertible {
         case .sessionRuns: "This session is still running. End it first."
         case .reportTooLong: "The tool id, the conversation id or the conversation file in this report is too long."
         case .cannotContinue: "This session can't be continued, because its conversation no longer exists."
+        case .startTextTooLong: "This text is too long to send at the start of a session."
         }
     }
 }
@@ -101,6 +103,15 @@ final class HavenEngine {
     // take such a keeper as a new session.
     private var ending: Set<SessionID> = []
     private var silentUntil: [SessionID: Date] = [:]
+    // The text of a template for a new session whose keeper did not answer yet. The keeper gets
+    // it with the first connection.
+    private var startTexts: [SessionID: String] = [:]
+    // The sessions of an AI tool whose keeper has a start text. The keeper types the text sooner
+    // when it knows that the tool reported its start.
+    private var waitForTheirTool: Set<SessionID> = []
+    // The sessions whose tool reported its start while the keeper does not know that yet: the
+    // keeper has no start text yet, or it has no connection for a moment.
+    private var toolStarted: Set<SessionID> = []
 
     init(
         store: HavenStore,
@@ -254,6 +265,7 @@ final class HavenEngine {
         }
         watchers[info.id] = Watcher(connection: connection, info: info)
         silentUntil[info.id] = nil
+        giveTheStartText(to: connection)
         changed(.sessionChanged(info.id))
 
         try handle(connection.takeBufferedMessages(), from: info.id, now: now)
@@ -283,6 +295,7 @@ final class HavenEngine {
 
     private func end(_ id: SessionID, exit: ProgramExit?, now: Date) throws {
         watchers[id] = nil
+        forgetTheStartText(of: id)
         let toolAtTheEnd = Self.toolAtTheEnd(reported[id]?.toolThatLeft, exit: exit, now: now)
         let ended = try store.endSession(id, at: now, exit: exit, toolAtTheEnd: toolAtTheEnd)
         // After an error of the store the session is still there. It then keeps what its tool
@@ -311,14 +324,17 @@ final class HavenEngine {
 
     // MARK: - Sessions
 
+    // With a text, the keeper types that text into the program when the program is ready for
+    // it, and then the Enter key. A template of Portal gives the text.
     @discardableResult
-    func startSession(project: UUID, program: SessionProgram, size: TerminalSize, now: Date = .now) throws -> SessionID {
+    func startSession(project: UUID, program: SessionProgram, size: TerminalSize, text: String? = nil, now: Date = .now) throws -> SessionID {
         guard let project = store.state.projects.first(where: { $0.id == project }) else {
             throw StateError.projectNotFound
         }
         guard HavenState.isFolder(project.folder) else {
             throw StateError.folderNotFound(project.folder)
         }
+        let startText = try Self.startText(text)
 
         let sessionEnvironment = SessionEnvironment.make(from: environment, terminfoFolder: terminfoFolder)
         guard let command = program.command(shell: sessionEnvironment["SHELL"] ?? SessionEnvironment.fallbackShell) else {
@@ -337,12 +353,69 @@ final class HavenEngine {
             stopKeeperWithoutASession(id)
             throw error
         }
+        if let startText {
+            startTexts[id] = startText
+            if program != .terminal {
+                waitForTheirTool.insert(id)
+            }
+        }
         guard case .connected(let connection) = keeper(of: id) else {
             changed(.sessionChanged(id))
             return id
         }
         try take(connection, now: now)
         return id
+    }
+
+    // The text as the keeper types it: with no control character and no empty line at its end,
+    // because the Enter key follows. Nil when nothing is left to type.
+    private static func startText(_ text: String?) throws -> String? {
+        guard let text else {
+            return nil
+        }
+        var cleaned = TemplateText.cleaned(text)
+        while let last = cleaned.last, last.isWhitespace {
+            cleaned.removeLast()
+        }
+        guard cleaned.utf8.count <= longestStartText else {
+            throw EngineError.startTextTooLong
+        }
+        return cleaned.isEmpty ? nil : cleaned
+    }
+
+    // In bytes, as the keeper counts. A text of a template with a long value for each of its 20
+    // variables fits: 30,000 characters of 4 bytes. A text that has one mark many times can be
+    // longer. Portal then shows the reason of this refusal. The keeper takes twice this length,
+    // so it never drops a text that the engine accepted.
+    static let longestStartText = 128 * 1024
+
+    // The keeper types the text, because it sees the output of the program and has the clock
+    // for the wait. A text that the keeper did not get stays for its next connection.
+    private func giveTheStartText(to connection: KeeperConnection) {
+        let id = connection.session.id
+        if let text = startTexts[id], (try? connection.send(.startText(Array(text.utf8)))) != nil {
+            startTexts[id] = nil
+        }
+        tellTheKeeperThatTheToolStarted(id)
+    }
+
+    // The keeper gets the report after the text. A report that the keeper did not get stays
+    // for its next connection.
+    private func tellTheKeeperThatTheToolStarted(_ id: SessionID) {
+        guard toolStarted.contains(id), startTexts[id] == nil, let connection = watchers[id]?.connection else {
+            return
+        }
+        guard (try? connection.send(.programIsReady)) != nil else {
+            return
+        }
+        toolStarted.remove(id)
+        waitForTheirTool.remove(id)
+    }
+
+    private func forgetTheStartText(of id: SessionID) {
+        startTexts[id] = nil
+        waitForTheirTool.remove(id)
+        toolStarted.remove(id)
     }
 
     // The session ends in the store when the keeper reports the end of the program.
@@ -393,6 +466,11 @@ final class HavenEngine {
         }
         guard let stored = store.state.sessions.first(where: { $0.id == id }) else {
             throw StateError.sessionNotFound
+        }
+        // A tool that reports its start reads the keyboard. This holds for a late report too.
+        if report.state == .started, waitForTheirTool.contains(id) {
+            toolStarted.insert(id)
+            tellTheKeeperThatTheToolStarted(id)
         }
         // A clock that is ahead must not make each later report an old report.
         let event = min(report.at, now)
@@ -775,6 +853,7 @@ final class HavenEngine {
     // The sessions of the project leave the state at once and do not go to the history. Each
     // keeper gets `end program`. The `program exit` that arrives later is ignored.
     func removeProject(_ id: UUID) throws {
+        let templates = store.state.templates
         let running = try store.update { state in
             let sessions = try state.removeProject(id)
             state.sessions.removeAll { $0.project == id }
@@ -783,6 +862,7 @@ final class HavenEngine {
         for session in running {
             ending.insert(session)
             reported[session] = nil
+            forgetTheStartText(of: session)
             askToEnd(session)
         }
         let ended = try store.removeEndedSessions { $0.project == id }.map(\.id)
@@ -791,6 +871,38 @@ final class HavenEngine {
             changed(.sessionsRemoved(running + ended))
         }
         changed(.projectRemoved(id))
+        // A template with this project as its fixed project asks for the project from now on.
+        if store.state.templates != templates {
+            changed(.templatesChanged)
+        }
+    }
+
+    // MARK: - Templates
+
+    func saveTemplate(_ template: Template) throws {
+        try changeTemplates { try $0.saveTemplate(template) }
+    }
+
+    func removeTemplate(_ id: UUID) throws {
+        try changeTemplates { $0.templates.remove(id) }
+    }
+
+    // With `first`, those templates come first in the order that the user set by hand.
+    func orderTemplates(_ order: TemplateOrder, first: [UUID]? = nil) throws {
+        try changeTemplates { state in
+            state.templates.order = order
+            if let first {
+                state.templates.put(first: first)
+            }
+        }
+    }
+
+    private func changeTemplates(_ change: (inout HavenState) throws -> Void) throws {
+        let earlier = store.state.templates
+        try store.update(change)
+        if store.state.templates != earlier {
+            changed(.templatesChanged)
+        }
     }
 
     private func askToEnd(_ id: SessionID) {

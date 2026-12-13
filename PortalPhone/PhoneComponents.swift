@@ -293,6 +293,9 @@ struct HavenField: View {
 struct StepHeader: View {
     let number: Int
     let title: String
+    // The link at the right of the header, such as "Edit".
+    var link: String?
+    var open: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 8) {
@@ -303,9 +306,58 @@ struct StepHeader: View {
                 .background(Palette.selectedRow, in: Circle())
             Text(title)
                 .font(.system(size: 15, weight: .semibold))
+                // The question of a template can be long. It then takes more lines.
+                .fixedSize(horizontal: false, vertical: true)
             Spacer()
+            if let link {
+                Button(link, action: open)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Palette.accent)
+                    .buttonStyle(.plain)
+            }
         }
         .padding(.horizontal, 4)
+    }
+}
+
+// The row of segments of the designs: the chosen segment is white on a gray bar.
+struct PhoneSegments: View {
+    // What the segments choose, for VoiceOver.
+    let name: String
+    let options: [String]
+    @Binding var selection: String
+    // The segments of a screen with only this choice are larger than those in a row of a list.
+    var isLarge = true
+    // False for segments that are as wide as their text.
+    var fillsTheWidth = true
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.self) { option in
+                let isChosen = option == selection
+                Button {
+                    selection = option
+                } label: {
+                    Text(option)
+                        .font(.system(size: isLarge ? 15 : 13, weight: isChosen ? .semibold : .medium))
+                        .foregroundStyle(Palette.label)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.horizontal, fillsTheWidth ? 4 : 12)
+                        .frame(maxWidth: fillsTheWidth ? .infinity : nil)
+                        .frame(height: isLarge ? 34 : 26)
+                        .background(isChosen ? Palette.listCard : .clear, in: RoundedRectangle(cornerRadius: isLarge ? 8 : 7))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Palette.neutralFill, in: RoundedRectangle(cornerRadius: isLarge ? 10 : 9))
+        .fixedSize(horizontal: !fillsTheWidth, vertical: false)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(name)
     }
 }
 

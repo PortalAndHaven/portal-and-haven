@@ -112,6 +112,8 @@ number. Portal will use the same messages in a later phase.
 | client | `resize` | new columns and rows |
 | client | `detach` | the client leaves, the session continues |
 | client | `info request`, `end program`, `detach clients` | for `haven list`, `haven end`, `haven detach` and a watcher |
+| client | `start text` | the text of a template, from the background program: the keeper types it one time when the program is ready, and then the Enter key |
+| client | `program is ready` | the AI tool of the session reported its start, from the background program: the start text waits no longer for the tool |
 | keeper | `welcome` | version and the data of the session |
 | keeper | `refused` | the reason, for example another version of the messages |
 | keeper | `output` | bytes for the terminal of the client, only for a terminal client |

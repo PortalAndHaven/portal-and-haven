@@ -1,9 +1,10 @@
+#if canImport(AppKit)
 import AppKit
 import SwiftUI
 
-// The title bar of the designs for a window of Haven: 44 points high, with the title in the
-// center and the window buttons at its left. The scene of the window has the window style
-// `.hiddenTitleBar`, so macOS draws no title bar of its own.
+// The title bar of the designs for a small window of Haven or of Portal: 44 points high, with
+// the title in the center and the window buttons at its left. The scene of the window has the
+// window style `.hiddenTitleBar`, so macOS draws no title bar of its own.
 struct WindowTitleBar: View {
     let title: String
 
@@ -24,3 +25,4 @@ extension View {
         padding(.top, -NSWindow.frameRect(forContentRect: .zero, styleMask: [.titled]).height)
     }
 }
+#endif

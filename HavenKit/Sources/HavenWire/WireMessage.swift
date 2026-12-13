@@ -11,6 +11,12 @@ package enum WireMessage: Equatable, Sendable {
     case infoRequest
     case endProgram
     case detachClients
+    // The text of a template, from the daemon. The keeper types it into the program one time,
+    // when the program is ready to read it, and then the Enter key.
+    case startText([UInt8])
+    // The AI tool of the session reported its start. So the start text does not wait longer for
+    // the tool.
+    case programIsReady
 
     // From the keeper.
     case welcome(Welcome)
@@ -45,6 +51,8 @@ enum WireType: UInt8 {
     case infoRequest = 7
     case endProgram = 8
     case detachClients = 9
+    case startText = 10
+    case programIsReady = 11
 
     case welcome = 64
     case output = 65
@@ -70,6 +78,8 @@ package enum WireFrame {
         case .infoRequest: frame(.infoRequest, [])
         case .endProgram: frame(.endProgram, [])
         case .detachClients: frame(.detachClients, [])
+        case .startText(let bytes): frame(.startText, bytes)
+        case .programIsReady: frame(.programIsReady, [])
         case .welcome(let welcome): frame(.welcome, json(welcome))
         case .output(let bytes): frame(.output, bytes)
         case .programExit(let exit): frame(.programExit, json(exit))
@@ -115,6 +125,8 @@ package enum WireFrame {
         case .infoRequest: return .infoRequest
         case .endProgram: return .endProgram
         case .detachClients: return .detachClients
+        case .startText: return .startText(payload)
+        case .programIsReady: return .programIsReady
         case .welcome: return .welcome(try value(type, payload))
         case .output: return .output(payload)
         case .programExit: return .programExit(try value(type, payload))

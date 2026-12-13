@@ -2,6 +2,7 @@
 import Foundation
 import HavenClient
 import HavenCore
+import HavenLink
 
 // The launch arguments of a debug build. They show a screen of Portal in the simulator without a
 // tap, for a check with `simctl launch` and `simctl io screenshot`. A release build has none.
@@ -46,6 +47,13 @@ import HavenCore
 // --then-type <text>      types this text after the keys, for example c after control.
 // --start <template>      with --screen new-session: starts a session at once. The template is
 //                         terminal or claude.
+// --template-name <name>  with --screen new-session: chooses this template.
+// --template-values <a|b> the values of that template, in the order of its variables.
+// --templates <screen>    with --screen new-session: opens a screen of the templates: list,
+//                         edit (the template of --template-name) or new.
+// --template-part <part>  with --templates edit: opens the screen of the project (project),
+//                         the question "Delete ...?" (delete) or the variable with this number.
+// --template-order by-hand  with --templates list: chooses "In my own order".
 // --owner-check <kind>    Portal acts as on an iPhone with face-id, touch-id, passcode or none.
 //                         iOS then asks nothing. The answer comes after 2 seconds. With a kind
 //                         other than none and a paired Haven, Portal starts locked.
@@ -60,6 +68,35 @@ import HavenCore
 enum DebugLaunch {
     static let textAfterTheKeys = value(after: "--then-type")?.replacingOccurrences(of: "\\n", with: "\n")
     static let templateToStart = value(after: "--start")
+    static let templateName = value(after: "--template-name")
+    static let templatePart = value(after: "--template-part")
+    static let templateOrder = value(after: "--template-order")
+    // The values by the number of their variable, when the numbers of the template are 1, 2
+    // and so on.
+    static let templateValues: [Int: String] = {
+        guard let argument = value(after: "--template-values") else {
+            return [:]
+        }
+        let values = argument.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        return Dictionary(uniqueKeysWithValues: values.enumerated().map { ($0.offset + 1, $0.element) })
+    }()
+
+    // The screens that "New session" shows for --templates.
+    static func templateRoute(in templates: TemplateList?) -> [TemplateRoute]? {
+        switch value(after: "--templates") {
+        case "list":
+            return [.templates]
+        case "new":
+            return [.templates, .newTemplate]
+        case "edit":
+            guard let template = templates?.templates.first(where: { $0.name == templateName }) else {
+                return nil
+            }
+            return [.templates, .template(template.id)]
+        default:
+            return nil
+        }
+    }
     static let pairLink = value(after: "--pair-link").flatMap(URL.init(string:))
     static let askLink = value(after: "--ask-link").flatMap(URL.init(string:))
     static let tab = value(after: "--tab")

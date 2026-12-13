@@ -34,15 +34,24 @@ struct PortalApp: App {
             }
             // Cmd+W works on the chosen session, as it works on a tab in a terminal app. Without a
             // chosen session, it closes the window. Portal can run without its window. Then the
-            // key must not end a session that the user does not see.
+            // key must not end a session that the user does not see. While a sheet covers the
+            // main window, the key does nothing there. The check is here and not in a disabled
+            // state of the item: the window "Templates" opens from the sheet "New session", and
+            // the key must close that window while the sheet is still open.
             CommandGroup(replacing: .saveItem) {
-                Button(model.selectedSession == nil ? "Close Window" : "Close Session") {
-                    if !Self.mainWindowHasTheKeyboard || !model.closeSelectedSession() {
-                        NSApp.keyWindow?.performClose(nil)
+                Button(model.selectedSession == nil || TemplatesWindowKeyboard.shared.hasIt ? "Close Window" : "Close Session") {
+                    // A sheet or a question has the keyboard. The key closes nothing then, also
+                    // not the session of the window below a question of the window "Templates".
+                    guard let window = NSApp.keyWindow, window.sheetParent == nil else {
+                        return
+                    }
+                    if Self.templatesWindowHasTheKeyboard {
+                        window.performClose(nil)
+                    } else if model.sheet == nil, !Self.mainWindowHasTheKeyboard || !model.closeSelectedSession() {
+                        window.performClose(nil)
                     }
                 }
                 .keyboardShortcut("w")
-                .disabled(model.sheet != nil)
             }
             // The sessions are a list from top to bottom. So the arrow keys go through them, as
             // the keys for the next and the previous tab do in a terminal app.
@@ -54,6 +63,18 @@ struct PortalApp: App {
                 Divider()
             }
         }
+
+        Window("Templates", id: TemplatesWindow.id) {
+            TemplatesWindow()
+                .environment(model)
+                .tint(Palette.accent)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(Self.opensTemplatesAtLaunch ? .presented : .suppressed)
+        // A link to a session is for the main window.
+        .handlesExternalEvents(matching: [])
 
         MenuBarExtra {
             MenuBarPanel()
@@ -76,10 +97,19 @@ struct PortalApp: App {
         #endif
     }
 
+    private static var opensTemplatesAtLaunch: Bool {
+        #if DEBUG
+        DebugLaunch.showsTemplatesWindow
+        #else
+        false
+        #endif
+    }
+
     // The panel of the menu bar item can have the keyboard too. It cannot become the main
-    // window of the app. The check window of a debug build can, so its id excludes it.
+    // window of the app. The window "Templates" can, and Cmd+W must close it and end no
+    // session. The check window of a debug build can too, so its id excludes it.
     private static var mainWindowHasTheKeyboard: Bool {
-        guard let window = NSApp.keyWindow, window.canBecomeMain else {
+        guard let window = NSApp.keyWindow, window.canBecomeMain, window !== TemplatesWindow.window else {
             return false
         }
         #if DEBUG
@@ -89,18 +119,29 @@ struct PortalApp: App {
         #endif
     }
 
+    private static var templatesWindowHasTheKeyboard: Bool {
+        guard let window = TemplatesWindow.window else {
+            return false
+        }
+        return window === NSApp.keyWindow
+    }
+
     // While a sheet or a question covers the window, the two keys keep their work in a text
-    // field: the end and the start of the text. The check is here and not in a disabled state of
-    // the two items. SwiftUI can change that state late, and then the keys do not work.
+    // field: the end and the start of the text. The same applies in the window "Templates",
+    // which has text fields and no list of sessions. The check is here and not in a disabled
+    // state of the two items. SwiftUI can change that state late, and then the keys do not work.
     private func showSession(_ step: SidebarStep) {
-        guard let sheet = NSApp.windows.lazy.compactMap(\.attachedSheet).first else {
+        let windowWithText = Self.templatesWindowHasTheKeyboard
+            ? TemplatesWindow.window
+            : NSApp.windows.lazy.compactMap(\.attachedSheet).first
+        guard let windowWithText else {
             model.showSession(step)
             return
         }
         let move = step == .next
             ? #selector(NSResponder.moveToEndOfDocument(_:))
             : #selector(NSResponder.moveToBeginningOfDocument(_:))
-        sheet.firstResponder?.tryToPerform(move, with: nil)
+        windowWithText.firstResponder?.tryToPerform(move, with: nil)
     }
 }
 

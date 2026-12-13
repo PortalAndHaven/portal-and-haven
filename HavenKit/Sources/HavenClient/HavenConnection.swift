@@ -73,12 +73,12 @@ public final class HavenConnection: @unchecked Sendable {
 
     #if os(macOS)
     public convenience init(socket: URL = DaemonConnection.standardSocket, client: ClientApp, name: String, retryDelay: TimeInterval = 2) {
-        self.init(route: .local(socket), hello: LinkHello(client: client, name: name), retryDelay: retryDelay)
+        self.init(route: .local(socket), hello: LinkHello(client: client, name: name, followsTemplates: true), retryDelay: retryDelay)
     }
     #endif
 
     public convenience init(route: DeviceRoute, name: String, device: DeviceKind, retryDelay: TimeInterval = 2) {
-        self.init(route: .device(route), hello: LinkHello(client: .portal, name: name, device: device), retryDelay: retryDelay)
+        self.init(route: .device(route), hello: LinkHello(client: .portal, name: name, device: device, followsTemplates: true), retryDelay: retryDelay)
     }
 
     init(route: HavenRoute, hello: LinkHello, retryDelay: TimeInterval, notAcceptedDelay: TimeInterval = 30) {
@@ -318,8 +318,25 @@ extension HavenConnection {
         _ = try await done { .removeProject(RemoveProject(request: $0, project: project)) }
     }
 
-    public func startSession(in project: UUID, program: SessionProgram, size: TerminalSize) async throws -> SessionID? {
-        try await done { .startSession(StartSession(request: $0, project: project, program: program, size: size)) }.session
+    // With a text, Haven types that text into the program at the start. Give a text only to a
+    // Haven that gave its templates: a Haven of before them starts the session without the text.
+    public func startSession(in project: UUID, program: SessionProgram, size: TerminalSize, text: String? = nil) async throws -> SessionID? {
+        try await done { .startSession(StartSession(request: $0, project: project, program: program, size: size, text: text)) }.session
+    }
+
+    // The three requests about a template are only for a Haven that gave its templates. A Haven
+    // of before them closes the connection.
+    public func saveTemplate(_ template: Template) async throws {
+        _ = try await done { .saveTemplate(SaveTemplate(request: $0, template: template)) }
+    }
+
+    public func removeTemplate(_ template: UUID) async throws {
+        _ = try await done { .removeTemplate(RemoveTemplate(request: $0, template: template)) }
+    }
+
+    // With `first`, those templates come first in the order that the user set by hand.
+    public func orderTemplates(_ order: TemplateOrder, first: [UUID]? = nil) async throws {
+        _ = try await done { .orderTemplates(OrderTemplates(request: $0, order: order, templates: first)) }
     }
 
     public func endSession(_ session: SessionID) async throws {

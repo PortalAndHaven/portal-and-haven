@@ -156,6 +156,8 @@ final class LinkClient {
     var origin: Origin
     var network: Network?
     var isWatching = false
+    // True for a client that knows the message `templates changed`, from its `hello`.
+    var followsTemplates = false
     var name: String
     // The app of a client on the Mac, from its `hello`. A session connection has no `hello`.
     var app: ClientApp?

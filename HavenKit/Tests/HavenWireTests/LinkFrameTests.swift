@@ -100,7 +100,29 @@ struct LinkFrameTests {
         .sessionChanged(sessionOfATool),
         .continueSession(ContinueSession(request: 27, session: id, size: TerminalSize(columns: 120, rows: 40, cellWidth: 8, cellHeight: 17))),
         .sessionChanged(sessionThatCanContinue),
+        .hello(LinkHello(client: .portal, name: "iPhone", device: .iPhone, followsTemplates: true)),
+        .startSession(StartSession(request: 28, project: project.id, program: .claudeCode, size: TerminalSize(columns: 60, rows: 30), text: "/jira-auto FCT-415")),
+        .saveTemplate(SaveTemplate(request: 29, template: template)),
+        .removeTemplate(RemoveTemplate(request: 30, template: template.id)),
+        .orderTemplates(OrderTemplates(request: 31, order: .byHand, templates: [template.id])),
+        .orderTemplates(OrderTemplates(request: 32, order: .byName)),
+        .templatesChanged(TemplateList(templates: [template], order: .byHand)),
+        .templatesChanged(TemplateList()),
+        .state(LinkState(projects: [project], sessions: [], templates: TemplateList(templates: [template]))),
     ]
+
+    private static let template = Template(
+        name: "Hotfix release",
+        icon: "wrench",
+        program: .claudeCode,
+        text: "Hotfix FCT-{1}: {2}\nDeploy to {3} after tests.",
+        variables: [
+            TemplateVariable(number: 1, question: "Ticket number", kind: .number),
+            TemplateVariable(number: 2, question: "What is broken?", kind: .text),
+            TemplateVariable(number: 3, question: "Environment", kind: .choice, choices: ["staging", "production"]),
+        ],
+        project: project.id
+    )
 
     private static let sessionThatCanContinue: SessionSummary = {
         var ended = session

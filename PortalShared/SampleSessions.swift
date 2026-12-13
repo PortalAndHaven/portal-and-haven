@@ -89,9 +89,38 @@ enum SampleSessions {
         }
         var snapshot = HavenSnapshot()
         snapshot.apply(.welcome(LinkWelcome(haven: haven)))
-        snapshot.apply(.state(LinkState(projects: listedProjects, sessions: sessions)))
+        snapshot.apply(.state(LinkState(projects: listedProjects, sessions: sessions, templates: TemplateList(templates: templates))))
         return snapshot
     }
+
+    // The three templates of the designs.
+    private static let templates = [
+        Template(
+            name: "Hotfix release",
+            icon: TemplateIcon.wrench.rawValue,
+            program: .claudeCode,
+            text: "Hotfix FCT-{1}: {2}\nDeploy to {3} after tests.",
+            variables: [
+                TemplateVariable(number: 1, question: "Ticket number", kind: .number),
+                TemplateVariable(number: 2, question: "What is broken?", kind: .text),
+                TemplateVariable(number: 3, question: "Environment", kind: .choice, choices: ["staging", "production"]),
+            ]
+        ),
+        Template(
+            name: "Pick up Jira ticket",
+            icon: TemplateIcon.ticket.rawValue,
+            program: .claudeCode,
+            text: "/jira-auto FCT-{1}",
+            variables: [TemplateVariable(number: 1, question: "Number", kind: .number)]
+        ),
+        Template(
+            name: "Review PR",
+            icon: TemplateIcon.gitPullRequest.rawValue,
+            program: .claudeCode,
+            text: "/review-pr {1}",
+            variables: [TemplateVariable(number: 1, question: "PR number", kind: .number)]
+        ),
+    ]
 
     // What Haven sends after "Continue session", as two steps: the new session arrives, and then
     // the ended session leaves. So a click on the button shows what Portal does then.

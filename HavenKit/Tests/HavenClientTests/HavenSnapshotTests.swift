@@ -422,4 +422,24 @@ struct HavenSnapshotTests {
         #expect(!changed)
         #expect(snapshot == HavenSnapshot())
     }
+
+    @Test func aHavenOfBeforeTheTemplatesGivesNoTemplates() {
+        #expect(snapshot(of: []).templates == nil)
+    }
+
+    @Test func theTemplatesComeWithTheStateAndEachChangeReplacesThem() {
+        let ticket = Template(name: "Pick up Jira ticket", program: .claudeCode, text: "/jira-auto FCT-{1}")
+        let review = Template(name: "Review PR", program: .claudeCode, text: "/review-pr {1}")
+        var snapshot = HavenSnapshot()
+
+        snapshot.apply(.state(LinkState(projects: [home], sessions: [], templates: TemplateList(templates: [ticket]))))
+        let atTheStart = snapshot.templates
+        let changed = snapshot.apply(.templatesChanged(TemplateList(templates: [review, ticket], order: .byHand)))
+
+        #expect(atTheStart == TemplateList(templates: [ticket]))
+        #expect(changed)
+        #expect(snapshot.templates?.sorted.map(\.name) == ["Review PR", "Pick up Jira ticket"])
+        #expect(snapshot.template(review.id) == review)
+        #expect(snapshot.template(UUID()) == nil)
+    }
 }
