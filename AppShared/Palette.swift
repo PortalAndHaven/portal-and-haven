@@ -3,7 +3,6 @@ import AppKit
 #else
 import UIKit
 #endif
-import HavenLink
 import SwiftUI
 
 // The colors of the approved designs, for the light and the dark appearance. Portal and the Haven
@@ -90,81 +89,5 @@ private nonisolated extension PlatformColor {
         #else
         self.init(red: red, green: green, blue: blue, alpha: alpha)
         #endif
-    }
-}
-
-// Phase 1 has two states: the session runs, or it ended. A running session has the gray dot with
-// a prompt. A crash, and a session that Haven lost, have the red dot with a cross. A normal end has
-// the ring.
-struct StateIcon: View {
-    let session: SessionSummary
-
-    var body: some View {
-        ZStack {
-            if !session.isEnded {
-                Circle().fill(Palette.idle).frame(width: 14, height: 14)
-                Mark(lines: Mark.prompt).stroke(.white, style: StrokeStyle(lineWidth: 1.44, lineCap: .round, lineJoin: .round))
-                    .frame(width: 14, height: 14)
-            } else if session.stoppedUnexpectedly {
-                Circle().fill(Palette.red).frame(width: 14, height: 14)
-                Mark(lines: Mark.cross).stroke(.white, style: StrokeStyle(lineWidth: 1.62, lineCap: .round))
-                    .frame(width: 14, height: 14)
-            } else {
-                Circle().strokeBorder(Palette.idle, lineWidth: 1.5).frame(width: 12, height: 12)
-            }
-        }
-        .frame(width: 20, height: 20)
-        .accessibilityLabel(StateBadge.label(for: session) ?? "Running")
-    }
-}
-
-// The white mark inside a state dot. The points are in the square of 16 by 16 of the design.
-private nonisolated struct Mark: Shape {
-    static let prompt: [[CGPoint]] = [
-        [CGPoint(x: 4.6, y: 5.4), CGPoint(x: 7.2, y: 8), CGPoint(x: 4.6, y: 10.6)],
-        [CGPoint(x: 8.6, y: 10.6), CGPoint(x: 11.4, y: 10.6)],
-    ]
-    static let cross: [[CGPoint]] = [
-        [CGPoint(x: 5.4, y: 5.4), CGPoint(x: 10.6, y: 10.6)],
-        [CGPoint(x: 10.6, y: 5.4), CGPoint(x: 5.4, y: 10.6)],
-    ]
-
-    let lines: [[CGPoint]]
-
-    func path(in rect: CGRect) -> Path {
-        let scale = rect.width / 16
-        var path = Path()
-        for line in lines {
-            path.addLines(line.map { CGPoint(x: rect.minX + $0.x * scale, y: rect.minY + $0.y * scale) })
-        }
-        return path
-    }
-}
-
-struct StateBadge: View {
-    let session: SessionSummary
-
-    static func label(for session: SessionSummary) -> String? {
-        guard session.isEnded else {
-            return nil
-        }
-        if session.wasLost {
-            return "Lost"
-        }
-        return session.endedWithError ? "Ended with an error" : "Ended"
-    }
-
-    var body: some View {
-        if let label = Self.label(for: session) {
-            HStack(spacing: 6) {
-                StateIcon(session: session)
-                Text(label)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(session.stoppedUnexpectedly ? Palette.redText : Palette.secondaryLabel)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(session.stoppedUnexpectedly ? Palette.redFill : Palette.neutralFill, in: Capsule())
-        }
     }
 }

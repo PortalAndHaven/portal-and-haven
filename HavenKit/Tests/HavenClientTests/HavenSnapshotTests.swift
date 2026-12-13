@@ -316,6 +316,79 @@ struct HavenSnapshotTests {
         #expect(snapshot.localPortal == LocalPortal(isBlocked: true))
     }
 
+    @Test(arguments: [
+        (activity: SessionActivity?.some(.working), state: SessionState.working),
+        (activity: .needsInput, state: .needsInput),
+        (activity: .done, state: .done),
+        (activity: nil, state: .terminal),
+    ])
+    func aSessionThatRunsShowsWhatItsToolDoes(activity: SessionActivity?, state: SessionState) {
+        var running = session("aaaaaaaa", in: home, startedAt: -60)
+        running.activity = activity
+
+        #expect(running.state == state)
+        #expect(running.needsTheUser == (state == .needsInput))
+    }
+
+    @Test(arguments: [
+        (code: Int32?.some(0), state: SessionState.ended),
+        (code: 1, state: .endedWithError),
+        (code: nil, state: .lost),
+    ])
+    func anEndedSessionShowsItsEndAndNotTheLastReportOfItsTool(code: Int32?, state: SessionState) {
+        var ended = session("aaaaaaaa", in: home, startedAt: -60, endedAt: -10, exitCode: code)
+        ended.activity = .needsInput
+
+        #expect(ended.state == state)
+        #expect(!ended.needsTheUser)
+    }
+
+    @Test func theSessionsThatNeedTheUserHaveTheOrderOfTheSidebar() {
+        var waitsInTheShop = session("aaaaaaaa", in: shop, startedAt: -600)
+        waitsInTheShop.activity = .needsInput
+        var works = session("bbbbbbbb", in: home, startedAt: -500)
+        works.activity = .working
+        var waitsLater = session("cccccccc", in: home, startedAt: -100)
+        waitsLater.activity = .needsInput
+        var waitsFirst = session("dddddddd", in: home, startedAt: -400)
+        waitsFirst.activity = .needsInput
+        var waitedAndEnded = session("eeeeeeee", in: home, startedAt: -300, endedAt: -10, exitCode: 1)
+        waitedAndEnded.activity = .needsInput
+        let snapshot = snapshot(of: [waitsInTheShop, works, waitsLater, waitsFirst, waitedAndEnded], projects: [home, shop])
+
+        let waiting = snapshot.sessionsThatNeedTheUser
+
+        #expect(waiting.map(\.id.rawValue) == ["dddddddd", "cccccccc", "aaaaaaaa"])
+    }
+
+    @Test(arguments: [
+        (program: SessionProgram.claudeCode, tool: String?.none, activity: SessionActivity?.none, isActive: true),
+        (program: .terminal, tool: nil, activity: nil, isActive: false),
+        (program: .terminal, tool: "claude-code", activity: nil, isActive: true),
+        (program: .terminal, tool: nil, activity: .working, isActive: true),
+        (program: .terminal, tool: nil, activity: .needsInput, isActive: true),
+        (program: .other, tool: nil, activity: nil, isActive: false),
+    ])
+    func aSessionIsActiveWithAnAIToolOrWithATerminalThatDoesSomething(
+        program: SessionProgram,
+        tool: String?,
+        activity: SessionActivity?,
+        isActive: Bool
+    ) {
+        var running = session("aaaaaaaa", in: home, startedAt: -60, program: program)
+        running.tool = tool
+        running.activity = activity
+
+        #expect(running.isActive == isActive)
+    }
+
+    @Test func anEndedSessionIsNotActive() {
+        var ended = session("aaaaaaaa", in: home, startedAt: -60, endedAt: -10, exitCode: 1)
+        ended.activity = .working
+
+        #expect(!ended.isActive)
+    }
+
     @Test func anAnswerDoesNotChangeTheSnapshot() {
         var snapshot = HavenSnapshot()
 

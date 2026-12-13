@@ -30,7 +30,8 @@ import HavenCore
 //                         second Haven. Portal does not keep it.
 // --sample-address <ip>   the address of that Haven. An unused address of the own network keeps
 //                         Portal at "Connecting…" for some seconds.
-// --stay-connecting and --stay-empty: see PortalModel.
+// --stay-connecting, --stay-empty and --sample-sessions <name>: see PortalModel. The sample
+//                         sessions need a Haven, for example --sample-haven first.
 // --turn <list>           turns the screen, for example landscape,portrait: the first turn after
 //                         8 seconds and each next turn 6 seconds later. The words hide and show
 //                         in the list close and open the keyboard. The word bar does the swipe

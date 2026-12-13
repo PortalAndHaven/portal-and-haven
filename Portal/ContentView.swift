@@ -59,6 +59,15 @@ struct ContentView: View {
             case .endSession(let session): EndSessionSheet(session: session)
             }
         }
+        // Portal runs on after this window closes. A sheet that waits for the window would show
+        // at the next opening, for a question that the user asked before.
+        .onAppear {
+            model.hasWindow = true
+        }
+        .onDisappear {
+            model.hasWindow = false
+            model.sheet = nil
+        }
         .alert("That didn't work", isPresented: hasProblem) {
             Button("OK") {}
         } message: {

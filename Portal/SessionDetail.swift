@@ -189,7 +189,7 @@ private struct EndedPanel: View {
     }
 
     private var detail: String {
-        let program = session.programName
+        let program = session.kindName
         let screen = hasScreen ? " The last screen stays visible." : ""
         if session.wasLost {
             return "Haven didn't see \(program) end, for example because the Mac restarted."
@@ -230,15 +230,28 @@ struct EmptyDetail: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            DetailToolbar(title: model.havenName) {}
+            DetailToolbar(title: model.havenName, subtitle: sessionCount) {}
 
             VStack(spacing: 12) {
                 state
             }
             .padding(.horizontal, 24)
+            .padding(.bottom, 60)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle(model.havenName)
+    }
+
+    // The line of the screen Overview of the designs: "9 sessions · 2 need you". Portal has no
+    // Overview yet, so this screen shows the line.
+    private var sessionCount: String? {
+        guard model.knowsTheSessions else {
+            return nil
+        }
+        return SessionCount.line(
+            sessions: model.snapshot.sidebarSessions().count,
+            needingTheUser: model.snapshot.sessionsThatNeedTheUser.count
+        )
     }
 
     @ViewBuilder private var state: some View {
@@ -258,11 +271,17 @@ struct EmptyDetail: View {
                 .frame(maxWidth: 440)
         case .connected:
             Text("Choose a session, or start a new one.")
+                .font(.system(size: 13))
                 .foregroundStyle(.secondary)
-            Button("New session…") {
+            Button {
                 model.sheet = .newSession(project: nil)
+            } label: {
+                HStack(spacing: 6) {
+                    Icon(.plus, size: 13)
+                    Text("New session…")
+                }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(PortalButtonStyle(kind: .main))
         }
     }
 }

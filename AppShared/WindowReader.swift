@@ -1,8 +1,9 @@
+#if canImport(AppKit)
 import AppKit
 import SwiftUI
 
-// Gives a view the window that shows it. The menu bar panel uses it to know if a person sees
-// the panel now.
+// Gives a view the window that shows it. A menu bar panel uses it to know if a person sees the
+// panel now, and to close the panel.
 struct WindowReader: NSViewRepresentable {
     @Binding var window: NSWindow?
 
@@ -26,3 +27,4 @@ final class WindowReaderView: NSView {
         }
     }
 }
+#endif

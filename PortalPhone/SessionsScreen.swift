@@ -52,6 +52,9 @@ struct SessionsScreen: View {
                             WarningBanner(text: portal.offlineText(for: haven.name), retry: portal.retry)
                         }
                     }
+                    NeedsYouSection { route in
+                        path.append(route)
+                    }
                     ForEach(model.havens) { haven in
                         if let portal = model.portals[haven.id] {
                             HavenSection(
@@ -529,7 +532,6 @@ private struct ProjectSection: View {
     }
 }
 
-// One session in the list. Phase 2 knows what phase 1 knows: the session runs, or it ended.
 private struct SessionRow: View {
     let session: SessionSummary
 
@@ -541,7 +543,7 @@ private struct SessionRow: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(session.stoppedUnexpectedly ? .secondary : .primary)
                     .lineLimit(1)
-                Text(StateBadge.label(for: session) ?? session.programName)
+                Text(session.stateLabel)
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
             }

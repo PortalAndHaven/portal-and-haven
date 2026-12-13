@@ -155,6 +155,20 @@ public enum SessionActivity: String, Codable, Sendable {
     case done
 }
 
+// What a list shows for a session: one of the six states of the designs. A session that Haven
+// lost has its own value, because its text is different. Its mark is the mark of an error.
+public enum SessionState: Sendable {
+    case working
+    case needsInput
+    case done
+    // The session runs and nothing told what it does: a terminal, or an AI tool before its first
+    // prompt.
+    case terminal
+    case ended
+    case endedWithError
+    case lost
+}
+
 // One session as a client sees it: what Haven stores and what the keeper reports now.
 public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
     public var id: SessionID
@@ -290,6 +304,32 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
 
     public var isInSidebar: Bool {
         !isEnded || needsClose
+    }
+
+    public var state: SessionState {
+        guard isEnded else {
+            switch activity {
+            case .working: return .working
+            case .needsInput: return .needsInput
+            case .done: return .done
+            case nil: return .terminal
+            }
+        }
+        if wasLost {
+            return .lost
+        }
+        return endedWithError ? .endedWithError : .ended
+    }
+
+    public var needsTheUser: Bool {
+        state == .needsInput
+    }
+
+    // An end of this session can lose work. Each session of an AI tool that is open counts, and
+    // each session whose terminal does something (decision of 2026-12-05). A terminal with only
+    // its shell is idle.
+    public var isActive: Bool {
+        !isEnded && (isOfAnAITool || activity != nil)
     }
 }
 

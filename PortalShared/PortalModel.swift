@@ -65,6 +65,9 @@ final class PortalModel {
     // True between `stopConnection` and `startConnection`. A status that was on its way at the
     // stop arrives after it. The model drops that status.
     private var connectionIsStopped = false
+    private let reporter: AsyncStream<ConnectionReport>.Continuation
+    // The number of loads of the snapshot at the end of the last connection.
+    private var loadsBeforeThisConnection = 0
 
     private(set) var status = HavenConnection.Status.connecting
     private(set) var snapshot = HavenSnapshot()
@@ -77,6 +80,9 @@ final class PortalModel {
     private(set) var engineConfigCount = 0
 
     var sheet: PortalSheet?
+    // False while Portal for the Mac runs without its window. A sheet or a question then has no
+    // window to show in.
+    var hasWindow = true
     var problem: String?
     // The size of the last terminal view. A new session starts with it.
     var lastTerminalSize: TerminalSize?
@@ -136,17 +142,47 @@ final class PortalModel {
         collapsedProjects = Set((UserDefaults.standard.stringArray(forKey: stored.collapsedKey) ?? []).compactMap(UUID.init))
         self.connection = connection
         self.route = route
+        // One stream keeps the reports in the order of the connection. A task for each report
+        // gives no fixed order. A session then can show an older state after a newer one.
+        let (reports, reporter) = AsyncStream.makeStream(of: ConnectionReport.self)
+        self.reporter = reporter
 
-        connection.onStatus = { [weak self] status in
-            Task { @MainActor in self?.changed(status) }
+        #if DEBUG
+        if SampleSessions.isOn {
+            status = .connected(SampleSessions.haven)
+            snapshot = SampleSessions.snapshot()
+            havenName = SampleSessions.haven.name
+            return
         }
-        connection.onChange = { [weak self] snapshot in
-            Task { @MainActor in self?.changed(snapshot) }
-        }
-        connection.onAddress = { [weak self] address in
-            Task { @MainActor in self?.changed(addressInUse: address) }
+        #endif
+        connection.onStatus = { reporter.yield(.status($0)) }
+        connection.onChange = { reporter.yield(.snapshot($0)) }
+        connection.onAddress = { reporter.yield(.address($0)) }
+        Task { @MainActor [weak self] in
+            for await report in reports {
+                guard let self else {
+                    return
+                }
+                switch report {
+                case .status(let status): changed(status)
+                case .snapshot(let snapshot): changed(snapshot)
+                case .address(let address): changed(addressInUse: address)
+                }
+            }
         }
         connection.start()
+    }
+
+    // The task that reads the stream waits for the next report. Without an end of the stream
+    // it waits for ever, also after the model is gone.
+    deinit {
+        reporter.finish()
+    }
+
+    private enum ConnectionReport: Sendable {
+        case status(HavenConnection.Status)
+        case snapshot(HavenSnapshot)
+        case address(NetworkAddress?)
     }
 
     var isConnected: Bool {
@@ -154,6 +190,13 @@ final class PortalModel {
             return true
         }
         return false
+    }
+
+    // False without a connection, and until the sessions of this connection arrived. The
+    // snapshot then has the sessions of the connection before, or none. A count of them is not
+    // true.
+    var knowsTheSessions: Bool {
+        isConnected && snapshot.loadCount > loadsBeforeThisConnection
     }
 
     // One more for each new connection to Haven, when its sessions arrived. A terminal view
@@ -165,14 +208,29 @@ final class PortalModel {
 
     // Portal for the iPhone stops the connection while the app is in the background.
     func stopConnection() {
+        guard takesTheReportsOfHaven else {
+            return
+        }
         connection.stop()
         changed(.connecting)
         connectionIsStopped = true
     }
 
     func startConnection() {
+        guard takesTheReportsOfHaven else {
+            return
+        }
         connectionIsStopped = false
         connection.start()
+    }
+
+    // The sample sessions of a debug build must stay. So the model takes nothing from Haven then.
+    private var takesTheReportsOfHaven: Bool {
+        #if DEBUG
+        !SampleSessions.isOn
+        #else
+        true
+        #endif
     }
 
     // Stops the model. It does not start again. Portal for the iPhone does this for a Haven that
@@ -183,6 +241,7 @@ final class PortalModel {
     func close(removingFromHaven device: UUID? = nil) {
         let hasConnection = isConnected
         isClosed = true
+        reporter.finish()
         guard let device, hasConnection else {
             connection.stop()
             return
@@ -211,7 +270,8 @@ final class PortalModel {
     #if DEBUG
     // Two launch arguments of a debug build, for a check of the look. With --stay-connecting the
     // model keeps the status of its start: "Connecting…". With --stay-empty it takes no
-    // sessions of Haven.
+    // sessions of Haven. With --sample-sessions <name> it shows the sessions of the designs:
+    // see SampleSessions.
     private static let keepsTheFirstStatus = CommandLine.arguments.contains("--stay-connecting")
     private static let keepsNoSessions = CommandLine.arguments.contains("--stay-empty")
     #endif
@@ -287,6 +347,7 @@ final class PortalModel {
         status = newStatus
         guard case .connected = newStatus else {
             addressInUse = nil
+            loadsBeforeThisConnection = snapshot.loadCount
             if hadConnection {
                 onConnectionEnd?()
             }
@@ -343,6 +404,13 @@ final class PortalModel {
         guard !snapshot.isLoaded || snapshot.listsSession(id) else {
             return
         }
+        show(id)
+    }
+
+    // A link and the menu bar item choose a session from outside the window. An open sheet is
+    // about the session before, so it closes.
+    func show(_ id: SessionID) {
+        sheet = nil
         selection = id
         sessionOfTheLink = id
         revealSessionOfTheLink()
@@ -447,8 +515,9 @@ final class PortalModel {
         Task {
             let programRuns = (try? await connection.programRuns(in: session.id)) ?? true
             sessionsThatClose.remove(session.id)
-            // The session can end during the question to Haven, and the user can open a sheet.
-            guard snapshot.session(session.id)?.isEnded == false, sheet == nil else {
+            // The session can end during the question to Haven. The user can open a sheet or
+            // close the window in that time.
+            guard snapshot.session(session.id)?.isEnded == false, sheet == nil, hasWindow else {
                 return
             }
             if programRuns {
@@ -496,12 +565,5 @@ final class PortalModel {
         run { [self] in
             try await connection.renameProject(project.id, to: name)
         }
-    }
-}
-
-extension SessionSummary {
-    // Phase 1 knows only this: a Claude Code session that runs is active. A terminal can be idle.
-    var isActive: Bool {
-        !isEnded && program == .claudeCode
     }
 }

@@ -111,6 +111,14 @@ public struct HavenSnapshot: Equatable, Sendable {
             .flatMap { listedSessions(of: $0.id).map(\.id) }
     }
 
+    // Haven does not tell since when a session waits for the user. So the order is that of the
+    // sidebar.
+    public var sessionsThatNeedTheUser: [SessionSummary] {
+        projects
+            .flatMap { listedSessions(of: $0.id) }
+            .filter(\.needsTheUser)
+    }
+
     // The session one row below or above the chosen session. After the last row comes the first
     // row, as with the tabs of a terminal app. Without a chosen session that the sidebar shows, it
     // is the first or the last row. Nil when the sidebar shows no session.

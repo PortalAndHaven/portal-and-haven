@@ -186,7 +186,11 @@ A session has one of the six states of the designs:
 | Ended | The program of the session ended, as in phase 1 |
 | Terminal | No AI tool reports in this session |
 
-A new Claude Code session that waits for its first prompt has no answer yet. It shows the mark of a running session of phase 1 until the first report.
+A new Claude Code session that waits for its first prompt has no answer yet. It shows the mark of a running session of phase 1 until the first report. Its text in a list is the name of the tool.
+
+A session that Haven lost shows the mark of an error and the text "Lost", as in phase 1.
+
+**An active session.** A session that runs is active when it is a session of an AI tool, or when it has a state from the terminal signals. A terminal with only its shell is not active. The second question of "Remove project" lists the active sessions (decision of 2026-12-05).
 
 **A session follows its program.** After `started`, the session shows as a session of that tool, with its states. After `ended`, it shows as a terminal again. This works in a terminal session in which the user starts the tool by hand, because the hook has the variable of that session. Without the adapter, a terminal session with a tool in it shows the states of layer 1 and keeps the look of a terminal.
 
@@ -211,9 +215,11 @@ Portal gets the id of the tool, such as `claude-code`. The name of the tool for 
 
 Portal shows:
 
-- The mark and the badge of the state in each list.
-- The "Needs you" cards on the iPhone, with the text and the path of the session.
-- The count of sessions that need the user: in the line at the bottom of the sidebar on the Mac, in the menu bar panel of Haven and in the menu bar item of Portal for the Mac.
+- The mark and the badge of the state in each list. The menu bar panel of Haven shows the same mark for each session.
+- The "Needs you" cards on the iPhone, with the text and the path of the session. A card shows a maximum of three lines of the text. A tool can report no text. The card then has no third line.
+- The count of sessions that need the user on the Mac, in two places. The first place is the menu bar item of Portal. The second place is the line "9 sessions · 2 need you" below the name of the Mac, on the screen with no chosen session. The frames show this line on the screen Overview, which comes in phase 4. Tim chose the screen with no chosen session until then (2026-12-12).
+- The panel of the menu bar item of Portal for the Mac, with the list "Needs you". A click on a session opens it in the window of Portal. Without a connection to Haven the panel shows no list and no count. The item "Settings…" of the frame comes with the settings window in phase 4 (Tim, 2026-12-12).
+- Portal for the Mac keeps running after its window closes, so the menu bar item stays (Tim, 2026-12-12). "Open Portal" shows the window again.
 - A notification of macOS from Portal for the Mac, for a session on the same Mac. It follows the same rule as the notification through iCloud. The switches for the Mac come with the settings window of Portal in phase 4.
 
 ## The notifications
@@ -369,7 +375,8 @@ No decision is open.
 - A terminal session counts as a session of its tool when the user leaves the tool and ends the shell less than 3 seconds later. The same applies to a tool that crashed about a second before that. Haven then keeps the ended session for search. It is not in the sidebar.
 - The terminal signals are a guess without a setup. Three cases give a state that is not correct. Inside a second shell, for example after `ssh` or `bash`, a program that ends directly after its progress mark leaves "working" until that shell ends. A tool that the user stops with Ctrl+Z keeps its state. A program that leaves a helper process behind keeps its state while the helper runs.
 - After the report `ended` of a tool, the session can show the state of the terminal signals for a moment, until its shell is back.
-- Portal for the Mac still decides with the kind of the program if a session is active. It uses the new state when Portal shows the states (point 5 of the order of the work).
+- Portal for the Mac has no "Needs you" cards. The frames show them on the screen Overview of phase 4. The menu bar item of Portal has no item "Settings…" until phase 4.
+- Without a connection Portal for the iPhone keeps the cards of that Haven. The cards then have less opacity. A tap on such a card does nothing.
 - A question of Claude Code itself that is no permission question gives no event at once. The session shows "input required" about 6 seconds later, with the fixed text of the notification of Claude Code. A question of an MCP server is such a question. The notification does not tell which agent asked. So such a question of a subagent stays in the list of the plugin until the next step of Claude Code itself ends. The progress mark of the terminal still shows the answer at once.
 - When two questions wait, the card shows the text of the oldest one. After the answer "yes" to a long action of Claude Code, a new question of a subagent shows with the text of the question before it.
 - The adapter for Claude Code assumes that Claude Code shows the questions in the order in which they came. If a later version shows a newer question first, the answer to it also removes an older question that still waits. The notification of Claude Code after about 6 seconds does not come again for that question.

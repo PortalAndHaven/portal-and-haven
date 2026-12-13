@@ -268,7 +268,7 @@ struct SessionScreen: View {
         if model.havens.count > 1 {
             return project.isEmpty ? portal.havenName : "\(portal.havenName) › \(project)"
         }
-        let state = portal.isOffline ? "Offline" : StateBadge.label(for: session) ?? session.programName
+        let state = portal.isOffline ? "Offline" : session.stateLabel
         return project.isEmpty ? state : "\(project) · \(state)"
     }
 
@@ -399,7 +399,7 @@ private struct EndedPanel: View {
     }
 
     private var detail: String {
-        let program = session.programName
+        let program = session.kindName
         let screen = hasScreen ? " The last screen stays visible." : ""
         if session.wasLost {
             return "Haven didn't see \(program) end, for example because the Mac restarted."

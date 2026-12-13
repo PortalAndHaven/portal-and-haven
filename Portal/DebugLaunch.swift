@@ -12,9 +12,14 @@ import HavenLink
 // --link <text>           asks about this link, as after a click on a link in a session.
 // --problem               shows the message "That didn't work".
 // --collapse              closes each project of the sidebar.
-// --stay-connecting and --stay-empty: see PortalModel.
+// --panel-window          shows the panel of the menu bar item in a normal window. A program
+//                         cannot open the real panel without a mouse click.
+// --stay-connecting, --stay-empty and --sample-sessions <name>: see PortalModel.
 @MainActor
 enum DebugLaunch {
+    static let panelWindowID = "panel-check"
+    static let showsPanelWindow = CommandLine.arguments.contains("--panel-window")
+
     static func apply(to model: PortalModel) async {
         for _ in 0..<100 where !model.snapshot.isLoaded {
             try? await Task.sleep(for: .milliseconds(100))
