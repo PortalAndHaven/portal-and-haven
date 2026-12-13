@@ -358,8 +358,9 @@ private struct TemplateList: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 } label: {
+                    // The icon has the name of the menu. Without it VoiceOver does not get the menu.
                     HStack(spacing: 2) {
-                        Icon(.arrowUpDown, size: 14)
+                        Icon(.arrowUpDown, size: 14, label: "Sort templates")
                         Icon(.chevronDown, size: 10)
                     }
                     .foregroundStyle(Palette.secondaryLabel)
@@ -373,7 +374,6 @@ private struct TemplateList: View {
                 .fixedSize()
                 .disabled(!canChange)
                 .help("Sort templates")
-                .accessibilityLabel("Sort templates")
             }
             .padding(.horizontal, 8)
             .frame(height: 34)
