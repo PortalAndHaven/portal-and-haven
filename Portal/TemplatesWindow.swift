@@ -695,7 +695,6 @@ private struct ChoiceRow: View {
     @Binding var variable: TemplateVariable
     @State private var edited: Int?
     @State private var typed = ""
-    @FocusState private var fieldHasFocus: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -709,7 +708,7 @@ private struct ChoiceRow: View {
             ChipFlow(spacing: 12, lineSpacing: 6) {
                 ForEach(Array(variable.choices.enumerated()), id: \.offset) { index, choice in
                     if edited == index {
-                        field
+                        field(at: index)
                     } else {
                         Button {
                             edit(index)
@@ -730,7 +729,7 @@ private struct ChoiceRow: View {
                     }
                 }
                 if edited == variable.choices.count {
-                    field
+                    field(at: variable.choices.count)
                 } else if variable.choices.count < TemplateVariable.mostChoices {
                     Button {
                         edit(variable.choices.count)
@@ -754,30 +753,16 @@ private struct ChoiceRow: View {
         }
     }
 
-    private var field: some View {
-        TextField("Choice", text: $typed)
-            .labelsHidden()
-            .textFieldStyle(.plain)
-            .font(.system(size: 12))
-            .padding(.horizontal, 10)
-            .frame(width: 110, height: 21)
-            .background(Palette.controlBackground, in: Capsule())
-            .overlay(Capsule().strokeBorder(Palette.accent, lineWidth: 2))
-            .focused($fieldHasFocus)
-            .onSubmit(commit)
-            .onChange(of: fieldHasFocus) { _, hasFocus in
-                if !hasFocus {
-                    commit()
-                }
+    // A field that closed can still report that it lost the keyboard. That report must not
+    // close the field of a different choice.
+    private func field(at index: Int) -> some View {
+        ChoiceField(text: $typed) {
+            if edited == index {
+                commit()
             }
-            .onExitCommand {
-                edited = nil
-            }
-            // The field does not exist yet at the click that opens it. So it takes the
-            // keyboard when it shows.
-            .onAppear {
-                fieldHasFocus = true
-            }
+        } cancel: {
+            edited = nil
+        }
     }
 
     // The commit of the open field can remove a choice. So the place of the clicked choice
@@ -787,7 +772,6 @@ private struct ChoiceRow: View {
         commit()
         typed = clicked ?? ""
         edited = clicked.flatMap { variable.choices.firstIndex(of: $0) } ?? variable.choices.count
-        fieldHasFocus = true
     }
 
     private func commit() {
@@ -818,6 +802,42 @@ private struct ChoiceRow: View {
         if let clicked, let place = variable.choices.firstIndex(of: clicked) {
             variable.choices.remove(at: place)
         }
+    }
+}
+
+// The field for the text of one choice. Each field has a keyboard state of its own, so a new
+// field does not start with the state of the field before it.
+private struct ChoiceField: View {
+    @Binding var text: String
+    let commit: () -> Void
+    let cancel: () -> Void
+    @FocusState private var hasFocus: Bool
+
+    var body: some View {
+        TextField("Choice", text: $text)
+            .labelsHidden()
+            .textFieldStyle(.plain)
+            .font(.system(size: 12))
+            .padding(.horizontal, 10)
+            .frame(width: 110, height: 21)
+            .background(Palette.controlBackground, in: Capsule())
+            .overlay(Capsule().strokeBorder(Palette.accent, lineWidth: 2))
+            .focused($hasFocus)
+            .onSubmit(commit)
+            .onChange(of: hasFocus) { _, hasFocus in
+                if !hasFocus {
+                    commit()
+                }
+            }
+            .onExitCommand(perform: cancel)
+            // The field is not in the window yet at the moment it appears, and macOS gives
+            // the keyboard only to a field in the window. So the field asks for it in the
+            // next turn of the main loop.
+            .onAppear {
+                DispatchQueue.main.async {
+                    hasFocus = true
+                }
+            }
     }
 }
 
