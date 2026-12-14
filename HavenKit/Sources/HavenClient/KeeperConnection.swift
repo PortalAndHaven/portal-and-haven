@@ -91,6 +91,14 @@ package final class KeeperConnection {
         try Descriptor.writeAll(descriptor, WireFrame.encode(message))
     }
 
+    // One write for all the messages. So the keeper reads them in one turn of its loop.
+    package func send(_ messages: [WireMessage]) throws {
+        guard !messages.isEmpty else {
+            return
+        }
+        try Descriptor.writeAll(descriptor, messages.flatMap(WireFrame.encode))
+    }
+
     // The messages that arrived together with an earlier message and wait in memory. A caller that
     // waits for the socket with poll must take these first, because poll does not know about them.
     package func takeBufferedMessages() throws -> [WireMessage] {

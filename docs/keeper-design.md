@@ -108,7 +108,7 @@ number. Portal will use the same messages in a later phase.
 | client | `hello` | version, kind of client (terminal, control or watcher), columns, rows, size of a cell in pixels |
 | client | `input` | what the user typed, pasted or did with the mouse |
 | client | `reply` | an answer of the terminal of the client to a question of the program |
-| client | `focus` | the window of the client got or lost focus |
+| client | `focus` | the window of the client got or lost focus. A client that gets focus becomes the active client |
 | client | `resize` | new columns and rows |
 | client | `detach` | the client leaves, the session continues |
 | client | `info request`, `end program`, `detach clients` | for `haven list`, `haven end`, `haven detach` and a watcher |
@@ -185,10 +185,29 @@ in place of the `info` messages that wait for it.
 ## Size and more than one client
 
 - The session has one size at a time.
-- The active client is the client that typed last. The session takes its size.
+- The active client is the client that the user uses now. The session takes its size. A client
+  becomes the active client when it reports the focus with `focus` and when the user types in it.
+  (Changed on 2026-12-14. Before, only a key made a client the active one.)
 - The other clients show the same session at that size. A window that is smaller than the session
   cannot show it correctly.
-- When the active client leaves, the oldest client that is still connected becomes the active client.
+- When the active client leaves, the oldest client with the focus becomes the active client. With no
+  such client, the oldest client does. A client that never reports its focus counts as a client with
+  the focus.
+- A window of Portal reports the focus itself, at each of these moments:
+  - Its terminal gets the keyboard.
+  - The window opens or comes to the front.
+  - The user clicks, taps or scrolls in its terminal.
+
+  It sends one such report in each half second. It does not pass on the focus reports of its
+  terminal engine: the engine makes them only while the program asked for them, and on the Mac it
+  also makes them for a window in the background.
+- A terminal can be in use with no keyboard, such as on the iPhone with the keyboard closed. Such a
+  window sends `focus` on and `focus` off in one write. The keeper makes it the active client. The
+  keeper tells the program about the focus one time at the end of each turn of its loop, so the
+  program hears nothing of this pair. A keeper of before 2026-12-14 tells the program about each
+  of the two.
+- `haven attach` reports the focus at its start, because the user started it in that window. After
+  that it passes on the focus reports of its terminal.
 - When the session gets another size, each other client gets the current screen again. Its terminal
   still has the layout for the old size.
 

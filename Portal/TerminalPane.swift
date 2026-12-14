@@ -47,6 +47,7 @@ final class TerminalHost: NSView {
     private var configTextSize: Float?
     // The engine reports the text size of a new terminal first. That size is no change by the user.
     private var startSizeIsReported = false
+    private var frontObserver: (any NSObjectProtocol)?
 
     init(
         session: SessionID,
@@ -80,6 +81,9 @@ final class TerminalHost: NSView {
         }
 
         terminalView.delegate = self
+        terminalView.onUserAction = { [weak self] in
+            self?.theUserWorksInTheTerminal()
+        }
         terminalView.configuration = TerminalSurfaceOptions(backend: .inMemory(terminalSession), fontSize: textSize.chosen)
         terminalView.controller = controller
         terminalView.translatesAutoresizingMaskIntoConstraints = false
@@ -104,10 +108,53 @@ final class TerminalHost: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        window?.makeFirstResponder(terminalView)
+        if let frontObserver {
+            NotificationCenter.default.removeObserver(frontObserver)
+        }
+        frontObserver = nil
+        guard let window else {
+            return
+        }
+        window.makeFirstResponder(terminalView)
+        frontObserver = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.theWindowIsInFront()
+            }
+        }
+        theWindowIsInFront()
+    }
+
+    // The session takes the size of the window that the user uses. So Haven must know when the
+    // user opens this window, brings it to the front or works in its terminal.
+    //
+    // The engine reports the focus of its terminal for a window that comes to the front, but
+    // after this call. Without the first case, the stream would first report a terminal with no
+    // keyboard.
+    private func theWindowIsInFront() {
+        guard let window, window.isKeyWindow else {
+            return
+        }
+        if window.firstResponder === terminalView {
+            stream.focusChanged(to: true)
+        } else {
+            stream.userIsHere()
+        }
+    }
+
+    // A scroll over a window in the background does not count: the user works in the window in
+    // front.
+    private func theUserWorksInTheTerminal() {
+        guard window?.isKeyWindow == true else {
+            return
+        }
+        stream.userIsHere()
     }
 
     func leave() {
+        if let frontObserver {
+            NotificationCenter.default.removeObserver(frontObserver)
+        }
+        frontObserver = nil
         stream.leave()
     }
 
@@ -122,7 +169,13 @@ final class TerminalHost: NSView {
     }
 }
 
-extension TerminalHost: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenURLHandlingDelegate, TerminalSurfaceFontSizeDelegate {
+extension TerminalHost: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenURLHandlingDelegate, TerminalSurfaceFontSizeDelegate, TerminalSurfaceFocusDelegate {
+    // The engine also reports the focus for the terminal of a window in the background, because
+    // that terminal is the first responder of its window. The user is not at such a window.
+    func terminalDidChangeFocus(_ focused: Bool) {
+        stream.focusChanged(to: focused && window?.isKeyWindow == true)
+    }
+
     func terminalDidResize(_ size: TerminalGridMetrics) {
         let terminalSize = TerminalSize(
             columns: size.columns,

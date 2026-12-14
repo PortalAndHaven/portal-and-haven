@@ -24,6 +24,7 @@ public final class SessionStream: @unchecked Sendable {
 
     // The keys that can wait for the connection, in bytes.
     private static let mostWaitingBytes = 64 * 1024
+    private static let hereInterval = Duration.milliseconds(500)
 
     private let session: SessionID
     private let route: HavenRoute
@@ -40,6 +41,10 @@ public final class SessionStream: @unchecked Sendable {
     private var layoutSize: TerminalSize?
     private var engineGrid: (columns: UInt16, rows: UInt16)?
     private var sentSize: TerminalSize?
+    private let clock = ContinuousClock()
+    // What the window reported last about the keyboard of its terminal.
+    private var hasTheFocus = false
+    private var lastTimeHere: ContinuousClock.Instant?
 
     #if os(macOS)
     public convenience init(session: SessionID, socket: URL = DaemonConnection.standardSocket) {
@@ -69,8 +74,38 @@ public final class SessionStream: @unchecked Sendable {
     // The bytes that the engine writes: the keys of the user and the answers of the terminal.
     public func typed(_ data: Data) {
         queue.async { [self] in
-            send(splitter.feed(Array(data)))
+            send(withoutTheFocus(splitter.feed(Array(data))))
             scheduleFlush()
+        }
+    }
+
+    // The terminal of this window got the keyboard or lost it. The window says this itself. The
+    // engine reports the focus only while the program asked for it. On the Mac the engine also
+    // reports it for a window in the background.
+    public func focusChanged(to focused: Bool) {
+        queue.async { [self] in
+            hasTheFocus = focused
+            if focused {
+                lastTimeHere = clock.now
+            }
+            send([.focus(focused)])
+        }
+    }
+
+    // The user is at this window: it opened, it came to the front or the user touched its
+    // terminal. Haven then gives the session the size of this window. Haven has one message for
+    // this, the focus. A terminal without the keyboard takes the focus back at once, so the
+    // program of the session hears nothing.
+    //
+    // A scroll calls this many times in a second. One message in each interval is enough.
+    public func userIsHere() {
+        queue.async { [self] in
+            let now = clock.now
+            if let lastTimeHere, now < lastTimeHere + Self.hereInterval {
+                return
+            }
+            lastTimeHere = now
+            send(hasTheFocus ? [.focus(true)] : [.focus(true), .focus(false)])
         }
     }
 
@@ -147,6 +182,15 @@ public final class SessionStream: @unchecked Sendable {
         }
     }
 
+    private func withoutTheFocus(_ events: [InputEvent]) -> [InputEvent] {
+        events.filter { event in
+            if case .focus = event {
+                return false
+            }
+            return true
+        }
+    }
+
     private func send(_ events: [InputEvent]) {
         guard !isClosed else {
             return
@@ -160,16 +204,16 @@ public final class SessionStream: @unchecked Sendable {
             }
             return
         }
-        attempt {
-            for event in events {
-                switch event {
-                case .input(let bytes): try connection.send(.input(bytes))
-                case .reply(let bytes): try connection.send(.reply(bytes))
-                case .focus(let focused): try connection.send(.focus(focused))
-                case .detach: try connection.send(.detach)
-                }
+        // The two messages of `userIsHere` must reach the keeper together.
+        let messages: [WireMessage] = events.map { event in
+            switch event {
+            case .input(let bytes): .input(bytes)
+            case .reply(let bytes): .reply(bytes)
+            case .focus(let focused): .focus(focused)
+            case .detach: .detach
             }
         }
+        attempt { try connection.send(messages) }
     }
 
     // A key such as Escape alone can be the start of a longer sequence. The splitter waits a moment
@@ -182,7 +226,7 @@ public final class SessionStream: @unchecked Sendable {
         }
 
         let flush = DispatchWorkItem { [self] in
-            send(splitter.flush())
+            send(withoutTheFocus(splitter.flush()))
         }
         pendingFlush = flush
         queue.asyncAfter(deadline: .now() + .milliseconds(Int(wait)), execute: flush)

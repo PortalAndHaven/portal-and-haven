@@ -69,6 +69,8 @@ package final class AttachSession {
         if let outcome = try handle(connection.takeBufferedMessages()) {
             return outcome
         }
+        // The user started this command in this window. So the session takes the size of it.
+        try connection.send(.focus(true))
         try send(splitter.feed(typedBefore))
 
         while true {

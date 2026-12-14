@@ -462,7 +462,7 @@ package final class Keeper {
 
         if let activeClient, activeClient.isClosed || !activeClient.isTerminal {
             self.activeClient = nil
-            chooseOldestClientAsActive()
+            chooseTheNextActiveClient()
         }
         updateFocus()
     }
@@ -490,7 +490,13 @@ package final class Keeper {
                 return
             }
             client.isFocused = focused
-            updateFocus()
+            // The user is at the window that reports the focus. So the session takes its size.
+            // The program hears of the focus at the end of this turn. A window can report in
+            // two messages that the user is there and that its terminal has no keyboard. The
+            // program then hears nothing.
+            if focused, client !== activeClient {
+                makeActive(client)
+            }
         case .resize(let size):
             guard client.isTerminal, size.isUsable else {
                 return
@@ -595,7 +601,7 @@ package final class Keeper {
 
         if client === activeClient {
             activeClient = nil
-            chooseOldestClientAsActive()
+            chooseTheNextActiveClient()
         }
         updateFocus()
     }
@@ -682,11 +688,14 @@ package final class Keeper {
         }
     }
 
-    private func chooseOldestClientAsActive() {
-        guard let oldest = clients.first(where: { $0.isTerminal && !$0.isClosed }) else {
+    // The active client left. The user is most likely at a window that has the focus. A window
+    // that never reports its focus counts as a window with the focus, so the oldest one wins.
+    private func chooseTheNextActiveClient() {
+        let remaining = clients.filter { $0.isTerminal && !$0.isClosed }
+        guard let next = remaining.first(where: \.isFocused) ?? remaining.first else {
             return
         }
-        makeActive(oldest)
+        makeActive(next)
     }
 
     // The terminal of `alreadyFits` got this size from its own window, so its content has the new

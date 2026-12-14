@@ -9,6 +9,28 @@ import UniformTypeIdentifiers
 final class PortalTerminalView: TerminalView {
     // True while an image goes to its file. A key that repeats then makes no second file.
     private var storesAnImage = false
+    // The user clicked or scrolled in the terminal. A key needs no call: Haven sees each key.
+    var onUserAction: () -> Void = {}
+
+    override func mouseDown(with event: NSEvent) {
+        onUserAction()
+        super.mouseDown(with: event)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        onUserAction()
+        super.rightMouseDown(with: event)
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        onUserAction()
+        super.otherMouseDown(with: event)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        onUserAction()
+        super.scrollWheel(with: event)
+    }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if Self.isPasteKey(event), window?.firstResponder === self, pasteImage(from: .general) {

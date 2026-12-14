@@ -137,6 +137,54 @@ struct KeeperSessionTests {
         #expect(session.info?.size == narrow)
     }
 
+    @Test func theSessionTakesTheSizeOfTheWindowThatReportsTheFocus() throws {
+        let session = try TestSession(command: ["/bin/sh", "-c", "trap 'stty size' WINCH; echo ready; while true; do sleep 0.1; done"])
+        defer { session.end() }
+        let first = try TestTerminal(session, size: wide)
+        #expect(first.waitForText("ready"))
+        let second = try TestTerminal(session, size: narrow)
+        #expect(second.waitForText("ready"))
+        let sizeWithTwoWindows = session.info?.size
+
+        try second.send(.focus(true))
+
+        #expect(sizeWithTwoWindows == wide)
+        #expect(second.waitForText("20 60"))
+        #expect(session.info?.size == narrow)
+    }
+
+    @Test func aWindowThatLosesTheFocusDoesNotGetTheSession() throws {
+        let session = try TestSession()
+        defer { session.end() }
+        let active = try TestTerminal(session, size: wide)
+        #expect(active.waitForText("$"))
+        let viewer = try TestTerminal(session, size: narrow)
+        #expect(viewer.waitForText("$"))
+
+        try viewer.send(.focus(false))
+        try active.type("stty size\r")
+
+        #expect(active.waitForText("30 100"))
+        #expect(session.info?.size == wide)
+    }
+
+    @Test func aWindowWithTheFocusGetsTheSessionWhenTheActiveWindowLeaves() throws {
+        let session = try TestSession()
+        defer { session.end() }
+        let oldest = try TestTerminal(session, size: wide)
+        #expect(oldest.waitForText("$"))
+        let withTheFocus = try TestTerminal(session, size: narrow)
+        #expect(withTheFocus.waitForText("$"))
+        try oldest.send(.focus(false))
+        let active = try TestTerminal(session, size: TerminalSize(columns: 90, rows: 25))
+        try active.type("stty size\r")
+        #expect(active.waitForText("25 90"))
+
+        active.disappear()
+
+        #expect(withTheFocus.wait { session.info?.size == narrow })
+    }
+
     @Test func aResizeOfTheActiveClientReachesTheProgram() throws {
         let session = try TestSession()
         defer { session.end() }

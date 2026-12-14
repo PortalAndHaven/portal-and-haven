@@ -82,6 +82,13 @@ final class PhoneTerminalView: TerminalView {
     var keyRow: UIView?
     var onKeyboardChange: (Bool) -> Void = { _ in }
     var onTyping: () -> Void = {}
+    // A finger came down on the terminal: a tap, a scroll or a selection.
+    var onTouch: () -> Void = {}
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        onTouch()
+        super.touchesBegan(touches, with: event)
+    }
 
     override var inputAccessoryView: UIView? {
         keyRow
@@ -150,6 +157,7 @@ final class PhoneTerminalController: UIViewController {
     private let onSize: (TerminalSize) -> Void
     private var keyRowHost: UIViewController?
     private var backgroundObserver: (any NSObjectProtocol)?
+    private var activeObserver: (any NSObjectProtocol)?
     private var aboveTheKeyboard: NSLayoutConstraint?
     private var belowTheTop: NSLayoutConstraint?
     private var afterTheLeftEdge: NSLayoutConstraint?
@@ -237,6 +245,9 @@ final class PhoneTerminalController: UIViewController {
         }
         terminalView.onTyping = { [weak self] in
             self?.hideTheTitleBarOfASwipe()
+        }
+        terminalView.onTouch = { [weak self] in
+            self?.stream.userIsHere()
         }
         terminalView.setStickyModifierChangeHandler { [weak self] in
             self?.showStickyKeys()
@@ -476,14 +487,24 @@ final class PhoneTerminalController: UIViewController {
                 self?.stream.leave()
             }
         }
+        // The session takes the size of the device that the user uses. The user is at this
+        // iPhone when the session opens here, and when Portal is in use again after a moment
+        // away that was no move to the background.
+        stream.userIsHere()
+        activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.stream.userIsHere()
+            }
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        if let backgroundObserver {
-            NotificationCenter.default.removeObserver(backgroundObserver)
+        for observer in [backgroundObserver, activeObserver].compactMap({ $0 }) {
+            NotificationCenter.default.removeObserver(observer)
         }
         backgroundObserver = nil
+        activeObserver = nil
     }
 
     func leave() {
@@ -649,7 +670,12 @@ extension PhoneTerminalController: UIGestureRecognizerDelegate {
     }
 }
 
-extension PhoneTerminalController: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenURLHandlingDelegate, TerminalSurfaceFontSizeDelegate {
+extension PhoneTerminalController: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenURLHandlingDelegate, TerminalSurfaceFontSizeDelegate, TerminalSurfaceFocusDelegate {
+    // The terminal has the focus while the keyboard is open.
+    func terminalDidChangeFocus(_ focused: Bool) {
+        stream.focusChanged(to: focused)
+    }
+
     func terminalDidResize(_ size: TerminalGridMetrics) {
         let terminalSize = TerminalSize(
             columns: size.columns,

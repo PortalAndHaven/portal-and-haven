@@ -49,6 +49,23 @@ struct KeeperQuestionTests {
     sleep 60
     """
 
+    private static let focusGained = "\u{1B}[I".hexOfUTF8
+    private static let focusLost = "\u{1B}[O".hexOfUTF8
+
+    // Asks for the reports of the focus and prints each byte that it gets in hex, up to the
+    // letter X. So a test sees each report at once and in its order.
+    private static let printFocusReports = """
+    IFS= read -r go
+    stty raw -echo
+    printf '\\033[?1004hready '
+    while IFS= read -r -n 1 -t 10 byte; do
+      printf '%s' "$byte" | od -An -tx1 | tr -d ' \\n'
+      [ "$byte" = X ] && break
+    done
+    stty sane
+    sleep 60
+    """
+
     private func containsQuestion(_ bytes: [UInt8]) -> Bool {
         bytes.count >= Self.question.count && bytes.indices.dropLast(Self.question.count - 1).contains { index in
             Array(bytes[index..<index + Self.question.count]) == Self.question
@@ -177,5 +194,40 @@ struct KeeperQuestionTests {
         try terminal.send(.focus(false))
 
         #expect(terminal.waitForText("got=\("\u{1B}[".hexOfUTF8)="))
+    }
+
+    @Test func aSecondReportOfTheFocusTellsTheProgramNothing() throws {
+        let session = try TestSession(command: ["/bin/bash", "-c", Self.printFocusReports])
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+        try terminal.type("go\r")
+        #expect(terminal.waitForText("ready"))
+        try terminal.send(.focus(false))
+        #expect(terminal.waitForText("ready \(Self.focusLost)"))
+        try terminal.send(.focus(true))
+        #expect(terminal.waitForText("ready \(Self.focusLost)\(Self.focusGained)"))
+
+        try terminal.send(.focus(true))
+        let second = try TestTerminal(session)
+        try second.send(.focus(true))
+        try second.type("X")
+
+        #expect(terminal.waitForText("ready \(Self.focusLost)\(Self.focusGained)58"))
+    }
+
+    // A window of Portal reports this when the user touches a terminal that has no keyboard.
+    @Test func theProgramHearsNothingWhenAWindowReportsTheUserAndNoKeyboardTogether() throws {
+        let session = try TestSession(command: ["/bin/bash", "-c", Self.printFocusReports])
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+        try terminal.type("go\r")
+        #expect(terminal.waitForText("ready"))
+        try terminal.send(.focus(false))
+        #expect(terminal.waitForText("ready \(Self.focusLost)"))
+
+        try terminal.sendTogether([.focus(true), .focus(false)])
+        try terminal.type("X")
+
+        #expect(terminal.waitForText("ready \(Self.focusLost)58"))
     }
 }

@@ -294,4 +294,76 @@ struct PortalClientTests {
         #expect(ends.all.isEmpty)
         #expect(SessionDirectory(paths: haven.paths).sessions().map(\.id) == [id])
     }
+
+    private static let wide = TerminalSize(columns: 100, rows: 30, cellWidth: 8, cellHeight: 17)
+    private static let narrow = TerminalSize(columns: 60, rows: 20, cellWidth: 8, cellHeight: 17)
+
+    // A window of Portal on the session, with the screen that it got.
+    private func window(on id: SessionID, of haven: TestHaven, size: TerminalSize) throws -> (stream: SessionStream, text: @Sendable () -> String) {
+        let stream = SessionStream(session: id, socket: haven.paths.daemonSocket)
+        let output = Recorder<Data>()
+        stream.onOutput = { output.add($0) }
+        stream.layoutChanged(to: size)
+        stream.engineChanged(columns: size.columns, rows: size.rows)
+        _ = try haven.wait { !output.all.isEmpty }
+        return (stream, { String(decoding: output.all.reduce(Data(), +), as: UTF8.self) })
+    }
+
+    private func size(of id: SessionID, in haven: TestHaven) -> TerminalSize? {
+        SessionDirectory(paths: haven.paths).sessions().first { $0.id == id }?.size
+    }
+
+    @Test func theSessionTakesTheSizeOfTheWindowWhereTheUserIs() async throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let id = try haven.launchKeeper(in: haven.userHome)
+        _ = try haven.wait { (try? KeeperConnection.open(session: id, throughDaemon: haven.paths.daemonSocket, hello: Hello(kind: .control))) != nil }
+        let first = try window(on: id, of: haven, size: Self.wide)
+        let second = try window(on: id, of: haven, size: Self.narrow)
+        defer {
+            first.stream.leave()
+            second.stream.leave()
+        }
+        let sizeWithTwoWindows = size(of: id, in: haven)
+
+        second.stream.userIsHere()
+        let tookTheSecond = try haven.wait { size(of: id, in: haven) == Self.narrow }
+        first.stream.focusChanged(to: true)
+        let tookTheFirst = try haven.wait { size(of: id, in: haven) == Self.wide }
+        // A window sends one report in each half second.
+        try await Task.sleep(for: .milliseconds(600))
+        second.stream.userIsHere()
+        let tookTheSecondAgain = try haven.wait { size(of: id, in: haven) == Self.narrow }
+
+        #expect(sizeWithTwoWindows == Self.wide)
+        #expect(tookTheSecond)
+        #expect(tookTheFirst)
+        #expect(tookTheSecondAgain)
+    }
+
+    // The engine of a window in the background of the Mac reports the focus too. Only the window
+    // itself knows if the user is there.
+    @Test func theFocusReportOfTheEngineDoesNotGiveTheSessionToAWindow() async throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let id = try haven.launchKeeper(in: haven.userHome)
+        _ = try haven.wait { (try? KeeperConnection.open(session: id, throughDaemon: haven.paths.daemonSocket, hello: Hello(kind: .control))) != nil }
+        let first = try window(on: id, of: haven, size: Self.wide)
+        let second = try window(on: id, of: haven, size: Self.narrow)
+        defer {
+            first.stream.leave()
+            second.stream.leave()
+        }
+
+        second.stream.typed(Data("\u{1B}[I".utf8))
+        first.stream.typed(Data("echo after-$((3 + 4))\r".utf8))
+        let typed = try haven.wait { first.text().contains("after-7") }
+
+        #expect(typed)
+        #expect(size(of: id, in: haven) == Self.wide)
+    }
 }

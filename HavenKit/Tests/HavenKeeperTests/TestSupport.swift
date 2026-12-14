@@ -119,6 +119,10 @@ final class TestTerminal {
         try #require(connection).send(message)
     }
 
+    func sendTogether(_ messages: [WireMessage]) throws {
+        try #require(connection).send(messages)
+    }
+
     // The user makes the window larger or smaller: the terminal wraps its lines again and reports the new size.
     func resize(to size: TerminalSize) throws {
         screen.resize(columns: size.columns, rows: size.rows, cellWidth: size.cellWidth, cellHeight: size.cellHeight)
