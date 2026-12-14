@@ -313,6 +313,112 @@ struct PortalClientTests {
         SessionDirectory(paths: haven.paths).sessions().first { $0.id == id }?.size
     }
 
+    private struct SizeReport: Sendable {
+        let note: SessionSizeNote
+        let number: Int
+        let time: ContinuousClock.Instant
+    }
+
+    // A window of Portal that follows the size of the session. It does not wait for its screen:
+    // the stream keeps the screen until the test answers the size report. The window keeps the
+    // time of each size report and of each piece of output. So a test can compare the times and
+    // does not depend on how fast the Mac runs it.
+    private func windowThatFollowsTheSize(
+        on id: SessionID,
+        of haven: TestHaven,
+        size: TerminalSize,
+        longestWaitForTheView: DispatchTimeInterval = .seconds(60)
+    ) -> (stream: SessionStream, reports: Recorder<SizeReport>, output: Recorder<ContinuousClock.Instant>) {
+        let stream = SessionStream(session: id, socket: haven.paths.daemonSocket)
+        let reports = Recorder<SizeReport>()
+        let output = Recorder<ContinuousClock.Instant>()
+        stream.longestWaitForTheView = longestWaitForTheView
+        stream.onSessionSize = { reports.add(SizeReport(note: $0, number: $1, time: .now)) }
+        stream.onOutput = { _ in output.add(.now) }
+        stream.layoutChanged(to: size)
+        stream.engineChanged(columns: size.columns, rows: size.rows)
+        return (stream, reports, output)
+    }
+
+    @Test func theStreamKeepsTheScreenOfTheSessionUntilTheEngineOfTheViewIsReadyForIt() async throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let id = try haven.launchKeeper(in: haven.userHome)
+        _ = try haven.wait { (try? KeeperConnection.open(session: id, throughDaemon: haven.paths.daemonSocket, hello: Hello(kind: .control))) != nil }
+        let active = try window(on: id, of: haven, size: Self.wide)
+        let viewer = windowThatFollowsTheSize(on: id, of: haven, size: Self.narrow)
+        defer {
+            active.stream.leave()
+            viewer.stream.leave()
+        }
+        let gotTheSize = try haven.wait { !viewer.reports.all.isEmpty }
+        let report = try #require(viewer.reports.all.first)
+
+        try await Task.sleep(for: .milliseconds(300))
+        // The view shows the columns of the session now. Its engine still has the grid of before.
+        viewer.stream.viewShows(columns: Self.wide.columns, rows: 70, forSizeReport: report.number)
+        try await Task.sleep(for: .milliseconds(300))
+        let engineWasReadyAt = ContinuousClock.now
+        viewer.stream.engineChanged(columns: Self.wide.columns, rows: 70)
+        let gotTheScreen = try haven.wait { !viewer.output.all.isEmpty }
+        let screenCameAt = try #require(viewer.output.all.first)
+
+        #expect(gotTheSize)
+        #expect(report.note == SessionSizeNote(size: Self.wide, isOfThisWindow: false))
+        #expect(gotTheScreen)
+        #expect(screenCameAt >= engineWasReadyAt)
+    }
+
+    @Test func anAnswerForAnEarlierSizeReportDoesNotGiveTheScreen() async throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let id = try haven.launchKeeper(in: haven.userHome)
+        _ = try haven.wait { (try? KeeperConnection.open(session: id, throughDaemon: haven.paths.daemonSocket, hello: Hello(kind: .control))) != nil }
+        let active = try window(on: id, of: haven, size: Self.wide)
+        let viewer = windowThatFollowsTheSize(on: id, of: haven, size: Self.narrow)
+        defer {
+            active.stream.leave()
+            viewer.stream.leave()
+        }
+        _ = try haven.wait { !viewer.reports.all.isEmpty }
+        let report = try #require(viewer.reports.all.first)
+
+        viewer.stream.viewShows(columns: Self.narrow.columns, rows: Self.narrow.rows, forSizeReport: report.number - 1)
+        try await Task.sleep(for: .milliseconds(300))
+        let theRightAnswerWasAt = ContinuousClock.now
+        viewer.stream.viewShows(columns: Self.narrow.columns, rows: Self.narrow.rows, forSizeReport: report.number)
+        let gotTheScreen = try haven.wait { !viewer.output.all.isEmpty }
+        let screenCameAt = try #require(viewer.output.all.first)
+
+        #expect(gotTheScreen)
+        #expect(screenCameAt >= theRightAnswerWasAt)
+    }
+
+    // A fault in a view must not leave a window with no screen.
+    @Test func aViewThatDoesNotAnswerGetsTheScreenAfterAMoment() async throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let id = try haven.launchKeeper(in: haven.userHome)
+        _ = try haven.wait { (try? KeeperConnection.open(session: id, throughDaemon: haven.paths.daemonSocket, hello: Hello(kind: .control))) != nil }
+        let viewer = windowThatFollowsTheSize(on: id, of: haven, size: Self.narrow, longestWaitForTheView: .milliseconds(500))
+        defer { viewer.stream.leave() }
+        _ = try haven.wait { !viewer.reports.all.isEmpty }
+        let report = try #require(viewer.reports.all.first)
+
+        let gotTheScreen = try haven.wait { !viewer.output.all.isEmpty }
+        let screenCameAt = try #require(viewer.output.all.first)
+
+        #expect(report.note == SessionSizeNote(size: Self.narrow, isOfThisWindow: true))
+        #expect(gotTheScreen)
+        #expect(screenCameAt - report.time >= .milliseconds(450))
+    }
+
     @Test func theSessionTakesTheSizeOfTheWindowWhereTheUserIs() async throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }

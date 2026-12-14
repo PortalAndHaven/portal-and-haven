@@ -21,10 +21,19 @@ public final class SessionStream: @unchecked Sendable {
     public var onOutput: @Sendable (Data) -> Void = { _ in }
     // Not after `leave`.
     public var onEnd: @Sendable (End) -> Void = { _ in }
+    // The size of the session, from a Haven that tells it. The output after it is drawn for
+    // that size. So the stream keeps that output until the view says with `viewShows` that its
+    // engine is ready for it. The number names this report in that answer.
+    //
+    // Set this before the view gives its first size. Without it, the stream asks Haven for no
+    // size and the view shows each session as a Haven of before this does.
+    public var onSessionSize: (@Sendable (SessionSizeNote, Int) -> Void)?
 
     // The keys that can wait for the connection, in bytes.
     private static let mostWaitingBytes = 64 * 1024
     private static let hereInterval = Duration.milliseconds(500)
+    // A view that does not answer must not keep the output forever. A test sets a different time.
+    var longestWaitForTheView = DispatchTimeInterval.seconds(1)
 
     private let session: SessionID
     private let route: HavenRoute
@@ -45,6 +54,11 @@ public final class SessionStream: @unchecked Sendable {
     // What the window reported last about the keyboard of its terminal.
     private var hasTheFocus = false
     private var lastTimeHere: ContinuousClock.Instant?
+    private var sizeReports = 0
+    // The output after the last size report. Nil while output goes to the view at once.
+    private var keptOutput: [Data]?
+    // The grid that the view shows for the last size report. Nil until the view answered.
+    private var gridOfTheView: (columns: UInt16, rows: UInt16)?
 
     #if os(macOS)
     public convenience init(session: SessionID, socket: URL = DaemonConnection.standardSocket) {
@@ -68,6 +82,19 @@ public final class SessionStream: @unchecked Sendable {
         queue.async { [self] in
             engineGrid = (columns, rows)
             sendTheSizeWhenTheEngineHasIt()
+            giveTheKeptOutputWhenTheEngineIsReady()
+        }
+    }
+
+    // The answer of the view to a size report: the view now has this grid for that size. The
+    // engine draws on its own thread and can still have the grid of before.
+    public func viewShows(columns: UInt16, rows: UInt16, forSizeReport number: Int) {
+        queue.async { [self] in
+            guard number == sizeReports, keptOutput != nil else {
+                return
+            }
+            gridOfTheView = (columns, rows)
+            giveTheKeptOutputWhenTheEngineIsReady()
         }
     }
 
@@ -142,7 +169,8 @@ public final class SessionStream: @unchecked Sendable {
 
     private func open(with size: TerminalSize) {
         attempt {
-            let opened = try KeeperConnection.open(session: session, through: route, hello: Hello(kind: .terminal, size: size))
+            let hello = Hello(kind: .terminal, size: size, followsTheSize: onSessionSize == nil ? nil : true)
+            let opened = try KeeperConnection.open(session: session, through: route, hello: hello)
             connection = opened
             handle(try opened.takeBufferedMessages())
             guard !isClosed else {
@@ -166,19 +194,63 @@ public final class SessionStream: @unchecked Sendable {
         for message in messages {
             switch message {
             case .output(let bytes):
-                // The view of a stream that left is gone.
-                if !hasLeft.load(ordering: .sequentiallyConsistent) {
+                if keptOutput != nil {
+                    keptOutput?.append(Data(bytes))
+                } else if !hasLeft.load(ordering: .sequentiallyConsistent) {
+                    // The view of a stream that left is gone.
                     onOutput(Data(bytes))
                 }
+            case .sessionSize(let note):
+                keepTheOutput(after: note)
             case .programExit(let exit):
+                // The last screen of the program must show, also when the view did not answer yet.
+                giveTheKeptOutput()
                 close(reporting: .programEnded(code: exit.shellCode))
             case .detached:
+                giveTheKeptOutput()
                 close(reporting: .detached)
             case .refused(let reason):
                 close(reporting: .refused(reason))
             default:
                 break
             }
+        }
+    }
+
+    private func keepTheOutput(after note: SessionSizeNote) {
+        guard let onSessionSize else {
+            return
+        }
+        sizeReports += 1
+        let number = sizeReports
+        keptOutput = keptOutput ?? []
+        gridOfTheView = nil
+        onSessionSize(note, number)
+        queue.asyncAfter(deadline: .now() + longestWaitForTheView) { [self] in
+            if number == sizeReports {
+                giveTheKeptOutput()
+            }
+        }
+    }
+
+    private func giveTheKeptOutputWhenTheEngineIsReady() {
+        guard let gridOfTheView, let engineGrid, gridOfTheView == engineGrid else {
+            return
+        }
+        giveTheKeptOutput()
+    }
+
+    private func giveTheKeptOutput() {
+        guard let kept = keptOutput else {
+            return
+        }
+        keptOutput = nil
+        gridOfTheView = nil
+        guard !isClosed, !hasLeft.load(ordering: .sequentiallyConsistent) else {
+            return
+        }
+        for data in kept {
+            onOutput(data)
         }
     }
 
@@ -252,12 +324,14 @@ public final class SessionStream: @unchecked Sendable {
         readSource = nil
         connection = nil
         waitingEvents = []
+        keptOutput = nil
 
         // The engine and this stream hold each other through these callbacks. Without this, both
         // stay in memory after the window closed.
         let report = onEnd
         onOutput = { _ in }
         onEnd = { _ in }
+        onSessionSize = nil
         if let end, !hasLeft.load(ordering: .sequentiallyConsistent) {
             report(end)
         }

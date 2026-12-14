@@ -44,11 +44,28 @@ package struct Hello: Codable, Equatable, Sendable {
     package var version: UInt16
     package var kind: ClientKind
     package var size: TerminalSize?
+    // True for a window that can show a session at a size that is not its own. The keeper then
+    // sends it `session size`. Nil from a client of before that message, which does not know it.
+    package var followsTheSize: Bool?
 
-    package init(kind: ClientKind, size: TerminalSize? = nil, version: UInt16 = WireProtocol.version) {
+    package init(kind: ClientKind, size: TerminalSize? = nil, followsTheSize: Bool? = nil, version: UInt16 = WireProtocol.version) {
         self.version = version
         self.kind = kind
         self.size = size
+        self.followsTheSize = followsTheSize
+    }
+}
+
+// The size of the session, for a window that follows it. A session has one size, the size of the
+// window that the user uses. Each other window shows the screen at that size.
+public struct SessionSizeNote: Codable, Equatable, Sendable {
+    public var size: TerminalSize
+    // True for the window whose size the session has.
+    public var isOfThisWindow: Bool
+
+    public init(size: TerminalSize, isOfThisWindow: Bool) {
+        self.size = size
+        self.isOfThisWindow = isOfThisWindow
     }
 }
 

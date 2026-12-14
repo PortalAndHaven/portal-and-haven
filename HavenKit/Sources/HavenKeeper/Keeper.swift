@@ -541,7 +541,7 @@ package final class Keeper {
                 return
             }
             startText.theToolReportedItsStart()
-        case .welcome, .output, .programExit, .info, .detached, .refused:
+        case .welcome, .output, .programExit, .info, .detached, .refused, .sessionSize:
             client.close()
         }
     }
@@ -571,6 +571,7 @@ package final class Keeper {
                 return
             }
             client.size = size
+            client.followsTheSize = hello.followsTheSize == true
             client.stage = .awaitingFirstScreen(since: clock.now)
             client.send(.welcome(Welcome(session: sessionInfo())))
         }
@@ -661,6 +662,7 @@ package final class Keeper {
             screen.resize(columns: sessionSize.columns, rows: sessionSize.rows, cellWidth: sessionSize.cellWidth, cellHeight: sessionSize.cellHeight)
         }
 
+        tellTheSize(to: client)
         client.sendScreen(screen.redraw() + unfinished)
 
         if needsNewSize {
@@ -674,6 +676,7 @@ package final class Keeper {
         guard let screen else {
             return
         }
+        tellTheSize(to: client)
         client.sendScreen(screen.resynchronize() + unfinished)
         client.stage = .live
     }
@@ -681,11 +684,30 @@ package final class Keeper {
     // MARK: - Size and the active client
 
     private func makeActive(_ client: KeeperClient) {
+        let earlier = activeClient
         activeClient = client
         log.write("client \(client.descriptor) is the active client")
-        if client.size != sessionSize {
+        guard client.size == sessionSize else {
             changeSessionSize(to: client.size, alreadyFits: nil)
+            return
         }
+        // The session keeps its size, so no window gets a new screen. The two windows must
+        // still know which of them has the session now.
+        for window in [earlier, client] {
+            if let window, window.gotScreen, window.isTerminal {
+                tellTheSize(to: window)
+            }
+        }
+    }
+
+    // A window that follows the size draws each screen at the size of the session. So it gets
+    // that size directly before each screen. The active client that changes its own size gets
+    // no screen and no size: the session follows it.
+    private func tellTheSize(to client: KeeperClient) {
+        guard client.followsTheSize else {
+            return
+        }
+        client.send(.sessionSize(SessionSizeNote(size: sessionSize, isOfThisWindow: client === activeClient)))
     }
 
     // The active client left. The user is most likely at a window that has the focus. A window

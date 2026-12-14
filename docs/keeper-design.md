@@ -105,7 +105,7 @@ number. Portal will use the same messages in a later phase.
 
 | From | Message | Content |
 | --- | --- | --- |
-| client | `hello` | version, kind of client (terminal, control or watcher), columns, rows, size of a cell in pixels |
+| client | `hello` | version, kind of client (terminal, control or watcher), columns, rows, size of a cell in pixels, and `followsTheSize` for a window that can show a session at a size that is not its own |
 | client | `input` | what the user typed, pasted or did with the mouse |
 | client | `reply` | an answer of the terminal of the client to a question of the program |
 | client | `focus` | the window of the client got or lost focus. A client that gets focus becomes the active client |
@@ -120,6 +120,7 @@ number. Portal will use the same messages in a later phase.
 | keeper | `info` | the data of the session, as the answer to `info request` or for a watcher after a change |
 | keeper | `detached` | the client must leave, the session continues |
 | keeper | `program exit` | the program stopped, with its exit code or its signal, and whether a client asked for the end |
+| keeper | `session size` | the size of the session, and whether the session has the size of this window. Only for a terminal client whose `hello` has `followsTheSize` |
 
 There are three kinds of client:
 
@@ -188,8 +189,10 @@ in place of the `info` messages that wait for it.
 - The active client is the client that the user uses now. The session takes its size. A client
   becomes the active client when it reports the focus with `focus` and when the user types in it.
   (Changed on 2026-12-14. Before, only a key made a client the active one.)
-- The other clients show the same session at that size. A window that is smaller than the session
-  cannot show it correctly.
+- The other clients show the same session at that size. A window with fewer columns than the
+  session cannot show it at its normal text size: each long line would break. A window of Portal
+  shows such a session in smaller text (see "A window that is narrower than the session" below).
+  `haven attach` and a window of before 2026-12-14 cannot do that.
 - When the active client leaves, the oldest client with the focus becomes the active client. With no
   such client, the oldest client does. A client that never reports its focus counts as a client with
   the focus.
@@ -210,6 +213,41 @@ in place of the `info` messages that wait for it.
   that it passes on the focus reports of its terminal.
 - When the session gets another size, each other client gets the current screen again. Its terminal
   still has the layout for the old size.
+
+### A window that is narrower than the session
+
+Added on 2026-12-14. A window of Portal that has fewer columns than the session shows the complete
+screen in smaller text. When the user uses that window, the session takes its size and the text
+has its normal size again.
+
+- The window must know the size of the session. A terminal client asks for it with
+  `followsTheSize` in its `hello`. The keeper then sends it `session size` directly before each
+  screen: the first screen, and each new screen after a change of the size. The message also says
+  whether the session has the size of this window.
+- A client of before this message does not know it and would close its connection. So the keeper
+  sends it only to a client that asked. A keeper of before this message sends none, and the window
+  then shows the session as before.
+- The active client that changes its own size gets no `session size` and no new screen. The session
+  follows it.
+- When a different client of the same size becomes the active client, no client gets a new screen.
+  The two clients then get `session size` alone, so each one knows which of them has the session.
+- The screen after a `session size` is drawn for that size. So Portal keeps the output that follows
+  the message until its terminal engine has the grid for it. A view that does not answer in one
+  second gets the output anyway.
+- The engine draws a cell with whole pixels, so no text size gives an exact number of columns.
+  Portal makes the text smaller until the columns of the session fit. Then it makes the terminal
+  view narrower by the columns that are too many. The engine then has exactly the columns of the
+  session, and each line breaks where it breaks in the session.
+- The lowest text size is 4 points of the engine, the lowest size of a pinch on the iPhone. A
+  session that is wider still keeps that size. Its terminal view is then wider than the window, and
+  the window cuts it at the right.
+- The smaller text is no setting. Portal does not save it, and "Text size" in the menu of a session
+  changes the normal text size. A step of the text size in a window with smaller text first gives
+  the session to that window.
+- The window keeps the size that it has at its normal text size for Haven. It measures that size
+  again when the session gets another size and when the window gets another width.
+- Only the columns count. A window with fewer rows than the session and enough columns stays as it
+  is.
 
 ## Questions from the program to the terminal
 

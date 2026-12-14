@@ -25,6 +25,9 @@ package enum WireMessage: Equatable, Sendable {
     case info(SessionInfo)
     case detached
     case refused(String)
+    // Only to a window whose `hello` says that it follows the size. A client of before this
+    // message does not know it and would close its connection.
+    case sessionSize(SessionSizeNote)
 }
 
 package enum WireError: Error, Equatable, CustomStringConvertible {
@@ -60,6 +63,7 @@ enum WireType: UInt8 {
     case info = 67
     case detached = 68
     case refused = 69
+    case sessionSize = 70
 }
 
 package enum WireFrame {
@@ -86,6 +90,7 @@ package enum WireFrame {
         case .info(let info): frame(.info, json(info))
         case .detached: frame(.detached, [])
         case .refused(let reason): frame(.refused, Array(reason.utf8))
+        case .sessionSize(let note): frame(.sessionSize, json(note))
         }
     }
 
@@ -133,6 +138,7 @@ package enum WireFrame {
         case .info: return .info(try value(type, payload))
         case .detached: return .detached
         case .refused: return .refused(String(decoding: payload, as: UTF8.self))
+        case .sessionSize: return .sessionSize(try value(type, payload))
         }
     }
 

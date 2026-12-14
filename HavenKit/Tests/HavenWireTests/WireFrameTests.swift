@@ -19,6 +19,7 @@ struct WireFrameTests {
 
     private static let messages: [WireMessage] = [
         .hello(Hello(kind: .terminal, size: TerminalSize(columns: 80, rows: 24))),
+        .hello(Hello(kind: .terminal, size: TerminalSize(columns: 80, rows: 24), followsTheSize: true)),
         .hello(Hello(kind: .control)),
         .hello(Hello(kind: .watcher)),
         .input(Array("ls\r".utf8)),
@@ -55,6 +56,8 @@ struct WireFrameTests {
         )),
         .detached,
         .refused("The version is too old."),
+        .sessionSize(SessionSizeNote(size: TerminalSize(columns: 137, rows: 48, cellWidth: 14, cellHeight: 29), isOfThisWindow: false)),
+        .sessionSize(SessionSizeNote(size: TerminalSize(columns: 72, rows: 63), isOfThisWindow: true)),
     ]
 
     @Test(arguments: messages)
@@ -135,6 +138,28 @@ struct WireFrameTests {
         #expect(throws: WireError.badPayload(1)) {
             _ = try decoder.next()
         }
+    }
+
+    @Test func aHelloOfBeforeTheSizeMessageDoesNotAskForIt() throws {
+        var decoder = WireDecoder()
+        let json = Array("{\"kind\":\"terminal\",\"size\":{\"cellHeight\":0,\"cellWidth\":0,\"columns\":80,\"rows\":24},\"version\":1}".utf8)
+        decoder.append([1, UInt8(json.count), 0, 0, 0] + json)
+
+        guard case .hello(let hello) = try decoder.next() else {
+            Issue.record("The message is no hello.")
+            return
+        }
+
+        #expect(hello.followsTheSize == nil)
+        #expect(hello == Hello(kind: .terminal, size: TerminalSize(columns: 80, rows: 24)))
+    }
+
+    @Test func aHelloThatDoesNotFollowTheSizeHasNoPartForItInTheJSON() {
+        let frame = WireFrame.encode(.hello(Hello(kind: .terminal, size: TerminalSize(columns: 80, rows: 24))))
+
+        let json = String(decoding: frame.dropFirst(WireFrame.headerLength), as: UTF8.self)
+
+        #expect(!json.contains("followsTheSize"))
     }
 
     @Test func theEndOfAnOlderKeeperCanBeRead() throws {

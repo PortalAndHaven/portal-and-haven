@@ -48,6 +48,12 @@ final class TerminalHost: NSView {
     // The engine reports the text size of a new terminal first. That size is no change by the user.
     private var startSizeIsReported = false
     private var frontObserver: (any NSObjectProtocol)?
+    // Shows a session that is wider than this window in smaller text, until the user uses the
+    // session here.
+    private let fitter = TerminalFitter()
+    private var rightEdgeOfTheTerminal: NSLayoutConstraint?
+    // A step of the text size that the user asked for while the terminal showed smaller text.
+    private var textSizeRequestAfterTheSmallerText: TextSizeRequest?
 
     init(
         session: SessionID,
@@ -88,12 +94,82 @@ final class TerminalHost: NSView {
         terminalView.controller = controller
         terminalView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(terminalView)
+        let rightEdge = terminalView.trailingAnchor.constraint(equalTo: trailingAnchor)
+        rightEdgeOfTheTerminal = rightEdge
         NSLayoutConstraint.activate([
             terminalView.topAnchor.constraint(equalTo: topAnchor),
             terminalView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            terminalView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            rightEdge,
             terminalView.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
+        // The terminal of a session that is too wide for the lowest text size is wider than
+        // this view. The view cuts it at the right.
+        clipsToBounds = true
+        followTheSizeOfTheSession()
+    }
+
+    // MARK: - A session that is wider than this window
+
+    private func followTheSizeOfTheSession() {
+        let fitter = fitter
+        let stream = stream
+        fitter.view = TerminalFitter.View(
+            textSize: { [weak self] in self?.terminalView.fontSize },
+            setTextSize: { [weak self] size in self?.setTheTextSizeOfTheEngine(size) },
+            setExtraWidth: { [weak self] pixels in self?.setTheExtraWidth(pixels) }
+        )
+        fitter.onOwnSize = { [weak self] size in
+            stream.layoutChanged(to: size)
+            self?.onSize(size)
+        }
+        fitter.onTextSizeOfTheUser = { [weak self] size in
+            self?.theUserHasTheTextSize(size)
+        }
+        fitter.onSettled = { columns, rows, report in
+            stream.viewShows(columns: columns, rows: rows, forSizeReport: report)
+        }
+        fitter.onChange = { [weak self] showsSmallerText in
+            if !showsSmallerText {
+                self?.doTheTextSizeRequestThatWaited()
+            }
+        }
+        fitter.onWait = { [weak fitter] number in
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.waitForTheEngine) {
+                fitter?.continueAfterTheWait(number)
+            }
+        }
+        stream.onSessionSize = { [weak fitter] note, report in
+            Task { @MainActor in
+                fitter?.sessionSizeReported(note, report: report)
+            }
+        }
+    }
+
+    // The engine reports a new grid inside the call that changed it. A change that leaves the
+    // grid as it is gives no report. After this time the fitter goes on without one.
+    private static let waitForTheEngine: TimeInterval = 0.08
+
+    // Back at the size of the config, the terminal must follow the config file again. Only the
+    // reset of the engine gives that.
+    private func setTheTextSizeOfTheEngine(_ size: Float) {
+        let isTheSizeOfTheConfig = configTextSize.map { abs($0 - size) < 0.01 } ?? false
+        if isTheSizeOfTheConfig {
+            terminalView.performBindingAction("reset_font_size")
+        }
+        // A config file that changed since the start of this terminal gives a different size
+        // at the reset.
+        if !isTheSizeOfTheConfig || terminalView.fontSize.map({ abs($0 - size) >= 0.01 }) ?? false {
+            terminalView.performBindingAction("set_font_size:\(size)")
+        }
+        terminalView.fitToSize()
+    }
+
+    private func setTheExtraWidth(_ pixels: Int) {
+        let scale = max(window?.backingScaleFactor ?? 2, 1)
+        // The engine counts whole pixels. Half a pixel more keeps a rounding from the last column.
+        rightEdgeOfTheTerminal?.constant = pixels == 0 ? 0 : (CGFloat(pixels) + 0.5) / scale
+        layoutSubtreeIfNeeded()
+        terminalView.fitToSize()
     }
 
     @available(*, unavailable)
@@ -165,7 +241,38 @@ final class TerminalHost: NSView {
             return
         }
         lastTextSizeRequest = request.number
+        // The smaller text of a wider session is no text size of the user. The request shows
+        // that the user is at this window. So the session comes here first, and the request
+        // changes the normal text size after that.
+        if fitter.showsSmallerText {
+            textSizeRequestAfterTheSmallerText = request
+            stream.userIsHere()
+            return
+        }
         terminalView.performBindingAction(request.step.engineAction)
+    }
+
+    private func doTheTextSizeRequestThatWaited() {
+        guard let request = textSizeRequestAfterTheSmallerText else {
+            return
+        }
+        textSizeRequestAfterTheSmallerText = nil
+        terminalView.performBindingAction(request.step.engineAction)
+    }
+
+    // A terminal without a choice of the user starts with the size of the config. That first
+    // report is the exact size, also for a config file without a text size. After that, the size
+    // of the config is no choice. So after Cmd+0, a new size in the config file applies again.
+    private func theUserHasTheTextSize(_ fontSize: Float) {
+        guard startSizeIsReported else {
+            startSizeIsReported = true
+            if !startsWithAChosenTextSize {
+                configTextSize = fontSize
+                onTextSize(TerminalTextSize(chosen: nil, ofTheConfig: fontSize))
+            }
+            return
+        }
+        onTextSize(TerminalTextSize(chosen: fontSize == configTextSize ? nil : fontSize, ofTheConfig: configTextSize))
     }
 }
 
@@ -183,8 +290,9 @@ extension TerminalHost: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenUR
             cellWidth: UInt16(clamping: size.cellWidthPixels),
             cellHeight: UInt16(clamping: size.cellHeightPixels)
         )
-        stream.layoutChanged(to: terminalSize)
-        onSize(terminalSize)
+        // The fitter passes on the size of this window at its normal text size. The grid of a
+        // smaller text is no size of this window.
+        fitter.engineReported(terminalSize, widthInPixels: size.widthPixels)
     }
 
     // True when Portal took the link. The engine opens a file that it wrote itself, such as the
@@ -199,18 +307,9 @@ extension TerminalHost: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenUR
         }
     }
 
-    // A terminal without a choice of the user starts with the size of the config. That first
-    // report is the exact size, also for a config file without a text size. After that, the size
-    // of the config is no choice. So after Cmd+0, a new size in the config file applies again.
+    // The fitter passes on each text size that the user chose. The smaller text of a session
+    // that is wider is no choice of the user.
     func terminalDidChangeFontSize(_ fontSize: Float) {
-        guard startSizeIsReported else {
-            startSizeIsReported = true
-            if !startsWithAChosenTextSize {
-                configTextSize = fontSize
-                onTextSize(TerminalTextSize(chosen: nil, ofTheConfig: fontSize))
-            }
-            return
-        }
-        onTextSize(TerminalTextSize(chosen: fontSize == configTextSize ? nil : fontSize, ofTheConfig: configTextSize))
+        fitter.textSizeReported(fontSize)
     }
 }

@@ -185,6 +185,117 @@ struct KeeperSessionTests {
         #expect(withTheFocus.wait { session.info?.size == narrow })
     }
 
+    @Test func aWindowThatFollowsTheSizeGetsItBeforeItsFirstScreen() throws {
+        let session = try TestSession()
+        defer { session.end() }
+        let active = try TestTerminal(session, size: wide, followsTheSize: true)
+        #expect(active.waitForText("$"))
+
+        let viewer = try TestTerminal(session, size: narrow, followsTheSize: true)
+        #expect(viewer.waitForText("$"))
+
+        #expect(active.sizeNotes.map(\.note) == [SessionSizeNote(size: wide, isOfThisWindow: true)])
+        #expect(viewer.sizeNotes.map(\.note) == [SessionSizeNote(size: wide, isOfThisWindow: false)])
+        #expect(active.sizeNotes.first?.bytesBefore == 0)
+        #expect(viewer.sizeNotes.first?.bytesBefore == 0)
+    }
+
+    @Test func aWindowThatFollowsTheSizeGetsEachNewSizeBeforeItsNewScreen() throws {
+        let session = try TestSession()
+        defer { session.end() }
+        let active = try TestTerminal(session, size: wide, followsTheSize: true)
+        #expect(active.waitForText("$"))
+        let viewer = try TestTerminal(session, size: narrow, followsTheSize: true)
+        #expect(viewer.waitForText("$"))
+        let larger = TerminalSize(columns: 120, rows: 40)
+        let bytesOfTheFirstScreen = viewer.receivedBytes
+
+        try active.resize(to: larger)
+        let gotTheNewSize = viewer.wait { viewer.sizeNotes.count == 2 }
+        let gotANewScreen = viewer.wait { viewer.receivedBytes > bytesOfTheFirstScreen }
+
+        #expect(gotTheNewSize)
+        #expect(gotANewScreen)
+        #expect(viewer.sizeNotes.last?.note == SessionSizeNote(size: larger, isOfThisWindow: false))
+        #expect(viewer.sizeNotes.last?.bytesBefore == bytesOfTheFirstScreen)
+    }
+
+    // The session follows the window that changes its own size. That window draws its screen
+    // again itself.
+    @Test func theWindowThatChangesItsOwnSizeGetsNoMessageAboutIt() throws {
+        let session = try TestSession()
+        defer { session.end() }
+        let active = try TestTerminal(session, size: wide, followsTheSize: true)
+        #expect(active.waitForText("$"))
+
+        try active.resize(to: TerminalSize(columns: 120, rows: 40))
+        try active.type("stty size\r")
+
+        #expect(active.waitForText("40 120"))
+        #expect(active.sizeNotes.count == 1)
+    }
+
+    @Test func theWindowThatGetsTheSessionHearsThatTheSessionHasItsSize() throws {
+        let session = try TestSession()
+        defer { session.end() }
+        let first = try TestTerminal(session, size: wide, followsTheSize: true)
+        #expect(first.waitForText("$"))
+        let second = try TestTerminal(session, size: narrow, followsTheSize: true)
+        #expect(second.waitForText("$"))
+
+        try second.send(.focus(true))
+        let secondHeard = second.wait { second.sizeNotes.count == 2 }
+        let firstHeard = first.wait { first.sizeNotes.count == 2 }
+
+        #expect(secondHeard)
+        #expect(firstHeard)
+        #expect(second.sizeNotes.last?.note == SessionSizeNote(size: narrow, isOfThisWindow: true))
+        #expect(first.sizeNotes.last?.note == SessionSizeNote(size: narrow, isOfThisWindow: false))
+    }
+
+    // No window gets a new screen here, because the session keeps its size. The size message
+    // is then the only way for a window to know that the session follows it now.
+    @Test func twoWindowsOfTheSameSizeHearWhichOneHasTheSession() throws {
+        let session = try TestSession()
+        defer { session.end() }
+        let first = try TestTerminal(session, size: wide, followsTheSize: true)
+        #expect(first.waitForText("$"))
+        let second = try TestTerminal(session, size: wide, followsTheSize: true)
+        #expect(second.waitForText("$"))
+        first.waitUntilQuiet(for: 0.5)
+        second.waitUntilQuiet(for: 0.5)
+        let bytesOfTheSecond = second.receivedBytes
+
+        try second.send(.focus(true))
+        let secondHeard = second.wait { second.sizeNotes.count == 2 }
+        let firstHeard = first.wait { first.sizeNotes.count == 2 }
+
+        #expect(secondHeard)
+        #expect(firstHeard)
+        #expect(second.sizeNotes.last?.note == SessionSizeNote(size: wide, isOfThisWindow: true))
+        #expect(first.sizeNotes.last?.note == SessionSizeNote(size: wide, isOfThisWindow: false))
+        #expect(second.receivedBytes == bytesOfTheSecond)
+    }
+
+    // A window of before the size message does not know it and would close its connection.
+    @Test func aWindowThatDoesNotFollowTheSizeGetsNoMessageAboutIt() throws {
+        let session = try TestSession()
+        defer { session.end() }
+        let active = try TestTerminal(session, size: wide)
+        #expect(active.waitForText("$"))
+        let viewer = try TestTerminal(session, size: narrow)
+        #expect(viewer.waitForText("$"))
+
+        try active.resize(to: TerminalSize(columns: 120, rows: 40))
+        try viewer.send(.focus(true))
+        try viewer.type("stty size\r")
+
+        #expect(viewer.waitForText("20 60"))
+        #expect(active.wait { session.info?.size == narrow })
+        #expect(active.sizeNotes.isEmpty)
+        #expect(viewer.sizeNotes.isEmpty)
+    }
+
     @Test func aResizeOfTheActiveClientReachesTheProgram() throws {
         let session = try TestSession()
         defer { session.end() }

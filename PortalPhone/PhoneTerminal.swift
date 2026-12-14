@@ -168,6 +168,14 @@ final class PhoneTerminalController: UIViewController {
     // with the size of the view at that time. Nil when the keyboard hides.
     private var announcedKeyboard: (frame: CGRect, viewWidth: CGFloat)?
     private var lastLaidOutSize = CGSize.zero
+    // Shows a session that is wider than this iPhone in smaller text, until the user uses the
+    // session here.
+    private let fitter = TerminalFitter()
+    // The points that the terminal is wider than its place, for a session that is wider. Below
+    // zero for a terminal that is narrower.
+    private var extraWidthForTheSession: CGFloat = 0
+    // A step of the text size that the user asked for while the terminal showed smaller text.
+    private var textSizeStepAfterTheSmallerText: TextSizeStep?
 
     init(
         session: SessionID,
@@ -216,6 +224,86 @@ final class PhoneTerminalController: UIViewController {
         DebugLog.write("--- new terminal view for \(session.rawValue)")
         #endif
         controls.terminal = self
+        followTheSizeOfTheSession()
+    }
+
+    // MARK: - A session that is wider than this iPhone
+
+    private func followTheSizeOfTheSession() {
+        let fitter = fitter
+        let stream = stream
+        fitter.view = TerminalFitter.View(
+            textSize: { [weak self] in self?.terminalView.fontSize },
+            setTextSize: { [weak self] size in self?.setTheTextSizeOfTheEngine(size) },
+            setExtraWidth: { [weak self] pixels in self?.setTheExtraWidth(pixels) }
+        )
+        fitter.onOwnSize = { [weak self] size in
+            stream.layoutChanged(to: size)
+            self?.onSize(size)
+        }
+        fitter.onTextSizeOfTheUser = { [weak self] size in
+            self?.settings.terminalReported(size)
+        }
+        fitter.onSettled = { columns, rows, report in
+            stream.viewShows(columns: columns, rows: rows, forSizeReport: report)
+        }
+        fitter.onChange = { [weak self] showsSmallerText in
+            #if DEBUG
+            DebugLog.write("smaller text \(showsSmallerText ? "on" : "off")")
+            #endif
+            if !showsSmallerText {
+                self?.doTheTextSizeStepThatWaited()
+            }
+        }
+        fitter.onWait = { [weak fitter] number in
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.waitForTheEngine) {
+                fitter?.continueAfterTheWait(number)
+            }
+        }
+        stream.onSessionSize = { [weak fitter] note, report in
+            Task { @MainActor in
+                fitter?.sessionSizeReported(note, report: report)
+            }
+        }
+    }
+
+    // The engine reports a new grid inside the call that changed it. A change that leaves the
+    // grid as it is gives no report. After this time the fitter goes on without one.
+    private static let waitForTheEngine: TimeInterval = 0.08
+
+    // The size is no setting of the user: the fitter keeps the report of it away from the settings.
+    private func setTheTextSizeOfTheEngine(_ size: Float) {
+        terminalView.performBindingAction("set_font_size:\(size)")
+        terminalView.fitToSize()
+    }
+
+    private func setTheExtraWidth(_ pixels: Int) {
+        let scale = max(view.window?.screen.scale ?? traitCollection.displayScale, 1)
+        // The engine counts whole pixels. Half a pixel more keeps a rounding from the last column.
+        extraWidthForTheSession = pixels == 0 ? 0 : (CGFloat(pixels) + 0.5) / scale
+        placeTheTerminalBetweenTheEdges()
+        view.layoutIfNeeded()
+        terminalView.fitToSize()
+    }
+
+    // The smaller text of a wider session is no text size of the user. A step of the text size
+    // shows that the user is at this iPhone. So the session comes here first, and the step
+    // changes the normal text size after that.
+    private func waitsForTheNormalTextSize(with step: TextSizeStep) -> Bool {
+        guard fitter.showsSmallerText else {
+            return false
+        }
+        textSizeStepAfterTheSmallerText = step
+        stream.userIsHere()
+        return true
+    }
+
+    private func doTheTextSizeStepThatWaited() {
+        guard let step = textSizeStepAfterTheSmallerText else {
+            return
+        }
+        textSizeStepAfterTheSmallerText = nil
+        changeTextSize(step)
     }
 
     @available(*, unavailable)
@@ -226,6 +314,9 @@ final class PhoneTerminalController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        // The terminal of a session that is too wide for the lowest text size is wider than
+        // the screen. The view cuts it at the right.
+        view.clipsToBounds = true
 
         terminalView.delegate = self
         terminalView.configuration = TerminalSurfaceOptions(backend: .inMemory(terminalSession), fontSize: settings.engineTextSize)
@@ -319,7 +410,7 @@ final class PhoneTerminalController: UIViewController {
         let hasDesignPaddings = isOnItsSide && sideSafeArea > 0
         let top = titleBarIsHidden ? max(safeArea.top, SideLayout.terminalTop) : safeArea.top
         let left = hasDesignPaddings ? SideLayout.terminalPadding : safeArea.left
-        let right = hasDesignPaddings ? SideLayout.terminalPadding : safeArea.right
+        let right = (hasDesignPaddings ? SideLayout.terminalPadding : safeArea.right) - extraWidthForTheSession
         for (constraint, constant) in [(belowTheTop, top), (afterTheLeftEdge, left), (beforeTheRightEdge, right)] where constraint?.constant != constant {
             constraint?.constant = constant
         }
@@ -525,12 +616,15 @@ final class PhoneTerminalController: UIViewController {
     }
 
     func useTextSizeOfTheSetting() {
+        guard !waitsForTheNormalTextSize(with: .reset) else {
+            return
+        }
         terminalView.performBindingAction("set_font_size:\(settings.settingEngineSize)")
     }
 
     // The size of the iPhone without a pinch is the size of the setting, not of a config file.
     func changeTextSize(_ step: TextSizeStep) {
-        guard settings.canChangeTextSize(step) else {
+        guard settings.canChangeTextSize(step), !waitsForTheNormalTextSize(with: step) else {
             return
         }
         if step == .reset {
@@ -686,8 +780,9 @@ extension PhoneTerminalController: TerminalSurfaceGridResizeDelegate, TerminalSu
         #if DEBUG
         DebugLog.write("grid \(size.columns) x \(size.rows), cell \(size.cellWidthPixels) x \(size.cellHeightPixels)")
         #endif
-        stream.layoutChanged(to: terminalSize)
-        onSize(terminalSize)
+        // The fitter passes on the size of this iPhone at its normal text size. The grid of a
+        // smaller text is no size of this iPhone.
+        fitter.engineReported(terminalSize, widthInPixels: size.widthPixels)
     }
 
     // True when Portal took the link. The engine opens a file that it wrote itself, such as the
@@ -710,6 +805,9 @@ extension PhoneTerminalController: TerminalSurfaceGridResizeDelegate, TerminalSu
     }
 
     func terminalDidChangeFontSize(_ fontSize: Float) {
-        settings.terminalReported(fontSize)
+        #if DEBUG
+        DebugLog.write("text size \(fontSize)")
+        #endif
+        fitter.textSizeReported(fontSize)
     }
 }

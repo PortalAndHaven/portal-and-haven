@@ -24,6 +24,8 @@ final class KeeperClient {
     var stage = Stage.greeting
     var size = TerminalSize.fallback
     var isFocused = true
+    // True for a window that asked for the size of the session in its `hello`.
+    var followsTheSize = false
     var outbox = Outbox()
     var isClosed = false
     // True after the first redraw. From then on, the terminal of the client has the modes of the session.
