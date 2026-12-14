@@ -118,6 +118,25 @@ struct HavenSnapshotTests {
         #expect(welcome.haven.name == "MacBook")
     }
 
+    @Test func aHavenThatMakesNotesSaysSoInItsWelcome() {
+        var snapshot = HavenSnapshot()
+
+        snapshot.apply(.welcome(LinkWelcome(haven: HavenInfo(id: UUID(), name: "MacBook"), makesNotes: true)))
+
+        #expect(snapshot.havenMakesNotes)
+    }
+
+    @Test func aWelcomeOfAHavenOfBeforeTheNotesSaysNothingAboutNotes() throws {
+        let older = Data(#"{"version":4,"haven":{"id":"6F1D2C8E-5B7A-4E0B-9C1D-2A3B4C5D6E7F","name":"MacBook"},"addresses":[],"macKind":"laptop"}"#.utf8)
+        var snapshot = HavenSnapshot()
+
+        let welcome = try JSONDecoder().decode(LinkWelcome.self, from: older)
+        snapshot.apply(.welcome(welcome))
+
+        #expect(welcome.makesNotes == nil)
+        #expect(!snapshot.havenMakesNotes)
+    }
+
     @Test func theHavenComesWithTheWelcomeAndFollowsANewName() {
         var snapshot = HavenSnapshot()
         let haven = HavenInfo(id: UUID(), name: "MacBook")

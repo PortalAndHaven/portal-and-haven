@@ -294,6 +294,10 @@ final class PhoneModel {
             // A VPN that routes only the home network can change without a report of iOS. The
             // user turns it on in a different app or in the Control Center and comes back.
             readNetworks()
+            // The user can change the notifications of Portal in the settings of iOS and then
+            // come back, and Portal is in front again after the question of iOS. An install
+            // that has a Haven already gets that question here.
+            PhoneNotifications.shared.refresh(havens: havens.count)
         }
         guard inUse != isInUse else {
             return
@@ -501,6 +505,9 @@ final class PhoneModel {
             if isCurrent {
                 pairing = .done(haven)
             }
+            // iOS asks for the notifications directly after the first Haven is paired. The user
+            // then knows what the notifications are for.
+            PhoneNotifications.shared.refresh(havens: havens.count)
         case .failure(let error):
             guard isCurrent, !(error is CancellationError) else {
                 return

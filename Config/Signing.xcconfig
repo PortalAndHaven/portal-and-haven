@@ -1,3 +1,27 @@
 DEVELOPMENT_TEAM =
 
+// The Haven app writes the notes for the notifications to iCloud. That needs the iCloud
+// capability, which a free developer team does not have. With a free team, set
+// HAVEN_ENTITLEMENTS to nothing in Signing.local.xcconfig. Haven then builds and runs, and it
+// sends no notifications to the devices.
+HAVEN_ENTITLEMENTS = Config/Haven.entitlements
+
+// Portal for the iPhone gets its notifications through iCloud and the push service of Apple. A
+// free developer team has neither. With a free team, set PORTAL_ICLOUD to NO in
+// Signing.local.xcconfig. Portal then builds and runs, and it gets no notifications.
+PORTAL_ICLOUD = YES
+PORTAL_PHONE_ENTITLEMENTS = $(PORTAL_PHONE_ENTITLEMENTS_$(PORTAL_ICLOUD))
+PORTAL_PHONE_ENTITLEMENTS_YES = Config/PortalPhone.entitlements
+PORTAL_NOTIFICATIONS_ENTITLEMENTS = $(PORTAL_NOTIFICATIONS_ENTITLEMENTS_$(PORTAL_ICLOUD))
+PORTAL_NOTIFICATIONS_ENTITLEMENTS_YES = Config/PortalNotifications.entitlements
+
+// Portal reads this value from its Info.plist before it uses iCloud. iCloud stops an app that
+// has no iCloud entitlement, and a build with no signature has no entitlement.
+PORTAL_USES_ICLOUD = $(PORTAL_USES_ICLOUD_$(CODE_SIGNING_ALLOWED))
+PORTAL_USES_ICLOUD_YES = $(PORTAL_ICLOUD)
+PORTAL_USES_ICLOUD_NO = NO
+
+// The place that Portal for the iPhone and its notification extension share.
+PORTAL_APP_GROUP = group.$(PORTAL_BUNDLE_ID)
+
 #include? "Signing.local.xcconfig"

@@ -202,13 +202,34 @@ private struct GeneralSettings: View {
                 .disabled(model.settings == nil || !model.isConnected)
                 FieldHint("Portal can't reach a Mac that's asleep.")
             }
+
+            SettingsField(label: "Notifications") {
+                SettingsSwitch(
+                    label: "Send notifications to your devices",
+                    isOn: Binding(get: { sendsNotifications }, set: { model.setSendsNotifications($0) })
+                )
+                .disabled(model.settings == nil || !model.isConnected)
+
+                // A problem of iCloud only matters while the switch is on.
+                switch sendsNotifications ? model.iCloud : .works {
+                case .works:
+                    FieldHint("They're sent through your iCloud account. A notification contains the session's name and project, but no other text from your sessions.")
+                case .noAccount:
+                    SettingsWarning("This Mac isn't signed in to iCloud, so your devices won't get notifications. To fix this, sign in to iCloud in System Settings.")
+                case .failed:
+                    SettingsWarning("Couldn't reach iCloud, so your devices may have missed a notification.")
+                }
+            }
         }
         .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             name = model.havenName
             model.login.refresh()
-            Task { await model.loadSettings() }
+            Task {
+                await model.loadSettings()
+                await model.checkICloudAccount()
+            }
         }
         .onChange(of: model.havenName) {
             if !nameHasFocus {
@@ -233,6 +254,11 @@ private struct GeneralSettings: View {
         }
     }
 
+    // Before Haven gave its settings, the switch shows the value of a new Haven.
+    private var sendsNotifications: Bool {
+        model.settings?.sendsNotifications ?? true
+    }
+
     // An empty name gives the old name back.
     private func saveName() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -255,7 +281,7 @@ private struct AIToolSettings: View {
         VStack(alignment: .leading, spacing: 16) {
             SettingsField(label: "Session status") {
                 if tools.isLoaded, tools.tools.isEmpty, tools.couldNotLook {
-                    warning("Couldn't check this Mac for AI tools.")
+                    SettingsWarning("Couldn't check this Mac for AI tools.")
                     Button("Try again") {
                         Task { await tools.look() }
                     }
@@ -271,7 +297,7 @@ private struct AIToolSettings: View {
                     }
 
                     if let tool = tools.toolThatCouldNotGetThePlugin {
-                        warning("The plugin couldn't be added to \(tool.name).")
+                        SettingsWarning("The plugin couldn't be added to \(tool.name).")
                         Button("Try again") {
                             Task { await tools.apply() }
                         }
@@ -289,17 +315,6 @@ private struct AIToolSettings: View {
         .task {
             await tools.look()
         }
-    }
-
-    private func warning(_ text: String) -> some View {
-        HStack(alignment: .top, spacing: 6) {
-            Icon(.triangleAlert, size: 13)
-            Text(text)
-                .font(.system(size: 11))
-                .designLineHeight()
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .foregroundStyle(Palette.warningText)
     }
 
     private func row(for tool: AITools.Tool) -> some View {
@@ -607,6 +622,26 @@ private struct SettingsSwitch: View {
             Text(label)
                 .font(.system(size: 13))
         }
+    }
+}
+
+// A problem of one setting, in the place of its hint: an orange text with the warning icon.
+private struct SettingsWarning: View {
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 6) {
+            Icon(.triangleAlert, size: 13)
+            Text(text)
+                .font(.system(size: 11))
+                .designLineHeight()
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Palette.warningText)
     }
 }
 

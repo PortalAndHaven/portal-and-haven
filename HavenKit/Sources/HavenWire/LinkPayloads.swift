@@ -26,13 +26,26 @@ public struct LinkHello: Codable, Equatable, Sendable {
     // templates closes its connection when it gets a message type that it does not know. So
     // Haven sends that message only to a client that says this.
     public var followsTemplates: Bool?
+    // True from a Haven app that can write a note to iCloud. The background program of Haven
+    // cannot do that itself, because macOS gives iCloud only to an app. So Haven sends the
+    // message `note request` to a client that says this. Only the Haven app on the Mac with
+    // Haven can say it.
+    public var writesNotes: Bool?
 
-    public init(client: ClientApp, name: String, device: DeviceKind? = nil, followsTemplates: Bool? = nil, version: UInt16 = LinkProtocol.version) {
+    public init(
+        client: ClientApp,
+        name: String,
+        device: DeviceKind? = nil,
+        followsTemplates: Bool? = nil,
+        writesNotes: Bool? = nil,
+        version: UInt16 = LinkProtocol.version
+    ) {
         self.version = version
         self.client = client
         self.name = name
         self.device = device
         self.followsTemplates = followsTemplates
+        self.writesNotes = writesNotes
     }
 }
 
@@ -50,6 +63,9 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
     public var device: UUID?
     // Nil from a Haven of before this field.
     public var macKind: MacKind?
+    // True from a Haven that makes notes for the devices of the user. Nil from a Haven of
+    // before the notes. Such a Haven asks the Haven app for nothing.
+    public var makesNotes: Bool?
 
     public init(
         haven: HavenInfo,
@@ -57,6 +73,7 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         port: UInt16? = nil,
         device: UUID? = nil,
         macKind: MacKind? = nil,
+        makesNotes: Bool? = nil,
         version: UInt16 = LinkProtocol.version
     ) {
         self.version = version
@@ -65,6 +82,7 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         self.port = port
         self.device = device
         self.macKind = macKind
+        self.makesNotes = makesNotes
     }
 }
 
@@ -423,9 +441,13 @@ public struct LinkSettings: Codable, Equatable, Sendable {
 
 public struct ChangeSettings: Codable, Equatable, Sendable {
     public var request: Int
-    public var settings: HavenSettings
+    public var settings: SentSettings
 
     public init(request: Int, settings: HavenSettings) {
+        self.init(request: request, settings: SentSettings(settings))
+    }
+
+    public init(request: Int, settings: SentSettings) {
         self.request = request
         self.settings = settings
     }
@@ -677,5 +699,73 @@ public struct ChangeLocalPortal: Codable, Equatable, Sendable {
     public init(request: Int, isBlocked: Bool) {
         self.request = request
         self.isBlocked = isBlocked
+    }
+}
+
+// What Haven asks the Haven app to do with the notes in iCloud. Haven chooses the number of the
+// request. The answer of the app has the same number. Only a client whose `hello` said that it
+// writes notes gets this message.
+public struct NoteRequest: Codable, Equatable, Sendable {
+    public enum Action: String, Codable, Sendable {
+        // Save the note of the request.
+        case write
+        // Delete the note with the id of the request. A note that does not exist is no failure.
+        case delete
+        // Delete each note of this Haven in iCloud that is not in the list of the request. Haven
+        // asks this when the app connects. So a note that a stop of Haven left behind goes away.
+        case keepOnly = "keep_only"
+    }
+
+    public var request: Int
+    public var action: Action
+    // Only with `write`.
+    public var note: SessionNote?
+    // Only with `delete`.
+    public var id: UUID?
+    // Only with `keepOnly`.
+    public var kept: [UUID]?
+
+    public static func write(request: Int, _ note: SessionNote) -> NoteRequest {
+        NoteRequest(request: request, action: .write, note: note)
+    }
+
+    public static func delete(request: Int, _ id: UUID) -> NoteRequest {
+        NoteRequest(request: request, action: .delete, id: id)
+    }
+
+    public static func keepOnly(request: Int, _ kept: [UUID]) -> NoteRequest {
+        NoteRequest(request: request, action: .keepOnly, kept: kept)
+    }
+
+    public init(request: Int, action: Action, note: SessionNote? = nil, id: UUID? = nil, kept: [UUID]? = nil) {
+        self.request = request
+        self.action = action
+        self.note = note
+        self.id = id
+        self.kept = kept
+    }
+}
+
+// The answer of the Haven app to a `note request`.
+public struct NoteAnswer: Codable, Equatable, Sendable {
+    public enum Result: String, Codable, Sendable {
+        case written
+        // The answer to `delete` and to `keepOnly` when they worked.
+        case deleted
+        // iCloud did not do the request. Haven asks again later.
+        case failed
+        // The Mac is not signed in to iCloud.
+        case noAccount = "no_account"
+    }
+
+    public var request: Int
+    public var result: Result
+    // The reason of a failure, for the log of Haven.
+    public var reason: String?
+
+    public init(request: Int, result: Result, reason: String? = nil) {
+        self.request = request
+        self.result = result
+        self.reason = reason
     }
 }

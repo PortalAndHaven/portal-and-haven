@@ -19,10 +19,39 @@ import HavenLink
 // --collapse              closes each project of the sidebar.
 // --panel-window          shows the panel of the menu bar item in a normal window. A program
 //                         cannot open the real panel without a mouse click.
+// --sample-notification <name>
+//                         shows one notification of a session with the texts of the designs
+//                         and with no sound: needs-input, done or no-name. It shows only when
+//                         the user allowed the notifications of Portal.
+// --silent-notifications  gives no sound to a notification of a real session, for a test
+//                         that must not disturb the user.
 // --stay-connecting, --stay-empty and --sample-sessions <name>: see PortalModel.
 @MainActor
 enum DebugLaunch {
+    // The notification of the frame "Notification · Mac" and the two other texts of a
+    // notification.
+    enum SampleNotification: String {
+        case needsInput = "needs-input"
+        case done
+        case noName = "no-name"
+
+        var kind: SessionNote.Kind {
+            self == .done ? .done : .needsInput
+        }
+
+        var hasAName: Bool {
+            self != .noName
+        }
+
+        // The session of the sample sessions that the notification is about. A click on the
+        // notification then shows that session.
+        var sessionOfTheDesign: String {
+            "TT-412 payment retry"
+        }
+    }
+
     static let panelWindowID = "panel-check"
+    static let notificationsAreSilent = CommandLine.arguments.contains("--silent-notifications")
     static let showsPanelWindow = CommandLine.arguments.contains("--panel-window")
     static let showsTemplatesWindow = CommandLine.arguments.contains("--templates-window")
     static let asksToDeleteATemplate = CommandLine.arguments.contains("--ask-delete-template")
@@ -80,6 +109,9 @@ enum DebugLaunch {
         }
         if CommandLine.arguments.contains("--problem") {
             model.problem = HavenRequestError.offline.localizedDescription
+        }
+        if let sample = value(after: "--sample-notification").flatMap(SampleNotification.init) {
+            SessionNotifications.shared.showSample(sample, in: model)
         }
     }
 

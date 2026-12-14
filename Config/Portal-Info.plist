@@ -15,5 +15,9 @@
 			</array>
 		</dict>
 	</array>
+	<key>PortalAppGroup</key>
+	<string>$(PORTAL_APP_GROUP)</string>
+	<key>PortalUsesICloud</key>
+	<string>$(PORTAL_USES_ICLOUD)</string>
 </dict>
 </plist>

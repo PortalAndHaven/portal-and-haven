@@ -31,6 +31,14 @@ enum PairingStage: Equatable {
         }
     }
 
+    // True while a device waits for the user.
+    var waitsForTheUser: Bool {
+        if case .confirm = self {
+            return true
+        }
+        return false
+    }
+
     // True while the daemon has a pairing for this window.
     var isActive: Bool {
         switch self {

@@ -1,1 +1,5 @@
 DEVELOPMENT_TEAM = YOUR_TEAM_ID
+
+// Only for a free developer team, which cannot use iCloud. See Signing.xcconfig.
+// HAVEN_ENTITLEMENTS =
+// PORTAL_ICLOUD = NO

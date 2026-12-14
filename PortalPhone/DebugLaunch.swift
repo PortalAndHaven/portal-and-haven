@@ -65,7 +65,13 @@ import HavenLink
 //                         devices of the Haven.
 // --ask-device <name>     with --screen haven: shows one question after 2 seconds: remove (for
 //                         the second device) or no-passcode.
+// --sample-notifications <state>  shows the notifications of the settings in one state:
+//                         allowed, refused, not-asked, no-account (this iPhone has no iCloud
+//                         account) or not-reached (iCloud does not change a switch). Portal
+//                         then asks iOS and iCloud nothing, and the switches change a list in
+//                         memory.
 enum DebugLaunch {
+    static let sampleNotifications = value(after: "--sample-notifications").flatMap(SampleNotifications.init(rawValue:))
     static let textAfterTheKeys = value(after: "--then-type")?.replacingOccurrences(of: "\\n", with: "\n")
     static let templateToStart = value(after: "--start")
     static let templateName = value(after: "--template-name")

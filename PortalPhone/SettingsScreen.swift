@@ -1,7 +1,9 @@
+import HavenClient
+import HavenLink
 import SwiftUI
+import UIKit
 
-// The tab Settings. Phase 2 has the settings of the terminal on this iPhone and the lock. The
-// notifications come in phase 3.
+// The tab Settings: the settings of the terminal on this iPhone, the lock and the notifications.
 struct SettingsScreen: View {
     private enum Screen: Hashable {
         case textSize
@@ -10,6 +12,7 @@ struct SettingsScreen: View {
     }
 
     @Environment(PhoneSettings.self) private var settings
+    @Environment(PhoneNotifications.self) private var notifications
     @Environment(\.scenePhase) private var scenePhase
     @State private var path: [Screen] = []
     @State private var ownerCheck = OwnerCheck.ofThisIPhone
@@ -40,6 +43,7 @@ struct SettingsScreen: View {
                     if ownerCheck == .notPossible {
                         GroupHint(text: "To lock Portal, set a passcode on this iPhone first.")
                     }
+                    notificationSettings
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -91,6 +95,55 @@ struct SettingsScreen: View {
                 }
             }
         )
+    }
+
+    // The first two switches show the subscriptions of the iCloud account. The third one is a
+    // choice for this iPhone: a notification then starts its second line with the name of the
+    // Haven. Without the permission of iOS no notification can show, so the switches then do
+    // nothing.
+    @ViewBuilder private var notificationSettings: some View {
+        let isRefused = notifications.permission == .refused
+
+        GroupLabel(text: "NOTIFICATIONS")
+        ListCard {
+            SwitchRow(label: "A session needs input", dimsTheLabel: isRefused, isOn: wish(for: .needsInput))
+            RowSeparator()
+            SwitchRow(label: "A session is done", dimsTheLabel: isRefused, isOn: wish(for: .done))
+            RowSeparator()
+            SwitchRow(label: "Show the Haven's name", dimsTheLabel: isRefused, isOn: namesTheHaven)
+        }
+        .disabled(isRefused || notifications.changing != nil)
+        if isRefused {
+            GroupHint(text: "To get these notifications, allow them for Portal in Settings > Notifications.")
+            Button {
+                if let link = URL(string: UIApplication.openNotificationSettingsURLString) {
+                    UIApplication.shared.open(link)
+                }
+            } label: {
+                Text("Open Notification Settings")
+                    .font(.system(size: 16))
+                    .foregroundStyle(Palette.accent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(.plain)
+        } else if notifications.problem == .noAccount {
+            GroupHint(
+                text: "This iPhone isn't signed in to iCloud, so it won't get notifications. To fix this, sign in to iCloud in Settings.",
+                color: Palette.warningText
+            )
+        } else if notifications.problem == .notReached {
+            GroupHint(text: "Couldn't reach iCloud, so this setting didn't change. You can try again in a moment.", color: Palette.warningText)
+        }
+    }
+
+    private func wish(for kind: SessionNote.Kind) -> Binding<Bool> {
+        Binding(get: { notifications.wishes[kind] }, set: { notifications.set(kind, to: $0) })
+    }
+
+    private var namesTheHaven: Binding<Bool> {
+        Binding(get: { notifications.namesTheHaven }, set: { notifications.namesTheHaven = $0 })
     }
 
     private func row(_ label: String, value: String, opens screen: Screen) -> some View {

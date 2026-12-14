@@ -25,11 +25,14 @@ struct SessionsScreen: View {
     }
 
     @Environment(PhoneModel.self) private var model
+    @Environment(PhoneNotifications.self) private var notifications
     @Environment(\.isOnItsSide) private var isOnItsSide
     @Environment(\.sideSafeArea) private var sideSafeArea
     // Opens the screen of a Haven in the tab Havens.
     let showDetails: (UUID) -> Void
     @State private var path: [SessionRoute] = []
+    // The session of a notification that opened before Haven listed its sessions.
+    @State private var sessionOfANotification: SessionRoute?
     @State private var newSession: NewSessionRequest?
     @State private var addProject: AddProjectRequest?
     @State private var projectToRename: ProjectRoute?
@@ -138,6 +141,9 @@ struct SessionsScreen: View {
                     // The screen keeps state of its session. So a new session at the same place
                     // of the path must get a new screen.
                     .id(route)
+                    // The notifications of a session that the user opens leave the list of iOS.
+                    .onAppear { notifications.sessionOpened(route) }
+                    .onDisappear { notifications.sessionClosed(route) }
                 }
             }
             .sheet(item: $newSession) { request in
@@ -180,6 +186,27 @@ struct SessionsScreen: View {
                 Text(portalWithAProblem?.problem ?? "")
             }
             .textColorInTheAlerts()
+            // The user tapped a notification. Its session opens, also while Portal still
+            // connects: the screen of a session can show before Haven listed the session.
+            .onChange(of: notifications.openRequest, initial: true) { _, request in
+                guard let request else {
+                    return
+                }
+                openTheSession(ofTheNotification: request)
+                // The request goes away one turn later. The tab bar reads it in this turn.
+                Task {
+                    notifications.openRequest = nil
+                }
+            }
+            .onChange(of: theSessionOfTheNotificationIsListed) { _, isListed in
+                guard let isListed, let route = sessionOfANotification else {
+                    return
+                }
+                sessionOfANotification = nil
+                if !isListed, path == [route] {
+                    path = []
+                }
+            }
             #if DEBUG
             .task {
                 await openTheScreenOfTheLaunchArguments()
@@ -232,6 +259,37 @@ struct SessionsScreen: View {
         }
     }
     #endif
+
+    // A notification can stay in the list of iOS after Haven removed its session. The screen of
+    // a session shows a session that Portal does not know as a session that runs. So a session
+    // that Haven does not list gets no screen.
+    private func openTheSession(ofTheNotification route: SessionRoute) {
+        // A note of a Haven that this iPhone is not paired with has nothing to open. A locked
+        // Portal has no connection yet, so the list of Havens decides.
+        guard model.havens.contains(where: { $0.id == route.haven }) else {
+            return
+        }
+        if let portal = model.portals[route.haven], portal.knowsTheSessions {
+            if portal.snapshot.listsSession(route.session), path != [route] {
+                path = [route]
+            }
+            return
+        }
+        // Portal still connects. The screen opens now. It closes again when the sessions arrive
+        // without this one.
+        if path != [route] {
+            path = [route]
+        }
+        sessionOfANotification = route
+    }
+
+    // Nil until Haven listed the sessions of this connection.
+    private var theSessionOfTheNotificationIsListed: Bool? {
+        guard let route = sessionOfANotification, let portal = model.portals[route.haven], portal.knowsTheSessions else {
+            return nil
+        }
+        return portal.snapshot.listsSession(route.session)
+    }
 
     private var asksToRemove: Binding<Bool> {
         Binding(get: { projectToRemove != nil }, set: { if !$0 { projectToRemove = nil } })

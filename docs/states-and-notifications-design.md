@@ -1,6 +1,6 @@
 # Design of the session states and the notifications for phase 3
 
-Status: Tim approved this note on 12 December 2026. He made the decisions 4 to 10 of the plan of phase 3 on that day. The build changed these points after that: the version of the messages, the time of a report, the process of the tool, the rule for a tool that leaves at the end of a session, the place of the extension of an adapter, the events of the adapter for Claude Code and the one terminal signal that counts while a tool reports. Each point says so.
+Status: Tim approved this note on 12 December 2026. He made the decisions 4 to 10 of the plan of phase 3 on that day. The build changed these points after that: the version of the messages, the time of a report, the process of the tool, the rule for a tool that leaves at the end of a session, the place of the extension of an adapter, the events of the adapter for Claude Code, the one terminal signal that counts while a tool reports, the program that writes the notes to iCloud and the time limit of a note. Each point says so.
 Scope: phase 3. Haven knows what a session does, Portal shows it, and the iPhone gets a notification when a session needs the user. This note also has the templates and "Continue session".
 
 ## The job
@@ -231,35 +231,119 @@ Haven writes one small record for each notification, into the private iCloud dat
 
 | Field | Content |
 | --- | --- |
+| The note | An id of its own |
 | The Haven | Its id and its name |
 | The session | Its id and its name |
 | The project | Its name |
 | The kind | "Needs input" or "done" |
-| The time | When Haven wrote the note |
+| The time | When Haven made the note |
 
 The note never has the text of a question or a text of the screen (security rule 10, and decision 6).
+
+The name of the session in a note (changed on 2026-12-13 after the code review, with the yes of Tim):
+
+- A session of an AI tool has the name that a list shows. This is the name that the user typed or the title that the tool set.
+- A plain terminal has only the name that the user typed. The program of a terminal can put a command of the user in its title, and such a command can hold a password. A notification shows on a locked screen and goes through iCloud. So that title is in no note.
+- A plain terminal with no name from the user gets the notification of a session with no name: "Terminal needs you".
+- A session in the messages has the field `nameOfTheUser` for this rule. Portal for the Mac uses the same rule for its own notification. For a Haven of before this field, a plain terminal has no name there.
+
+- The record type is `SessionNote`. The name of a record is `note-` and the id of the note. So a delete finds a record by its name, and no search in iCloud is necessary.
+- The fields of the record are `kind`, `haven`, `havenName`, `session`, `sessionName`, `program`, `shownName`, `project`, `time` and `payload`. The field `payload` is the complete note as one text. Apple sends it with the notification, so Portal gets the complete note with no second request.
+- A session with no name has no `sessionName`. The note then has the name of the program in `program`, such as "Claude Code". A notification shows that name, as a list does. The field `shownName` is the name of the session or else the name of the program. iCloud uses it for the simple text of a notification (see "What Portal does").
+- iCloud takes a subscription only when the record type has each field that the subscription names. In the Development environment the first note of a Haven with these fields adds them. A released build needs them in the production schema before the first user: `kind` with an index for queries, `shownName`, `project` and `payload`.
+
+### Which program writes the note
+
+Changed in the build. The note said that Haven writes the note, and it named a check: can the background program of Haven write to iCloud? The test of step 1 gave the answer on 2026-12-13: it cannot.
+
+- macOS gives iCloud only to a program that holds a provisioning profile. A command-line program such as `havend` cannot hold one. macOS stops such a program at its start when it has the iCloud entitlements.
+- So the Haven app writes the notes, as this note said for that result. The background program decides when a note is necessary. It asks the Haven app to write or to delete the note.
+- The Haven app tells in its `hello` that it writes notes (`writesNotes`). The background program sends the message `note request` only to such an app on the Mac with Haven. The app gives the message `note answer`. The version of the messages stays 4.
+- A request is one of three kinds: `write` (a note), `delete` (the id of a note) and `keep_only` (the ids that Haven knows). Haven sends `keep_only` at each new connection of the app. The app then deletes each other note that it wrote. This cleans iCloud after a stop of the background program, which keeps the notes only in memory.
+- The app keeps a list of the notes that it wrote and did not delete yet, in its settings file. It uses that list for `keep_only`. A search in iCloud needs an index that a new record type does not have.
+- An answer is one of four kinds: `written`, `deleted`, `failed` and `no_account`. Haven asks again after 30 seconds for `failed`, after 5 minutes for `no_account`, and after 60 seconds with no answer.
+- Haven sends one request at a time and waits for its answer before the next request. The app does its requests one after the other. iCloud can use 40 seconds for one of them. After 60 seconds with no answer, Haven goes on with the next request. An answer that comes after that time still counts, until Haven asks the same thing again.
+- The welcome of the background program tells that it makes notes (`makesNotes`). A Haven app with iCloud that gets no such welcome starts the background program of its own bundle again, one time. Each session continues. This is the case after an update, while the old background program still runs.
+- A build with no signature has no iCloud entitlement. The app then does not say `writesNotes`, and Haven sends no notifications to the devices.
 
 ### When Haven writes a note
 
 1. A session goes to "input required" or to "done".
-2. No Portal shows that session at that moment.
+2. No window shows that session at that moment. A window is a window of Portal on a device or on the Mac, or a terminal with `haven attach`.
 3. Haven waits 5 seconds. The first two points are still true.
-4. The switch "Send notifications to your devices" is on, and the Mac has an iCloud account.
+4. The switch "Send notifications to your devices" is on.
 
 Haven deletes the note when the session leaves that state, and each note after 24 hours.
 
+- A session that already waits at the start of Haven gets no note. Only a change to that state gives one.
+- A window that opens during the 5 seconds stops the note. A window that opens after the note does not delete the note.
+- A session that stays in its state for more than a day gets no second note for that state.
+- The switch off deletes each note that exists. A device cannot change the switch, as it cannot change the networks.
+- Added in the build: a note that iCloud did not get in 15 minutes is dropped. The Haven app can be closed, the Mac can be without a network, or the Mac can be without an iCloud account. A notification is no news after that time. So a start of the Haven app in the morning sends no notifications of the evening before. A request to write that is open at that moment gets its answer first.
+- On a Mac without an iCloud account the note waits and Haven asks again each 5 minutes, for a maximum of 15 minutes.
+
 ### What Portal does
 
-- Portal for the iPhone asks iOS for notifications one time. It makes a subscription in iCloud for new notes. Apple then sends a notification for each note, also when Portal is closed.
-- A small part of Portal, a notification extension, makes the text on the iPhone before iOS shows it. The title is "TT-412 payment retry needs you". When Portal on this iPhone has two or more Havens, it is "TT-412 payment retry (Mac Mini) needs you" (decision 6). The second line is the project and the state: "Acme Booking API · Input required".
-- The extension knows the number of Havens from a small shared setting of Portal. It has no key of a Haven and it opens no connection.
-- A tap on a notification opens Portal at that session, after the lock.
-- Portal removes the notifications of a session from the list of iOS when the user opens that session.
-- The two switches "A session needs input" and "A session is done" of the settings of Portal stay on the device (decision of 2026-12-05).
+Built for the iPhone and for the Mac on 2026-12-13. Portal for iPad comes later. Portal for the Mac has a section of its own below.
+
+- Portal for the iPhone asks iOS for notifications one time: directly after the first Haven is paired, so the user knows what they are for. An install that has a Haven already gets the question at its next start.
+- Portal makes a subscription in iCloud for each kind of note that the user wants: one for "needs input" and one for "done". Apple then sends a notification for each new note of that kind, also when Portal is closed. The names of the two subscriptions are fixed (`session-notes-needs_input` and `session-notes-done`).
+- A small part of Portal, a notification extension, makes the text on the iPhone before iOS shows it. The title is "TT-412 payment retry needs you" or "TT-412 payment retry is done". The second line is the project and the state: "Acme Booking API · Input required" or "Acme Booking API · Done". A session with no name shows the name of its program: "Claude Code needs you".
+- Changed on 2026-12-13 (decision 6): the user chooses if a notification shows the name of the Haven. The settings of Portal have the switch "Show the Haven's name" with the two other notification switches. With the switch on, the second line starts with the name of the Haven: "Mac mini · Acme Booking API · Input required". A new user has the switch off. The number of Havens has no effect. This note had the name in the title for a Portal with two or more Havens: "TT-412 payment retry (Mac Mini) needs you". iOS shows a title on one line and cuts a long one. So the words "needs you" were lost on an iPhone. The second line can use more lines.
+- The switch "Show the Haven's name" counts for one device. It needs no iCloud. The extension reads it from a small setting that Portal and the extension share (an app group). The extension has no key of a Haven and it opens no connection. It reads only that setting and the note in the notification.
+- The subscription also tells iCloud to make a simple text from the fields `shownName` and `project`. The user sees that text only when the extension did not run. It never names the Haven.
+- A tap on a notification opens Portal at that session, after the lock. A note of a Haven that this iPhone is not paired with opens only Portal. A note of a session that Haven does not have anymore also opens only Portal. While Portal still connects, the screen of the session opens first. It closes when the sessions of Haven arrive without that session.
+- Portal removes the notifications of a session from the list of iOS when the user opens that session. It does the same when Portal comes back to the front with that session on the screen. A note for the session that is on the screen shows no banner.
+- The two switches "A session needs input" and "A session is done" are in the settings of Portal. A new user has the first one on and the second one off, as the frame shows.
+
+Changed in the build: these two switches count for the iCloud account, and not for one device. This note said that a subscription counts for one device. That was wrong. iCloud keeps a subscription for the account of the user. Apple sends its notifications to each device of that account that has Portal. No rule of a subscription can name one device. So:
+
+- A switch that goes off removes the subscription of its kind for the account. A switch that goes on makes it. With one iPhone this is the same as a switch for the device.
+- Each device shows what the account has. Portal reads the subscriptions when it comes to the front, with 30 seconds or more after a look that worked. A look that failed does not count. So Portal looks again at its next move to the front. A look changes nothing, with one exception: the first look of a device at an account with no subscription makes the standard one.
+- A look and a change of a switch run one after the other. A change of a switch before the first look that worked looks first. So the change of one switch does not decide the other one.
+- The decision of 2026-12-05 said that the two switches stay on the device. A switch for one device needs a notification extension that can hide a notification. Apple gives that right only on request. This is a question for Tim before Portal for iPad.
+- Without the permission of iOS no notification shows. The switches then do nothing, and the settings show the way to the settings of iOS. An iPhone with no iCloud account gets no notifications, and the settings say so.
+
+Each note of the iCloud account reaches each device with Portal. So an iPhone also gets the notifications of a Haven that it is not paired with, when that Haven uses the same iCloud account.
+
+The frames of the page Portal, as of 2026-12-13 at 22:45: "Notification · iPhone" (slide 5), "Notification · iPhone · Done" (8), "Notification · iPhone · With the Haven's name" (10) and "Notification · iPhone · Session with no name" (11). The settings are "Settings · iPhone" (444) and "Settings · iPhone · Scrolled" (456), with the states "Settings · iPhone · Notifications off" (457), "Settings · iPhone · No iCloud account" (458) and "Settings · iPhone · iCloud not reached" (459). Tim approved the three notification frames and the three state frames on 2026-12-13. After that, each settings frame of the iPhone got the row "Show the Haven's name", and the frame "Notification · iPhone · Two Havens" got its new name. Tim did not approve these two changes yet.
+
+### Portal for the Mac
+
+Built on 2026-12-13. Portal for the Mac shows a notification of macOS for a session of the Haven on the same Mac. This notification does not go through iCloud: Portal has a connection to that Haven while it runs, so it sees each change of a session itself.
+
+The rule is the rule of Haven for a note, with one difference. Haven asks if a window shows the session. Portal asks if the user looks at the session now. A window of Portal can be behind a different app, and the user is then at work in that app.
+
+1. A session goes to "input required" or to "done", and the user wants a notification for that state.
+2. The user does not look at that session at that moment. The user looks at a session when Portal is the app in front, its window is on the screen and not in the Dock, and the session is the chosen one.
+3. Portal waits 5 seconds. The first two points are still true.
+
+- The notification goes away when its session leaves that state, and when the user looks at the session.
+- A state that a session already has at the start of Portal gives no notification. The same applies to the sessions of a new connection to Haven. Only a change that Portal sees gives one.
+- The text is the text of a notification on the iPhone, from the same code: "TT-412 payment retry needs you" and "Acme Booking API · Input required". A session with no name shows the name of its program.
+- A click on the notification brings Portal to the front at that session. It opens the window when Portal runs without it.
+- macOS shows the question for notifications one time, when Portal knows the sessions of a Haven for the first time. Without the permission no notification shows.
+- Portal for the Mac has no settings window until phase 4. Until then it uses the standard values of the frame "Settings · Mac": a notification for "needs input", none for "done", and no name of the Haven. The three values are in the settings file of Portal already (`notifiesWhenASessionNeedsInput`, `notifiesWhenASessionIsDone` and `notificationsNameTheHaven`), so phase 4 only adds the switches. Until then the user turns all the notifications of Portal on or off in the settings of macOS.
+- One event gives one notification on a Mac. Portal for the Mac makes no subscription in iCloud and does not ask for the notifications of Apple. So the note of Haven in iCloud reaches the iPhone, and only the notification of Portal itself shows on the Mac. The iPhone can get a notification for the same event, when no window shows the session.
+- For phase 5: Portal on a different Mac gets its notifications through iCloud. A subscription counts for the iCloud account, so Portal on the Mac with Haven then gets that notification too, next to its own. Phase 5 must choose one of the two for that Mac.
+
+The frames of the page Portal: "Notification · Mac" (slide 7), "Notification · Mac · Done" (9) and "Notification · Mac · Session with no name" (12). The last two are new, and Tim did not approve them yet.
 
 ### The servers of Apple
 
-A dev build uses the test servers of Apple for iCloud and for push. A released build uses the production servers. The test of step 1 runs on the test servers.
+A dev build uses the test servers of Apple for iCloud and for push. A released build uses the production servers. The test of step 1 ran on the test servers.
+
+The result of step 1: the Mac wrote 51 notes from 2026-12-12 to 2026-12-13. The iPhone of Tim got 51 notifications, each in 15 seconds or less. The slowest one took 4.3 seconds. The pass rule asked for 100 notes. Tim stopped the test after 51 notes on 2026-12-13 and decided that the notifications through iCloud count as a part that works. Not tested: an iPhone in a Focus, an app that the user closed with a swipe, mobile data and a VPN.
+
+### The notifications of Haven itself
+
+Haven shows two notifications on the Mac (decision 9). They do not go through iCloud.
+
+- "iPhone wants to pair with this Mac", with the name of the device. The text is "If this iPhone is yours, you can confirm it in Haven." A click brings Haven to the front, where the window "Add a device" is open. The notification goes away when the device waits no more.
+- "The VPN on this Mac is off", with the first sentence of the box in the menu bar panel. Haven waits 60 seconds first, because a VPN can drop for a moment when the network changes. The time that the Mac sleeps does not count for this wait. A click opens the VPN page of System Settings. The notification goes away when the VPN is back. The user gets it one time for each time that the VPN goes off.
+- macOS shows no notification of the app that is in front. So the user gets these only while Haven is not in front.
+- The row "Show notifications" of the first run asks macOS for the permission. Haven works without it. After a "no" the row has the button "Open Notification Settings", because macOS asks only one time.
+- The frames are "Notification · Device wants to pair" and "Notification · VPN off" (page Haven, slides 66 and 67), and "First run 1 · Permissions · Notifications off" (slide 4).
 
 ## The templates
 
@@ -337,14 +421,15 @@ The build added these points:
 
 ## The Haven app
 
-- The first run has five steps: Permissions, AI tools, Connection, Devices and Ready. The frames of the step "AI tools" are approved (page Haven, slides 4 to 9).
-- The settings have six tabs: General, AI tools, Devices, Network, Updates and Advanced. The frames are slides 64 to 84. Tim approved them. Six of them came later, on 2026-12-12. Three are the states "No network", "VPN off" and "Address in use" of the tab Network (slides 79 to 81). Three are the state "Haven does not run" of the tabs General, Devices and Network (slides 66, 77 and 82). The window has a minimum height of 370 points.
+- The first run has five steps: Permissions, AI tools, Connection, Devices and Ready. The frames of the step "AI tools" are approved (page Haven, slides 5 to 10).
+- The step Permissions has three rows: "Run in the background", "Open all files on this Mac" and "Show notifications". Haven needs the first two to work. The frames are slides 2 to 4.
+- The settings have six tabs: General, AI tools, Devices, Network, Updates and Advanced. The frames are slides 72 to 93. Tim approved them, except slide 74 of 2026-12-13. Six of them came later, on 2026-12-12. Three are the states "No network", "VPN off" and "Address in use" of the tab Network (slides 88 to 90). Three are the state "Haven does not run" of the tabs General, Devices and Network (slides 75, 86 and 91). The window has a minimum height of 370 points.
 - While Haven does not run, the tabs General, Devices and Network show a notice at the top of the tab. The app then names no network and shows no empty list of devices, because it does not know them.
-- Haven sends its state at the start of each connection. Until that state arrives, the menu bar panel shows only "Starting Haven…", with no list of sessions and no list of devices. The frame is "Menu bar panel · Starting" (slide 39).
+- Haven sends its state at the start of each connection. Until that state arrives, the menu bar panel shows only "Starting Haven…", with no list of sessions and no list of devices. The frame is "Menu bar panel · Starting" (slide 41).
 - In the first run of a new user, the switch of each tool that Haven finds starts on. Haven adds and removes the plugins when the user clicks "Continue". When a tool did not take its plugin, the step stays and shows the frame "Plugin not added". The next "Continue" goes on without the plugin. A later first run shows what each tool has now.
 - On the tab "AI tools", a change of a switch adds or removes the plugin at once.
 - The look for the tools and a change of a plugin take one or two seconds. In that time the footer of the step shows "Looking for AI tools…", "Adding the plugin…" or "Removing the plugin…". The tab shows a wait sign next to the switch. The frames of these states have the names "Looking" and "Adding the plugin". Tim approved them on 2026-12-12, with the frames "No answer".
-- The tab General has the switch "Send notifications to your devices" and the state without an iCloud account. The build adds them together with the notifications (point 7 of the order of the work).
+- The tab General has the switch "Send notifications to your devices". Below the switch is its hint, or a warning while the switch is on and iCloud has a problem. The Mac without an iCloud account is the frame "No iCloud account" (slide 73). An account that exists and a last request that iCloud did not do is the frame "iCloud not reached" (slide 74). That warning stays until iCloud does a request again. The app asks macOS for the account when the tab opens and when the account changes.
 - The tabs Network and Advanced have the same Apple symbols as the Nexus app.
 - The build has four tabs until phase 6: General, AI tools, Devices and Network. The tabs Updates and Advanced come together with the update check and the crash reports. Tim decided this on 2026-12-12.
 
@@ -364,7 +449,7 @@ The build added these points:
 - **The adapter.** Unit tests give the script of the plugin each event as Claude Code sends it and read what it reports. Unit tests with a test tool check the copy of an extension and the three commands. One test runs the plugin commands of the real Claude Code with a config folder of the test. A Mac without Claude Code skips it. A test by hand ran Claude Code with the plugin in a session of a test Haven: a permission question with the answers "yes" and "No", a question with choices, a question of a subagent behind it, `/clear` and `/exit`.
 - **Continue session.** Unit tests with a test tool as the continue command: the tool gets the id in the folder of the session, the new session takes the place of the ended one, and each case that cannot continue. One test sends the request to the real daemon. A test by hand ran the real Claude Code in a test Haven: the new session showed the conversation of the session that stopped.
 - **The templates.** Unit tests for the values and the final text, and a test that types a text into a test program.
-- **The notifications.** The test of step 1, and tap tests in the simulator for the screens of Portal.
+- **The notifications.** The test of step 1. Unit tests with a clock of the test for the rule of a note: the wait, each reason for no note, the delete, the day limit, the limit of 15 minutes and each answer of the app. Tests with the real daemon for the requests to an app that writes notes. Unit tests with a list in place of iCloud for the part of the Haven app that does a request. No test writes to iCloud. Tap tests in the simulator for the screens of Portal.
 
 ## Points to verify
 
@@ -372,11 +457,12 @@ Each point gets a test before other work depends on it.
 
 | Point | When | If it fails |
 | --- | --- | --- |
-| The notifications of iCloud arrive each time and fast. | Step 1, the result comes on 2026-12-15. | Tim chooses between iCloud with its faults and a service such as ntfy. |
+| The notifications of iCloud arrive each time and fast. | Step 1. Tim stopped the test on 2026-12-13 after 51 of 100 notes: 51 arrived, and the slowest took 4.3 seconds. He decided that this part works. | Tim chooses between iCloud with its faults and a service such as ntfy. |
 | The keeper gets the three signals from the terminal library. | Step 4. It passed on 2026-12-12. | The keeper looks for the signals in the bytes of the program itself. |
-| The background program of Haven can write to iCloud. | Step 1. | The Haven app writes the notes. The daemon asks the app. |
-| A subscription in iCloud counts for one device, so the two switches of Portal work for each device. | Step 6. | The notification extension hides a notification that the device does not want. That needs a permission of Apple. |
-| The notification extension can read the number of Havens. | Step 6. | The title always has the name of the Haven. |
+| The background program of Haven can write to iCloud. | Step 1. It failed on 2026-12-13: macOS stops a command-line program that has the iCloud entitlements. The same program inside a small app bundle can write. | The Haven app writes the notes. The daemon asks the app. The build does this. |
+| A subscription in iCloud counts for one device, so the two switches of Portal work for each device. | Step 6. It failed on 2026-12-13: a subscription counts for the iCloud account. Apple says so in its note QA1917 ("per-user"), and the Mac test program lists the subscription that the test iPhone made. | The notification extension hides a notification that the device does not want. That needs a permission of Apple. Until Tim decides, the two switches count for the account (see "What Portal does"). |
+| The notification extension can read a setting of Portal. | Step 6. Built with an app group. The signed build has the group for the app and for the extension. Not checked on an iPhone yet. The setting was the number of Havens. Since 2026-12-13 it is the switch "Show the Haven's name". | The second line never has the name of the Haven. |
+| iCloud takes a subscription with a rule on the field `kind`. | Step 6. It passed on 2026-12-13 from the Mac test program, for the two kinds, after the first note with the field `shownName`. | One subscription for each note, and the extension reads the kind. |
 | The plugin command of Claude Code installs a plugin from a folder of Haven, and the plugin still works after an update of Haven. | Step 4. It passed on 2026-12-12 with a folder in the support folder of Haven: Claude Code runs the hooks from that folder. | Haven installs the plugin again after each update. |
 | A hook that does not wait adds no delay to Claude Code. | Step 4. It passed on 2026-12-12: Claude Code moves a hook to the background in 1 to 5 milliseconds. | The hooks send the reports through a small background process. |
 | Claude Code reports a login that expired with `StopFailure`. | It passed on 2026-12-12 for a Claude Code with no login: the kind is `authentication_failed`. | The session shows "done". The signal of layer 1 still gives "input required". |
@@ -408,7 +494,7 @@ Made on 2026-12-12:
 
 - Decision 4: the two layers, the adapters, the step "AI tools" and the tab "AI tools".
 - Decision 5: a notification only when no Portal shows the session, after a wait of 5 seconds.
-- Decision 6: the names in a notification, with the name of the Haven when Portal has two or more Havens.
+- Decision 6: the names in a notification, with the name of the Haven when Portal has two or more Havens. Changed by Tim on 2026-12-13: the user chooses with the switch "Show the Haven's name", and the number of Havens has no effect. A new user has the switch off.
 - Decision 7: the text of a "Needs you" card is the text that the tool reports.
 
 - Decision 8: no link between Haven and Nexus in phase 3.
@@ -446,4 +532,22 @@ No decision is open.
 - A change in the window "Templates" of the Mac in the last 0.4 seconds before Portal quits can get lost.
 - The keeper cannot see what a program asks. When Claude Code asks at its start if the user trusts the folder, the text of the template can go to that question.
 - A template has no field "Group", on its own screen and in "New session", until the groups of phase 4. The frames show the field.
-- The settings of Haven have four of the six tabs of the frames: General, AI tools, Devices and Network. The tabs Updates and Advanced have no code until phase 6. The tab General has no switch for the notifications until the notifications are built.
+- The settings of Haven have four of the six tabs of the frames: General, AI tools, Devices and Network. The tabs Updates and Advanced have no code until phase 6.
+- No device gets a notification while the Haven app does not run, for example after "Quit Haven". The sessions continue. The app starts at login when "Start Haven at login" is on. A note that waited more than 15 minutes for the app is dropped.
+- A device that goes away with no close counts as a window for about 60 seconds. Portal for the iPhone closes its connections when it goes to the background, so this applies to a connection that drops. A session that starts to wait in that time gets no note.
+- The Haven app keeps the list of its notes in its settings file. When that file is gone, a note that Haven forgot stays in iCloud. It gives no new notification.
+- A write to iCloud that fails is tried again after 30 seconds. The tab General shows the warning "iCloud not reached" until a later request passes. Haven asks again for a note that iCloud can have, so the warning goes away when iCloud answers again.
+- The two switches of Portal for the iPhone count for the iCloud account of the user. A second device with Portal on the same account shows and changes the same two switches.
+- An iPhone gets the notifications of each Haven that uses its iCloud account, also of a Haven that it is not paired with. A tap on such a notification opens only Portal.
+- iOS shows the title of a notification on one line. A long session name is cut there.
+- The notification extension makes the text of a notification. When iOS does not start it, the user sees the simple text of iCloud: the same title, and the second line with no name of a Haven. A note of a Haven of before the field `shownName` has an empty name in that simple text.
+- Portal for the iPhone cannot make its subscription before the first note of a Haven with the field `shownName` is in the Development environment of iCloud. It tries again each time it comes to the front. A released build needs that field in the production schema.
+- A change of a switch needs iCloud at that moment. Without a network the switch goes back, and Portal says so.
+- Portal for iPad does not exist yet.
+- Portal for the Mac shows a notification only while it runs, with or without its window. A session that starts to wait while Portal has no connection to Haven gets no notification on the Mac.
+- Portal for the Mac has no switches for its notifications until phase 4. A notification for "done" and the name of the Haven are off until then.
+- Portal for the Mac counts only itself as a look at a session. A session that the user watches in a terminal with `haven attach` still gives a notification on the Mac. A window of Portal that the user can see behind a different app does too.
+- macOS can hide the text of a notification on the screen, as it does on the Mac of Tim. The banner then shows only the name of Portal and the word "Notification". This is a setting of macOS for all apps.
+- Portal for the iPhone needs the capabilities iCloud, Push Notifications and App Groups. A free developer team does not have the first two. Such a team sets `PORTAL_ICLOUD = NO` (`Config/Signing.xcconfig`), and that Portal gets no notifications.
+- The Haven app needs the iCloud capability. A free developer team does not have it. Such a team builds Haven without the entitlements file (`HAVEN_ENTITLEMENTS` in `Config/Signing.xcconfig`), and that Haven sends no notifications to the devices.
+- A release build of Haven with Developer ID needs a provisioning profile for `nl.roodfruit.haven` with iCloud and the production environment of iCloud. The record type `SessionNote` must be in the production schema of the container. This is work for the first release build with the notifications.

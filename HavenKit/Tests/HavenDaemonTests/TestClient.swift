@@ -13,9 +13,10 @@ final class TestClient {
     private(set) var received: [LinkMessage] = []
     private var lastRequest = 0
 
-    // Without `followsTemplates`, the client is a Portal of before the templates.
-    init(socket: URL, name: String, app: ClientApp = .portal, followsTemplates: Bool = false) throws {
-        let hello = LinkHello(client: app, name: name, followsTemplates: followsTemplates ? true : nil)
+    // Without `followsTemplates`, the client is a Portal of before the templates. With
+    // `writesNotes` the client says that it can write a note to iCloud, as the Haven app does.
+    init(socket: URL, name: String, app: ClientApp = .portal, followsTemplates: Bool = false, writesNotes: Bool = false) throws {
+        let hello = LinkHello(client: app, name: name, followsTemplates: followsTemplates ? true : nil, writesNotes: writesNotes ? true : nil)
         connection = try DaemonConnection.open(socket: socket, hello: hello)
     }
 
@@ -141,6 +142,25 @@ final class TestClient {
         let request = nextRequest()
         try send(.startSession(StartSession(request: request, project: project, program: program, size: size, text: text)))
         return try done(request)?.session
+    }
+
+    // The first request for a note with this action.
+    func noteRequest(_ action: NoteRequest.Action, seconds: Double = 10, from start: Int = 0) throws -> NoteRequest? {
+        try wait(seconds: seconds, from: start) { message -> NoteRequest? in
+            guard case .noteRequest(let request) = message, request.action == action else {
+                return nil
+            }
+            return request
+        }
+    }
+
+    var noteRequests: [NoteRequest] {
+        received.compactMap { message in
+            guard case .noteRequest(let request) = message else {
+                return nil
+            }
+            return request
+        }
     }
 
     func templates(seconds: Double = 10, from start: Int = 0, where match: (TemplateList) -> Bool = { _ in true }) throws -> TemplateList? {

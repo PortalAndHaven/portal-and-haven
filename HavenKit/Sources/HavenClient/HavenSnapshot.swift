@@ -10,6 +10,8 @@ public struct HavenSnapshot: Equatable, Sendable {
     public private(set) var haven: HavenInfo?
     // Nil until the first connection. Also nil for a Haven that does not tell its kind of Mac.
     public private(set) var macKind: MacKind?
+    // False until the first connection, and for a Haven of before the notes for the devices.
+    public private(set) var havenMakesNotes = false
     public private(set) var projects: [Project] = []
     public private(set) var sessions: [SessionSummary] = []
     public private(set) var devices: [Device] = []
@@ -43,6 +45,7 @@ public struct HavenSnapshot: Equatable, Sendable {
         case .welcome(let welcome):
             haven = welcome.haven
             macKind = welcome.macKind
+            havenMakesNotes = welcome.makesNotes == true
             addresses = welcome.addresses
             port = welcome.port
             ownDevice = welcome.device

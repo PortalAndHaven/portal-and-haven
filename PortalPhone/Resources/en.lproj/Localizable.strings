@@ -1,0 +1,8 @@
+/* The text that iCloud makes for a notification from the record of a note. The notification
+   extension of Portal replaces it with the text of the note. So the user sees these texts only
+   when the extension did not run. The first value is the name that a list shows for the session,
+   or the name of the project. */
+"NOTE_NEEDS_YOU_TITLE" = "%1$@ needs you";
+"NOTE_NEEDS_YOU_BODY" = "%1$@ · Input required";
+"NOTE_DONE_TITLE" = "%1$@ is done";
+"NOTE_DONE_BODY" = "%1$@ · Done";

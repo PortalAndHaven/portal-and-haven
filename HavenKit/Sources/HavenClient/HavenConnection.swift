@@ -41,6 +41,9 @@ public final class HavenConnection: @unchecked Sendable {
     // The address of the Haven that a new connection of a device uses. It comes before the
     // status `connected`. Portal on the Mac with Haven gets nil.
     public var onAddress: @Sendable (NetworkAddress?) -> Void = { _ in }
+    // What Haven asks the Haven app to do with a note in iCloud. Only a connection that was made
+    // with `writesNotes` gets this. The app gives its answer with `answer`.
+    public var onNoteRequest: @Sendable (NoteRequest) -> Void = { _ in }
 
     private typealias Answer = @Sendable (Result<LinkMessage, HavenRequestError>) -> Void
 
@@ -72,8 +75,17 @@ public final class HavenConnection: @unchecked Sendable {
     private var stopsDone = 0
 
     #if os(macOS)
-    public convenience init(socket: URL = DaemonConnection.standardSocket, client: ClientApp, name: String, retryDelay: TimeInterval = 2) {
-        self.init(route: .local(socket), hello: LinkHello(client: client, name: name, followsTemplates: true), retryDelay: retryDelay)
+    // With `writesNotes`, the Haven app tells Haven that it can write a note to iCloud. Haven
+    // then sends its requests for the notes to `onNoteRequest`.
+    public convenience init(
+        socket: URL = DaemonConnection.standardSocket,
+        client: ClientApp,
+        name: String,
+        writesNotes: Bool = false,
+        retryDelay: TimeInterval = 2
+    ) {
+        let hello = LinkHello(client: client, name: name, followsTemplates: true, writesNotes: writesNotes ? true : nil)
+        self.init(route: .local(socket), hello: hello, retryDelay: retryDelay)
     }
     #endif
 
@@ -163,6 +175,14 @@ public final class HavenConnection: @unchecked Sendable {
                     continuation.resume(throwing: HavenRequestError.offline)
                 }
             }
+        }
+    }
+
+    // The answer of the Haven app to a request of `onNoteRequest`. Without a connection the answer
+    // is lost. Haven then asks again on the next connection.
+    public func answer(_ answer: NoteAnswer) {
+        queue.async { [self] in
+            try? connection?.send(.noteAnswer(answer))
         }
     }
 
@@ -292,6 +312,8 @@ public final class HavenConnection: @unchecked Sendable {
                 waiting.removeValue(forKey: pairing.request)?(.success(message))
             case .pairingChanged(let change):
                 onPairingChange(change)
+            case .noteRequest(let request):
+                onNoteRequest(request)
             case .failed(let failure):
                 waiting.removeValue(forKey: failure.request)?(.failure(.failed(failure.reason)))
             default:

@@ -24,6 +24,7 @@ struct PortalPhoneApp: App {
             RootView()
                 .environment(model)
                 .environment(settings)
+                .environment(PhoneNotifications.shared)
                 .tint(Palette.accent)
         }
         .onChange(of: settings.screenOrientation) { _, orientation in
@@ -67,6 +68,7 @@ struct RootView: View {
     }
 
     @Environment(PhoneModel.self) private var model
+    @Environment(PhoneNotifications.self) private var notifications
     #if DEBUG
     @Environment(PhoneSettings.self) private var settings
     #endif
@@ -130,6 +132,12 @@ struct RootView: View {
         .onOpenURL { link in
             model.askToPair(with: link)
             showsPairing = true
+        }
+        // A tap on a notification shows the list of sessions. The list then opens the session.
+        .onChange(of: notifications.openRequest, initial: true) { _, request in
+            if request != nil {
+                tab = .sessions
+            }
         }
         #if DEBUG
         .task {

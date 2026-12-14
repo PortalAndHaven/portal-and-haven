@@ -7,14 +7,6 @@ extension SessionSummary {
         name ?? programName
     }
 
-    var programName: String {
-        switch program {
-        case .terminal: "Terminal"
-        case .claudeCode: "Claude Code"
-        case .other: command.first.map { URL(filePath: $0).lastPathComponent } ?? "Terminal"
-        }
-    }
-
     // A session has only the id of its tool. Haven has one adapter, so one id has a name here.
     var kindName: String {
         tool == "claude-code" ? "Claude Code" : programName

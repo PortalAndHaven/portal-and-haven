@@ -364,12 +364,16 @@ struct PhoneSegments: View {
 // A row with a switch, as in the designs of the settings.
 struct SwitchRow: View {
     let label: String
+    // iOS dims a switch that the user cannot change, and not its label. The design of a row
+    // that does nothing dims the two.
+    var dimsTheLabel = false
     @Binding var isOn: Bool
 
     var body: some View {
         Toggle(isOn: $isOn) {
             Text(label)
                 .font(.system(size: 16))
+                .opacity(dimsTheLabel ? 0.4 : 1)
         }
         .tint(Palette.green)
         .padding(.horizontal, 16)

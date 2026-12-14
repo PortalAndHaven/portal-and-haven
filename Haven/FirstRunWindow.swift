@@ -330,7 +330,7 @@ private struct PermissionsStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            StepHeader(title: "Allow Haven", subtitle: "macOS will ask you to approve these. Haven needs both to work.")
+            StepHeader(title: "Allow Haven", subtitle: "macOS will ask you to approve these. Haven needs the first two to work.")
 
             RowGroup(rowHeight: 44) {
                 HStack(spacing: 12) {
@@ -346,6 +346,13 @@ private struct PermissionsStep: View {
                     Spacer()
                     filesState
                 }
+
+                HStack(spacing: 12) {
+                    StepIcon(icon: .bell)
+                    Text("Show notifications")
+                    Spacer()
+                    notificationsState
+                }
             }
             .font(.system(size: 13))
 
@@ -355,6 +362,13 @@ private struct PermissionsStep: View {
 
                 if !model.canOpenAllFiles {
                     Text("macOS will then ask you to quit Haven. Choose Quit & Reopen, and setup continues from this step.")
+                }
+
+                Text("Notifications: lets you know when a device wants to pair and when the VPN on this Mac is off.")
+
+                // macOS asks one time. After a "no", only the user can allow them.
+                if model.notifications.permission == .refused {
+                    Text("To get these notifications, allow them for Haven in System Settings > Notifications.")
                 }
 
                 if let error = model.daemon.lastError, !model.daemon.isOn {
@@ -377,6 +391,7 @@ private struct PermissionsStep: View {
             while !Task.isCancelled {
                 model.daemon.refresh()
                 await model.checkFileAccess()
+                await model.notifications.refresh()
                 try? await Task.sleep(for: .seconds(1))
             }
         }
@@ -409,6 +424,24 @@ private struct PermissionsStep: View {
             }
             .buttonStyle(.havenSmall)
             .disabled(!model.daemon.isEnabled)
+        }
+    }
+
+    @ViewBuilder
+    private var notificationsState: some View {
+        switch model.notifications.permission {
+        case .allowed:
+            AllowedLabel()
+        case .refused:
+            Button("Open Notification Settings") {
+                model.notifications.openSettings()
+            }
+            .buttonStyle(.havenSmall)
+        case .notAsked:
+            Button("Allow…") {
+                Task { await model.notifications.ask() }
+            }
+            .buttonStyle(.havenSmall)
         }
     }
 }

@@ -75,6 +75,11 @@ final class LinkServer {
     // Its process tells that it is of Portal, also while Portal has no control connection.
     private var localPortalProcesses: Set<PeerProcess> = []
     private var limiter = ChangeLimiter()
+    // The notes for the devices of the user. Only an app can write to iCloud. So the daemon
+    // asks the Haven app to write and to delete each note.
+    private var notes: NoteDesk
+    // The Haven app that gets the requests for the notes now.
+    private var noteWriter: LinkClient?
     // True while the engine does the work of a request. A change from a request does not wait. A
     // client must get it before the answer.
     private var isAnswering = false
@@ -88,6 +93,11 @@ final class LinkServer {
         self.appearance = appearance
         self.access = access
         self.log = log
+        // A session that needs the user at the start of Haven gives no note. Only a change does.
+        notes = NoteDesk(
+            isOn: engine.state.settings.sendsNotifications,
+            sessions: engine.sessions().map { Self.noted($0, in: engine.state) }
+        )
         // After a restart of the daemon, Portal connects each window again at the same moment.
         // macOS refuses a connection when more connections wait than the backlog permits.
         listener = try UnixSocket.listen(at: paths.daemonSocket, backlog: Int32(Limits.clients))
@@ -95,6 +105,7 @@ final class LinkServer {
         reportedLocalPortal.isBlocked = engine.state.blocksLocalPortal
 
         engine.onChange = { [unowned self] change in
+            followForTheNotes(change, now: .now)
             report(change, now: .now)
         }
         listenForDevices()
@@ -209,13 +220,14 @@ final class LinkServer {
         for client in clients where client.network?.greetingDeadline.map({ now >= $0 }) ?? false {
             client.endpoint.close()
         }
+        askForNotes(now: now)
         finishTurn(now: now)
     }
 
     // The next moment when the loop must call `handle`, also when no socket is ready.
     var nextDeadline: ContinuousClock.Instant? {
         let closing = clients.flatMap { [$0.endpoint.closingDeadline, $0.keeper?.closingDeadline, $0.network?.greetingDeadline] }
-        return ([limiter.nextDeadline] + closing).compactMap { $0 }.min()
+        return ([limiter.nextDeadline, notes.nextDeadline] + closing).compactMap { $0 }.min()
     }
 
     // A socket with nothing to read or to write now is left out of poll. A side that may not read
@@ -586,6 +598,7 @@ final class LinkServer {
                 try engine.changeSettings(to: settings(request.settings, from: client))
                 onSettingsChange()
                 listenForDevices()
+                notes.setSwitch(engine.state.settings.sendsNotifications)
                 return LinkDone(request: request.request)
             }
         case (.control, .accessRequest(let request)):
@@ -632,6 +645,8 @@ final class LinkServer {
                 try engine.report(report)
                 return LinkDone(request: report.request)
             }
+        case (.control, .noteAnswer(let answer)) where client.writesNotes:
+            notes.take(answer, now: now, log: log)
         default:
             // The client does not follow the order of the messages. Nothing that it sends next can
             // be trusted. So the connection ends.
@@ -660,9 +675,11 @@ final class LinkServer {
                 return
             }
             client.app = hello.client
+            // Only the Haven app has iCloud. So only the Haven app can take the notes.
+            client.writesNotes = hello.client == .havenApp && hello.writesNotes == true
             client.name = "\(hello.client.rawValue) \"\(hello.name)\""
             client.stage = .control
-            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac)))
+            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac, makesNotes: true)))
             reportLocalPortal()
         case .device(let id):
             welcome(client, asDevice: id)
@@ -686,7 +703,7 @@ final class LinkServer {
         let wasConnected = isConnected(id)
         client.origin = .device(id)
         client.stage = .control
-        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, port: access.port, device: id, macKind: .ofThisMac)))
+        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, port: access.port, device: id, macKind: .ofThisMac, makesNotes: true)))
         if !wasConnected {
             reportDevice(id)
         }
@@ -792,15 +809,17 @@ final class LinkServer {
         }
     }
 
-    // The user chooses at the Mac on which networks Haven listens. A device cannot change that.
-    private func settings(_ asked: HavenSettings, from client: LinkClient) -> HavenSettings {
-        guard !client.isLocal else {
-            return asked
+    // The user chooses at the Mac on which networks Haven listens and if Haven sends
+    // notifications. A device cannot change that. Haven keeps its own value for each setting
+    // that a request has no value for.
+    private func settings(_ sent: SentSettings, from client: LinkClient) -> HavenSettings {
+        var allowed = sent
+        if !client.isLocal {
+            allowed.listensOnHomeNetwork = nil
+            allowed.listensOnVPN = nil
+            allowed.sendsNotifications = nil
         }
-        var settings = asked
-        settings.listensOnHomeNetwork = engine.state.settings.listensOnHomeNetwork
-        settings.listensOnVPN = engine.state.settings.listensOnVPN
-        return settings
+        return engine.state.settings.changed(by: allowed)
     }
 
     // A new device can only be added at the Mac with Haven. So a stolen device cannot add a device.
@@ -865,6 +884,61 @@ final class LinkServer {
 
     private static func otherVersion(_ version: UInt16) -> String {
         "Haven on the Mac and this app use different versions (\(LinkProtocol.version) and \(version)). Update both to the latest version."
+    }
+
+    // MARK: - The notes for the devices
+
+    // The notes see each change of a session at once. A change for the clients can wait. The
+    // wait of a note must start when the session changes.
+    private func followForTheNotes(_ change: HavenChange, now: ContinuousClock.Instant) {
+        switch change {
+        case .sessionChanged(let id):
+            guard let session = engine.session(id) else {
+                notes.forget(id)
+                return
+            }
+            notes.follow(Self.noted(session, in: engine.state), now: now)
+        case .sessionEnded(let session):
+            notes.forget(session.id)
+        case .sessionsRemoved(let ids):
+            for id in ids {
+                notes.forget(id)
+            }
+        default:
+            break
+        }
+    }
+
+    // A note uses what a client sees of the session: the state that a list shows and the
+    // number of windows.
+    static func noted(_ session: EngineSession, in state: HavenState) -> NotedSession {
+        let summary = SessionSummary(session)
+        return NotedSession(
+            id: summary.id,
+            kind: SessionNote.Kind(summary.activity),
+            isShown: (summary.windows ?? 0) > 0,
+            name: summary.nameInANotification,
+            program: summary.programName,
+            project: state.projects.first { $0.id == summary.project }?.name ?? ""
+        )
+    }
+
+    // Sends what the notes need to the Haven app. Without such an app, each request waits.
+    private func askForNotes(now: ContinuousClock.Instant) {
+        let writer = clients.first { $0.writesNotes && $0.endpoint.isOpen }
+        if writer !== noteWriter {
+            if noteWriter != nil {
+                notes.writerLeft()
+            }
+            noteWriter = writer
+            if writer != nil {
+                notes.writerConnected()
+            }
+        }
+
+        if let request = notes.request(now: now, date: .now, haven: engine.state.haven) {
+            writer?.send(.noteRequest(request))
+        }
     }
 
     // MARK: - What the clients get
@@ -992,6 +1066,7 @@ extension SessionSummary {
             command: stored.command,
             folder: stored.folder,
             name: stored.name,
+            nameOfTheUser: stored.nameOfTheUser,
             earlierNames: stored.earlierNames,
             programCanChangeTheName: stored.programCanChangeTheName,
             startedAt: stored.startedAt,

@@ -24,20 +24,61 @@ public struct HavenSettings: Codable, Equatable, Sendable {
     public var listensOnHomeNetwork: Bool
     // On: the devices can reach Haven on the address of a VPN app on the Mac.
     public var listensOnVPN: Bool
+    // On: the devices of the user get a notification when a session needs the user or is done.
+    public var sendsNotifications: Bool
 
-    public init(keepsMacAwake: Bool = true, listensOnHomeNetwork: Bool = false, listensOnVPN: Bool = false) {
+    public init(keepsMacAwake: Bool = true, listensOnHomeNetwork: Bool = false, listensOnVPN: Bool = false, sendsNotifications: Bool = true) {
         self.keepsMacAwake = keepsMacAwake
         self.listensOnHomeNetwork = listensOnHomeNetwork
         self.listensOnVPN = listensOnVPN
+        self.sendsNotifications = sendsNotifications
     }
 
     // A state file of an older version has no settings for the addresses. Haven then listens on
-    // no network until the user chooses one.
+    // no network until the user chooses one. A file of before the notifications has no switch
+    // for them. The switch is then on, as for a new Haven.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         keepsMacAwake = try values.decode(Bool.self, forKey: .keepsMacAwake)
         listensOnHomeNetwork = try values.decodeIfPresent(Bool.self, forKey: .listensOnHomeNetwork) ?? false
         listensOnVPN = try values.decodeIfPresent(Bool.self, forKey: .listensOnVPN) ?? false
+        sendsNotifications = try values.decodeIfPresent(Bool.self, forKey: .sendsNotifications) ?? true
+    }
+
+    // These settings with each value that the request of a client has.
+    public func changed(by sent: SentSettings) -> HavenSettings {
+        HavenSettings(
+            keepsMacAwake: sent.keepsMacAwake ?? keepsMacAwake,
+            listensOnHomeNetwork: sent.listensOnHomeNetwork ?? listensOnHomeNetwork,
+            listensOnVPN: sent.listensOnVPN ?? listensOnVPN,
+            sendsNotifications: sent.sendsNotifications ?? sendsNotifications
+        )
+    }
+}
+
+// The settings in the request of a client to change them. A client of an older version does not
+// know each setting. Its request has no value for a setting that it does not know. A standard
+// value in that place would change a setting that the user did not touch.
+public struct SentSettings: Codable, Equatable, Sendable {
+    public var keepsMacAwake: Bool?
+    public var listensOnHomeNetwork: Bool?
+    public var listensOnVPN: Bool?
+    public var sendsNotifications: Bool?
+
+    public init(keepsMacAwake: Bool? = nil, listensOnHomeNetwork: Bool? = nil, listensOnVPN: Bool? = nil, sendsNotifications: Bool? = nil) {
+        self.keepsMacAwake = keepsMacAwake
+        self.listensOnHomeNetwork = listensOnHomeNetwork
+        self.listensOnVPN = listensOnVPN
+        self.sendsNotifications = sendsNotifications
+    }
+
+    public init(_ settings: HavenSettings) {
+        self.init(
+            keepsMacAwake: settings.keepsMacAwake,
+            listensOnHomeNetwork: settings.listensOnHomeNetwork,
+            listensOnVPN: settings.listensOnVPN,
+            sendsNotifications: settings.sendsNotifications
+        )
     }
 }
 
@@ -179,6 +220,9 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
     public var folder: String
     // The name that the user gave, or else the title that the program set.
     public var name: String?
+    // The name that the user typed. Nil when the user gave no name, and from a Haven of before
+    // this field.
+    public var nameOfTheUser: String?
     public var earlierNames: [String]
     public var programCanChangeTheName: Bool
     public var startedAt: Date
@@ -218,6 +262,7 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         command: [String],
         folder: String,
         name: String?,
+        nameOfTheUser: String? = nil,
         earlierNames: [String],
         programCanChangeTheName: Bool,
         startedAt: Date,
@@ -239,6 +284,7 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         self.command = command
         self.folder = folder
         self.name = name
+        self.nameOfTheUser = nameOfTheUser
         self.earlierNames = earlierNames
         self.programCanChangeTheName = programCanChangeTheName
         self.startedAt = startedAt
@@ -263,6 +309,24 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
     // keeps such a session after its end, because its conversation can continue.
     public var isOfAnAITool: Bool {
         program == .claudeCode || tool != nil
+    }
+
+    // The name of the session in a notification. A notification shows on a locked screen and
+    // goes through iCloud. The program of a plain terminal can put a command of the user in its
+    // title, with a password in it. So such a session has only the name that the user typed. A
+    // session of an AI tool keeps the name that a list shows.
+    public var nameInANotification: String? {
+        isOfAnAITool ? name : nameOfTheUser
+    }
+
+    // The name of the program, as a list shows it for a session with no name. A notification for
+    // such a session uses the same name.
+    public var programName: String {
+        switch program {
+        case .terminal: "Terminal"
+        case .claudeCode: "Claude Code"
+        case .other: command.first.map { URL(filePath: $0).lastPathComponent } ?? "Terminal"
+        }
     }
 
     // Haven and the haven tool end a program with one of these signals. Such an end is no error.

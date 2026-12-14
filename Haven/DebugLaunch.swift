@@ -33,6 +33,20 @@ import ServiceManagement
 //                          a VPN and a home address that Haven cannot use).
 // --sample-login-items <name>
 //                          shows Login Items in one state: needs-approval or error.
+// --sample-icloud <name>   shows the notifications of the tab General in one state, with no
+//                          request to iCloud: no-account or failed.
+// --sample-file-access <name>
+//                          shows the row "Open all files on this Mac" of the first run in one
+//                          state, with no question to the daemon: allowed or not-allowed.
+// --sample-notification-permission <name>
+//                          shows the row "Show notifications" of the first run in one state,
+//                          with no question of macOS: not-asked, allowed or refused.
+// --sample-notification <name>
+//                          shows one notification of Haven itself at the start: pairing or
+//                          vpn-off. macOS shows it only when the user allowed notifications and
+//                          Haven Dev is not the app in front.
+// --silent-notifications   gives no sound to a notification of Haven itself, for a test that
+//                          must not disturb the user.
 // --stay-connecting        keeps the state of the start: the app uses no answer of the daemon.
 // --no-portal              shows the app as on a Mac without Portal.
 // --problem                shows the message "That didn't work" at the start.
@@ -40,6 +54,7 @@ enum DebugLaunch {
     static let panelWindowID = "panel-check"
 
     static let showsAProblem = CommandLine.arguments.contains("--problem")
+    static let notificationsAreSilent = CommandLine.arguments.contains("--silent-notifications")
 
     static let staysConnecting = CommandLine.arguments.contains("--stay-connecting")
     static let hidesPortal = CommandLine.arguments.contains("--no-portal")
@@ -75,6 +90,40 @@ enum DebugLaunch {
     // macOS gives this text when it refuses an item.
     static var sampleLoginItemError: String? {
         value(after: "--sample-login-items") == "error" ? "Operation not permitted" : nil
+    }
+
+    static var sampleICloud: HavenModel.ICloudState? {
+        switch value(after: "--sample-icloud") {
+        case "no-account": .noAccount
+        case "failed": .failed
+        default: nil
+        }
+    }
+
+    static var sampleFileAccess: Bool? {
+        switch value(after: "--sample-file-access") {
+        case "allowed": true
+        case "not-allowed": false
+        default: nil
+        }
+    }
+
+    static var sampleNotificationPermission: HavenNotifications.Permission? {
+        switch value(after: "--sample-notification-permission") {
+        case "not-asked": .notAsked
+        case "allowed": .allowed
+        case "refused": .refused
+        default: nil
+        }
+    }
+
+    @MainActor
+    static func showASampleNotification(with notifications: HavenNotifications) {
+        switch value(after: "--sample-notification") {
+        case "pairing": notifications.tellThatADeviceWantsToPair(name: "iPhone", kind: .iPhone)
+        case "vpn-off": notifications.tellThatTheVPNIsOff(devicesReachTheHomeNetwork: true)
+        default: break
+        }
     }
 
     static let sampleAIToolsName = value(after: "--sample-ai-tools")

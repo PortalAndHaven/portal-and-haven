@@ -16,6 +16,7 @@ struct LinkFrameTests {
         command: ["/bin/zsh", "-l", "-i", "-c", "claude"],
         folder: "/Users/someone/shop",
         name: "Fix the login",
+        nameOfTheUser: "Fix the login",
         earlierNames: ["Claude Code"],
         programCanChangeTheName: false,
         startedAt: Date(timeIntervalSince1970: 1_800_000_000),
@@ -109,7 +110,37 @@ struct LinkFrameTests {
         .templatesChanged(TemplateList(templates: [template], order: .byHand)),
         .templatesChanged(TemplateList()),
         .state(LinkState(projects: [project], sessions: [], templates: TemplateList(templates: [template]))),
+        .hello(LinkHello(client: .havenApp, name: "Haven", followsTemplates: true, writesNotes: true)),
+        .changeSettings(ChangeSettings(request: 33, settings: HavenSettings(sendsNotifications: false))),
+        .noteRequest(.write(request: 1, note)),
+        .noteRequest(.write(request: 2, noteWithoutAName)),
+        .noteRequest(.delete(request: 3, note.id)),
+        .noteRequest(.keepOnly(request: 4, [note.id, noteWithoutAName.id])),
+        .noteRequest(.keepOnly(request: 5, [])),
+        .noteAnswer(NoteAnswer(request: 1, result: .written)),
+        .noteAnswer(NoteAnswer(request: 3, result: .deleted)),
+        .noteAnswer(NoteAnswer(request: 2, result: .failed, reason: "The network is off.")),
+        .noteAnswer(NoteAnswer(request: 4, result: .noAccount)),
     ]
+
+    private static let note = SessionNote(
+        id: UUID(uuidString: "6F9619FF-8B86-D011-B42D-00C04FC964FF")!,
+        haven: HavenInfo(id: UUID(uuidString: "0E984725-C51C-4BF4-9960-E1C80E27ABA0")!, name: "MacBook Pro"),
+        session: id,
+        sessionName: "TT-412 payment retry",
+        project: "Acme Booking API",
+        kind: .needsInput,
+        time: Date(timeIntervalSince1970: 1_800_000_005)
+    )
+
+    private static let noteWithoutAName = SessionNote(
+        haven: HavenInfo(id: UUID(), name: "MacBook Pro"),
+        session: id,
+        sessionName: nil,
+        project: "Home folder",
+        kind: .done,
+        time: Date(timeIntervalSince1970: 1_800_000_010)
+    )
 
     private static let template = Template(
         name: "Hotfix release",
@@ -170,6 +201,45 @@ struct LinkFrameTests {
 
         #expect(try decoder.next() == message)
         #expect(try decoder.next() == nil)
+    }
+
+    @Test func aSessionNamesItsProgram() {
+        var other = Self.session
+        other.program = .other
+        other.command = ["/opt/homebrew/bin/vim", "notes.txt"]
+
+        #expect(Self.session.programName == "Claude Code")
+        #expect(Self.sessionOfATool.programName == "Terminal")
+        #expect(other.programName == "vim")
+    }
+
+    @Test func onlyASessionOfAnAIToolHasTheTitleOfItsProgramInANotification() {
+        var ofATool = Self.sessionOfATool
+        ofATool.name = "FCT-12 fix the login"
+        var plain = ofATool
+        plain.tool = nil
+        plain.name = "mysql -u root -pSECRET"
+        var plainWithANameOfTheUser = plain
+        plainWithANameOfTheUser.nameOfTheUser = "Database"
+
+        #expect(ofATool.nameInANotification == "FCT-12 fix the login")
+        #expect(plain.nameInANotification == nil)
+        #expect(plainWithANameOfTheUser.nameInANotification == "Database")
+    }
+
+    @Test func aPlainTerminalOfAHavenOfBeforeTheNameOfTheUserHasNoNameInANotification() throws {
+        let json = "{\"command\":[],\"earlierNames\":[],\"folder\":\"/Users/someone/shop\",\"id\":\"abcdefgh\",\"name\":\"mysql -u root -pSECRET\",\"program\":\"terminal\",\"programCanChangeTheName\":true,\"project\":\"\(Self.project.id.uuidString)\",\"startedAt\":1800000000000,\"windows\":1}"
+        var decoder = LinkDecoder()
+        decoder.append(WireFrame.frame(type: 196, Array(json.utf8)))
+
+        guard case .sessionChanged(let session) = try decoder.next() else {
+            Issue.record("The message is no session.")
+            return
+        }
+
+        #expect(session.name == "mysql -u root -pSECRET")
+        #expect(session.nameOfTheUser == nil)
+        #expect(session.nameInANotification == nil)
     }
 
     @Test func messagesArriveInOrderWhenTheBytesComeInSmallPieces() throws {
@@ -317,5 +387,50 @@ struct LinkFrameTests {
 
         #expect(frame.first == 133)
         #expect(json == "{\"program\":\"claude_code\",\"project\":\"\(Self.project.id.uuidString)\",\"request\":4,\"size\":{\"cellHeight\":0,\"cellWidth\":0,\"columns\":80,\"rows\":24}}")
+    }
+
+    @Test func theNamesOfARequestForANoteInTheJSONAreStable() {
+        let frame = LinkFrame.encode(.noteRequest(.write(request: 7, Self.note)))
+
+        let json = String(decoding: frame.dropFirst(WireFrame.headerLength), as: UTF8.self)
+
+        #expect(frame.first == 214)
+        #expect(json == "{\"action\":\"write\",\"note\":{\"haven\":{\"id\":\"0E984725-C51C-4BF4-9960-E1C80E27ABA0\",\"name\":\"MacBook Pro\"},\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"kind\":\"needs_input\",\"project\":\"Acme Booking API\",\"session\":\"abcdefgh\",\"sessionName\":\"TT-412 payment retry\",\"time\":1800000005000},\"request\":7}")
+    }
+
+    @Test func theNamesOfAnAnswerAboutANoteInTheJSONAreStable() {
+        let frame = LinkFrame.encode(.noteAnswer(NoteAnswer(request: 7, result: .noAccount)))
+
+        let json = String(decoding: frame.dropFirst(WireFrame.headerLength), as: UTF8.self)
+
+        #expect(frame.first == 158)
+        #expect(json == "{\"request\":7,\"result\":\"no_account\"}")
+    }
+
+    @Test func aHelloOfBeforeTheNotesSaysNothingAboutThem() throws {
+        var decoder = LinkDecoder()
+        decoder.append(WireFrame.frame(type: 128, Array("{\"client\":\"haven_app\",\"name\":\"Haven\",\"version\":4}".utf8)))
+
+        let message = try decoder.next()
+
+        #expect(message == .hello(LinkHello(client: .havenApp, name: "Haven")))
+    }
+
+    @Test func aChangeOfSettingsOfBeforeTheNotificationsHasNoValueForThem() throws {
+        var decoder = LinkDecoder()
+        decoder.append(WireFrame.frame(type: 145, Array("{\"request\":1,\"settings\":{\"keepsMacAwake\":false,\"listensOnHomeNetwork\":true,\"listensOnVPN\":false}}".utf8)))
+
+        let message = try decoder.next()
+
+        #expect(message == .changeSettings(ChangeSettings(request: 1, settings: SentSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: false))))
+    }
+
+    @Test func aChangeOfSettingsHasEachSettingOfTheHaven() throws {
+        let settings = HavenSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false)
+
+        let sent = ChangeSettings(request: 1, settings: settings).settings
+
+        #expect(sent == SentSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false))
+        #expect(HavenSettings().changed(by: sent) == settings)
     }
 }

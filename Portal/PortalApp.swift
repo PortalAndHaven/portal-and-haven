@@ -9,8 +9,16 @@ struct PortalApp: App {
     static let mainWindow = "main"
 
     @NSApplicationDelegateAdaptor private var delegate: PortalDelegate
-    // Portal on the Mac with Haven uses the local socket. It needs no pairing.
-    @State private var model = PortalModel(connection: HavenConnection(client: .portal, name: "Portal on this Mac"), route: .standard)
+    @State private var model: PortalModel
+
+    // The notifications follow the model from the start of Portal, also while Portal runs
+    // without its window.
+    init() {
+        // Portal on the Mac with Haven uses the local socket. It needs no pairing.
+        let model = PortalModel(connection: HavenConnection(client: .portal, name: "Portal on this Mac"), route: .standard)
+        _model = State(initialValue: model)
+        SessionNotifications.shared.follow(model)
+    }
 
     var body: some Scene {
         Window(HavenVariant.current.portalName, id: Self.mainWindow) {

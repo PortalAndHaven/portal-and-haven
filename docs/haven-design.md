@@ -262,7 +262,7 @@ A client opens one control connection:
 | client | `rename haven` | The new name of the Haven. The daemon answers `done` or `failed`. |
 | daemon | `haven changed` | The id and the new name of the Haven. Each client that watches gets it. |
 | client | `settings request` | The daemon answers `settings` with the settings of the Haven. |
-| client | `change settings` | The new settings of the Haven. The daemon answers `done` or `failed`. |
+| client | `change settings` | The new settings of the Haven. The daemon keeps its own value for a setting that the message does not have. The daemon answers `done` or `failed`. |
 | client | `access request` | The daemon answers `access`: true when a session of this Haven can open each file on the Mac. |
 
 Each request has a number that the client chooses. The answer has the same number. So the client

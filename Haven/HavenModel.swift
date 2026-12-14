@@ -1,4 +1,5 @@
 import AppKit
+import CloudKit
 import Foundation
 import HavenClient
 import HavenCore
@@ -16,10 +17,23 @@ final class HavenModel {
 
     private static let log = Logger(subsystem: HavenIdentifiers.haven, category: "app")
 
+    // What the tab General tells about iCloud, which carries the notifications to the devices.
+    enum ICloudState {
+        case works
+        // The Mac is not signed in to iCloud.
+        case noAccount
+        // The Mac has an account, and iCloud did not do the last request about a note.
+        case failed
+    }
+
+    private static let vpnNoticeDelay = Duration.seconds(60)
+
     let daemon = BackgroundService.daemon()
     let login = BackgroundService.login()
     let aiTools = AITools()
+    let notifications = HavenNotifications()
 
+    private(set) var iCloud = ICloudState.works
     private(set) var status = HavenConnection.Status.connecting
     private(set) var snapshot = HavenSnapshot()
     // Haven sends one `state` at the start of each connection. So a higher count in the snapshot
@@ -27,18 +41,38 @@ final class HavenModel {
     private var loadCountBeforeThisConnection = 0
     private(set) var memory: [SessionID: UInt64] = [:]
     // Nil until the daemon gave the settings.
-    private(set) var settings: HavenSettings?
+    private(set) var settings: HavenSettings? {
+        didSet {
+            followTheVPN()
+        }
+    }
     private(set) var canOpenAllFiles = false
     private(set) var portalIsInstalled = false
     // What the window "Add a device" shows. Nil while that window is closed.
-    private(set) var pairing: PairingStage?
+    private(set) var pairing: PairingStage? {
+        didSet {
+            // The notification is only news while the device waits.
+            if oldValue?.waitsForTheUser == true, pairing?.waitsForTheUser != true {
+                notifications.takeBackThePairingNotice()
+            }
+        }
+    }
     // True between a click on "Confirm" and the answer of the daemon.
     private(set) var isConfirmingPairing = false
     var problem: String?
 
     private static let codesWithoutAClick = 3
 
-    private let connection = HavenConnection(client: .havenApp, name: "Haven app")
+    // Only a build with the iCloud entitlement can write a note. A build with no signature has none.
+    private let connection = HavenConnection(client: .havenApp, name: "Haven app", writesNotes: CloudNoteStore.appCanUseICloud)
+    private let noteWriter = NoteWriter(store: CloudNoteStore(), ledger: DefaultsNoteLedger())
+    // The wait before the notification about a VPN that is off. A VPN that comes back in that
+    // time gives no notification.
+    private var vpnNoticeWait: Task<Void, Never>?
+    private var toldThatTheVPNIsOff = false
+    // One more for each connection that closed.
+    private var connectionCount = 0
+    private var lastChangeOfTheSettings: Task<Void, Never>?
     private var restartedTheDaemonThatDoesNotFit = false
     private var codesShown = 0
     // Goes up at each new code and at each stop. An answer of the daemon for an earlier round is
@@ -59,6 +93,7 @@ final class HavenModel {
         case status(HavenConnection.Status)
         case snapshot(HavenSnapshot)
         case pairing(PairingChange)
+        case note(NoteRequest)
     }
 
     init() {
@@ -66,9 +101,13 @@ final class HavenModel {
         // compares a status with the snapshots that came after it. A task for each report gives
         // no fixed order.
         let (reports, reporter) = AsyncStream.makeStream(of: ConnectionReport.self)
+        // One loop does the requests for the notes in the order of Haven. A delete of a note must
+        // not pass the write of that note. Each request keeps the number of its connection.
+        let (noteRequests, noteAsker) = AsyncStream.makeStream(of: (request: NoteRequest, connection: Int).self)
         connection.onStatus = { reporter.yield(.status($0)) }
         connection.onChange = { reporter.yield(.snapshot($0)) }
         connection.onPairingChange = { reporter.yield(.pairing($0)) }
+        connection.onNoteRequest = { reporter.yield(.note($0)) }
         Task { @MainActor [weak self] in
             for await report in reports {
                 guard let self else {
@@ -78,12 +117,35 @@ final class HavenModel {
                 case .status(let status): changed(status)
                 case .snapshot(let snapshot): changed(snapshot)
                 case .pairing(let change): changed(change)
+                case .note(let request): noteAsker.yield((request, connectionCount))
                 }
             }
         }
+        Task { @MainActor [weak self, connection, noteWriter] in
+            for await asked in noteRequests {
+                let outcome = await noteWriter.handle(asked.request)
+                guard let self else {
+                    return
+                }
+                // After a new start, Haven counts its requests from 1 again. An answer for the
+                // connection before it can then have the number of a new request. Haven asks
+                // again on the new connection for each request that got no answer.
+                if asked.connection == connectionCount {
+                    connection.answer(outcome.answer)
+                }
+                took(outcome)
+            }
+        }
+        notifications.openVPNSettings = { [weak self] in
+            self?.openVPNSettings()
+        }
+
         #if DEBUG
         if DebugLaunch.showsAProblem {
             problem = "Haven isn't running right now. Try again once it's running."
+        }
+        if let sample = DebugLaunch.sampleICloud {
+            iCloud = sample
         }
         #endif
     }
@@ -97,6 +159,11 @@ final class HavenModel {
         }
         refreshPortal()
         aiTools.bringPluginsUpToDate()
+        notifications.start()
+        #if DEBUG
+        DebugLaunch.showASampleNotification(with: notifications)
+        #endif
+        followTheICloudAccount()
         connection.start()
     }
 
@@ -201,12 +268,32 @@ final class HavenModel {
     //
     // The app changes one setting. So it sends each other setting as the daemon has it now.
     func setKeepsMacAwake(_ on: Bool) {
+        setSwitch(\.keepsMacAwake, to: on)
+    }
+
+    func setSendsNotifications(_ on: Bool) {
+        setSwitch(\.sendsNotifications, to: on)
+    }
+
+    private func setSwitch(_ setting: WritableKeyPath<HavenSettings, Bool> & Sendable, to on: Bool) {
+        changeSettings { $0[keyPath: setting] = on }
+    }
+
+    // One change at a time. Each change reads the settings of the daemon and sends them all
+    // back. A second change that reads before the first one is there would send the old value
+    // of the first switch.
+    private func changeSettings(_ change: @escaping (inout HavenSettings) -> Void) {
         let earlier = settings
-        settings?.keepsMacAwake = on
-        run { [self] in
+        if var shown = settings {
+            change(&shown)
+            settings = shown
+        }
+        let changeBefore = lastChangeOfTheSettings
+        lastChangeOfTheSettings = run { [self] in
+            await changeBefore?.value
             do {
                 var changed = try await connection.settings()
-                changed.keepsMacAwake = on
+                change(&changed)
                 settings = changed
                 try await connection.changeSettings(to: changed)
             } catch {
@@ -220,6 +307,50 @@ final class HavenModel {
     func loadSettings() async {
         if let loaded = try? await connection.settings() {
             settings = loaded
+        }
+    }
+
+    // MARK: - The notifications for the devices
+
+    // The answer of iCloud to the last request about a note. An answer that the app had with
+    // no request to iCloud says nothing about iCloud.
+    private func took(_ outcome: NoteWriter.Outcome) {
+        #if DEBUG
+        guard DebugLaunch.sampleICloud == nil else {
+            return
+        }
+        #endif
+        guard outcome.askedTheStore else {
+            return
+        }
+        iCloud = switch outcome.answer.result {
+        case .written, .deleted: .works
+        case .noAccount: .noAccount
+        case .failed: .failed
+        }
+    }
+
+    // The settings ask this when they open. The user can sign in to iCloud or sign out while
+    // Haven runs. A failure of the last request stays until iCloud does a request again.
+    func checkICloudAccount() async {
+        #if DEBUG
+        guard DebugLaunch.sampleICloud == nil else {
+            return
+        }
+        #endif
+        switch await CloudNoteStore.macHasAnAccount() {
+        case false: iCloud = .noAccount
+        case true where iCloud == .noAccount: iCloud = .works
+        default: break
+        }
+    }
+
+    private func followTheICloudAccount() {
+        Task { [weak self] in
+            await self?.checkICloudAccount()
+            for await _ in NotificationCenter.default.notifications(named: .CKAccountChanged).map({ _ in () }) {
+                await self?.checkICloudAccount()
+            }
         }
     }
 
@@ -278,21 +409,9 @@ final class HavenModel {
 
     // Nil leaves a switch as it is.
     func setListens(onHomeNetwork home: Bool?, onVPN vpn: Bool?) {
-        let earlier = settings
-        if let home { settings?.listensOnHomeNetwork = home }
-        if let vpn { settings?.listensOnVPN = vpn }
-        run { [self] in
-            do {
-                var changed = try await connection.settings()
-                if let home { changed.listensOnHomeNetwork = home }
-                if let vpn { changed.listensOnVPN = vpn }
-                settings = changed
-                try await connection.changeSettings(to: changed)
-            } catch {
-                settings = earlier
-                await loadSettings()
-                throw error
-            }
+        changeSettings { settings in
+            if let home { settings.listensOnHomeNetwork = home }
+            if let vpn { settings.listensOnVPN = vpn }
         }
     }
 
@@ -316,6 +435,48 @@ final class HavenModel {
             return
         }
         NSWorkspace.shared.open(link)
+    }
+
+    // Haven tells the user one time that the VPN is off. A VPN can drop for a moment when the
+    // network changes. So the notification waits, and a VPN that is back gives none.
+    private func followTheVPN() {
+        #if DEBUG
+        guard DebugLaunch.sampleNetworks == nil else {
+            return
+        }
+        #endif
+        // Without an answer of the background program, the app does not know the VPN. A
+        // notification that the user got stays as it is.
+        guard knowsTheNetworks else {
+            vpnNoticeWait?.cancel()
+            vpnNoticeWait = nil
+            return
+        }
+        guard vpnIsOff else {
+            vpnNoticeWait?.cancel()
+            vpnNoticeWait = nil
+            if toldThatTheVPNIsOff {
+                toldThatTheVPNIsOff = false
+                notifications.takeBackTheVPNNotice()
+            }
+            return
+        }
+        guard vpnNoticeWait == nil, !toldThatTheVPNIsOff else {
+            return
+        }
+        vpnNoticeWait = Task { [weak self] in
+            // This clock stops while the Mac sleeps. So the VPN app still has the rest of the
+            // wait for its new connection when the Mac wakes.
+            try? await Task.sleep(for: Self.vpnNoticeDelay, clock: .suspending)
+            guard let self, !Task.isCancelled else {
+                return
+            }
+            vpnNoticeWait = nil
+            if vpnIsOff {
+                toldThatTheVPNIsOff = true
+                notifications.tellThatTheVPNIsOff(devicesReachTheHomeNetwork: listensOnAHomeNetwork)
+            }
+        }
     }
 
     // MARK: - Devices
@@ -498,6 +659,9 @@ final class HavenModel {
         switch change.state {
         case .waitsForConfirmation:
             pairing = .confirm(name: change.deviceName ?? "", kind: change.deviceKind ?? .iPhone, code: current.code)
+            if let name = change.deviceName, !name.isEmpty {
+                notifications.tellThatADeviceWantsToPair(name: name, kind: change.deviceKind ?? .iPhone)
+            }
         case .waitsForDevice:
             // The device that waited went away. Its code still works until its time is over.
             if let code = current.code, code.expiresAt > .now {
@@ -523,6 +687,12 @@ final class HavenModel {
 
     // A session gets the access of the daemon. So the daemon gives the answer.
     func checkFileAccess() async {
+        #if DEBUG
+        if let sample = DebugLaunch.sampleFileAccess {
+            canOpenAllFiles = sample
+            return
+        }
+        #endif
         guard isConnected, let daemonAnswer = try? await connection.canOpenAllFiles() else {
             canOpenAllFiles = false
             return
@@ -550,6 +720,7 @@ final class HavenModel {
             break
         case .connecting, .offline, .refused:
             loadCountBeforeThisConnection = snapshot.loadCount
+            connectionCount += 1
         }
         status = newStatus
 
@@ -571,6 +742,7 @@ final class HavenModel {
         case .connecting, .offline:
             memory = [:]
         }
+        followTheVPN()
     }
 
     // The havend that runs does not fit this app. That happens after an update: the old havend
@@ -593,12 +765,19 @@ final class HavenModel {
         if newSnapshot.isLoaded, newSnapshot.localPortal == nil {
             startTheDaemonOfThisAppAgain(after: "It tells nothing about Portal on this Mac.")
         }
+        // A havend of before the notes never asks this app to write one. So no device gets a
+        // notification until the havend of this app runs.
+        if newSnapshot.isLoaded, CloudNoteStore.appCanUseICloud, !newSnapshot.havenMakesNotes {
+            startTheDaemonOfThisAppAgain(after: "It makes no notes for the devices.")
+        }
         let listed = Set(newSnapshot.sessions.filter { !$0.isEnded }.map(\.id))
         memory = memory.filter { listed.contains($0.key) }
+        followTheVPN()
     }
 
     // Runs a request. A failure shows its reason to the user.
-    private func run(_ work: @escaping () async throws -> Void) {
+    @discardableResult
+    private func run(_ work: @escaping () async throws -> Void) -> Task<Void, Never> {
         Task {
             do {
                 try await work()
