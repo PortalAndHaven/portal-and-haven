@@ -39,6 +39,8 @@ package enum UnixSocket {
         do {
             try Descriptor.setCloseOnExec(fd)
             try Descriptor.setNonBlocking(fd)
+            // Each socket that comes from this one starts with the setting of this one.
+            disableSigpipe(fd)
             unlink(firstPath)
 
             let bound = withUnsafePointer(to: &address) { pointer in
@@ -78,6 +80,7 @@ package enum UnixSocket {
 
         do {
             try Descriptor.setCloseOnExec(fd)
+            disableSigpipe(fd)
             let connected = withUnsafePointer(to: &address) { pointer in
                 pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                     Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
@@ -86,7 +89,6 @@ package enum UnixSocket {
             guard connected == 0 else {
                 throw SystemError("connect")
             }
-            disableSigpipe(fd)
             return fd
         } catch {
             Descriptor.close(fd)
@@ -159,6 +161,9 @@ package enum UnixSocket {
     }
 
     // A write to a socket that the other side closed must give an error, not end the process.
+    //
+    // macOS refuses this setting on a socket whose other side already closed. So a socket gets
+    // it before it has a connection: before the connect, and on the socket that listens.
     private static func disableSigpipe(_ fd: Int32) {
         var enabled: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout<Int32>.size))

@@ -38,9 +38,8 @@ public enum DaemonTool {
         // The daemon starts each keeper and never waits for its end. With this, macOS keeps no
         // ended keeper in the process list.
         Signals.ignore(SIGCHLD)
-        // A write to a client that already closed must give an error, not stop the daemon. The
-        // setting for this on each socket does not apply when the client closed before the
-        // daemon took the connection.
+        // A write to a client that already closed must give an error, not stop the daemon. Each
+        // socket has a setting for this too. This covers a write to something that is no socket.
         Signals.ignore(SIGPIPE)
 
         let paths = HavenPaths.standard(environment: environment)

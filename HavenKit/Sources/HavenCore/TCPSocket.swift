@@ -30,6 +30,8 @@ package enum TCPSocket {
             try Descriptor.setNonBlocking(fd)
             // After a restart of the daemon, the port must work at once.
             set(SO_REUSEADDR, on: fd)
+            // Each socket that comes from this one starts with the setting of this one.
+            set(SO_NOSIGPIPE, on: fd)
 
             var socketAddress = socketAddress(address, port: port)
             let bound = withUnsafePointer(to: &socketAddress) { pointer in
@@ -107,6 +109,7 @@ package enum TCPSocket {
             try Descriptor.setCloseOnExec(fd)
             let flags = fcntl(fd, F_GETFL)
             try Descriptor.setNonBlocking(fd)
+            set(SO_NOSIGPIPE, on: fd)
 
             var socketAddress = socketAddress(address, port: port)
             let connected = withUnsafePointer(to: &socketAddress) { pointer in
@@ -152,7 +155,9 @@ package enum TCPSocket {
         }
     }
 
-    // A write to a socket that the other side closed must give an error, not end the process. A
+    // A write to a socket that the other side closed must give an error, not end the process.
+    // macOS refuses that setting on a socket whose other side already closed. So a socket also
+    // gets it before it has a connection: before the connect, and on the socket that listens. A
     // key of the user must leave at once. So the socket does not collect small writes. A device
     // can go away without a close, for example in a tunnel. Then macOS must find that out.
     private static func prepare(_ fd: Int32) {

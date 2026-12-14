@@ -86,6 +86,26 @@ struct TCPSocketTests {
         #expect(Array(buffer[..<3]) == [1, 2, 3])
     }
 
+    // Without the setting, a write to a socket whose other side closed ends the process.
+    @Test func theSocketOfADeviceThatAlreadyClosedIsSafeForAWrite() throws {
+        let listener = try TCPSocket.listen(on: loopback, port: 0)
+        defer { Descriptor.close(listener) }
+        let client = try TCPSocket.connect(to: loopback, port: try TCPSocket.port(of: listener), milliseconds: 2000)
+        var clientSetting: Int32 = 0
+        var length = socklen_t(MemoryLayout<Int32>.size)
+        getsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &clientSetting, &length)
+        Descriptor.close(client)
+        Descriptor.waitUntilReadable(listener, milliseconds: 2000)
+
+        let accepted = try #require(try TCPSocket.accept(listener))
+        defer { Descriptor.close(accepted.descriptor) }
+        var setting: Int32 = 0
+        getsockopt(accepted.descriptor, SOL_SOCKET, SO_NOSIGPIPE, &setting, &length)
+
+        #expect(clientSetting != 0)
+        #expect(setting != 0)
+    }
+
     // The port that this test gives back can go to a test that runs at the same time, and that
     // test then listens there. So a connect that works says nothing, and the test takes a new port.
     @Test func aConnectToAPortWithoutAListenerFails() throws {

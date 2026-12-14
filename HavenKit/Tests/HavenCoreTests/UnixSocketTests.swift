@@ -86,4 +86,63 @@ struct UnixSocketTests {
             _ = try UnixSocket.connect(to: socket)
         }
     }
+
+    // True when a write to this socket gives an error after the other side closed. Without the
+    // setting, such a write ends the process.
+    private func isSafeForAWrite(_ fd: Int32) -> Bool {
+        var value: Int32 = 0
+        var length = socklen_t(MemoryLayout<Int32>.size)
+        return getsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &value, &length) == 0 && value != 0
+    }
+
+    @Test func theSocketOfAClientThatAlreadyClosedIsSafeForAWrite() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let listener = try UnixSocket.listen(at: socket)
+        defer { Descriptor.close(listener) }
+        let client = try UnixSocket.connect(to: socket)
+        Descriptor.close(client)
+
+        let server = try #require(try UnixSocket.accept(listener))
+        defer { Descriptor.close(server) }
+
+        #expect(isSafeForAWrite(server))
+    }
+
+    // The other side closes each connection at once. In a few of many connections it closes
+    // before the client could set anything on its socket.
+    @Test func theSocketOfAClientIsSafeForAWriteWhenTheOtherSideClosesAtOnce() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let listener = try UnixSocket.listen(at: socket)
+        let server = Thread {
+            while Descriptor.waitUntilReadable(listener, milliseconds: 2000) {
+                guard let taken = try? UnixSocket.accept(listener) else {
+                    continue
+                }
+                Descriptor.close(taken)
+            }
+        }
+        server.start()
+        defer { Descriptor.close(listener) }
+
+        var connections = 0
+        var unsafeSockets = 0
+        let end = Date.now.addingTimeInterval(30)
+        while connections < 20_000, Date.now < end {
+            // The socket refuses a client while its queue is full.
+            guard let client = try? UnixSocket.connect(to: socket) else {
+                usleep(200)
+                continue
+            }
+            connections += 1
+            if !isSafeForAWrite(client) {
+                unsafeSockets += 1
+            }
+            Descriptor.close(client)
+        }
+
+        #expect(connections == 20_000)
+        #expect(unsafeSockets == 0)
+    }
 }
