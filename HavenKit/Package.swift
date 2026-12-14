@@ -68,7 +68,7 @@ let package = Package(
         // them, and the daemon reads how a tool opens an old conversation.
         .target(name: "HavenAdapters", dependencies: ["HavenCore"]),
         // The places of the programs of this build and of a home folder for a test.
-        .target(name: "HavenTestSupport", dependencies: ["HavenCore"], path: "Tests/HavenTestSupport"),
+        .target(name: "HavenTestSupport", dependencies: ["HavenCore", "HavenClient"], path: "Tests/HavenTestSupport"),
         .testTarget(name: "HavenCoreTests", dependencies: ["HavenCore"]),
         .testTarget(name: "HavenNoiseTests", dependencies: ["HavenNoise"]),
         // These tests start real sessions, the daemon and the haven tool. So they need the three programs.
@@ -77,7 +77,7 @@ let package = Package(
         // These tests run the extension of an adapter, which is in the folder Adapters of the repository.
         .testTarget(name: "HavenAdaptersTests", dependencies: ["HavenAdapters", "HavenCore"]),
         .testTarget(name: "HavenScreenTests", dependencies: ["HavenScreen"]),
-        .testTarget(name: "HavenClientTests", dependencies: ["HavenClient", "HavenWire", "HavenLink", "HavenCore", "HavenNoise"]),
+        .testTarget(name: "HavenClientTests", dependencies: ["HavenClient", "HavenWire", "HavenLink", "HavenCore", "HavenNoise", "HavenTestSupport"]),
         // These tests start real sessions, so they need the two programs.
         .testTarget(name: "HavenKeeperTests", dependencies: ["HavenKeeper", "HavenClient", "HavenWire", "HavenCore", "HavenScreen", "HavenTestSupport", "haven", "haven-keeper"]),
     ]

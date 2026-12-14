@@ -6,6 +6,18 @@ import HavenLink
 struct PairingCode: Equatable {
     let link: URL
     let expiresAt: Date
+    // The code of 6 numbers that a Mac types. Nil from a background program of before it.
+    var macCode: String? = nil
+    // The port of the listener of Haven. A Mac finds it through Bonjour.
+    var port: UInt16? = nil
+
+    // "482 936": two groups of three numbers, as the design shows them.
+    var macCodeParts: (String, String)? {
+        guard let macCode, macCode.count == 6 else {
+            return nil
+        }
+        return (String(macCode.prefix(3)), String(macCode.suffix(3)))
+    }
 }
 
 // What the window "Add a device" shows.

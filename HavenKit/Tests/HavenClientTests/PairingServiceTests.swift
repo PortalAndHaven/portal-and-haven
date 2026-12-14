@@ -1,0 +1,344 @@
+import Foundation
+import HavenTestSupport
+import Synchronization
+import Testing
+@testable import HavenClient
+@testable import HavenCore
+@testable import HavenLink
+@testable import HavenNoise
+@testable import HavenWire
+
+// The Bonjour service of "Add a device" and the search of Portal for it, with Bonjour in memory.
+struct PairingServiceTests {
+    private static let type = "_haven-pair-test._tcp"
+    private static let home = NetworkAddress("192.168.1.20")!
+
+    private final class States: Sendable {
+        private let values = Mutex<[PairingAnnouncer.State]>([])
+
+        func add(_ state: PairingAnnouncer.State) {
+            values.withLock { $0.append(state) }
+        }
+
+        var all: [PairingAnnouncer.State] {
+            values.withLock { $0 }
+        }
+    }
+
+    private final class Tries: Sendable {
+        private let values = Mutex<[FoundHaven]>([])
+
+        func add(_ haven: FoundHaven) {
+            values.withLock { $0.append(haven) }
+        }
+
+        var all: [FoundHaven] {
+            values.withLock { $0 }
+        }
+    }
+
+    private static let invitation = PairingInvitation(
+        haven: HavenInfo(id: UUID(), name: "Mac mini"),
+        key: NoisePrivateKey().publicKey,
+        addresses: [HavenAddress(kind: .homeNetwork, address: home)],
+        port: 5000,
+        code: Data(repeating: 7, count: 32).base64EncodedString()
+    )
+
+    // MARK: - The service of Haven
+
+    @Test func theServiceExistsOnlyWhileACodeWorks() {
+        let directory = MemoryDirectory()
+        let states = States()
+        let announcer = PairingAnnouncer(type: Self.type, directory: directory) { states.add($0) }
+
+        announcer.announce(port: 5000)
+        directory.settle()
+        let whileACodeWorks = directory.registered
+        announcer.announce(port: nil)
+        directory.settle()
+
+        #expect(whileACodeWorks.map(\.type) == [Self.type])
+        #expect(whileACodeWorks.map(\.port) == [5000])
+        #expect(directory.registered.isEmpty)
+        #expect(states.all == [.starting, .on, .off])
+        #expect(announcer.state == .off)
+    }
+
+    @Test func theSamePortKeepsItsServiceAndANewPortGetsANewOne() {
+        let directory = MemoryDirectory()
+        let announcer = PairingAnnouncer(type: Self.type, directory: directory) { _ in }
+
+        announcer.announce(port: 5000)
+        directory.settle()
+        let first = directory.registered
+        announcer.announce(port: 5000)
+        directory.settle()
+        let again = directory.registered
+        announcer.announce(port: 5001)
+        directory.settle()
+
+        #expect(again == first)
+        #expect(directory.registered.map(\.port) == [5001])
+        #expect(directory.registered.map(\.name) != first.map(\.name))
+    }
+
+    @Test func theServiceGoesAwayWithItsAnnouncer() {
+        let directory = MemoryDirectory()
+        var announcer: PairingAnnouncer? = PairingAnnouncer(type: Self.type, directory: directory) { _ in }
+        announcer?.announce(port: 5000)
+        directory.settle()
+
+        announcer = nil
+
+        #expect(directory.registered.isEmpty)
+    }
+
+    @Test func theAnnouncerTellsWhenMacOSRefusesTheLocalNetwork() {
+        let directory = MemoryDirectory()
+        directory.answerEachService(with: .notAllowed)
+        let announcer = PairingAnnouncer(type: Self.type, directory: directory) { _ in }
+
+        announcer.announce(port: 5000)
+        directory.settle()
+        let refused = announcer.state
+        directory.answerEachService(with: .registered)
+        announcer.tryAgain()
+        directory.settle()
+
+        #expect(refused == .notAllowed)
+        #expect(announcer.state == .on)
+        #expect(directory.registered.map(\.port) == [5000])
+    }
+
+    // The window of Haven tries again each few seconds while macOS refuses the service.
+    @Test func aNewTryAfterARefusalKeepsTheStateUntilMacOSAnswers() {
+        let directory = MemoryDirectory()
+        directory.answerEachService(with: .notAllowed)
+        let states = States()
+        let announcer = PairingAnnouncer(type: Self.type, directory: directory) { states.add($0) }
+        announcer.announce(port: 5000)
+        directory.settle()
+
+        announcer.tryAgain()
+        let duringTheTry = announcer.state
+        directory.settle()
+        announcer.tryAgain()
+        directory.settle()
+
+        #expect(duringTheTry == .notAllowed)
+        #expect(states.all == [.starting, .notAllowed])
+        #expect(announcer.state == .notAllowed)
+    }
+
+    @Test func aNewTryChangesNothingForAServiceThatWorks() {
+        let directory = MemoryDirectory()
+        let announcer = PairingAnnouncer(type: Self.type, directory: directory) { _ in }
+        announcer.announce(port: 5000)
+        directory.settle()
+        let first = directory.registered
+
+        announcer.tryAgain()
+        directory.settle()
+
+        #expect(directory.registered == first)
+        #expect(announcer.state == .on)
+    }
+
+    // macOS answers later. The code can stop before that answer.
+    @Test func anAnswerForAServiceThatIsGoneChangesNothing() {
+        let directory = MemoryDirectory()
+        directory.answerEachService(with: .notAllowed)
+        let announcer = PairingAnnouncer(type: Self.type, directory: directory) { _ in }
+
+        announcer.announce(port: 5000)
+        announcer.announce(port: nil)
+        directory.settle()
+
+        #expect(announcer.state == .off)
+    }
+
+    @Test func theNameOfTheServiceSaysNothingAboutTheMac() {
+        let first = PairingService.newName()
+        let second = PairingService.newName()
+
+        let onlyHexDigits = first.allSatisfy { $0.isHexDigit }
+
+        #expect(first != second)
+        #expect(first.count >= 12)
+        #expect(onlyHexDigits)
+        #expect(PairingService.type(for: .release) == "_haven-pair._tcp")
+        #expect(PairingService.type(for: .dev) == "_haven-pair-dev._tcp")
+    }
+
+    // MARK: - The search of Portal
+
+    private func search(in directory: MemoryDirectory, seconds: Double = 5, afterARefusal: Double = 0.1, pair: @escaping @Sendable (FoundHaven, String) throws -> PairingInvitation) -> CodePairingSearch {
+        CodePairingSearch(type: Self.type, directory: directory, searchTime: .seconds(seconds), timeAfterARefusal: .seconds(afterARefusal), pair: pair)
+    }
+
+    @Test func theSearchGivesTheInvitationOfTheHavenThatHasTheCode() throws {
+        let directory = MemoryDirectory(address: Self.home)
+        let announcer = PairingAnnouncer(type: Self.type, directory: directory) { _ in }
+        announcer.announce(port: 5000)
+        let tries = Tries()
+
+        let found = try search(in: directory) { haven, code in
+            tries.add(haven)
+            guard code == "482936" else {
+                throw CodePairingRouteError.notAccepted
+            }
+            return Self.invitation
+        }.invitation(code: "482936")
+
+        #expect(found == Self.invitation)
+        #expect(tries.all == [FoundHaven(address: Self.home, port: 5000)])
+        #expect(directory.runningSearches == 0)
+    }
+
+    @Test func theSearchTriesOnlyAPrivateAddress() {
+        let directory = MemoryDirectory()
+        let tries = Tries()
+        let search = search(in: directory, seconds: 0.4) { haven, _ in
+            tries.add(haven)
+            throw CodePairingRouteError.notReachable
+        }
+        let onTheInternet = FoundHaven(address: NetworkAddress("8.8.8.8")!, port: 5000)
+        let onThisMac = FoundHaven(address: NetworkAddress("127.0.0.1")!, port: 5000)
+        let atHome = FoundHaven(address: Self.home, port: 5000)
+
+        let shows = Task.detached {
+            while directory.runningSearches == 0 {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            for haven in [onTheInternet, onThisMac, atHome] {
+                directory.show(haven, type: Self.type)
+            }
+        }
+        #expect(throws: CodePairingSearchError.noHaven) {
+            _ = try search.invitation(code: "482936")
+        }
+        shows.cancel()
+
+        #expect(tries.all == [atHome])
+    }
+
+    @Test func aHavenIsTriedOneTime() {
+        let directory = MemoryDirectory()
+        let tries = Tries()
+        let search = search(in: directory, seconds: 0.4) { haven, _ in
+            tries.add(haven)
+            throw CodePairingRouteError.notReachable
+        }
+        let atHome = FoundHaven(address: Self.home, port: 5000)
+
+        let shows = Task.detached {
+            while directory.runningSearches == 0 {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            directory.show(atHome, type: Self.type)
+            directory.show(atHome, type: Self.type)
+        }
+        #expect(throws: CodePairingSearchError.noHaven) {
+            _ = try search.invitation(code: "482936")
+        }
+        shows.cancel()
+
+        #expect(tries.all == [atHome])
+    }
+
+    @Test func theSearchGoesOnAfterAHavenThatDoesNotHaveTheCode() throws {
+        let directory = MemoryDirectory()
+        let other = FoundHaven(address: NetworkAddress("192.168.1.30")!, port: 6000)
+        let real = FoundHaven(address: Self.home, port: 5000)
+        let search = search(in: directory, afterARefusal: 2) { haven, _ in
+            guard haven == real else {
+                throw CodePairingRouteError.notAccepted
+            }
+            return Self.invitation
+        }
+
+        let shows = Task.detached {
+            while directory.runningSearches == 0 {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            directory.show(other, type: Self.type)
+            directory.show(real, type: Self.type)
+        }
+        let found = try search.invitation(code: "482936")
+        shows.cancel()
+
+        #expect(found == Self.invitation)
+    }
+
+    @Test func aHavenThatRefusesTheCodeGivesAWrongCodeFast() {
+        let directory = MemoryDirectory(address: Self.home)
+        let announcer = PairingAnnouncer(type: Self.type, directory: directory) { _ in }
+        announcer.announce(port: 5000)
+        let clock = ContinuousClock()
+        let start = clock.now
+
+        #expect(throws: CodePairingSearchError.wrongCode) {
+            _ = try search(in: directory, seconds: 5, afterARefusal: 0.1) { _, _ in
+                throw CodePairingRouteError.notAccepted
+            }.invitation(code: "000000")
+        }
+
+        #expect(clock.now - start < .seconds(2))
+        #expect(directory.runningSearches == 0)
+    }
+
+    @Test func withNoHavenTheSearchEndsAfterItsTime() {
+        let directory = MemoryDirectory()
+        let clock = ContinuousClock()
+        let start = clock.now
+
+        #expect(throws: CodePairingSearchError.noHaven) {
+            _ = try search(in: directory, seconds: 0.3) { _, _ in Self.invitation }.invitation(code: "482936")
+        }
+
+        #expect(clock.now - start >= .seconds(0.3))
+        #expect(clock.now - start < .seconds(2))
+        #expect(directory.runningSearches == 0)
+    }
+
+    @Test func theSearchTellsWhenMacOSRefusesTheLocalNetwork() {
+        let directory = MemoryDirectory()
+        directory.startEachSearch(with: .notAllowed)
+        let clock = ContinuousClock()
+        let start = clock.now
+
+        #expect(throws: CodePairingSearchError.notAllowed) {
+            _ = try search(in: directory) { _, _ in Self.invitation }.invitation(code: "482936")
+        }
+
+        #expect(clock.now - start < .seconds(2))
+    }
+
+    // The real Bonjour of this Mac. It needs the local network permission of macOS for the
+    // program that runs the tests, so it runs only when a person asks for it.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAVEN_TEST_BONJOUR"] != nil, "Set HAVEN_TEST_BONJOUR to run the test with the real Bonjour."))
+    func aSearchFindsAServiceOfThisMacThroughBonjour() throws {
+        let directory = BonjourDirectory()
+        let answers = Mutex<[ServiceAnswer]>([])
+        let found = Mutex<[FoundHaven]>([])
+        let service = directory.register(type: Self.type, name: PairingService.newName(), port: 54321) { answer in
+            answers.withLock { $0.append(answer) }
+        }
+        defer { service.cancel() }
+        let search = directory.search(type: Self.type) { event in
+            if case .found(let haven) = event {
+                found.withLock { $0.append(haven) }
+            }
+        }
+        defer { search.cancel() }
+
+        let deadline = Date.now.addingTimeInterval(10)
+        while Date.now < deadline, !found.withLock({ $0.contains { $0.port == 54321 && $0.address.isPrivate } }) {
+            usleep(50_000)
+        }
+
+        #expect(answers.withLock { $0 } == [.registered])
+        #expect(found.withLock { $0.contains { $0.port == 54321 && $0.address.isPrivate } })
+    }
+}

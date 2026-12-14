@@ -141,6 +141,9 @@ final class LinkClient {
         var frames = NoiseFrameReader()
         // Nil until the first message of the device got an answer.
         var transport: NoiseTransport?
+        // The exchange of a Mac with the code of 6 numbers, while Haven waits for its second
+        // message. Such a connection never gets a transport: the Mac connects again after it.
+        var exchange: DeviceAccess.Exchange?
         // True after the first encrypted message of the device that opens. Somebody can send the
         // first message of the handshake of a device again. Only the message after it proves
         // that the other side has the key of the device.

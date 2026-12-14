@@ -616,11 +616,15 @@ public struct LinkPairing: Codable, Equatable, Sendable {
     public var request: Int
     public var invitation: PairingInvitation
     public var expiresAt: Date
+    // The code of 6 numbers that a Mac types in place of the QR code. It works as long as the
+    // QR code. Nil from a Haven of before this code.
+    public var macCode: String?
 
-    public init(request: Int, invitation: PairingInvitation, expiresAt: Date) {
+    public init(request: Int, invitation: PairingInvitation, expiresAt: Date, macCode: String? = nil) {
         self.request = request
         self.invitation = invitation
         self.expiresAt = expiresAt
+        self.macCode = macCode
     }
 }
 

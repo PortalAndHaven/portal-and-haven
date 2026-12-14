@@ -82,7 +82,8 @@ struct LinkFrameTests {
                 port: 42836,
                 code: Data(SecureLink.newCode()).base64EncodedString()
             ),
-            expiresAt: Date(timeIntervalSince1970: 1_800_000_300)
+            expiresAt: Date(timeIntervalSince1970: 1_800_000_300),
+            macCode: "048213"
         )),
         .pairingChanged(PairingChange(state: .waitsForDevice)),
         .pairingChanged(PairingChange(state: .waitsForConfirmation, deviceName: "iPhone", deviceKind: .iPhone)),
@@ -405,6 +406,21 @@ struct LinkFrameTests {
 
         #expect(frame.first == 158)
         #expect(json == "{\"request\":7,\"result\":\"no_account\"}")
+    }
+
+    @Test func aPairingAnswerOfBeforeTheCodeOfSixNumbersHasNoSuchCode() throws {
+        let invitation = PairingInvitation(haven: HavenInfo(id: UUID(), name: "MacBook"), key: NoisePrivateKey().publicKey, addresses: Self.addresses, port: 42836, code: Data(SecureLink.newCode()).base64EncodedString())
+        let withoutTheCode = LinkPairing(request: 19, invitation: invitation, expiresAt: Date(timeIntervalSince1970: 1_800_000_300))
+        var withTheCode = withoutTheCode
+        withTheCode.macCode = "048213"
+        var decoder = LinkDecoder()
+
+        let frame = LinkFrame.encode(.pairing(withoutTheCode))
+        decoder.append(frame)
+
+        #expect(!String(decoding: frame, as: UTF8.self).contains("macCode"))
+        #expect(String(decoding: LinkFrame.encode(.pairing(withTheCode)), as: UTF8.self).contains("\"macCode\":\"048213\""))
+        #expect(try decoder.next() == .pairing(withoutTheCode))
     }
 
     @Test func aHelloOfBeforeTheNotesSaysNothingAboutThem() throws {

@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import HavenClient
 import HavenCore
 import HavenLink
 import ServiceManagement
@@ -17,8 +18,12 @@ import ServiceManagement
 // --settings-tab <name>    opens the settings at the start, with the tab general, ai-tools,
 //                          devices or network.
 // --add-device             opens the window "Add a device" at the start.
-// --pairing-stage <name>   shows that window in one state without a pairing: starting, confirm,
-//                          done, stopped, wrong-codes or failed.
+// --pairing-stage <name>   shows that window in one state without a pairing: starting, code,
+//                          confirm, done, stopped, wrong-codes or failed. The state code has the
+//                          code of 6 numbers of the design and registers no Bonjour service.
+// --sample-local-network <name>
+//                          with --pairing-stage code: what macOS says about the Bonjour service,
+//                          on or not-allowed.
 // --pairing-link-file=<path>
 //                          writes the link of each QR code to a file. A test client reads it in
 //                          place of a camera.
@@ -182,6 +187,7 @@ enum DebugLaunch {
     static func showsAPairingStage(in model: HavenModel) -> Bool {
         let stage: PairingStage? = switch value(after: "--pairing-stage") {
         case "starting": .starting
+        case "code": .code(sampleCode)
         case "confirm": .confirm(name: "iPhone", kind: .iPhone, code: nil)
         case "done": .done(name: "iPhone", kind: .iPhone)
         case "stopped": .stopped
@@ -192,8 +198,26 @@ enum DebugLaunch {
         guard let stage else {
             return false
         }
-        model.show(stage)
+        model.show(stage, localNetwork: value(after: "--sample-local-network") == "not-allowed" ? .notAllowed : .on)
         return true
+    }
+
+    // The code of the design: "482 936", which changes in 4:38. The link has the form of a real
+    // one, so the QR code has the size of a real one.
+    private static var sampleCode: PairingCode {
+        var parts = URLComponents()
+        parts.scheme = HavenVariant.current.portalLinkScheme
+        parts.host = "pair"
+        parts.queryItems = [
+            URLQueryItem(name: "v", value: "1"),
+            URLQueryItem(name: "haven", value: "6F0B5A9E-3C1D-4E8B-9A2F-7D6C5B4A3E21"),
+            URLQueryItem(name: "name", value: "MacBook Pro"),
+            URLQueryItem(name: "key", value: "Qm9udGpvdXIgdGVzdCBrZXkgb2YgdGhpcnR5IHR3byBieXRlcw"),
+            URLQueryItem(name: "code", value: "c2FtcGxlIHBhaXJpbmcgY29kZSBvZiB0aGlydHkgdHdvIGJ5dGVz"),
+            URLQueryItem(name: "port", value: "52731"),
+            URLQueryItem(name: "home", value: "192.168.1.20"),
+        ]
+        return PairingCode(link: parts.url!, expiresAt: .now.addingTimeInterval(278), macCode: "482936", port: 52731)
     }
 
     // The value can follow as the next argument or after "=". A path must use "=". macOS takes

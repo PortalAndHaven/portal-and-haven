@@ -224,12 +224,55 @@ final class DeviceAccess {
             guard let current = pairing, current.accepts(now: now) else {
                 return nil
             }
-            guard var handshake = try? SecureLinkServer(opening: opening, kind: .pairing, key: key, code: current.code) else {
-                pairing?.countWrongTry()
-                return nil
+            if var handshake = try? SecureLinkServer(opening: opening, kind: .pairing, key: key, code: current.code) {
+                return admission(&handshake, isNew: true)
             }
-            return admission(&handshake, isNew: true)
+            // A Mac that passed the exchange with the code of 6 numbers has a code of its own.
+            if let exchanged = current.exchangedCode(now: now), var handshake = try? SecureLinkServer(opening: opening, kind: .pairing, key: key, code: exchanged) {
+                pairing?.useExchangedCode()
+                return admission(&handshake, isNew: true)
+            }
+            pairing?.countWrongTry()
+            return nil
         }
+    }
+
+    // MARK: - A Mac with the code of 6 numbers
+
+    // One exchange with a Mac, between its first and its second message.
+    struct Exchange {
+        fileprivate let server: CodePairingServer
+        // The code that showed at the start. A new code stops the exchange of the code before it.
+        fileprivate let pairing: [UInt8]
+
+        // The bytes for the socket after the first message of the Mac.
+        var offer: [UInt8] { server.offer }
+    }
+
+    // Reads the first message of a Mac that asks for the exchange, without its length. Nil means:
+    // close the connection without an answer. Haven answers only while a code works, and its
+    // answer has no name and no key of the Haven.
+    func startExchange(_ opening: [UInt8], now: ContinuousClock.Instant) -> Exchange? {
+        guard key != nil, let current = pairing, current.acceptsAnExchange(now: now), let server = try? CodePairingServer(opening: opening, code: current.macCode) else {
+            return nil
+        }
+        return Exchange(server: server, pairing: current.code)
+    }
+
+    // Reads the second message of that Mac, without its length. Nil means: close the connection
+    // without an answer. A Mac without the code is one wrong try. With the code, the Mac gets
+    // what a QR code gives an iPhone, and a pairing code for its next connection.
+    func finishExchange(_ exchange: Exchange, answer: [UInt8], haven: HavenInfo, now: ContinuousClock.Instant) -> [UInt8]? {
+        guard let key, let port, !addresses.isEmpty, let current = pairing, current.code == exchange.pairing, current.acceptsAnExchange(now: now) else {
+            return nil
+        }
+        let contact = HavenContact(haven: haven, key: key.publicKey, addresses: addresses, port: port)
+        guard let result = try? exchange.server.result(answer: answer, contact: contact) else {
+            pairing?.countWrongTry()
+            return nil
+        }
+        pairing?.exchangePassed(giving: result.pairingCode, now: now)
+        return result.bytes
     }
 
     private func admission(_ handshake: inout SecureLinkServer, isNew: Bool) -> Admission? {
@@ -248,6 +291,11 @@ final class DeviceAccess {
 
     func acceptsNewDevice(now: ContinuousClock.Instant) -> Bool {
         pairing?.accepts(now: now) ?? false
+    }
+
+    // The code of 6 numbers that shows next to the QR code. Nil when no code shows.
+    var macCode: String? {
+        pairing?.macCode
     }
 
     // Makes a new code. The code before it stops.

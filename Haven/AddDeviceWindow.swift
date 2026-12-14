@@ -1,14 +1,12 @@
 import AppKit
+import HavenClient
 import HavenCore
 import HavenLink
 import SwiftUI
 
-// The window "Add a device". It shows a QR code that a new device scans. Then the user confirms
-// the device here. A pairing is only possible at the Mac with Haven. So this window is the only
-// place that starts one.
-//
-// The approved design also has a code of 6 numbers for Portal on a different Mac. That part comes
-// with the phase that builds Portal for a different Mac.
+// The window "Add a device". It shows a QR code that an iPhone or an iPad scans, and a code of 6
+// numbers that Portal on a different Mac takes. Then the user confirms the device here. A pairing
+// is only possible at the Mac with Haven. So this window is the only place that starts one.
 struct AddDeviceWindow: View {
     static let id = "add-device"
 
@@ -39,6 +37,21 @@ struct AddDeviceWindow: View {
         }
         .onDisappear {
             model.cancelPairing()
+        }
+        // The user can allow the local network in System Settings and come back.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.tryTheLocalNetworkAgain()
+        }
+        // The question of macOS can still be on the screen when macOS refuses the service. The
+        // app gets no news when the user answers it.
+        .task(id: model.localNetwork) {
+            while model.localNetwork == .notAllowed || model.localNetwork == .failed {
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled else {
+                    return
+                }
+                model.tryTheLocalNetworkAgain()
+            }
         }
     }
 
@@ -157,28 +170,48 @@ struct AddDeviceWindow: View {
     }
 }
 
-// The steps for the user and the QR code. Without a code yet, the place of the QR code is empty.
+// The steps for the user, the QR code and the code of 6 numbers for a Mac. Without a code yet, the
+// place of the QR code is empty.
 private struct CodeStage: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(HavenModel.self) private var model
     let code: PairingCode?
 
-    private static let steps = [
+    private static let stepsForAnyDevice = [
         "Open Portal on the device you want to add.",
         "In Portal, choose Add a Haven.",
-        "Scan this QR code with your iPhone or iPad.",
     ]
+
+    // A background program of before the code of 6 numbers gives none. Without the local
+    // network, a Mac cannot find this Haven. In both cases the window shows only the QR code.
+    private var macCanPair: Bool {
+        guard model.localNetwork != .notAllowed else {
+            return false
+        }
+        guard let code else {
+            return true
+        }
+        return code.macCodeParts != nil
+    }
+
+    private var steps: [String] {
+        Self.stepsForAnyDevice + [
+            macCanPair
+                ? "Scan this QR code with your iPhone or iPad. On a Mac, type the 6-digit code."
+                : "Scan this QR code with your iPhone or iPad.",
+        ]
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(Self.steps.indices, id: \.self) { index in
+            ForEach(steps.indices, id: \.self) { index in
                 HStack(spacing: 10) {
                     Text("\(index + 1)")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(Palette.accent)
                         .frame(width: 22, height: 22)
                         .background(Palette.selectedRow, in: .circle)
-                    Text(Self.steps[index])
+                    Text(steps[index])
                         .font(.system(size: 13))
                         .designLineHeight()
                         .fixedSize(horizontal: false, vertical: true)
@@ -189,7 +222,18 @@ private struct CodeStage: View {
 
         VStack(spacing: 14) {
             qrCode
-            timerLine
+            if macCanPair, let parts = code?.macCodeParts {
+                macCode(parts)
+            }
+            if model.localNetwork == .notAllowed, code != nil {
+                VStack(spacing: 12) {
+                    timerLine
+                    localNetworkWarning
+                }
+                .padding(.horizontal, 20)
+            } else {
+                timerLine
+            }
         }
         .padding(.top, 20)
         .padding(.bottom, 16)
@@ -233,6 +277,43 @@ private struct CodeStage: View {
         .background(.white, in: .rect(cornerRadius: 14))
         .overlay {
             RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.boxBorder)
+        }
+    }
+
+    // "482 936". VoiceOver reads each digit, as the user types them. Two groups of three would
+    // be read as two numbers.
+    private func macCode(_ parts: (String, String)) -> some View {
+        HStack(spacing: 10) {
+            Text(parts.0)
+            RoundedRectangle(cornerRadius: 1)
+                .fill(Palette.tertiaryLabel)
+                .frame(width: 10, height: 2)
+            Text(parts.1)
+        }
+        .font(.system(size: 26, weight: .semibold, design: .monospaced))
+        .tracking(3)
+        // The line of the mono font of the design is 34 points high, the system font has less.
+        .frame(height: 34)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isStaticText)
+        .accessibilityLabel((parts.0 + parts.1).map(String.init).joined(separator: " "))
+    }
+
+    private var localNetworkWarning: some View {
+        VStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 6) {
+                Icon(.triangleAlert, size: 13)
+                Text("A Mac can't find this Haven, because Local Network access is off for Haven. To pair a Mac, turn on Haven in System Settings > Privacy & Security > Local Network.")
+                    .font(.system(size: 12))
+                    .designLineHeight()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .foregroundStyle(Palette.warningText)
+            Button("Open Local Network Settings") {
+                model.openLocalNetworkSettings()
+            }
+            .buttonStyle(.havenSmall)
         }
     }
 

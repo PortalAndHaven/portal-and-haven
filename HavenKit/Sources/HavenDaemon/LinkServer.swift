@@ -358,13 +358,32 @@ final class LinkServer {
         var content: [UInt8] = []
         while true {
             guard client.network?.transport != nil else {
-                // The first message of a device has one fixed length.
-                if let length = client.network?.frames.nextLength, length != SecureLink.openingLength {
+                if let exchange = client.network?.exchange {
+                    // The second message of a Mac with the code has one fixed length.
+                    if let length = client.network?.frames.nextLength, length != CodePairing.answerLength {
+                        client.endpoint.close()
+                        return nil
+                    }
+                    guard let answer = client.network?.frames.next() else {
+                        return content
+                    }
+                    finish(exchange, of: client, answer: answer, now: now)
+                    return nil
+                }
+                // The first message of a device has one of two fixed lengths.
+                if let length = client.network?.frames.nextLength, length != SecureLink.openingLength, length != CodePairing.openingLength {
                     client.endpoint.close()
                     return nil
                 }
                 guard let opening = client.network?.frames.next() else {
                     return content
+                }
+                if CodePairingServer.isAskedFor(by: opening) {
+                    guard startExchange(with: client, opening: opening, now: now) else {
+                        client.endpoint.close()
+                        return nil
+                    }
+                    continue
                 }
                 guard admit(client, opening: opening, now: now) else {
                     client.endpoint.close()
@@ -386,15 +405,48 @@ final class LinkServer {
         }
     }
 
+    // A Mac that has the code of 6 numbers of "Add a device" asks for the exchange. Haven does one
+    // exchange at a time. So a program on the network cannot run many guesses at the same time.
+    private func startExchange(with client: LinkClient, opening: [UInt8], now: ContinuousClock.Instant) -> Bool {
+        guard !clients.contains(where: { $0.network?.exchange != nil }), let exchange = access.startExchange(opening, now: now) else {
+            return false
+        }
+        client.network?.exchange = exchange
+        client.endpoint.send(exchange.offer)
+        return true
+    }
+
+    // The connection of an exchange ends here. With the code, the Mac gets the data of the Haven
+    // and connects again as a new device.
+    private func finish(_ exchange: DeviceAccess.Exchange, of client: LinkClient, answer: [UInt8], now: ContinuousClock.Instant) {
+        client.network?.exchange = nil
+        let result = access.finishExchange(exchange, answer: answer, haven: engine.state.haven, now: now)
+        stopTheCodeAfterTooManyWrongTries(now: now)
+        guard let result else {
+            client.endpoint.close()
+            return
+        }
+        // The Mac proved that it has the code. So the end of this connection is no failed try.
+        client.network?.hasProvedItsKey = true
+        client.name = "a Mac with the code of \"Add a device\""
+        client.endpoint.send(result)
+        client.endpoint.finish(now: now)
+    }
+
+    private func stopTheCodeAfterTooManyWrongTries(now: ContinuousClock.Instant) {
+        guard access.pairingHasTooManyWrongTries else {
+            return
+        }
+        log("The code of \"Add a device\" got too many wrong tries. It stops.")
+        let owner = pairingOwner
+        endPairing(refusing: "This code no longer works.", now: now)
+        owner?.send(.pairingChanged(PairingChange(state: .stopped)))
+    }
+
     private func admit(_ client: LinkClient, opening: [UInt8], now: ContinuousClock.Instant) -> Bool {
         let devices = engine.state.devices
         let admission = access.admit(opening, isPaired: { key in devices.contains { $0.publicKey == key } }, now: now)
-        if access.pairingHasTooManyWrongTries {
-            log("The code of \"Add a device\" got too many wrong tries. It stops.")
-            let owner = pairingOwner
-            endPairing(refusing: "This code no longer works.", now: now)
-            owner?.send(.pairingChanged(PairingChange(state: .stopped)))
-        }
+        stopTheCodeAfterTooManyWrongTries(now: now)
         guard let admission else {
             return false
         }
@@ -841,7 +893,12 @@ final class LinkServer {
 
         let invitation = try access.startPairing(haven: engine.state.haven, now: now)
         pairingOwner = client
-        return LinkPairing(request: request.request, invitation: invitation, expiresAt: Date.now.addingTimeInterval(Double(Pairing.lifetime.components.seconds)))
+        return LinkPairing(
+            request: request.request,
+            invitation: invitation,
+            expiresAt: Date.now.addingTimeInterval(Double(Pairing.lifetime.components.seconds)),
+            macCode: access.macCode
+        )
     }
 
     private func confirmPairing(_ request: ConfirmPairing, for client: LinkClient, now: ContinuousClock.Instant) throws -> LinkDone {

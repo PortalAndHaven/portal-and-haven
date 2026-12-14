@@ -4,16 +4,27 @@ import HavenWire
 // One code of "Add a device". The user starts it at the Mac. The code works for 5 minutes. A new
 // device must know it to connect. The code stops after five wrong tries. So nobody can try each
 // code.
+//
+// The code has two forms. The QR code holds 32 random bytes for an iPhone. A Mac has no camera
+// for it, so the user types a code of 6 numbers there. The two forms share the wrong tries.
 struct Pairing {
     static let lifetime = Duration.seconds(5 * 60)
     static let mostWrongTries = 5
+    // A Mac with the code of 6 numbers gets a pairing code of 32 bytes from its exchange. It
+    // connects with that code directly after the exchange. So that code has a short life.
+    static let exchangedCodeLifetime = Duration.seconds(60)
 
     let code: [UInt8]
+    let macCode: String
     let expiresAt: ContinuousClock.Instant
     private(set) var wrongTries = 0
+    // True after one exchange that passed. One code is for one Mac.
+    private(set) var macCodeIsUsed = false
+    private var exchangedCode: (bytes: [UInt8], expiresAt: ContinuousClock.Instant)?
 
-    init(code: [UInt8] = SecureLink.newCode(), now: ContinuousClock.Instant) {
+    init(code: [UInt8] = SecureLink.newCode(), macCode: String = CodePairing.newCode(), now: ContinuousClock.Instant) {
         self.code = code
+        self.macCode = macCode
         expiresAt = now + Self.lifetime
     }
 
@@ -25,8 +36,29 @@ struct Pairing {
         now < expiresAt && !hasTooManyWrongTries
     }
 
+    func acceptsAnExchange(now: ContinuousClock.Instant) -> Bool {
+        accepts(now: now) && !macCodeIsUsed
+    }
+
     mutating func countWrongTry() {
         wrongTries += 1
+    }
+
+    mutating func exchangePassed(giving code: [UInt8], now: ContinuousClock.Instant) {
+        macCodeIsUsed = true
+        exchangedCode = (code, now + Self.exchangedCodeLifetime)
+    }
+
+    func exchangedCode(now: ContinuousClock.Instant) -> [UInt8]? {
+        guard let exchangedCode, now < exchangedCode.expiresAt else {
+            return nil
+        }
+        return exchangedCode.bytes
+    }
+
+    // The code from an exchange works for one connection.
+    mutating func useExchangedCode() {
+        exchangedCode = nil
     }
 }
 

@@ -133,6 +133,26 @@ struct DeviceAccessTests {
         func code(of invitation: PairingInvitation) throws -> [UInt8] {
             Array(try #require(Data(base64Encoded: invitation.code)))
         }
+
+        // The exchange of a Mac that typed this code. Nil when Haven gave no answer to the first
+        // or to the second message of the Mac.
+        func exchange(code: String, haven: HavenInfo, now: ContinuousClock.Instant) throws -> PairingInvitation? {
+            var mac = CodePairingClient(code: code)
+            let opening = Array(try mac.opening().dropFirst(NoiseFrame.lengthBytes))
+            guard let exchange = access.startExchange(opening, now: now) else {
+                return nil
+            }
+            let answer = Array(try mac.answer(offer: Array(exchange.offer.dropFirst(NoiseFrame.lengthBytes))).dropFirst(NoiseFrame.lengthBytes))
+            guard let result = access.finishExchange(exchange, answer: answer, haven: haven, now: now) else {
+                return nil
+            }
+            return try mac.invitation(result: Array(result.dropFirst(NoiseFrame.lengthBytes)))
+        }
+
+        func wrongCode() throws -> String {
+            let code = try #require(access.macCode)
+            return code == "000000" ? "000001" : "000000"
+        }
     }
 
     private var haven: HavenInfo { HavenInfo(id: UUID(), name: "Test Mac") }
@@ -317,6 +337,164 @@ struct DeviceAccessTests {
         fixture.access.endPairing()
 
         #expect(fixture.access.admit(try fixture.opening(of: NoisePrivateKey(), code: code), isPaired: { _ in false }, now: start) == nil)
+    }
+
+    // MARK: - A Mac with the code of 6 numbers
+
+    @Test func aMacWithTheCodeOfSixNumbersGetsWhatTheQRCodeHolds() throws {
+        let fixture = try Fixture()
+        let start = clock.now
+        let haven = haven
+        let withoutACode = fixture.access.macCode
+        let invitation = try fixture.access.startPairing(haven: haven, now: start)
+        let code = try #require(fixture.access.macCode)
+
+        let ofTheMac = try #require(try fixture.exchange(code: code, haven: haven, now: start))
+
+        #expect(withoutACode == nil)
+        #expect(CodePairing.isCode(code))
+        #expect(ofTheMac.haven == haven)
+        #expect(ofTheMac.key == fixture.key.publicKey)
+        #expect(ofTheMac.addresses == invitation.addresses)
+        #expect(ofTheMac.port == invitation.port)
+        #expect(ofTheMac.code != invitation.code)
+        #expect(!fixture.access.pairingHasTooManyWrongTries)
+    }
+
+    @Test func thePairingCodeOfAnExchangeWorksForOneConnection() throws {
+        let fixture = try Fixture()
+        let start = clock.now
+        _ = try fixture.access.startPairing(haven: haven, now: start)
+        let macCode = try #require(fixture.access.macCode)
+        let ofTheMac = try #require(try fixture.exchange(code: macCode, haven: haven, now: start))
+        let code = try fixture.code(of: ofTheMac)
+        let mac = NoisePrivateKey()
+
+        let first = fixture.access.admit(try fixture.opening(of: mac, code: code), isPaired: { _ in false }, now: start + .seconds(1))
+        let second = fixture.access.admit(try fixture.opening(of: NoisePrivateKey(), code: code), isPaired: { _ in false }, now: start + .seconds(2))
+
+        #expect(first?.isNew == true)
+        #expect(first?.device == mac.publicKey)
+        #expect(second == nil)
+    }
+
+    @Test func thePairingCodeOfAnExchangeStopsAfterOneMinute() throws {
+        let fixture = try Fixture()
+        let start = clock.now
+        _ = try fixture.access.startPairing(haven: haven, now: start)
+        let macCode = try #require(fixture.access.macCode)
+        let ofTheMac = try #require(try fixture.exchange(code: macCode, haven: haven, now: start))
+        let code = try fixture.code(of: ofTheMac)
+
+        let tooLate = fixture.access.admit(try fixture.opening(of: NoisePrivateKey(), code: code), isPaired: { _ in false }, now: start + Pairing.exchangedCodeLifetime)
+        let inTime = fixture.access.admit(try fixture.opening(of: NoisePrivateKey(), code: code), isPaired: { _ in false }, now: start + Pairing.exchangedCodeLifetime - .seconds(1))
+
+        #expect(tooLate == nil)
+        #expect(inTime?.isNew == true)
+    }
+
+    @Test func theQRCodeStillWorksNextToTheCodeOfSixNumbers() throws {
+        let fixture = try Fixture()
+        let start = clock.now
+        let invitation = try fixture.access.startPairing(haven: haven, now: start)
+        let macCode = try #require(fixture.access.macCode)
+        _ = try #require(try fixture.exchange(code: macCode, haven: haven, now: start))
+
+        let iPhone = fixture.access.admit(try fixture.opening(of: NoisePrivateKey(), code: try fixture.code(of: invitation)), isPaired: { _ in false }, now: start)
+
+        #expect(iPhone?.isNew == true)
+    }
+
+    @Test func aCodeOfSixNumbersIsForOneMac() throws {
+        let fixture = try Fixture()
+        let start = clock.now
+        _ = try fixture.access.startPairing(haven: haven, now: start)
+        let code = try #require(fixture.access.macCode)
+
+        let first = try fixture.exchange(code: code, haven: haven, now: start)
+        let second = try fixture.exchange(code: code, haven: haven, now: start)
+
+        #expect(first != nil)
+        #expect(second == nil)
+    }
+
+    @Test func aMacWithAWrongCodeGetsNoAnswerAndIsOneWrongTry() throws {
+        let fixture = try Fixture()
+        let start = clock.now
+        _ = try fixture.access.startPairing(haven: haven, now: start)
+        let code = try #require(fixture.access.macCode)
+
+        for _ in 0..<Pairing.mostWrongTries - 1 {
+            #expect(try fixture.exchange(code: try fixture.wrongCode(), haven: haven, now: start) == nil)
+        }
+        let beforeTheLastTry = fixture.access.pairingHasTooManyWrongTries
+        #expect(try fixture.exchange(code: try fixture.wrongCode(), haven: haven, now: start) == nil)
+
+        #expect(!beforeTheLastTry)
+        #expect(fixture.access.pairingHasTooManyWrongTries)
+        #expect(try fixture.exchange(code: code, haven: haven, now: start) == nil)
+    }
+
+    @Test func theCodeOfSixNumbersAndTheQRCodeShareTheWrongTries() throws {
+        let fixture = try Fixture()
+        let start = clock.now
+        let invitation = try fixture.access.startPairing(haven: haven, now: start)
+        let code = try #require(fixture.access.macCode)
+
+        for _ in 0..<3 {
+            _ = try fixture.exchange(code: try fixture.wrongCode(), haven: haven, now: start)
+        }
+        for _ in 0..<2 {
+            _ = fixture.access.admit(try fixture.opening(of: NoisePrivateKey(), code: SecureLink.newCode()), isPaired: { _ in false }, now: start)
+        }
+
+        #expect(fixture.access.pairingHasTooManyWrongTries)
+        #expect(try fixture.exchange(code: code, haven: haven, now: start) == nil)
+        #expect(fixture.access.admit(try fixture.opening(of: NoisePrivateKey(), code: try fixture.code(of: invitation)), isPaired: { _ in false }, now: start) == nil)
+    }
+
+    @Test func withoutACodeThatWorksAMacGetsNoAnswer() throws {
+        let fixture = try Fixture()
+        let start = clock.now
+        let withoutAPairing = try fixture.exchange(code: "123456", haven: haven, now: start)
+        _ = try fixture.access.startPairing(haven: haven, now: start)
+        let code = try #require(fixture.access.macCode)
+
+        let withAnOldCode = try fixture.exchange(code: code, haven: haven, now: start + Pairing.lifetime)
+        fixture.access.endPairing()
+        let afterTheEnd = try fixture.exchange(code: code, haven: haven, now: start)
+
+        #expect(withoutAPairing == nil)
+        #expect(withAnOldCode == nil)
+        #expect(afterTheEnd == nil)
+    }
+
+    @Test func aNewCodeStopsTheExchangeOfTheCodeBeforeIt() throws {
+        let fixture = try Fixture()
+        let start = clock.now
+        _ = try fixture.access.startPairing(haven: haven, now: start)
+        var mac = CodePairingClient(code: try #require(fixture.access.macCode))
+        let exchange = try #require(fixture.access.startExchange(Array(try mac.opening().dropFirst(NoiseFrame.lengthBytes)), now: start))
+        let answer = Array(try mac.answer(offer: Array(exchange.offer.dropFirst(NoiseFrame.lengthBytes))).dropFirst(NoiseFrame.lengthBytes))
+
+        _ = try fixture.access.startPairing(haven: haven, now: start)
+        let result = fixture.access.finishExchange(exchange, answer: answer, haven: haven, now: start)
+
+        #expect(result == nil)
+        // The Mac had the code that showed at its start. So this is no wrong try of the new code.
+        #expect(try fixture.exchange(code: try #require(fixture.access.macCode), haven: haven, now: start) != nil)
+    }
+
+    @Test func eachPairingHasANewCodeOfSixNumbers() throws {
+        let fixture = try Fixture()
+        var codes: Set<String> = []
+
+        for _ in 0..<20 {
+            _ = try fixture.access.startPairing(haven: haven, now: clock.now)
+            codes.insert(try #require(fixture.access.macCode))
+        }
+
+        #expect(codes.count > 15)
     }
 }
 

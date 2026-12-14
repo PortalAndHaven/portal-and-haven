@@ -55,8 +55,15 @@ final class HavenModel {
             if oldValue?.waitsForTheUser == true, pairing?.waitsForTheUser != true {
                 notifications.takeBackThePairingNotice()
             }
+            announceTheCodeForAMac()
         }
     }
+    // What macOS says about the Bonjour service of "Add a device". A Mac on the same network
+    // finds this Haven through that service.
+    private(set) var localNetwork = PairingAnnouncer.State.off
+    // Made at the first code for a Mac. So an app that never shows such a code never asks macOS
+    // for the local network.
+    @ObservationIgnored private var pairingAnnouncer: PairingAnnouncer?
     // True between a click on "Confirm" and the answer of the daemon.
     private(set) var isConfirmingPairing = false
     var problem: String?
@@ -565,6 +572,11 @@ final class HavenModel {
     }
 
     func timeIsOver(for code: PairingCode) {
+        #if DEBUG
+        guard !showsASample else {
+            return
+        }
+        #endif
         if pairing == .code(code) {
             showNextCode()
         }
@@ -625,7 +637,7 @@ final class HavenModel {
                     try? Data(link.absoluteString.utf8).write(to: file, options: .atomic)
                 }
                 #endif
-                pairing = .code(PairingCode(link: link, expiresAt: answer.expiresAt))
+                pairing = .code(PairingCode(link: link, expiresAt: answer.expiresAt, macCode: answer.macCode, port: answer.invitation.port))
             } catch {
                 if round == pairingRound {
                     pairing = .failed(Self.text(of: error))
@@ -635,12 +647,64 @@ final class HavenModel {
     }
 
     #if DEBUG
-    // One state of the window for a check of the look. The daemon has no pairing then.
-    func show(_ stage: PairingStage) {
+    // One state of the window for a check of the look. The daemon has no pairing then, and the
+    // app registers no Bonjour service.
+    private var showsASample = false
+
+    func show(_ stage: PairingStage, localNetwork sample: PairingAnnouncer.State = .on) {
+        showsASample = true
         pairingRound += 1
         pairing = stage
+        localNetwork = sample
     }
     #endif
+
+    // The Bonjour service exists while the window shows a code that a Mac can type.
+    private func announceTheCodeForAMac() {
+        #if DEBUG
+        guard !showsASample else {
+            return
+        }
+        #endif
+        let code = pairing?.code
+        let port = code?.macCode == nil ? nil : code?.port
+        guard port != nil || pairingAnnouncer != nil else {
+            return
+        }
+        announcer().announce(port: port)
+    }
+
+    // macOS tells nothing when the user allows the local network later. So the window asks for a
+    // new try when it comes to the front, and each few seconds while macOS refuses.
+    func tryTheLocalNetworkAgain() {
+        pairingAnnouncer?.tryAgain()
+    }
+
+    func openLocalNetworkSettings() {
+        guard let link = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork") else {
+            return
+        }
+        NSWorkspace.shared.open(link)
+    }
+
+    private func announcer() -> PairingAnnouncer {
+        if let pairingAnnouncer {
+            return pairingAnnouncer
+        }
+        // The answer of macOS comes on a queue of Bonjour. The state of the announcer is read on
+        // the main thread, so a late hop gives the newest state and never an old one.
+        let made = PairingAnnouncer { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.readTheLocalNetwork()
+            }
+        }
+        pairingAnnouncer = made
+        return made
+    }
+
+    private func readTheLocalNetwork() {
+        localNetwork = pairingAnnouncer?.state ?? .off
+    }
 
     private func stopPairing(showing stage: PairingStage?) {
         let wasActive = pairing?.isActive ?? false

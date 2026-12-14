@@ -3,6 +3,8 @@
 Status: base for phase 2 since 7 December 2026. Tim chose Noise and told the work to continue. The other proposals of the section "Decisions for Tim" stand until he says something different.
 Scope: phase 2. Portal on an iPhone reaches Haven on the Mac over a private network. Portal on the
 same Mac keeps the local socket of phase 1.
+The last section is of phase 4: a Mac that pairs with a code of 6 numbers. It is a proposal of
+2026-12-14.
 
 ## The job
 
@@ -131,8 +133,9 @@ Haven all the time.
 - A device that Haven does not accept waits 30 seconds before its next try. So it does not reach
   the limit of failed tries of Haven.
 - An address can change, for example after a restart of the router. Portal then cannot find Haven
-  with the old address. On the home network Portal finds Haven again through Bonjour. Printers use
-  the same way. With a VPN the address normally stays the same.
+  with the old address. The plan was that Portal finds Haven again through Bonjour on the home
+  network, as for a printer. This is not built: no code uses Bonjour (checked on 2026-12-14).
+  With a VPN the address normally stays the same.
 
 iOS asks the user one time if Portal can find devices on the local network. Portal needs a yes to
 reach Haven on the home Wi-Fi. The text of that question is part of the design of step 5.
@@ -184,7 +187,8 @@ reach Haven on the home Wi-Fi. The text of that question is part of the design o
 - The menu bar panel lists the devices. It shows "The VPN on this Mac is off" when the user chose
   a VPN app and the Mac has no VPN connection.
 - Two parts of the approved designs come later: the code of 6 numbers for Portal on a different
-  Mac, and the row "Portal on this Mac" in the lists of devices.
+  Mac, and the row "Portal on this Mac" in the lists of devices. The code of 6 numbers has its
+  design in the last section.
 
 ## Portal for the iPhone
 
@@ -308,7 +312,8 @@ to click "Allow". This was found with Haven Dev on 2026-12-08.
 ## Not in this design
 
 - The lock of Portal for the Mac: the plan proposes phase 5.
-- Portal on a different Mac with the code of 6 numbers: the plan proposes phase 5.
+- Portal on a different Mac with the code of 6 numbers: phase 4 since 2026-12-14. See the last
+  section.
 - A key of the iPhone in the Secure Enclave: a later improvement, after the review of phase 6.
 - Notifications: phase 3.
 
@@ -319,4 +324,225 @@ to click "Allow". This was found with Haven Dev on 2026-12-08.
 3. **The Apple account for Portal on the iPhone.** Xcode has the personal account of Tim. An app from it works for 7 days. Proposal: Tim adds the account of Rood Fruit B.V. to Xcode before step 5. An app then works for one year. TestFlight is then possible too.
 4. **The VPN for the test away from home.** Proposal: the WireGuard connection "VPN thuis" of this Mac. The iPhone needs it too.
 5. **The font on the iPhone.** The test app had the font Inconsolata inside. It worked. Inconsolata has a free license. Proposal: Portal for iPhone has Inconsolata inside. Other fonts come in phase 4.
-6. **Portal on a different Mac.** Proposal: phase 5, when the MacBook becomes only a Portal.
+6. **Portal on a different Mac.** Decided on 2026-12-14: phase 4, with the code of 6 numbers of the drawing "Pair · Mac · Code". The design is the section below.
+
+## A Mac that pairs with a code of 6 numbers
+
+Status: proposal of 2026-12-14 for step 5 of the plan of phase 4. Tim did not approve it yet. The two parts with no screen are built on 2026-12-14 and not committed: the map with the exchange, and the exchange on the network with its limits in the background program. The section "What the build showed" has the facts of that build. Bonjour and the code of 6 numbers in the window "Add a device" of Haven are built on 2026-12-14 too and not committed. The screens of Portal and the keys on the Mac are not built.
+
+Scope: Portal on one Mac pairs with a Haven on a different Mac. The user types a code of 6 numbers that Haven shows. After the pairing, the Mac is a device as an iPhone is: the sections "A connection after the pairing", "The addresses" and "A device that the user removes" apply with no change.
+
+### What the drawings show
+
+- The drawing "Add a device · Code" of Haven: the QR code and the code of 6 numbers show together. The code has two groups of three numbers. One line says when the code changes. The text is "Scan this QR code with your iPhone or iPad. On a Mac, type the 6-digit code."
+- The drawing "Pair · Mac · Code" of Portal: the sheet "Add a Haven" has six boxes for the code and the buttons "Cancel" and "Pair". Its text starts with "This Mac must be on the same network as the other Mac." No drawing asks for an address.
+- The drawing "Pair · Mac · Wrong code" of Portal: "That code isn't correct. Check the code in Haven and type it again."
+- The drawing "Pair · Mac · Confirm" of Portal and the drawing "Add a device · Confirm" of Haven: the user confirms the Mac in Haven, as for an iPhone. Then "Pair · Mac · Done" shows.
+
+So Haven shows the code before a Mac connects, and Portal must find the Haven by itself.
+
+### What the code of phase 2 has and what is missing
+
+Checked in the code of commit 906dae4.
+
+- An iPhone gets five things from the QR code: the id and the name of the Haven, its public key, its addresses with the port and a pairing code of 32 random bytes. The handshake of a new device needs the public key and the pairing code (`SecureLink`, the pattern IKpsk1).
+- A Mac that only has 6 numbers has none of these five things.
+- No code looks for a Haven on the network. No code of Portal or Haven uses Bonjour.
+- Haven knows the kind "mac" of a device. The list of devices needs no change.
+- `NoisePrivateKey.sharedSecret(with:)` gives the X25519 result for each 32 bytes as the other key. It refuses a result of only zeros.
+
+### How Portal finds the Haven
+
+Bonjour, on the home network only.
+
+- While "Add a device" has a code that works, the Haven app registers one Bonjour service: `_haven-pair._tcp` on the port of the listener of the background program. (Changed in the build: the note said the background program. See "What the build showed".) Haven Dev uses `_haven-pair-dev._tcp`. So Portal Dev finds only Haven Dev.
+- The name of the service is a random text. It has no name of the Mac or of the Haven and no other data. The service goes away when the code stops.
+- Portal looks for that service after the user clicks "Pair". It tries each Haven that it finds, one after the other. It takes only a private IPv4 address, as each other connection does.
+- Portal looks for a maximum of 10 seconds.
+
+The reasons:
+
+- The drawing gives the user no field for an address, and it says that the two Macs must be on the same network.
+- Bonjour is the way of macOS for this. The first design of this document named it already.
+- Bonjour does not work through a VPN. Bonjour sends its questions to each device of a network at one time. A VPN is a connection from one point to one other point and carries no such message. Tailscale says the same for its network (issue 11134 of the Tailscale project).
+
+So a Mac cannot pair through a VPN. After the pairing Haven sends its addresses in `welcome`. The VPN address is one of them. Portal then reaches the Haven through the VPN as an iPhone does.
+
+A scan of each address of the home network was the other way. It loses: it works only on a small network, and a network tool can read it as an attack.
+
+What macOS asks the user, from the technote TN3179 of Apple:
+
+| Side | What needs the permission "Local Network" | What the user sees |
+| --- | --- | --- |
+| Portal on the Mac | Each connection to an address of the local network, and each Bonjour search. This also holds with no Bonjour. | macOS asks one time for Portal. Portal needs the keys `NSLocalNetworkUsageDescription` and `NSBonjourServices` in its Info.plist. |
+| Haven | The Bonjour service. A connection that comes in needs no permission, so Haven has no such question today. | macOS asks one time, at the first "Add a device" with a code for a Mac. The Haven app registers the service, so the question names Haven. Haven needs the same two keys. |
+
+A user who answers "Don't Allow" on the Haven side can still pair an iPhone with the QR code. A Mac then cannot find that Haven. The firewall of macOS does what the section "The firewall of macOS" says.
+
+### How a code of 6 numbers stays safe
+
+A code of 6 numbers has one million values. A program tries one million values in a few seconds. So the code must never go over the network in a form that a program can check by itself.
+
+The attackers:
+
+| Attacker | What they can do | What must hold |
+| --- | --- | --- |
+| A person on the same network who only listens | Record each byte of the pairing | The record gives no way to check a guess of the code |
+| A person on the same network who answers in place of Haven | Register a false Bonjour service, or change bytes on the way | One run gives them one guess. They cannot test more guesses later. Portal stores nothing after a wrong guess. |
+| A person who guesses codes at Haven | Connect as a Mac and try codes | Each connection is one guess, and Haven permits a small number of them |
+
+Three ways were compared.
+
+| Way | Good | Not good |
+| --- | --- | --- |
+| A password-authenticated key exchange: CPace (chosen) | It is made for a short secret that a user types. Each run gives one guess and nothing to check later. The drawings stay as they are, because the code exists before the connection. It has a public specification with public test values. CryptoKit does the X25519 steps, SHA-512, the checks and the encryption. | One part is new code: the Elligator 2 map with the arithmetic modulo 2^255 - 19, about 200 lines. The specification says that this map must run in constant time. The specification is draft 21 of the research group for cryptography of the IRTF, with the consensus of that group. It is with the RFC editor and is no RFC yet. |
+| A password-authenticated key exchange: SPAKE2 (RFC 9382) | It is an RFC. | It needs the addition of two points of a curve. CryptoKit has no function for that. So it needs a complete curve in our code or a library. The research group did not select it as its recommended exchange. |
+| A key exchange with a short check string (as ZRTP, RFC 6189) | It needs only functions of CryptoKit. | The string comes from the exchange, so Haven cannot show it before a Mac connects. Two approved drawings must change. The protocol would be our own: it needs a commitment step, or an attacker tries keys until the two strings are equal. It has no public test values. |
+| The code as the secret of the Noise handshake of phase 2 | No new code. | Not safe. A person who records or answers the first message tries the million codes against it in a few seconds. The Noise specification says that such a secret must have 256 bits of entropy. The Mac also does not know the public key of Haven, which this handshake needs. |
+
+CPace wins because it gives the three properties of the table of attackers and keeps the approved drawings. The check string loses on the drawings and on a protocol of our own. SPAKE2 loses on the amount of new curve code. The plain secret is not safe.
+
+No library of Apple has such an exchange in its public part: CryptoKit has none, and the Swift Crypto project has an open request for one (issue 514).
+
+The parameters:
+
+- The suite `CPACE-X25519-SHA512` of the draft, in the mode with an initiator and a responder. Haven sends its value first.
+- The secret is the 6 numbers as text. The channel text holds "Portal and Haven", the version of `SecureLink` and the kind of connection. So a change of the version on the way makes the exchange fail.
+- The session id is 16 random bytes of Portal and 16 random bytes of Haven. So an old record cannot be sent again, and no work on guesses is possible before the run.
+- Each side names its role as its public data of the exchange: "Haven" and "Mac". So a proof of one side is never a proof of the other side.
+- Each side proves that it has the key, with the check that the draft proposes. The check is HMAC with SHA-512 over the message that the side sent, which gives 64 bytes. Portal proves it first.
+- The key of the exchange never leaves this code. HKDF with SHA-256 makes two keys from it, with the session id as its salt and one name for each key: one for the data of the Haven and one as the pairing code.
+- The data of the Haven is JSON, encrypted with ChaCha20-Poly1305. Its key encrypts this one message only. The session id is a part of its check.
+
+### The exchange
+
+It uses the port of the listener. The first message has the version byte of `SecureLink` and the new kind 3, "a Mac with a code".
+
+1. Portal sends the version, the kind and its 16 random bytes.
+2. Haven sends its 16 random bytes and its value of the exchange. It answers only while a code works. Its answer has no name and no key of the Haven.
+3. Portal sends its value of the exchange and its proof.
+4. Haven checks the proof. A wrong proof counts as a wrong try, and Haven closes the connection with no answer.
+5. Haven sends its proof and the data of the Haven, encrypted with the key of the exchange: the id, the name, the public key, the addresses and the port.
+6. Portal checks the proof and opens the data. Now it has what a QR code gives an iPhone. The pairing code is the second key of the exchange, 32 bytes.
+7. Portal closes this connection and starts the pairing of phase 2 on a new connection, with that pairing code. Each later step is the step of the section "Pairing": the `hello` with the name of the Mac and the kind "mac", the step "Confirm" in Haven and `welcome`.
+
+So the new part ends before the handshake of phase 2 starts, and the code of phase 2 for a new device has no change.
+
+Each message has its length before it, as each message of `SecureLink`. The first message has 18 bytes, the second one 48 and the third one 96. The last message has the 64 bytes of the proof and the encrypted data. Haven reads the length first. It closes a first message that has not 98 or 18 bytes and a third message that has not 96 bytes, before the rest arrives.
+
+### The limits
+
+- The code of 6 numbers lives as long as the QR code next to it: 5 minutes. Haven shows a new code two times by itself, as now.
+- The code of 6 numbers and the QR code share the count of wrong tries. After five wrong tries the code stops at once. Haven then shows its text of today: "A device tried a wrong code five times. For your safety, Haven stopped showing codes."
+- So a person on the home network gets a maximum of 15 guesses while "Add a device" is open. That is 15 in one million, or about 1 in 66000.
+- A code is for one Mac. After one exchange that passed, Haven refuses each new exchange for that code. The pairing code from the exchange works for one connection and for 60 seconds.
+- Haven does one exchange at a time. An exchange that takes more than 10 seconds closes.
+- A third message that Haven cannot accept is one wrong try: a wrong proof, a wrong form or a value of the exchange that proves nothing. An exchange that stops before its third message is no wrong try, because nobody made a guess.
+- A new code stops an exchange that started with the code before it. That exchange is no wrong try of the new code.
+- The limit for an address stays: 10 connections with no result in one minute. An exchange that passed is a result. An exchange that stopped halfway or that got no answer is none.
+- A program on the network can keep the one exchange open for 10 seconds, again and again. A Mac then cannot pair in that time. The program learns nothing from it. The limit for an address does not stop this: only 6 such tries fit in one minute. This is a known limit.
+- After a wrong code, Portal shows the text of the drawing "Pair · Mac · Wrong code" and keeps nothing. Portal shows the same text when Haven closed for a different reason, for example an old code. Haven tells a device no reason.
+- A false Haven costs the real Haven no try. After three wrong codes in a row, Portal stops and the user must open the sheet again. So a false Haven cannot collect guesses without end.
+- The user confirms the Mac in Haven, in the step "Confirm" of today: the name of the Mac shows there. Until the click, the Mac gets no answer to its `hello` and no data.
+
+### The messages and the older versions
+
+- The version byte of `SecureLink` stays 1. The kind 3 is new. A Haven of before this design takes only a first message of 98 bytes with the kind 1 or 2. It closes each other first message with no answer.
+- A Portal of this design never reaches such a Haven: an older Haven registers no Bonjour service.
+- The version of the messages stays 4. No field of `hello` is new. A Mac sends the `hello` of a device with the kind "mac", which exists.
+- The answer to `start pairing` gets one optional field, `macCode`: the code of 6 numbers. Only the Haven app on the Mac with Haven gets that answer. An older background program sends no such field, and the app then shows only the QR code.
+- The background program stores for a Mac what it stores for an iPhone: the id, the name, the kind, the public key, the date of the pairing and the time of the last connection.
+- Haven keeps the code of 6 numbers and each key of the exchange only in memory.
+
+### The keys on the Mac
+
+- Portal for the Mac keeps two keys for each Haven in the keychain of the user: its own private key and the public key of that Haven. Each Haven has one item. This is the way of the background program of Haven for its own key: macOS gives the item only to a program with the same identifier and the same signature.
+- macOS has two kinds of keychain (technote TN3137 of Apple). The kind of the iPhone needs entitlements with a signing profile, and Portal for the Mac has none today. So on the Mac the item is in the keychain file of the user, which is the standard of macOS. A backup of the Mac can hold that file. On the iPhone the keys are in no backup.
+- A build with no signature keeps the keys in a file that only the user can read, as the background program does. A test uses such a build.
+- The name and the addresses of each Haven go in the settings of the app, as on the iPhone.
+
+The code that moves from the iPhone app to the code that the two apps share:
+
+- `PairedHaven` and the stored list of Havens.
+- `HavenKeys`, with the part for the Mac.
+- The steps of a pairing and their failures, and the run of a pairing with an invitation.
+- One connection for each Haven, with the new try each 30 seconds and the reason for a Haven that does not answer.
+
+Portal for the Mac then has the Haven on the same Mac through the local socket, and each paired Haven through the network.
+
+### What is different from the drawings
+
+The four drawings of the pairing and the drawing of Haven need no change. These states have no drawing yet. Each one needs a drawing and the approval of Tim, and each text needs the check with the seven rules.
+
+1. Portal finds no Haven in 10 seconds. The cause can be a different network, a closed "Add a device" or a Haven of an older version.
+2. The user did not allow the local network for Portal on the Mac. Portal then cannot connect to a Haven on a different Mac at all.
+3. The user did not allow the local network for Haven. Haven then shows this next to the code of 6 numbers, because a Mac cannot find it.
+4. The two texts that macOS shows in its question about the local network, one for Portal for the Mac and one for Haven.
+5. The Mac got three wrong codes in a row and Portal stopped.
+
+### Tests
+
+Package tests:
+
+- The map and the exchange against the public test values of the draft: the generator, the two values, the key and the points that must give an error.
+- A correct code: the two sides have the same pairing code, and Portal has the data of the Haven.
+- A wrong code: Haven gives no answer and counts one wrong try. Portal has no data of the Haven.
+- The person who only listens: each byte before the proof of Portal is the same kind of random data for each code. The data of the Haven is not readable without the key.
+- The person who answers in place of Haven: Portal refuses a false proof and stores nothing. A record of an earlier run does not work again.
+- The person who guesses: five wrong tries stop the code. An exchange after one that passed gets no answer. An old code gets no answer.
+- The pairing code from the exchange works one time and not after 60 seconds.
+- A change of the version or of the kind on the way makes the exchange fail.
+- A Haven of before this design closes the new first message with no answer.
+- The background program: a test client pairs as a Mac over the network part on one Mac, from the code to `welcome`.
+
+Only two real Macs can show:
+
+- That Portal finds the Haven with Bonjour on one Wi-Fi network, and what happens on a network that blocks Bonjour between its devices.
+- The two questions of macOS about the local network, and that the question for the Bonjour service names Haven.
+- The firewall question on the Mac with Haven.
+- That a new build of Portal with the same signature reads its keys with no question.
+- A Mac that an employer manages: its rules can block the local network or the connection.
+- The use through the VPN after the pairing.
+
+### Points to verify
+
+| Point | What happens when it fails | State |
+| --- | --- | --- |
+| The X25519 function of CryptoKit passes each test value of the draft, also the values with the highest bit set. | The exchange needs its own X25519 code, or the design changes. | Checked on 2026-12-14: it passes. See "What the build showed". |
+| The Elligator 2 map in Swift runs in constant time. | A person outside the project checks it in the review of phase 6. Until then the short life of a code and the five tries limit the risk. | Written for it and not measured. See "What the build showed". |
+| The background program can register a Bonjour service from its own process, and macOS names Haven in its question. | The Haven app registers the service while "Add a device" is open. | Decided on 2026-12-14 with no test: the Haven app registers. Only the program that registers gets the refusal of macOS, and the window must show it. macOS names the app in its question, because the app is the program that asks. Not seen on a screen yet. |
+| CPace becomes an RFC with no change to the suite. | The test values of the final text show a change. | Not checked. The tests hold the values of draft 21. |
+
+### What the build showed
+
+The two parts with no screen are built on 2026-12-14: `HavenNoise/Field25519.swift` and `HavenNoise/CPace.swift`, `HavenWire/CodePairing.swift`, `HavenClient/CodePairingRoute.swift`, and the limits in `HavenDaemon` (`Pairing`, `DeviceAccess` and `LinkServer`).
+
+- The X25519 function of CryptoKit gives each value of appendix B.1 of the draft: the two values of the exchange and the shared point. For the seven points of low order of appendix B.1.10 it gives an error and no result of only zeros. That is the same for the exchange: the side stops. For the five values with the highest bit set it gives the results of the draft.
+- The map follows the formula of appendix A.5 of the draft: one inverse and one power for the check of a square. It is not the longer form of appendix G.2.1 of RFC 9380. It gives the points of the seven test values of appendix J.4 of RFC 9380 and the start point of appendix B.1.1 of the draft.
+- The exchange gives the two values and the key of appendix B.1 of the draft, with the secret numbers of the draft.
+- For the constant time of the map: a number of the field has five parts of 51 bits. No function has a branch or an index that depends on a value. A choice between two numbers is a mask. Each loop has a fixed number of turns. The two powers have fixed exponents, and only the bits of those exponents choose the steps.
+- Not proven for the constant time: nobody measured the code, and the compiler can change it. The code does not turn on the data independent timing of the processor. Swift gives no way to wipe a secret from the memory after its use. The hash of the code and the X25519 steps are the functions of CryptoKit.
+- A Mac that typed a wrong code gets a close with no answer after its third message. It cannot tell this from a Haven that shows no code.
+- Portal has one function for the exchange: it takes an address, a port and the code, and it gives what a QR code gives. It has three failures: no Mac answered, the Mac closed with no answer, and the Mac that answered does not have the code.
+- Not built in these two parts: the stop of Portal after three wrong codes in a row. It belongs to the sheet "Add a Haven".
+
+Bonjour and the code of 6 numbers in Haven are built on 2026-12-14: `HavenClient/PairingService.swift` (the service, its states and the search of Portal) and `HavenClient/BonjourDirectory.swift` (the functions of `dns_sd`), with the window "Add a device" of Haven.
+
+- The Haven app registers the service, not the background program. Technote TN3179 says that each Bonjour operation needs local network access, also a registration. It also says that a launchd agent, which the background program is, gets no automatic access. With no access, only the program that registers gets the error "policy denied" (`kDNSServiceErr_PolicyDenied`). The window must know that error for the state "No local network access", so the app registers. The window is open while a code works, so the app runs in that time.
+- No general function of macOS tells if a program has local network access (TN3179, "Check for local network access"). The error of a Bonjour operation is the sign that the technote names. So Haven shows the warning only after macOS refused the service.
+- macOS can refuse the first service at once, while its question is still on the screen, and it gives no news when the user answers the question or changes the setting later (TN3179). So the window tries again each 5 seconds while macOS refuses, and each time the app comes to the front. The warning stays during a new try until macOS answers, so it does not show on and off.
+- The search of Portal tries each Haven that it finds, one at a time. A Haven that refuses the code gets 1 second for a second Haven to show up. Then Portal tells the user that the code is wrong. So a wrong code gives its answer fast, and a correct code still works when two Havens show a code.
+- Xcode takes `NSBonjourServices` from no build setting, because the value is a list. So Haven has the new file `Config/Haven-Info.plist`, and Portal for the Mac has `Config/PortalMac-Info.plist` in place of the file of the iPhone. Each one lists `$(PAIRING_SERVICE_TYPE)`: `_haven-pair._tcp`, or `_haven-pair-dev._tcp` for a debug build. The iPhone app keeps its text and lists no service.
+- Haven shows the code of 6 numbers only from a background program that gives it. An older background program gives none, and the window then shows only the QR code, as before.
+
+### Sources
+
+- CPace: `draft-irtf-cfrg-cpace-21` of the IRTF, "CPace, a balanced composable PAKE". Sections 5, 8.2, 10.3, 10.4 and 10.10. The test values are in appendix B.1.
+- SPAKE2: RFC 9382.
+- The Elligator 2 map: RFC 9380, sections 6.7.1, 8.5 and 10.3.
+- The check string and its commitment: RFC 6189 (ZRTP), section 4.4.1.1.
+- The secret of a Noise handshake: revision 34 of the Noise specification, section 14.
+- The local network on macOS: technote TN3179 of Apple, "Understanding local network privacy".
+- The two kinds of keychain on macOS: technote TN3137 of Apple, "On Mac keychain APIs and implementations".
+- No exchange of this kind in the libraries of Apple: issue 514 of the Swift Crypto project.
+- No multicast through Tailscale: issue 11134 of the Tailscale project.
