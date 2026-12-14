@@ -243,7 +243,7 @@ final class TemplateDraft {
     private var lastSaved: Template
 
     init(_ stored: Template?) {
-        let atTheStart = stored ?? Template(name: Template.nameOfANewTemplate, icon: TemplateIcon.zap.rawValue, program: .claudeCode)
+        let atTheStart = stored ?? .new()
         self.stored = stored
         lastSaved = atTheStart
         template = atTheStart
@@ -258,17 +258,10 @@ final class TemplateDraft {
     private var wasSent = false
 
     // The template for Haven, or nil when the user changed nothing since the last save. A
-    // template needs a name. So a template with an empty name keeps the name that it had.
-    // `before` is what Haven has when the save fails.
+    // template needs a name. So a template with an empty name keeps the name that it had, and
+    // a new template with no name is not saved. `before` is what Haven has when the save fails.
     func takeTheChanges() -> (template: Template, before: Template)? {
-        guard !isDeleted else {
-            return nil
-        }
-        var changed = template
-        if changed.name.trimmingCharacters(in: .whitespaces).isEmpty {
-            changed.name = lastSaved.name
-        }
-        guard changed != lastSaved else {
+        guard !isDeleted, let changed = template.withAName(or: lastSaved.name), changed != lastSaved else {
             return nil
         }
         let before = lastSaved
@@ -298,7 +291,7 @@ final class TemplateDraft {
 
     // The name for a question about the template. The field of the name can be empty.
     var nameForAQuestion: String {
-        template.name.trimmingCharacters(in: .whitespaces).isEmpty ? lastSaved.name : template.name
+        template.hasAName ? template.name : lastSaved.name
     }
 
     private var variableMemory = VariableMemory()
@@ -315,7 +308,8 @@ final class TemplateDraft {
 
 // The screen of one template: its name, its icon, its program, its text, its variables and its
 // project. The screen has no button to cancel. Portal saves the changes when the user leaves
-// the screen, with "Done" or with the back button.
+// the screen, with "Done" or with the back button. A template needs a name: "Done" is off
+// while the field of the name is empty, and the back button then adds no new template.
 struct TemplateScreen: View {
     private enum Part: Hashable {
         case icon
@@ -359,12 +353,14 @@ struct TemplateScreen: View {
             VStack(spacing: 14) {
                 ListCard(radius: 14) {
                     ValueRow(label: "Name", gap: 12) {
-                        TextField("Name", text: $draft.template.name)
+                        TextField("Name", text: $draft.template.name, prompt: Text("Required").foregroundStyle(Palette.tertiaryLabel))
                             .font(.system(size: 16))
                             .foregroundStyle(nameHasFocus ? Palette.label : Palette.secondaryLabel)
                             .multilineTextAlignment(.trailing)
                             .focused($nameHasFocus)
                             .submitLabel(.done)
+                            // Without this, VoiceOver names the field by its placeholder.
+                            .accessibilityLabel("Name")
                             .onChange(of: draft.template.name) { _, name in
                                 if name.count > Template.longestName {
                                     draft.template.name = String(name.prefix(Template.longestName))
@@ -490,6 +486,9 @@ struct TemplateScreen: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") { dismiss() }
                     .fontWeight(.semibold)
+                    .disabled(!draft.template.hasAName)
+                    // The text colors of the design take the faded look from a button that is off.
+                    .opacity(draft.template.hasAName ? 1 : 0.35)
             }
         }
         .navigationDestination(item: $part) { part in

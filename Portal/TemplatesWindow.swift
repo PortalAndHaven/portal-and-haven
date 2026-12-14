@@ -37,6 +37,23 @@ struct TemplatesWindow: View {
         model.templates?.order ?? .byName
     }
 
+    // True for the new template of this window while Haven did not get it.
+    private var chosenIsNotOnHaven: Bool {
+        draft != nil && sent == nil
+    }
+
+    // The rows of the list: the templates of Haven and the new template of this window. Haven
+    // gets a new template only when it has a name. Until then its row is where the list puts
+    // a template with the title of that row.
+    private var rows: [Template] {
+        guard let draft, added.contains(draft.id), !templates.contains(where: { $0.id == draft.id }) else {
+            return templates
+        }
+        var shown = draft
+        shown.name = TemplateListRow.title(of: draft)
+        return HavenLink.TemplateList(templates: templates + [shown], order: order).sorted.map { $0.id == draft.id ? draft : $0 }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             WindowTitleBar(title: "Templates")
@@ -48,7 +65,7 @@ struct TemplatesWindow: View {
 
             HStack(spacing: 0) {
                 TemplateList(
-                    templates: templates,
+                    templates: rows,
                     order: order,
                     canChange: model.templates != nil,
                     selection: selection,
@@ -67,7 +84,7 @@ struct TemplatesWindow: View {
                 }
 
                 if let draft {
-                    TemplateForm(template: binding(to: draft), projects: model.snapshot.projects, delete: askToDelete)
+                    TemplateForm(template: binding(to: draft), projects: model.snapshot.projects, isNew: chosenIsNotOnHaven, delete: askToDelete)
                         .id(draft.id)
                 } else {
                     NoTemplates()
@@ -95,6 +112,9 @@ struct TemplatesWindow: View {
             if let start = templates.first(where: { $0.name == DebugLaunch.templateName }) {
                 choose(start.id)
             }
+            if DebugLaunch.addsATemplate {
+                add()
+            }
             if DebugLaunch.asksToDeleteATemplate {
                 askToDelete()
             }
@@ -104,7 +124,9 @@ struct TemplatesWindow: View {
             followTheTemplates()
         }
         .onDisappear {
-            saveNow()
+            if leaveTheChosenTemplate() {
+                show(templates.first)
+            }
             TemplatesWindowKeyboard.shared.hasIt = false
         }
         .sheet(item: $toDelete) { template in
@@ -180,8 +202,27 @@ struct TemplatesWindow: View {
         guard id != selection else {
             return
         }
-        saveNow()
+        leaveTheChosenTemplate()
         show(templates.first { $0.id == id })
+    }
+
+    // The changes of the chosen template go to Haven now. A new template with no name gets no
+    // save, so Haven does not have it and its row goes away. True in that case.
+    @discardableResult
+    private func leaveTheChosenTemplate() -> Bool {
+        saveNow()
+        guard let draft, chosenIsNotOnHaven else {
+            return false
+        }
+        added.remove(draft.id)
+        return true
+    }
+
+    // The template below the given one in the list, or else the one above it.
+    private func templateAfter(_ id: UUID) -> Template? {
+        let index = rows.firstIndex { $0.id == id } ?? 0
+        let left = templates.filter { $0.id != id }
+        return left.indices.contains(index) ? left[index] : left.last
     }
 
     private func saveSoon() {
@@ -195,19 +236,11 @@ struct TemplatesWindow: View {
     }
 
     // A template needs a name. While the field of the name is empty, the template keeps the
-    // name that it had. Its other changes still go to Haven.
+    // name that it had. Its other changes still go to Haven. A new template has no such name,
+    // so Haven gets it only when the user typed one.
     private func saveNow() {
         waitingSave?.cancel()
-        guard var changed = draft else {
-            return
-        }
-        if changed.name.trimmingCharacters(in: .whitespaces).isEmpty {
-            guard let name = sent?.name else {
-                return
-            }
-            changed.name = name
-        }
-        guard changed != sent else {
+        guard let changed = draft?.withAName(or: sent?.name), changed != sent else {
             return
         }
         // A different device can delete the template while this window shows it. A save
@@ -234,45 +267,51 @@ struct TemplatesWindow: View {
                     problem = error.localizedDescription
                     toldThatASaveFailed = true
                 }
-                // Haven does not have this change. So the next save sends it again.
+                // Haven does not have this change. So the next save sends it again. A new
+                // template keeps its row, with what the user typed.
                 if sent == template {
                     sent = before
                 }
-                added.remove(template.id)
             }
             openSaves -= 1
             followTheTemplates()
         }
     }
 
-    // The question shows the name of the template. The field of the name can be empty.
+    // The question shows the name of the template. The field of the name can be empty. Haven
+    // does not have a new template yet. So its row goes away with no question.
     private func askToDelete() {
-        guard var template = draft else {
+        guard let draft else {
             return
         }
-        if template.name.trimmingCharacters(in: .whitespaces).isEmpty, let name = sent?.name {
-            template.name = name
+        guard !chosenIsNotOnHaven else {
+            waitingSave?.cancel()
+            let next = templateAfter(draft.id)
+            added.remove(draft.id)
+            show(next)
+            return
         }
-        toDelete = template
+        toDelete = draft.withAName(or: sent?.name) ?? draft
     }
 
     // MARK: - The list
 
+    // The new template is a row of this window only. Haven gets it when it has a name.
     private func add() {
-        saveNow()
-        let template = Template(name: Template.nameOfANewTemplate, icon: TemplateIcon.zap.rawValue, program: .claudeCode)
+        leaveTheChosenTemplate()
+        let template = Template.new()
         added.insert(template.id)
-        show(template)
-        send(template, after: nil)
+        selection = template.id
+        draft = template
+        sent = nil
     }
 
     // The template below the deleted one takes its place, or else the one above it.
     private func delete(_ template: Template) {
         waitingSave?.cancel()
+        let next = templateAfter(template.id)
         added.remove(template.id)
-        let index = templates.firstIndex { $0.id == template.id } ?? 0
-        let left = templates.filter { $0.id != template.id }
-        show(left.indices.contains(index) ? left[index] : left.last)
+        show(next)
         run { [model] in
             try await model.removeTemplate(template.id)
         }
@@ -286,9 +325,11 @@ struct TemplatesWindow: View {
         }
     }
 
+    // The list can have the row of a new template that Haven does not have.
     private func move(_ offsets: IndexSet, to position: Int) {
-        var moved = templates.map(\.id)
+        var moved = rows.map(\.id)
         moved.move(fromOffsets: offsets, toOffset: position)
+        moved.removeAll { id in !templates.contains { $0.id == id } }
         run { [model] in
             try await model.orderTemplates(.byHand, first: moved)
         }
@@ -330,6 +371,9 @@ private struct TemplateList: View {
                         TemplateListRow(template: template, isChosen: template.id == selection)
                             .contentShape(Rectangle())
                             .onTapGesture { choose(template.id) }
+                            // VoiceOver presses a row through accessibility. Such a press does
+                            // not reach a tap gesture.
+                            .accessibilityAction { choose(template.id) }
                     }
                     // The user moves a row only in the order by hand.
                     .onMove(perform: order == .byHand ? move : nil)
@@ -409,16 +453,30 @@ private struct FixedRow: View {
 }
 
 private struct TemplateListRow: View {
+    // What the row shows for a new template that has no name yet. It is no name of a template.
+    private static let titleWithoutAName = "New template"
+
+    static func title(of template: Template) -> String {
+        template.hasAName ? template.name : titleWithoutAName
+    }
+
     let template: Template
     let isChosen: Bool
+
+    private var titleColor: Color {
+        guard template.hasAName else {
+            return Palette.tertiaryLabel
+        }
+        return isChosen ? Palette.accent : Palette.label
+    }
 
     var body: some View {
         HStack(spacing: 8) {
             Icon(TemplateIcon(of: template).image, size: 15)
                 .foregroundStyle(Palette.accent)
-            Text(template.name)
-                .font(.system(size: 13, weight: isChosen ? .semibold : .regular))
-                .foregroundStyle(isChosen ? Palette.accent : Palette.label)
+            Text(Self.title(of: template))
+                .font(.system(size: 13, weight: isChosen && template.hasAName ? .semibold : .regular))
+                .foregroundStyle(titleColor)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -473,6 +531,8 @@ private struct TemplateForm: View {
 
     @Binding var template: Template
     let projects: [Project]
+    // True for a new template that Haven does not have. Its first field is the name.
+    let isNew: Bool
     let delete: () -> Void
 
     @State private var variableMemory = VariableMemory()
@@ -481,12 +541,18 @@ private struct TemplateForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             row("Name") {
-                PortalTextField("Name", text: $template.name)
+                PortalTextField("Name", text: $template.name, takesTheKeyboard: isNew, showsItsTitleWhileEmpty: false)
                     .onChange(of: template.name) { _, name in
                         if name.count > Template.longestName {
                             template.name = String(name.prefix(Template.longestName))
                         }
                     }
+            }
+            if !template.hasAName {
+                Text(TemplateError.emptyName.description)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, Self.fieldStart)
             }
             row("Icon") {
                 IconChoice(icon: Binding(get: { TemplateIcon(of: template) }, set: { template.icon = $0.rawValue }))

@@ -35,6 +35,23 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
         self.project = project
     }
 
+    // False for an empty name and for a name of only spaces. Haven takes no such template.
+    public var hasAName: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    // What Portal saves for the template as the user left it. A template needs a name. So a
+    // template with no name keeps the name that Haven has for it. A new template has no such
+    // name. Portal then saves nothing, and this gives nil.
+    public func withAName(or earlierName: String?) -> Template? {
+        guard !hasAName else {
+            return self
+        }
+        var named = self
+        named.name = earlierName ?? ""
+        return named.hasAName ? named : nil
+    }
+
     // The template as Haven stores it. The variables follow the text. A number that left the
     // text loses its variable. A new number gets a variable that asks for a text.
     public func cleaned() throws -> Template {

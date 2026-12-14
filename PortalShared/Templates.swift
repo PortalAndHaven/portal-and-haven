@@ -78,7 +78,11 @@ extension TemplateVariable.Kind {
 }
 
 extension Template {
-    static let nameOfANewTemplate = "New template"
+    // A new template as its screen shows it first. The field of the name is empty, and Portal
+    // saves the template only when the user gave it a name.
+    static func new() -> Template {
+        Template(name: "", icon: TemplateIcon.zap.rawValue, program: .claudeCode)
+    }
 
     // The first line of the text, for a list of templates. The dots show that the text has
     // more lines.

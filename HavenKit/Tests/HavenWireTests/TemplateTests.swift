@@ -85,6 +85,42 @@ struct TemplateTests {
         }
     }
 
+    @Test(arguments: ["", "   ", " \n\t "])
+    func aNameOfOnlySpacesIsNoName(name: String) {
+        var template = template(text: "x")
+        template.name = name
+
+        #expect(!template.hasAName)
+    }
+
+    @Test func aNewTemplateWithNoNameIsNotSaved() {
+        var template = template(text: "npm test")
+        template.name = "  "
+
+        #expect(template.withAName(or: nil) == nil)
+        #expect(template.withAName(or: "") == nil)
+        #expect(template.withAName(or: " ") == nil)
+    }
+
+    @Test func aTemplateWithNoNameKeepsTheNameThatItHadAndItsOtherChanges() {
+        var template = template(text: "npm test")
+        template.name = ""
+
+        let saved = template.withAName(or: "Run the tests")
+
+        #expect(saved?.name == "Run the tests")
+        #expect(saved?.text == "npm test")
+        #expect(saved?.id == template.id)
+    }
+
+    @Test func aTemplateWithANameIsSavedAsTheUserLeftIt() {
+        var template = template(text: "npm test")
+        template.name = "Test "
+
+        #expect(template.withAName(or: "Run the tests") == template)
+        #expect(template.withAName(or: nil) == template)
+    }
+
     @Test func aNameThatIsTooLongIsCut() throws {
         var template = template(text: "x")
         template.name = String(repeating: "a", count: Template.longestName + 5)

@@ -14,6 +14,7 @@ import HavenLink
 //                         of its variables.
 // --templates-window      shows the window "Templates".
 // --ask-delete-template   with --templates-window: shows the question "Delete ...?".
+// --add-template          with --templates-window: adds a new template, as the + button does.
 // --link <text>           asks about this link, as after a click on a link in a session.
 // --problem               shows the message "That didn't work".
 // --collapse              closes each project of the sidebar.
@@ -55,6 +56,7 @@ enum DebugLaunch {
     static let showsPanelWindow = CommandLine.arguments.contains("--panel-window")
     static let showsTemplatesWindow = CommandLine.arguments.contains("--templates-window")
     static let asksToDeleteATemplate = CommandLine.arguments.contains("--ask-delete-template")
+    static let addsATemplate = CommandLine.arguments.contains("--add-template")
     static let templateName = value(after: "--template-name")
     // The values by the number of their variable, when the numbers of the template are 1, 2
     // and so on.

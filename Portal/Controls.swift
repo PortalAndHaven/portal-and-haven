@@ -56,16 +56,24 @@ struct PortalButtonStyle: ButtonStyle {
 struct PortalTextField: View {
     let title: String
     @Binding var text: String
+    // True for a field that the user types in first, such as the name of a new item.
+    private let takesTheKeyboard: Bool
+    // False for a field that stays empty until the user types, as in the designs of a form
+    // with a label next to each field.
+    private let showsItsTitleWhileEmpty: Bool
     @FocusState private var hasFocus: Bool
 
-    init(_ title: String, text: Binding<String>) {
+    init(_ title: String, text: Binding<String>, takesTheKeyboard: Bool = false, showsItsTitleWhileEmpty: Bool = true) {
         self.title = title
         _text = text
+        self.takesTheKeyboard = takesTheKeyboard
+        self.showsItsTitleWhileEmpty = showsItsTitleWhileEmpty
     }
 
     var body: some View {
-        TextField(title, text: $text)
+        TextField(title, text: $text, prompt: showsItsTitleWhileEmpty ? nil : Text(""))
             .labelsHidden()
+            .accessibilityLabel(title)
             .textFieldStyle(.plain)
             .font(.system(size: 13))
             .padding(.horizontal, 8)
@@ -76,6 +84,17 @@ struct PortalTextField: View {
                     .strokeBorder(hasFocus ? Palette.accent : Palette.controlBorder, lineWidth: hasFocus ? 2 : 1)
             }
             .focused($hasFocus)
+            // The field is not in the window yet at the moment it appears, and macOS gives
+            // the keyboard only to a field in the window. So the field asks for it in the
+            // next turn of the main loop.
+            .onAppear {
+                guard takesTheKeyboard else {
+                    return
+                }
+                DispatchQueue.main.async {
+                    hasFocus = true
+                }
+            }
     }
 }
 
