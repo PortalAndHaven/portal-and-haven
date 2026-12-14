@@ -58,6 +58,11 @@ their own folders, so they can be on the same Mac as the installed Haven and Por
 To sign the apps with your own developer team, copy `Config/Signing.local.xcconfig.example` to
 `Config/Signing.local.xcconfig` and put your team id in it. Git ignores that file.
 
+`Config/release-builds.sh <folder>` builds the release apps into that folder: Haven and Portal for
+the Mac with a Developer ID signature, and Portal for the iPhone for the registered devices of your
+team. These apps use the Production environment of iCloud. So the schema of the iCloud container
+must be in Production before Haven can send a notification.
+
 Portal for the iPhone has its own scheme. This command builds it for the simulator:
 
 ```sh

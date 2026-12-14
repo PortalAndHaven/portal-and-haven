@@ -331,7 +331,7 @@ The frames of the page Portal: "Notification · Mac" (slide 7), "Notification ·
 
 ### The servers of Apple
 
-A dev build uses the test servers of Apple for iCloud and for push. A released build uses the production servers. The test of step 1 ran on the test servers.
+A dev build uses the test servers of Apple for iCloud and for push. A released build uses the production servers. The source has no setting for this: Xcode writes the Production environment into the app when it exports an archive for distribution (`Config/release-builds.sh`). The two environments share no record and no subscription. The test of step 1 ran on the test servers.
 
 The result of step 1: the Mac wrote 51 notes from 2026-12-12 to 2026-12-13. The iPhone of Tim got 51 notifications, each in 15 seconds or less. The slowest one took 4.3 seconds. The pass rule asked for 100 notes. Tim stopped the test after 51 notes on 2026-12-13 and decided that the notifications through iCloud count as a part that works. Not tested: an iPhone in a Focus, an app that the user closed with a swipe, mobile data and a VPN.
 
@@ -477,7 +477,7 @@ Each point gets a test before other work depends on it.
 - The Nexus connection: with the Preview screen of phase 4 (decision of 2026-12-05).
 - Groups, search, Overview and Portal for iPad: phase 4.
 - The settings window of Portal for the Mac: phase 4.
-- A released build with iCloud on the production servers: phase 6.
+- A released build with iCloud on the production servers: `Config/release-builds.sh` makes it since 2026-12-14. The release for other users stays in phase 6.
 
 ## Order of the work
 
