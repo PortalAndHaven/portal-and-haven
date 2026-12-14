@@ -190,6 +190,8 @@ struct KeeperWatcherTests {
     @Test func theExitAfterARequestTellsHowLongTheProgramTook() throws {
         let session = try TestSession()
         defer { session.end() }
+        let terminal = try TestTerminal(session)
+        #expect(terminal.waitForText("$"))
         let watcher = try TestWatcher(session)
 
         try session.control().send(.endProgram)
@@ -229,6 +231,8 @@ struct KeeperWatcherTests {
     @Test func endProgramFromAWatcherEndsTheProgram() throws {
         let session = try TestSession()
         defer { session.end() }
+        let terminal = try TestTerminal(session)
+        #expect(terminal.waitForText("$"))
         let watcher = try TestWatcher(session)
 
         try watcher.send(.endProgram)
