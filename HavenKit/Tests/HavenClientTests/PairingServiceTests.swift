@@ -196,29 +196,23 @@ struct PairingServiceTests {
         #expect(directory.runningSearches == 0)
     }
 
+    // The search time must end the search, so it must not be long. The Havens come at the start
+    // of the search, so a slow machine does not end the search before they come.
     @Test func theSearchTriesOnlyAPrivateAddress() {
         let directory = MemoryDirectory()
         let tries = Tries()
-        let search = search(in: directory, seconds: 0.4) { haven, _ in
+        let search = search(in: directory, seconds: 1.5) { haven, _ in
             tries.add(haven)
             throw CodePairingRouteError.notReachable
         }
         let onTheInternet = FoundHaven(address: NetworkAddress("8.8.8.8")!, port: 5000)
         let onThisMac = FoundHaven(address: NetworkAddress("127.0.0.1")!, port: 5000)
         let atHome = FoundHaven(address: Self.home, port: 5000)
+        directory.showToEachSearch([onTheInternet, onThisMac, atHome], type: Self.type)
 
-        let shows = Task.detached {
-            while directory.runningSearches == 0 {
-                try await Task.sleep(for: .milliseconds(5))
-            }
-            for haven in [onTheInternet, onThisMac, atHome] {
-                directory.show(haven, type: Self.type)
-            }
-        }
         #expect(throws: CodePairingSearchError.noHaven) {
             _ = try search.invitation(code: "482936")
         }
-        shows.cancel()
 
         #expect(tries.all == [atHome])
     }
@@ -226,23 +220,16 @@ struct PairingServiceTests {
     @Test func aHavenIsTriedOneTime() {
         let directory = MemoryDirectory()
         let tries = Tries()
-        let search = search(in: directory, seconds: 0.4) { haven, _ in
+        let search = search(in: directory, seconds: 1.5) { haven, _ in
             tries.add(haven)
             throw CodePairingRouteError.notReachable
         }
         let atHome = FoundHaven(address: Self.home, port: 5000)
+        directory.showToEachSearch([atHome, atHome], type: Self.type)
 
-        let shows = Task.detached {
-            while directory.runningSearches == 0 {
-                try await Task.sleep(for: .milliseconds(5))
-            }
-            directory.show(atHome, type: Self.type)
-            directory.show(atHome, type: Self.type)
-        }
         #expect(throws: CodePairingSearchError.noHaven) {
             _ = try search.invitation(code: "482936")
         }
-        shows.cancel()
 
         #expect(tries.all == [atHome])
     }
@@ -258,15 +245,9 @@ struct PairingServiceTests {
             return Self.invitation
         }
 
-        let shows = Task.detached {
-            while directory.runningSearches == 0 {
-                try await Task.sleep(for: .milliseconds(5))
-            }
-            directory.show(other, type: Self.type)
-            directory.show(real, type: Self.type)
-        }
+        directory.showToEachSearch([other, real], type: Self.type)
+
         let found = try search.invitation(code: "482936")
-        shows.cancel()
 
         #expect(found == Self.invitation)
     }

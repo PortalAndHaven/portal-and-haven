@@ -33,6 +33,7 @@ package final class MemoryDirectory: ServiceDirectory, @unchecked Sendable {
     private var lastNumber = 0
     private var answer = ServiceAnswer.registered
     private var searchAnswer: SearchEvent?
+    private var shownToEachSearch: [(type: String, haven: FoundHaven)] = []
     private var address: NetworkAddress
 
     package init(address: NetworkAddress = NetworkAddress("192.168.1.20")!) {
@@ -47,6 +48,12 @@ package final class MemoryDirectory: ServiceDirectory, @unchecked Sendable {
     // What each new search gets first, for example the refusal of macOS.
     package func startEachSearch(with event: SearchEvent?) {
         lock.withLock { searchAnswer = event }
+    }
+
+    // Gives these Havens to each new search of this type at its start. A test then does not
+    // have to wait for the start of the search, which takes long on a busy machine.
+    package func showToEachSearch(_ havens: [FoundHaven], type: String) {
+        lock.withLock { shownToEachSearch += havens.map { (type, $0) } }
     }
 
     package var registered: [Service] {
@@ -96,7 +103,8 @@ package final class MemoryDirectory: ServiceDirectory, @unchecked Sendable {
         let (number, first, found) = lock.withLock { () -> (Int, SearchEvent?, [FoundHaven]) in
             lastNumber += 1
             searches[lastNumber] = (type, onEvent)
-            return (lastNumber, searchAnswer, services.values.filter { $0.type == type }.map { FoundHaven(address: address, port: $0.port) })
+            let registeredHavens = services.values.filter { $0.type == type }.map { FoundHaven(address: address, port: $0.port) }
+            return (lastNumber, searchAnswer, shownToEachSearch.filter { $0.type == type }.map(\.haven) + registeredHavens)
         }
         queue.async {
             if let first {
