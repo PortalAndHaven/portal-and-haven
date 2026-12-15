@@ -437,6 +437,9 @@ comes as `session changed`.
 - A group needs a name. Two groups can have the same name.
 - A session moves only inside its own Haven, because it runs on one Mac. A move to a different
   project keeps the folder of the session: the program already runs there.
+- An ended session can move too. Haven writes its new project and group into the history. An
+  ended session that the lists still show also gets its place in the order of the new project. An
+  ended session that only the search finds has no place in an order.
 - `remove group` with the end of the sessions ends each session of the group as "End session"
   does, so Haven keeps a session of an AI tool for the search. Portal asks the user first, and a
   second time when a session of the group is active. Without the end, the sessions stay in their

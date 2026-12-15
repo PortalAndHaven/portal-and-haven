@@ -923,13 +923,35 @@ final class HavenEngine {
         }
     }
 
+    // A session that runs and an ended session can move. An ended session that the lists still
+    // show also gets a place in the order of its new project. An ended session that only the
+    // search finds has no place in an order.
     func moveSession(_ id: SessionID, to project: UUID, group: UUID?, before: SessionID?) throws {
-        let ended = store.endedSessions().filter { SessionSummary($0, live: nil).needsClose }
-        let projects = try store.update { try $0.moveSession(id, to: project, group: group, before: before, ended: ended) }
+        let history = store.endedSessions()
+        let listed = history.filter { SessionSummary($0, live: nil).needsClose }
+        let runs = store.state.sessions.contains { $0.id == id }
+
+        let hasAPlaceInAnOrder = runs || listed.contains { $0.id == id }
+
+        if !hasAPlaceInAnOrder {
+            guard history.contains(where: { $0.id == id }) else {
+                throw StateError.sessionNotFound
+            }
+            try store.state.index(ofPlace: project, group: group)
+            changed(.sessionEnded(try store.moveEndedSession(id, to: project, group: group)))
+            return
+        }
+
+        let projects = try store.update { try $0.moveSession(id, to: project, group: group, before: before, ended: listed) }
+        let moved = runs ? nil : try store.moveEndedSession(id, to: project, group: group)
         for project in projects {
             changed(.projectChanged(project))
         }
-        changed(.sessionChanged(id))
+        guard let moved else {
+            changed(.sessionChanged(id))
+            return
+        }
+        changed(.sessionEnded(moved))
     }
 
     // MARK: - Templates

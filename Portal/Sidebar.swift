@@ -503,7 +503,7 @@ struct SessionMenuItems: View {
             .disabled(session.isEnded)
         // The projects and the groups of the same Haven, as in the drawing "Session · Mac · Move
         // menu". The check mark shows where the session is now.
-        if !session.isEnded, model.knowsGroups {
+        if model.knowsGroups {
             Menu("Move to") {
                 Picker("Move to", selection: Binding(get: { currentPlace }, set: { model.move(session, to: $0.project, group: $0.group) })) {
                     ForEach(model.snapshot.projects) { project in

@@ -127,6 +127,19 @@ final class HavenStore {
         return session
     }
 
+    // An ended session gets a new project and group in the history. The state has its place in
+    // the order of the project, when the lists still show the session.
+    @discardableResult
+    func moveEndedSession(_ id: SessionID, to project: UUID, group: UUID?) throws -> StoredSession {
+        guard var session = endedSessions().first(where: { $0.id == id }) else {
+            throw StateError.sessionNotFound
+        }
+        session.project = project
+        session.group = group
+        try rewriteHistory { $0.id == id ? .replace(session) : .keep }
+        return session
+    }
+
     func endedSessions() -> [StoredSession] {
         guard let text = try? String(contentsOf: endedFile, encoding: .utf8) else {
             return []

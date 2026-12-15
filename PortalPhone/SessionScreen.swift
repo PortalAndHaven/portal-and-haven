@@ -283,7 +283,7 @@ struct SessionScreen: View {
     }
 
     // Without a connection the button stays at full strength. Only the items that need Haven
-    // are off.
+    // are off. An ended session can only move.
     private var menu: some View {
         Menu {
             Button {
@@ -291,7 +291,7 @@ struct SessionScreen: View {
             } label: {
                 Label("Rename", icon: .pencil, size: 19)
             }
-            .disabled(!portal.isConnected)
+            .disabled(!portal.isConnected || isEnded)
             // The projects and the groups of the same Haven, as in the drawing "Session · iPhone
             // · Move menu". The check mark shows where the session is now.
             if portal.knowsGroups, let session {
@@ -341,21 +341,26 @@ struct SessionScreen: View {
             } label: {
                 Label("Text size", icon: .aLargeSmall, size: 19)
             }
+            .disabled(isEnded)
             Divider()
             Button(role: .destructive) {
                 asksToEnd = true
             } label: {
                 Label("End session", icon: .circleX, size: 19)
             }
-            .disabled(!portal.isConnected)
+            .disabled(!portal.isConnected || isEnded)
         } label: {
             // See the menu "More" of the list of sessions for the reason of these two colors.
             Label("Session", icon: .ellipsis, size: 18)
                 .foregroundStyle(Color.primary)
         }
         .tint(.primary)
-        .disabled(session?.isEnded != false)
+        .disabled(session == nil)
         .accessibilityLabel("Session")
+    }
+
+    private var isEnded: Bool {
+        session?.isEnded == true
     }
 
     private func openAgain() {

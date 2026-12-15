@@ -202,6 +202,91 @@ struct GroupStateTests {
 
         #expect(order(of: project, in: state) == ["aaaaaaaa", "cccccccc", "bbbbbbbb"])
     }
+
+    @Test func anEndedSessionThatWaitsForCloseMovesIntoAGroup() throws {
+        var state = state()
+        let project = state.projects[0].id
+        let group = try state.addGroup(to: project, name: "PR Reviews")
+        state.addSession(session("aaaaaaaa", in: project, at: 0, group: group.id))
+        state.addSession(session("bbbbbbbb", in: project, at: 1))
+        let crashed = state.sessions.removeLast()
+
+        let changed = try state.moveSession(crashed.id, to: project, group: group.id, before: SessionID("aaaaaaaa"), ended: [crashed])
+
+        #expect(changed == [project])
+        #expect(order(of: project, in: state) == ["bbbbbbbb", "aaaaaaaa"])
+        #expect(state.sessions.map(\.id.rawValue) == ["aaaaaaaa"])
+    }
+}
+
+// The move of an ended session. Its record is in the history and not in the state.
+struct EndedSessionMoveTests {
+    private func crashedSession(in engine: HavenEngine, store: HavenStore, haven: TestHaven, tool: Bool = false) throws -> SessionID {
+        let id = try engine.startSession(project: store.state.homeFolderProject.id, program: .terminal, size: haven.size)
+        if tool {
+            try engine.report(SessionReport(request: 1, session: id, state: .started, tool: "claude-code", process: nil, text: nil, conversation: "conversation-1", conversationFile: nil, at: Date(timeIntervalSince1970: 1_700_000_000)))
+        }
+        try haven.type("kill -SEGV $$\r", in: id)
+        try #require(try haven.wait(engine) { store.endedSessions().contains { $0.id == id } })
+        return id
+    }
+
+    @Test func aCrashedSessionMovesIntoAGroupAndGetsAPlaceInTheOrder() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try HavenEngine(store: store, paths: haven.paths, environment: haven.environment, terminfoFolder: nil)
+        let home = store.state.homeFolderProject.id
+        let shop = try engine.addProject(name: "Shop", folder: haven.userHome)
+        let group = try engine.addGroup(to: shop.id, name: "Ticket")
+        let id = try crashedSession(in: engine, store: store, haven: haven)
+        var changes: [HavenChange] = []
+        engine.onChange = { changes.append($0) }
+
+        try engine.moveSession(id, to: shop.id, group: group.id, before: nil)
+
+        let moved = try #require(store.endedSessions().first { $0.id == id })
+        #expect(moved.project == shop.id)
+        #expect(moved.group == group.id)
+        #expect(store.state.projects.first { $0.id == shop.id }?.sessionOrder == [id])
+        #expect(store.state.projects.first { $0.id == home }?.sessionOrder == [])
+        #expect(changes.contains(.sessionEnded(moved)))
+        #expect(changes.contains(.projectChanged(shop.id)))
+    }
+
+    @Test func anEndedSessionThatOnlyTheSearchFindsMovesWithNoPlaceInAnOrder() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try HavenEngine(store: store, paths: haven.paths, environment: haven.environment, terminfoFolder: nil)
+        let home = store.state.homeFolderProject.id
+        let group = try engine.addGroup(to: home, name: "Ticket")
+        let id = try crashedSession(in: engine, store: store, haven: haven, tool: true)
+        try engine.closeSession(id)
+        try #require(store.endedSessions().first { $0.id == id }?.closedAt != nil)
+
+        try engine.moveSession(id, to: home, group: group.id, before: nil)
+
+        #expect(store.endedSessions().first { $0.id == id }?.group == group.id)
+        #expect(store.state.projects.first { $0.id == home }?.sessionOrder == [])
+    }
+
+    @Test func anEndedSessionCannotMoveToAPlaceThatIsGone() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try HavenEngine(store: store, paths: haven.paths, environment: haven.environment, terminfoFolder: nil)
+        let home = store.state.homeFolderProject.id
+        let id = try crashedSession(in: engine, store: store, haven: haven)
+
+        #expect(throws: StateError.groupNotFound) {
+            try engine.moveSession(id, to: home, group: UUID(), before: nil)
+        }
+        #expect(throws: StateError.sessionNotFound) {
+            try engine.moveSession(SessionID("zzzzzzzz")!, to: home, group: nil, before: nil)
+        }
+        #expect(store.endedSessions().first { $0.id == id }?.group == nil)
+    }
 }
 
 // The groups for the clients of the real daemon.

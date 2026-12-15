@@ -178,23 +178,19 @@ struct HavenState: Codable, Equatable {
 
     // MARK: - The order of the sessions
 
-    // Puts a session that runs into a project of this Haven, into a group of that project or
-    // directly into it, before the session `before` of that place or at its end. `ended` are the
-    // ended sessions that the lists still show, so they keep their place. Gives the projects
-    // whose order changed.
+    // Puts a session into a project of this Haven, into a group of that project or directly into
+    // it, before the session `before` of that place or at its end. `ended` are the ended sessions
+    // that the lists still show, so they keep their place. The session can be one of them: the
+    // history then needs its new project and group from the caller. Gives the projects whose
+    // order changed.
     mutating func moveSession(_ id: SessionID, to project: UUID, group: UUID?, before: SessionID?, ended: [StoredSession] = []) throws -> [UUID] {
-        guard let sessionIndex = sessions.firstIndex(where: { $0.id == id }) else {
+        let listed = sessions + ended.filter { ended in !sessions.contains { $0.id == ended.id } }
+        guard var moved = listed.first(where: { $0.id == id }) else {
             throw StateError.sessionNotFound
         }
-        guard let targetIndex = projects.firstIndex(where: { $0.id == project }) else {
-            throw StateError.projectNotFound
-        }
-        guard group == nil || projects[targetIndex].group(group) != nil else {
-            throw StateError.groupNotFound
-        }
+        let targetIndex = try index(ofPlace: project, group: group)
 
-        let source = sessions[sessionIndex].project
-        let listed = sessions + ended.filter { ended in !sessions.contains { $0.id == ended.id } }
+        let source = moved.project
         let others = listed.filter { $0.id != id }
 
         var sequence = orderedSessions(of: project, in: others)
@@ -209,9 +205,12 @@ struct HavenState: Codable, Equatable {
             position = sequence.count
         }
 
-        sessions[sessionIndex].project = project
-        sessions[sessionIndex].group = group
-        sequence.insert(sessions[sessionIndex], at: position)
+        moved.project = project
+        moved.group = group
+        if let sessionIndex = sessions.firstIndex(where: { $0.id == id }) {
+            sessions[sessionIndex] = moved
+        }
+        sequence.insert(moved, at: position)
         projects[targetIndex].sessionOrder = sequence.map(\.id)
 
         guard source != project, let sourceIndex = projects.firstIndex(where: { $0.id == source }) else {
@@ -219,6 +218,18 @@ struct HavenState: Codable, Equatable {
         }
         projects[sourceIndex].sessionOrder = orderedSessions(of: source, in: others).map(\.id)
         return [source, project]
+    }
+
+    // The place of a move: a project of this Haven, and a group of that project or no group.
+    @discardableResult
+    func index(ofPlace project: UUID, group: UUID?) throws -> Int {
+        guard let index = projects.firstIndex(where: { $0.id == project }) else {
+            throw StateError.projectNotFound
+        }
+        guard group == nil || projects[index].group(group) != nil else {
+            throw StateError.groupNotFound
+        }
+        return index
     }
 
     // The sessions of a project in the order of the lists, for each place of the project together.

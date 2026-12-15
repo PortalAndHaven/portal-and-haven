@@ -92,7 +92,7 @@ private struct SessionDropTarget: ViewModifier {
     }
 
     private func drop(_ items: [DraggedSession]) -> Bool {
-        guard model.knowsGroups, let item = items.first, item.haven == slot.key, let session = model.snapshot.session(item.session), !session.isEnded else {
+        guard model.knowsGroups, let item = items.first, item.haven == slot.key, let session = model.snapshot.session(item.session) else {
             return false
         }
         model.move(session, to: place.project, group: place.group, before: place.before)
