@@ -81,9 +81,13 @@ struct OverviewScreen: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
-                        ForEach(offlineHavens, id: \.self) { slot in
-                            if let portal = mac.portal(slot) {
-                                OfflineBanner(name: mac.name(of: slot), portal: portal)
+                        if !offlineHavens.isEmpty {
+                            VStack(spacing: 8) {
+                                ForEach(offlineHavens, id: \.self) { slot in
+                                    if let portal = mac.portal(slot) {
+                                        OfflineBanner(name: mac.name(of: slot), portal: portal)
+                                    }
+                                }
                             }
                         }
                         if !blocks.needsYou.isEmpty {
@@ -123,6 +127,9 @@ struct OverviewScreen: View {
         let havens = "\(mac.slots.count) Havens"
         if offline.count == 1, let slot = offline.first {
             return "\(havens) · \(mac.name(of: slot)) is offline"
+        }
+        if offline.count > 1 {
+            return "\(havens) · \(offline.count) are offline"
         }
         guard offline.isEmpty, mac.slots.allSatisfy({ mac.portal($0)?.knowsTheSessions == true }) else {
             return havens
