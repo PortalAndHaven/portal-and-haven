@@ -12,9 +12,13 @@ enum StateError: Error, Equatable, CustomStringConvertible {
     case homeFolderStays
     case sessionNotFound
     case deviceNotFound
+    case emptyGroupName
+    case groupNotFound
 
     var description: String {
         switch self {
+        case .emptyGroupName: "A group needs a name."
+        case .groupNotFound: "This group no longer exists."
         case .emptyName: "A project needs a name."
         case .emptyHavenName: "Haven needs a name."
         case .folderNotFound(let folder): "The folder \(folder) doesn't exist."
@@ -46,17 +50,23 @@ struct HavenState: Codable, Equatable {
 
     init(havenName: String, homeFolder: String) {
         haven = HavenInfo(id: UUID(), name: havenName)
-        projects = [Project(id: UUID(), name: Self.homeFolderName, folder: Self.clean(homeFolder), isHomeFolder: true)]
+        projects = [Project(id: UUID(), name: Self.homeFolderName, folder: Self.clean(homeFolder), isHomeFolder: true, groups: [], sessionOrder: [])]
     }
 
-    // A file of an older version has no settings, no devices and no templates. It gets the
-    // settings of a new Haven. It accepts Portal on the Mac.
+    // A file of an older version has no settings, no devices, no templates and no groups. It gets
+    // the settings of a new Haven. It accepts Portal on the Mac. A project of such a file gets an
+    // empty list of groups, so each client sees that this Haven knows the groups.
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         version = try values.decode(Int.self, forKey: .version)
         haven = try values.decode(HavenInfo.self, forKey: .haven)
         settings = try values.decodeIfPresent(HavenSettings.self, forKey: .settings) ?? HavenSettings()
-        projects = try values.decode([Project].self, forKey: .projects)
+        projects = try values.decode([Project].self, forKey: .projects).map { project in
+            var project = project
+            project.groups = project.groups ?? []
+            project.sessionOrder = project.sessionOrder ?? []
+            return project
+        }
         sessions = try values.decode([StoredSession].self, forKey: .sessions)
         devices = try values.decodeIfPresent([StoredDevice].self, forKey: .devices) ?? []
         blocksLocalPortal = try values.decodeIfPresent(Bool.self, forKey: .blocksLocalPortal) ?? false
@@ -87,7 +97,7 @@ struct HavenState: Codable, Equatable {
             throw StateError.folderNotFound(folder)
         }
 
-        let project = Project(id: UUID(), name: name, folder: folder)
+        let project = Project(id: UUID(), name: name, folder: folder, groups: [], sessionOrder: [])
         projects.append(project)
         return project
     }
@@ -115,14 +125,130 @@ struct HavenState: Codable, Equatable {
         return sessions.filter { $0.project == id }
     }
 
+    // MARK: - Groups
+
+    @discardableResult
+    mutating func addGroup(to project: UUID, name: String) throws -> ProjectGroup {
+        let name = try Self.checkedGroupName(name)
+        guard let index = projects.firstIndex(where: { $0.id == project }) else {
+            throw StateError.projectNotFound
+        }
+
+        let group = ProjectGroup(id: UUID(), name: name)
+        projects[index].groups = (projects[index].groups ?? []) + [group]
+        return group
+    }
+
+    // Gives the project of the group.
+    @discardableResult
+    mutating func renameGroup(_ id: UUID, to name: String) throws -> UUID {
+        let name = try Self.checkedGroupName(name)
+        let (projectIndex, groupIndex) = try place(ofGroup: id)
+        projects[projectIndex].groups?[groupIndex].name = name
+        return projects[projectIndex].id
+    }
+
+    // The sessions of the group stay in its project, in their order. Gives the project and the
+    // sessions that left the group. A template with the group starts in the project from now on.
+    mutating func removeGroup(_ id: UUID) throws -> (project: UUID, sessions: [SessionID]) {
+        let (projectIndex, groupIndex) = try place(ofGroup: id)
+        projects[projectIndex].groups?.remove(at: groupIndex)
+        templates.forgetGroup(id)
+
+        var left: [SessionID] = []
+        for index in sessions.indices where sessions[index].group == id {
+            sessions[index].group = nil
+            left.append(sessions[index].id)
+        }
+        return (projects[projectIndex].id, left)
+    }
+
+    func group(_ id: UUID?, in project: UUID) -> ProjectGroup? {
+        projects.first { $0.id == project }?.group(id)
+    }
+
+    private func place(ofGroup id: UUID) throws -> (project: Int, group: Int) {
+        for (projectIndex, project) in projects.enumerated() {
+            if let groupIndex = project.groups?.firstIndex(where: { $0.id == id }) {
+                return (projectIndex, groupIndex)
+            }
+        }
+        throw StateError.groupNotFound
+    }
+
+    // MARK: - The order of the sessions
+
+    // Puts a session that runs into a project of this Haven, into a group of that project or
+    // directly into it, before the session `before` of that place or at its end. `ended` are the
+    // ended sessions that the lists still show, so they keep their place. Gives the projects
+    // whose order changed.
+    mutating func moveSession(_ id: SessionID, to project: UUID, group: UUID?, before: SessionID?, ended: [StoredSession] = []) throws -> [UUID] {
+        guard let sessionIndex = sessions.firstIndex(where: { $0.id == id }) else {
+            throw StateError.sessionNotFound
+        }
+        guard let targetIndex = projects.firstIndex(where: { $0.id == project }) else {
+            throw StateError.projectNotFound
+        }
+        guard group == nil || projects[targetIndex].group(group) != nil else {
+            throw StateError.groupNotFound
+        }
+
+        let source = sessions[sessionIndex].project
+        let listed = sessions + ended.filter { ended in !sessions.contains { $0.id == ended.id } }
+        let others = listed.filter { $0.id != id }
+
+        var sequence = orderedSessions(of: project, in: others)
+        let target = projects[targetIndex]
+        let place = { (session: StoredSession) in target.group(session.group)?.id == group }
+        let position: Int
+        if let before, let index = sequence.firstIndex(where: { $0.id == before }), place(sequence[index]) {
+            position = index
+        } else if let last = sequence.lastIndex(where: place) {
+            position = last + 1
+        } else {
+            position = sequence.count
+        }
+
+        sessions[sessionIndex].project = project
+        sessions[sessionIndex].group = group
+        sequence.insert(sessions[sessionIndex], at: position)
+        projects[targetIndex].sessionOrder = sequence.map(\.id)
+
+        guard source != project, let sourceIndex = projects.firstIndex(where: { $0.id == source }) else {
+            return [project]
+        }
+        projects[sourceIndex].sessionOrder = orderedSessions(of: source, in: others).map(\.id)
+        return [source, project]
+    }
+
+    // The sessions of a project in the order of the lists, for each place of the project together.
+    func orderedSessions(of project: UUID, in listed: [StoredSession]) -> [StoredSession] {
+        SessionOrder.sorted(
+            listed.filter { $0.project == project },
+            by: projects.first { $0.id == project }?.sessionOrder,
+            id: \.id,
+            startedAt: \.startedAt
+        )
+    }
+
+    // A session that the lists no longer show leaves the order of its project.
+    mutating func forgetOrder(of id: SessionID) {
+        for index in projects.indices {
+            projects[index].sessionOrder?.removeAll { $0 == id }
+        }
+    }
+
     // MARK: - Templates
 
-    // A template can name a project that a different device removed a moment before. Such a
-    // template asks for the project at the start.
+    // A template can name a project or a group that a different device removed a moment before.
+    // Such a template asks for the project at the start, or starts directly in its project.
     mutating func saveTemplate(_ template: Template) throws {
         var template = template
         if let project = template.project, !projects.contains(where: { $0.id == project }) {
             template.project = nil
+        }
+        if let project = template.project, group(template.group, in: project) == nil {
+            template.group = nil
         }
         try templates.save(template)
     }
@@ -138,9 +264,22 @@ struct HavenState: Codable, Equatable {
 
     // MARK: - Sessions
 
+    // A new session comes at the end of the order of its project. A session that continues an
+    // ended session takes the place of that session.
     mutating func addSession(_ session: StoredSession) {
         sessions.removeAll { $0.id == session.id }
         sessions.append(session)
+
+        guard let index = projects.firstIndex(where: { $0.id == session.project }) else {
+            return
+        }
+        var order = projects[index].sessionOrder ?? []
+        if let continued = session.continues, let place = order.firstIndex(of: continued) {
+            order[place] = session.id
+        } else if !order.contains(session.id) {
+            order.append(session.id)
+        }
+        projects[index].sessionOrder = order
     }
 
     mutating func changeSession(_ id: SessionID, _ change: (inout StoredSession) -> Void) throws {
@@ -193,6 +332,14 @@ struct HavenState: Codable, Equatable {
             throw StateError.emptyName
         }
         return name
+    }
+
+    private static func checkedGroupName(_ name: String) throws -> String {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            throw StateError.emptyGroupName
+        }
+        return String(name.prefix(ProjectGroup.longestName))
     }
 
     // One form for each folder, so two ways to write the same folder are equal: no link in the

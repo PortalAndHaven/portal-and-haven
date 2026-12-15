@@ -27,6 +27,8 @@ struct StoredSession: Codable, Equatable, Sendable {
 
     var id: SessionID
     var project: UUID
+    // The group of the session in its project. Nil for a session directly in its project.
+    var group: UUID?
     var program: SessionProgram
     var command: [String]
     var folder: String

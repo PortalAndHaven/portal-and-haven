@@ -171,12 +171,57 @@ public struct Project: Codable, Equatable, Sendable, Identifiable {
     public var folder: String
     // The project that Haven makes by itself. A session that fits no other project goes here.
     public var isHomeFolder: Bool
+    // The groups of the project in the order in which the user made them. Nil from a Haven of
+    // before the groups. Portal then shows no group and asks that Haven for nothing about them.
+    public var groups: [ProjectGroup]?
+    // The sessions of the project in the order of the lists. See `SessionOrder`.
+    public var sessionOrder: [SessionID]?
 
-    public init(id: UUID, name: String, folder: String, isHomeFolder: Bool = false) {
+    public init(id: UUID, name: String, folder: String, isHomeFolder: Bool = false, groups: [ProjectGroup]? = nil, sessionOrder: [SessionID]? = nil) {
         self.id = id
         self.name = name
         self.folder = folder
         self.isHomeFolder = isHomeFolder
+        self.groups = groups
+        self.sessionOrder = sessionOrder
+    }
+
+    public func group(_ id: UUID?) -> ProjectGroup? {
+        id.flatMap { id in groups?.first { $0.id == id } }
+    }
+}
+
+// A group sorts the sessions of one project. It has no folder: a session of a group starts in the
+// folder of its project.
+public struct ProjectGroup: Codable, Equatable, Sendable, Identifiable {
+    public static let longestName = 64
+
+    public var id: UUID
+    public var name: String
+
+    public init(id: UUID, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+// The order of the sessions in a list. A session in the order of the project comes in that
+// order. A session that is not in it comes after them, in the order of its start. Haven and Portal
+// use the same rule, so a move puts a session where the user saw the drop.
+public enum SessionOrder {
+    public static func sorted<Item>(_ items: [Item], by order: [SessionID]?, id: (Item) -> SessionID, startedAt: (Item) -> Date) -> [Item] {
+        var places: [SessionID: Int] = [:]
+        for (place, session) in (order ?? []).enumerated() where places[session] == nil {
+            places[session] = place
+        }
+        return items.sorted { first, second in
+            switch (places[id(first)], places[id(second)]) {
+            case let (.some(one), .some(other)): one < other
+            case (.some, .none): true
+            case (.none, .some): false
+            case (.none, .none): startedAt(first) < startedAt(second)
+            }
+        }
     }
 }
 
@@ -214,6 +259,9 @@ public enum SessionState: Sendable {
 public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
     public var id: SessionID
     public var project: UUID
+    // The group of the session in its project. Nil for a session directly in its project, and
+    // from a Haven of before the groups. A group that the project no longer has counts as nil.
+    public var group: UUID?
     public var program: SessionProgram
     // Empty for a terminal that runs the login shell of the user.
     public var command: [String]
@@ -276,10 +324,12 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         activity: SessionActivity? = nil,
         activityText: String? = nil,
         canContinue: Bool? = nil,
-        continues: SessionID? = nil
+        continues: SessionID? = nil,
+        group: UUID? = nil
     ) {
         self.id = id
         self.project = project
+        self.group = group
         self.program = program
         self.command = command
         self.folder = folder

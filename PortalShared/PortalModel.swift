@@ -7,7 +7,7 @@ import Observation
 
 // The sheets of the window. A question is a sheet too, as in the designs.
 enum PortalSheet: Identifiable {
-    case newSession(project: UUID?)
+    case newSession(project: UUID?, group: UUID? = nil)
     case addProject
     case renameProject(Project)
     case renameSession(SessionSummary)
@@ -15,6 +15,11 @@ enum PortalSheet: Identifiable {
     // The second question, when sessions of the project are active.
     case endActiveSessions(Project, [SessionSummary])
     case endSession(SessionSummary)
+    case newGroup(project: UUID?)
+    case renameGroup(Project, ProjectGroup)
+    case removeGroup(Project, ProjectGroup)
+    // The second question, when the user ends the sessions of the group and some are active.
+    case endActiveGroupSessions(ProjectGroup, [SessionSummary])
 
     var id: String {
         switch self {
@@ -25,6 +30,10 @@ enum PortalSheet: Identifiable {
         case .removeProject(let project): "remove-\(project.id)"
         case .endActiveSessions(let project, _): "end-active-\(project.id)"
         case .endSession(let session): "end-\(session.id)"
+        case .newGroup: "new-group"
+        case .renameGroup(_, let group): "rename-group-\(group.id)"
+        case .removeGroup(_, let group): "remove-group-\(group.id)"
+        case .endActiveGroupSessions(let group, _): "end-active-group-\(group.id)"
         }
     }
 }
@@ -495,12 +504,17 @@ final class PortalModel {
         }
     }
 
-    // With a text, Haven types that text into the program at the start of the session.
-    func startSession(in project: UUID, program: SessionProgram, text: String? = nil) {
+    // With a text, Haven types that text into the program at the start of the session. A group is
+    // only for a Haven that knows the groups.
+    func startSession(in project: UUID, group: UUID? = nil, program: SessionProgram, text: String? = nil) {
         let size = lastTerminalSize ?? Self.fallbackSize
+        let group = snapshot.knowsGroups ? group : nil
         run { [self] in
-            if let id = try await connection.startSession(in: project, program: program, size: size, text: text) {
+            if let id = try await connection.startSession(in: project, group: group, program: program, size: size, text: text) {
                 collapsedProjects.remove(project)
+                if let group {
+                    collapsedProjects.remove(group)
+                }
                 selection = id
             }
         }

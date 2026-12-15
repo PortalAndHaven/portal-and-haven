@@ -9,7 +9,9 @@ import HavenLink
 // --session-name <name>   chooses this session after the sessions arrived.
 // --project-name <name>   the project of a sheet.
 // --sheet <name>          opens one sheet: end-session, rename-session, rename-project,
-//                         remove-project, end-active-sessions or new-session.
+//                         remove-project, end-active-sessions, new-session, new-group, or for
+//                         the first group of the project rename-group, remove-group or
+//                         end-active-group.
 // --template-name <name>  the template that "New session" and the window "Templates" choose.
 // --template-values <a|b> with --sheet new-session: the values of that template, in the order
 //                         of its variables.
@@ -168,6 +170,20 @@ enum DebugLaunch {
             model.sheet = .endActiveSessions(project, model.snapshot.listedSessions(of: project.id).filter { !$0.isEnded })
         case ("new-session", _, _):
             model.sheet = .newSession(project: project?.id)
+        case ("new-group", _, _):
+            model.sheet = .newGroup(project: project?.id)
+        case ("rename-group", _, let project?):
+            if let group = project.groups?.first {
+                model.sheet = .renameGroup(project, group)
+            }
+        case ("remove-group", _, let project?):
+            if let group = project.groups?.first {
+                model.sheet = .removeGroup(project, group)
+            }
+        case ("end-active-group", _, let project?):
+            if let group = project.groups?.first {
+                model.sheet = .endActiveGroupSessions(group, model.sessions(of: group, in: project).filter(\.isActive))
+            }
         default:
             break
         }

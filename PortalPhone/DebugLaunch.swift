@@ -27,6 +27,9 @@ import HavenLink
 //                         end, rename, rename-empty, link or problem.
 // --ask-project <name>    shows one sheet or question about a project in the list of sessions:
 //                         rename, remove or remove-active.
+// --ask-group <name>      the same for the first group of a project (--project-name or the
+//                         first project with a group): open (the screen of the group),
+//                         new-group, rename, remove or remove-active.
 // --sample-haven <place>  adds a Haven "Mac mini" that no address reaches, as the first or the
 //                         second Haven. Portal does not keep it.
 // --sample-address <ip>   the address of that Haven. An unused address of the own network keeps
@@ -111,6 +114,7 @@ enum DebugLaunch {
     static let projectName = value(after: "--project-name")
     static let question = value(after: "--ask")
     static let projectQuestion = value(after: "--ask-project")
+    static let groupQuestion = value(after: "--ask-group")
     static let folder = value(after: "--folder")
     static let folderToChoose = value(after: "--choose-folder")
     static let sampleHaven = value(after: "--sample-haven")

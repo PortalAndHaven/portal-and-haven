@@ -326,11 +326,14 @@ final class HavenEngine {
 
     // With a text, the keeper types that text into the program when the program is ready for
     // it, and then the Enter key. A template of Portal gives the text.
+    // A group that a different device removed a moment before does not stop the start: the session
+    // then starts directly in the project.
     @discardableResult
-    func startSession(project: UUID, program: SessionProgram, size: TerminalSize, text: String? = nil, now: Date = .now) throws -> SessionID {
+    func startSession(project: UUID, group: UUID? = nil, program: SessionProgram, size: TerminalSize, text: String? = nil, now: Date = .now) throws -> SessionID {
         guard let project = store.state.projects.first(where: { $0.id == project }) else {
             throw StateError.projectNotFound
         }
+        let group = project.group(group)?.id
         guard HavenState.isFolder(project.folder) else {
             throw StateError.folderNotFound(project.folder)
         }
@@ -347,7 +350,9 @@ final class HavenEngine {
 
         do {
             try store.update { state in
-                state.addSession(StoredSession(id: id, project: project.id, program: program, command: command, folder: project.folder, startedAt: now))
+                var session = StoredSession(id: id, project: project.id, program: program, command: command, folder: project.folder, startedAt: now)
+                session.group = group
+                state.addSession(session)
             }
         } catch {
             stopKeeperWithoutASession(id)
@@ -707,13 +712,18 @@ final class HavenEngine {
 
         // The state gets the new session and the history loses the ended one, or neither. With
         // the two, a second request would start a second tool for the same conversation.
+        let project: UUID
         do {
-            try store.update { state in
+            project = try store.update { state in
                 var session = ended.continued(as: new, tool: adapter.id, program: SessionProgram(ofCommand: [adapter.program]), command: command, at: now)
                 if !state.projects.contains(where: { $0.id == session.project }) {
                     session.project = state.project(forFolder: session.folder).id
                 }
+                if state.group(session.group, in: session.project) == nil {
+                    session.group = nil
+                }
                 state.addSession(session)
+                return session.project
             }
             do {
                 try store.removeEndedSessions { $0.id == id }
@@ -737,6 +747,8 @@ final class HavenEngine {
         if !clientsKnowTheNewSession {
             changed(.sessionChanged(new))
         }
+        // The new session has the place of the ended one in the order of its project.
+        changed(.projectChanged(project))
         changed(.sessionsRemoved([id]))
         return new
     }
@@ -875,6 +887,49 @@ final class HavenEngine {
         if store.state.templates != templates {
             changed(.templatesChanged)
         }
+    }
+
+    // MARK: - Groups
+
+    @discardableResult
+    func addGroup(to project: UUID, name: String) throws -> ProjectGroup {
+        let group = try store.update { try $0.addGroup(to: project, name: name) }
+        changed(.projectChanged(project))
+        return group
+    }
+
+    func renameGroup(_ id: UUID, to name: String) throws {
+        let project = try store.update { try $0.renameGroup(id, to: name) }
+        changed(.projectChanged(project))
+    }
+
+    // With `endsSessions`, each session of the group that runs ends as with "End session". A
+    // session whose keeper Haven cannot reach does not stop the removal.
+    func removeGroup(_ id: UUID, endsSessions: Bool) throws {
+        let templates = store.state.templates
+        let (project, sessions) = try store.update { try $0.removeGroup(id) }
+        changed(.projectChanged(project))
+        for session in sessions {
+            changed(.sessionChanged(session))
+        }
+        if store.state.templates != templates {
+            changed(.templatesChanged)
+        }
+        guard endsSessions else {
+            return
+        }
+        for session in sessions {
+            try? endSession(session)
+        }
+    }
+
+    func moveSession(_ id: SessionID, to project: UUID, group: UUID?, before: SessionID?) throws {
+        let ended = store.endedSessions().filter { SessionSummary($0, live: nil).needsClose }
+        let projects = try store.update { try $0.moveSession(id, to: project, group: group, before: before, ended: ended) }
+        for project in projects {
+            changed(.projectChanged(project))
+        }
+        changed(.sessionChanged(id))
     }
 
     // MARK: - Templates

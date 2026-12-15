@@ -24,8 +24,11 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
     public var variables: [TemplateVariable]
     // The project of a new session. Nil means that Portal asks at the start.
     public var project: UUID?
+    // A group of that project for the new session. Nil for a session directly in the project, and
+    // for a template with no project. A Haven of before the groups does not keep it.
+    public var group: UUID?
 
-    public init(id: UUID = UUID(), name: String, icon: String = "", program: SessionProgram, text: String = "", variables: [TemplateVariable] = [], project: UUID? = nil) {
+    public init(id: UUID = UUID(), name: String, icon: String = "", program: SessionProgram, text: String = "", variables: [TemplateVariable] = [], project: UUID? = nil, group: UUID? = nil) {
         self.id = id
         self.name = name
         self.icon = icon
@@ -33,6 +36,7 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
         self.text = text
         self.variables = variables
         self.project = project
+        self.group = project == nil ? nil : group
     }
 
     // False for an empty name and for a name of only spaces. Haven takes no such template.
@@ -72,6 +76,9 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
         cleaned.icon = Self.isIconName(icon) ? icon : ""
         cleaned.text = text
         cleaned.variables = Self.variables(for: text, from: variables).map { $0.cleaned() }
+        if cleaned.project == nil {
+            cleaned.group = nil
+        }
         return cleaned
     }
 
@@ -251,6 +258,13 @@ public struct TemplateList: Codable, Equatable, Sendable {
     public mutating func forgetProject(_ id: UUID) {
         for index in templates.indices where templates[index].project == id {
             templates[index].project = nil
+            templates[index].group = nil
+        }
+    }
+
+    public mutating func forgetGroup(_ id: UUID) {
+        for index in templates.indices where templates[index].group == id {
+            templates[index].group = nil
         }
     }
 }

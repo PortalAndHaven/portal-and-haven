@@ -8,11 +8,52 @@ struct SessionRoute: Hashable {
     let session: SessionID
 }
 
+// A group of a project, on its own screen (decision of 2026-12-03).
+struct GroupRoute: Hashable {
+    let haven: UUID
+    let project: UUID
+    let group: UUID
+}
+
+// A screen above the list: a session or a group.
+enum ListRoute: Hashable {
+    case session(SessionRoute)
+    case group(GroupRoute)
+}
+
 struct NewSessionRequest: Identifiable {
+    let haven: UUID
+    var project: UUID?
+    var group: UUID?
+
+    var id: UUID { haven }
+}
+
+struct NewGroupRequest: Identifiable {
     let haven: UUID
     var project: UUID?
 
     var id: UUID { haven }
+}
+
+// A group of one Haven, for its sheet or its question.
+struct GroupQuestionRoute: Identifiable {
+    let portal: PortalModel
+    let project: Project
+    let group: ProjectGroup
+    // For the second question: the number of active sessions of the group.
+    var activeCount = 0
+
+    var id: UUID { group.id }
+}
+
+// What the rows and the screen of a group can ask the list for.
+struct GroupActions {
+    let open: (GroupRoute) -> Void
+    let newSession: (UUID, UUID) -> Void
+    let newGroup: (UUID?) -> Void
+    let rename: (Project, ProjectGroup) -> Void
+    let remove: (Project, ProjectGroup) -> Void
 }
 
 struct SessionsScreen: View {
@@ -30,7 +71,13 @@ struct SessionsScreen: View {
     @Environment(\.sideSafeArea) private var sideSafeArea
     // Opens the screen of a Haven in the tab Havens.
     let showDetails: (UUID) -> Void
-    @State private var path: [SessionRoute] = []
+    @State private var path: [ListRoute] = []
+    @State private var newGroup: NewGroupRequest?
+    @State private var groupToRename: GroupQuestionRoute?
+    // The question "Remove <group>?".
+    @State private var groupToRemove: GroupQuestionRoute?
+    // The second question, when the user ends the sessions of the group and some are active.
+    @State private var groupWithActiveSessions: GroupQuestionRoute?
     // The session of a notification that opened before Haven listed its sessions.
     @State private var sessionOfANotification: SessionRoute?
     @State private var newSession: NewSessionRequest?
@@ -52,7 +99,7 @@ struct SessionsScreen: View {
             ScrollView {
                 if !SessionSearch(searchText).isEmpty {
                     SearchResults(search: SessionSearch(searchText)) { route in
-                        path.append(route)
+                        path.append(.session(route))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, SideLayout.contentPadding(for: sideSafeArea))
@@ -66,7 +113,7 @@ struct SessionsScreen: View {
                             }
                         }
                         NeedsYouSection { route in
-                            path.append(route)
+                            path.append(.session(route))
                         }
                         ForEach(model.havens) { haven in
                             if let portal = model.portals[haven.id] {
@@ -74,12 +121,13 @@ struct SessionsScreen: View {
                                     haven: haven,
                                     portal: portal,
                                     showsHeader: model.havens.count > 1,
-                                    open: { path.append(SessionRoute(haven: haven.id, session: $0)) },
+                                    open: { path.append(.session(SessionRoute(haven: haven.id, session: $0))) },
                                     newSession: { newSession = NewSessionRequest(haven: haven.id, project: $0) },
                                     addProject: { addProject = AddProjectRequest(haven: haven.id) },
                                     rename: { projectToRename = ProjectRoute(haven: haven.id, project: $0) },
                                     remove: { projectToRemove = ProjectRoute(haven: haven.id, project: $0) },
-                                    showDetails: { showDetails(haven.id) }
+                                    showDetails: { showDetails(haven.id) },
+                                    groupActions: groupActions(of: haven.id)
                                 )
                             }
                         }
@@ -112,6 +160,13 @@ struct SessionsScreen: View {
                             Label("Add project", icon: .folderPlus, size: 19)
                         }
                         .disabled(havenForANewProject == nil)
+                        if let haven = havenForANewGroup {
+                            Button {
+                                newGroup = NewGroupRequest(haven: haven)
+                            } label: {
+                                Label("New group", icon: .layers, size: 19)
+                            }
+                        }
                         Divider()
                         Button {
                             collapse(true)
@@ -146,23 +201,66 @@ struct SessionsScreen: View {
                     .disabled(havenForANewSession == nil)
                 }
             }
-            .navigationDestination(for: SessionRoute.self) { route in
-                if let portal = model.portals[route.haven] {
-                    SessionScreen(portal: portal, id: route.session) { continued in
-                        showContinued(SessionRoute(haven: route.haven, session: continued), inPlaceOf: route)
+            .navigationDestination(for: ListRoute.self) { listRoute in
+                switch listRoute {
+                case .session(let route):
+                    if let portal = model.portals[route.haven] {
+                        SessionScreen(portal: portal, id: route.session) { continued in
+                            showContinued(SessionRoute(haven: route.haven, session: continued), inPlaceOf: route)
+                        }
+                        // The screen keeps state of its session. So a new session at the same place
+                        // of the path must get a new screen.
+                        .id(route)
+                        // The notifications of a session that the user opens leave the list of iOS.
+                        .onAppear { notifications.sessionOpened(route) }
+                        .onDisappear { notifications.sessionClosed(route) }
                     }
-                    // The screen keeps state of its session. So a new session at the same place
-                    // of the path must get a new screen.
-                    .id(route)
-                    // The notifications of a session that the user opens leave the list of iOS.
-                    .onAppear { notifications.sessionOpened(route) }
-                    .onDisappear { notifications.sessionClosed(route) }
+                case .group(let route):
+                    if let portal = model.portals[route.haven] {
+                        GroupScreen(
+                            portal: portal,
+                            route: route,
+                            open: { path.append(.session(SessionRoute(haven: route.haven, session: $0))) },
+                            actions: groupActions(of: route.haven)
+                        )
+                    }
                 }
             }
             .sheet(item: $newSession) { request in
                 NewSessionSheet(request: request) { route in
-                    path = [route]
+                    path = [.session(route)]
                 }
+            }
+            .sheet(item: $newGroup) { request in
+                if let portal = model.portals[request.haven] {
+                    NewGroupSheet(portal: portal, project: request.project)
+                }
+            }
+            .sheet(item: $groupToRename) { route in
+                RenameGroupSheet(portal: route.portal, project: route.project, group: route.group)
+            }
+            .alert(groupToRemove.map { GroupQuestion.removeTitle(for: $0.group) } ?? "", isPresented: asksToRemoveAGroup, presenting: groupToRemove) { route in
+                Button("Keep the sessions") {
+                    route.portal.confirmRemoval(of: route.group, in: route.project, endsSessions: false)
+                }
+                Button("End the sessions", role: .destructive) {
+                    askAboutActiveSessions(of: route)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { route in
+                Text("\(GroupQuestion.count(route.portal.sessions(of: route.group, in: route.project).count)) You can keep them in the project \(route.project.name).")
+            }
+            .alert(
+                ActiveSessionsQuestion.title(for: groupWithActiveSessions?.activeCount ?? 0),
+                isPresented: asksAboutActiveGroupSessions,
+                presenting: groupWithActiveSessions
+            ) { route in
+                Button("End and remove", role: .destructive) {
+                    route.portal.remove(route.group, endsSessions: true)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { route in
+                Text(ActiveSessionsQuestion.message(for: route.activeCount))
             }
             .sheet(item: $addProject) { request in
                 AddProjectSheet(request: request)
@@ -216,7 +314,7 @@ struct SessionsScreen: View {
                     return
                 }
                 sessionOfANotification = nil
-                if !isListed, path == [route] {
+                if !isListed, path == [.session(route)] {
                     path = []
                 }
             }
@@ -226,19 +324,36 @@ struct SessionsScreen: View {
             }
             #endif
         }
-        // A session uses the whole screen. The tabs come back with the list.
-        .toolbarVisibility(path.isEmpty ? .automatic : .hidden, for: .tabBar)
+        // A session uses the whole screen. The tabs come back with the list and with the screen
+        // of a group, as in the drawing "Group · iPhone".
+        .toolbarVisibility(showsASession ? .hidden : .automatic, for: .tabBar)
     }
 
     #if DEBUG
     // Waits for the first Haven, because its sessions arrive after the start.
     private func openTheScreenOfTheLaunchArguments() async {
         let screen = DebugLaunch.screen ?? ""
-        guard ["session", "new-session", "add-project"].contains(screen) || DebugLaunch.projectQuestion != nil else {
+        guard ["session", "new-session", "add-project"].contains(screen) || DebugLaunch.projectQuestion != nil || DebugLaunch.groupQuestion != nil else {
             return
         }
         for _ in 0..<100 {
             if let haven = model.havens.first, let portal = model.portals[haven.id], portal.snapshot.isLoaded {
+                if let question = DebugLaunch.groupQuestion {
+                    let withAGroup = portal.snapshot.projects.filter { !($0.groups ?? []).isEmpty }
+                    guard let project = withAGroup.first(where: { $0.name == DebugLaunch.projectName }) ?? withAGroup.first, let group = project.groups?.first else {
+                        return
+                    }
+                    let route = GroupQuestionRoute(portal: portal, project: project, group: group)
+                    switch question {
+                    case "open": path = [.group(GroupRoute(haven: haven.id, project: project.id, group: group.id))]
+                    case "new-group": newGroup = NewGroupRequest(haven: haven.id, project: project.id)
+                    case "rename": groupToRename = route
+                    case "remove": groupToRemove = route
+                    case "remove-active": askAboutActiveSessions(of: route)
+                    default: break
+                    }
+                    return
+                }
                 if let question = DebugLaunch.projectQuestion {
                     let named = portal.snapshot.projects.first { $0.name == DebugLaunch.projectName }
                     guard let project = DebugLaunch.projectName == nil ? portal.snapshot.projects.first : named else {
@@ -264,7 +379,7 @@ struct SessionsScreen: View {
                 let sessions = portal.snapshot.sidebarSessions()
                 let named = sessions.first { portal.snapshot.session($0)?.name == DebugLaunch.sessionName || $0.rawValue == DebugLaunch.sessionName }
                 if let session = DebugLaunch.sessionName == nil ? sessions.first : named {
-                    path = [SessionRoute(haven: haven.id, session: session)]
+                    path = [.session(SessionRoute(haven: haven.id, session: session))]
                     return
                 }
             }
@@ -283,15 +398,15 @@ struct SessionsScreen: View {
             return
         }
         if let portal = model.portals[route.haven], portal.knowsTheSessions {
-            if portal.snapshot.listsSession(route.session), path != [route] {
-                path = [route]
+            if portal.snapshot.listsSession(route.session), path != [.session(route)] {
+                path = [.session(route)]
             }
             return
         }
         // Portal still connects. The screen opens now. It closes again when the sessions arrive
         // without this one.
-        if path != [route] {
-            path = [route]
+        if path != [.session(route)] {
+            path = [.session(route)]
         }
         sessionOfANotification = route
     }
@@ -312,6 +427,62 @@ struct SessionsScreen: View {
         Binding(get: { removalWithActiveSessions != nil }, set: { if !$0 { removalWithActiveSessions = nil } })
     }
 
+    private var showsASession: Bool {
+        guard case .session = path.last else {
+            return false
+        }
+        return true
+    }
+
+    private var asksToRemoveAGroup: Binding<Bool> {
+        Binding(get: { groupToRemove != nil }, set: { if !$0 { groupToRemove = nil } })
+    }
+
+    private var asksAboutActiveGroupSessions: Binding<Bool> {
+        Binding(get: { groupWithActiveSessions != nil }, set: { if !$0 { groupWithActiveSessions = nil } })
+    }
+
+    // "End the sessions" asks a second time when sessions of the group are active, as on the Mac.
+    private func askAboutActiveSessions(of route: GroupQuestionRoute) {
+        let active = route.portal.sessions(of: route.group, in: route.project).filter(\.isActive)
+        guard !active.isEmpty else {
+            route.portal.remove(route.group, endsSessions: true)
+            return
+        }
+        var withCount = route
+        withCount.activeCount = active.count
+        groupWithActiveSessions = withCount
+    }
+
+    // What the rows of a group can ask for. A group with no session goes at once, because it only
+    // sorts sessions.
+    private func groupActions(of haven: UUID) -> GroupActions {
+        GroupActions(
+            open: { path.append(.group($0)) },
+            newSession: { newSession = NewSessionRequest(haven: haven, project: $0, group: $1) },
+            newGroup: { newGroup = NewGroupRequest(haven: haven, project: $0) },
+            rename: { project, group in
+                if let portal = model.portals[haven] {
+                    groupToRename = GroupQuestionRoute(portal: portal, project: project, group: group)
+                }
+            },
+            remove: { project, group in
+                guard let portal = model.portals[haven] else {
+                    return
+                }
+                guard !portal.sessions(of: group, in: project).isEmpty else {
+                    portal.askToRemove(group, of: project)
+                    return
+                }
+                groupToRemove = GroupQuestionRoute(portal: portal, project: project, group: group)
+            }
+        )
+    }
+
+    private var havenForANewGroup: UUID? {
+        model.havens.first { model.portals[$0.id]?.isConnected == true && model.portals[$0.id]?.knowsGroups == true }?.id
+    }
+
     // The first question names the sessions that end. With active sessions the second question
     // follows, as in Portal on the Mac.
     private func confirmRemoval(of route: ProjectRoute) {
@@ -329,13 +500,13 @@ struct SessionsScreen: View {
     // The new session takes the place of the ended one on the screen, with no move between two
     // screens. It does nothing when the user left the screen of the ended session.
     private func showContinued(_ continued: SessionRoute, inPlaceOf ended: SessionRoute) {
-        guard path.last == ended else {
+        guard path.last == .session(ended) else {
             return
         }
         var change = Transaction()
         change.disablesAnimations = true
         withTransaction(change) {
-            path = path.dropLast() + [continued]
+            path = path.dropLast() + [.session(continued)]
         }
     }
 
@@ -347,7 +518,7 @@ struct SessionsScreen: View {
     // for a request from the list, such as "Rename" and "Remove" of a project.
     private var hasProblem: Binding<Bool> {
         Binding(
-            get: { path.isEmpty && portalWithAProblem != nil },
+            get: { !showsASession && portalWithAProblem != nil },
             set: { isShown in
                 if !isShown {
                     portalWithAProblem?.problem = nil
@@ -406,6 +577,7 @@ private struct HavenSection: View {
     let rename: (Project) -> Void
     let remove: (Project) -> Void
     let showDetails: () -> Void
+    let groupActions: GroupActions
 
     private var isCollapsed: Bool {
         showsHeader && model.collapsedHavens.contains(haven.id)
@@ -457,11 +629,13 @@ private struct HavenSection: View {
                 ForEach(portal.snapshot.projects) { project in
                     ProjectSection(
                         portal: portal,
+                        haven: haven.id,
                         project: project,
                         open: open,
                         newSession: { newSession(project.id) },
                         rename: { rename(project) },
-                        remove: { remove(project) }
+                        remove: { remove(project) },
+                        groupActions: groupActions
                     )
                 }
             }
@@ -530,18 +704,23 @@ private struct HavenSection: View {
 
 private struct ProjectSection: View {
     let portal: PortalModel
+    let haven: UUID
     let project: Project
     let open: (SessionID) -> Void
     let newSession: () -> Void
     let rename: () -> Void
     let remove: () -> Void
+    let groupActions: GroupActions
 
     private var isCollapsed: Bool {
         portal.collapsedProjects.contains(project.id)
     }
 
     var body: some View {
-        let sessions = portal.snapshot.listedSessions(of: project.id)
+        // A group is a row between the sessions of its project, with its sessions on its own
+        // screen (decision of 2026-12-03). The groups come first, as in the drawing "Home · iPhone".
+        let groups = project.groups ?? []
+        let sessions = portal.snapshot.listedSessions(of: project.id, group: nil)
 
         VStack(alignment: .leading, spacing: 8) {
             Button(action: toggle) {
@@ -564,6 +743,13 @@ private struct ProjectSection: View {
                 Button(action: newSession) {
                     Label("New session", icon: .plus, size: 19)
                 }
+                if portal.knowsGroups {
+                    Button {
+                        groupActions.newGroup(project.id)
+                    } label: {
+                        Label("New group", icon: .layers, size: 19)
+                    }
+                }
                 Divider()
                 Button(action: rename) {
                     Label("Rename", icon: .pencil, size: 19)
@@ -580,7 +766,28 @@ private struct ProjectSection: View {
 
             if !isCollapsed {
                 ListCard {
-                    if sessions.isEmpty {
+                    ForEach(groups) { group in
+                        if group.id != groups.first?.id {
+                            RowSeparator(inset: 46)
+                        }
+                        Button {
+                            groupActions.open(GroupRoute(haven: haven, project: project.id, group: group.id))
+                        } label: {
+                            GroupRow(group: group, sessions: portal.sessions(of: group, in: project))
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            GroupMenuItems(
+                                newSession: { groupActions.newSession(project.id, group.id) },
+                                rename: { groupActions.rename(project, group) },
+                                remove: { groupActions.remove(project, group) }
+                            )
+                        }
+                    }
+                    if !groups.isEmpty, !sessions.isEmpty {
+                        RowSeparator(inset: 46)
+                    }
+                    if sessions.isEmpty, groups.isEmpty {
                         Button(action: newSession) {
                             HStack(spacing: 12) {
                                 Icon(.plus, size: 18)

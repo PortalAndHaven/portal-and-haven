@@ -139,18 +139,20 @@ public struct LinkRemoval: Codable, Equatable, Sendable {
     }
 }
 
-// The answer to a request that worked. A new project, a new session or a new device gives its id.
+// The answer to a request that worked. A new project, group, session or device gives its id.
 public struct LinkDone: Codable, Equatable, Sendable {
     public var request: Int
     public var project: UUID?
     public var session: SessionID?
     public var device: UUID?
+    public var group: UUID?
 
-    public init(request: Int, project: UUID? = nil, session: SessionID? = nil, device: UUID? = nil) {
+    public init(request: Int, project: UUID? = nil, session: SessionID? = nil, device: UUID? = nil, group: UUID? = nil) {
         self.request = request
         self.project = project
         self.session = session
         self.device = device
+        self.group = group
     }
 }
 
@@ -221,13 +223,75 @@ public struct StartSession: Codable, Equatable, Sendable {
     // The text of a template with its values. Haven types it into the program when the program
     // is ready for it, and then the Enter key. Nil for a session that starts empty.
     public var text: String?
+    // A group of the project. A Haven of before the groups starts the session directly in the
+    // project.
+    public var group: UUID?
 
-    public init(request: Int, project: UUID, program: SessionProgram, size: TerminalSize, text: String? = nil) {
+    public init(request: Int, project: UUID, program: SessionProgram, size: TerminalSize, text: String? = nil, group: UUID? = nil) {
         self.request = request
         self.project = project
         self.program = program
         self.size = size
         self.text = text
+        self.group = group
+    }
+}
+
+// The four requests about groups are only for a Haven whose projects have groups. A Haven of
+// before the groups closes the connection at a message type that it does not know.
+public struct AddGroup: Codable, Equatable, Sendable {
+    public var request: Int
+    public var project: UUID
+    public var name: String
+
+    public init(request: Int, project: UUID, name: String) {
+        self.request = request
+        self.project = project
+        self.name = name
+    }
+}
+
+public struct RenameGroup: Codable, Equatable, Sendable {
+    public var request: Int
+    public var group: UUID
+    public var name: String
+
+    public init(request: Int, group: UUID, name: String) {
+        self.request = request
+        self.group = group
+        self.name = name
+    }
+}
+
+// Without `endsSessions`, the sessions of the group stay in its project. Portal asks the user
+// before it ends them.
+public struct RemoveGroup: Codable, Equatable, Sendable {
+    public var request: Int
+    public var group: UUID
+    public var endsSessions: Bool
+
+    public init(request: Int, group: UUID, endsSessions: Bool) {
+        self.request = request
+        self.group = group
+        self.endsSessions = endsSessions
+    }
+}
+
+// Puts a session in a project of the same Haven, in a group of that project or directly in it.
+// It goes before the session `before` of that place, or at its end.
+public struct MoveSession: Codable, Equatable, Sendable {
+    public var request: Int
+    public var session: SessionID
+    public var project: UUID
+    public var group: UUID?
+    public var before: SessionID?
+
+    public init(request: Int, session: SessionID, project: UUID, group: UUID? = nil, before: SessionID? = nil) {
+        self.request = request
+        self.session = session
+        self.project = project
+        self.group = group
+        self.before = before
     }
 }
 

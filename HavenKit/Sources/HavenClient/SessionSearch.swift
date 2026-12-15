@@ -2,8 +2,8 @@ import Foundation
 import HavenLink
 
 // The search of Portal. It looks at the name of a session, the names that it had before and the
-// name of its project. A ticket number is a part of a name. A session with no name has the name
-// of its program, as a list shows it.
+// names of its project and its group. A ticket number is a part of a name. A session with no name
+// has the name of its program, as a list shows it.
 public struct SessionSearch: Equatable, Sendable {
     public let text: String
 
@@ -16,11 +16,11 @@ public struct SessionSearch: Equatable, Sendable {
         text.isEmpty
     }
 
-    public func matches(_ session: SessionSummary, projectName: String) -> Bool {
+    public func matches(_ session: SessionSummary, projectName: String, groupName: String? = nil) -> Bool {
         guard !isEmpty else {
             return true
         }
-        let names = [session.name ?? session.programName, projectName] + session.earlierNames
+        let names = [session.name ?? session.programName, projectName] + [groupName].compactMap { $0 } + session.earlierNames
         return names.contains { $0.localizedStandardContains(text) }
     }
 }
@@ -38,17 +38,18 @@ public struct OverviewBlocks: Equatable, Sendable {
 }
 
 extension HavenSnapshot {
-    // The sessions of a project that the search finds, in the order of their start. With no
-    // search text, the sessions that the sidebar shows. A search also finds an ended session that
-    // left the sidebar and that Haven still keeps (decisions of 2026-12-05 and 2026-12-06).
+    // The sessions of a project that the search finds, in the order of the lists. With no search
+    // text, the sessions that the sidebar shows. A search also finds an ended session that left
+    // the sidebar and that Haven still keeps (decisions of 2026-12-05 and 2026-12-06).
     public func listedSessions(of project: UUID, matching search: SessionSearch) -> [SessionSummary] {
         guard !search.isEmpty else {
             return listedSessions(of: project)
         }
-        let projectName = self.project(project)?.name ?? ""
-        return sessions
-            .filter { $0.project == project && search.matches($0, projectName: projectName) }
-            .sorted { $0.startedAt < $1.startedAt }
+        let value = self.project(project)
+        let found = sessions.filter { session in
+            session.project == project && search.matches(session, projectName: value?.name ?? "", groupName: value?.group(session.group)?.name)
+        }
+        return inListOrder(found, of: project)
     }
 
     // Each session that the search finds, in the order of the sidebar.

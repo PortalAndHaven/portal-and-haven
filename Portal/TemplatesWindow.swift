@@ -540,6 +540,11 @@ private struct TemplateForm: View {
     @State private var variableMemory = VariableMemory()
     @FocusState private var textHasFocus: Bool
 
+    // The groups of the fixed project. A template with no fixed project has no group.
+    private var groups: [ProjectGroup] {
+        projects.first { $0.id == template.project }?.groups ?? []
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             row("Name") {
@@ -611,6 +616,17 @@ private struct TemplateForm: View {
                     Spacer(minLength: 0)
                 }
             }
+            // A Haven of before the groups gives its projects no groups. It does not keep the
+            // group of a template, so the field is not there.
+            if projects.contains(where: { $0.groups != nil }) {
+                row("Group") {
+                    HStack {
+                        FixedGroupField(groups: groups, selection: $template.group)
+                            .frame(width: 240)
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
 
             Spacer(minLength: 27)
             HStack {
@@ -623,6 +639,12 @@ private struct TemplateForm: View {
         .padding(.horizontal, 22)
         .padding(.vertical, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // A group belongs to one project.
+        .onChange(of: template.project) {
+            if !groups.contains(where: { $0.id == template.group }) {
+                template.group = nil
+            }
+        }
     }
 
     // The variables follow the text at once. Haven does the same when it stores the template.
@@ -988,6 +1010,52 @@ private struct FixedProjectField: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .accessibilityLabel("Project")
+    }
+}
+
+// The field for the group of a template: "None", or one group of the fixed project.
+private struct FixedGroupField: View {
+    let groups: [ProjectGroup]
+    @Binding var selection: UUID?
+
+    private var chosen: ProjectGroup? {
+        groups.first { $0.id == selection }
+    }
+
+    var body: some View {
+        Menu {
+            Picker("Group", selection: $selection) {
+                Text("None").tag(UUID?.none)
+                if !groups.isEmpty {
+                    Divider()
+                }
+                ForEach(groups) { group in
+                    Text(group.name).tag(UUID?.some(group.id))
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 6) {
+                Icon(.layers, size: 13)
+                    .foregroundStyle(Palette.secondaryLabel)
+                Text(chosen?.name ?? "None")
+                    .foregroundStyle(Palette.label)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Icon(.chevronsUpDown, size: 12)
+                    .foregroundStyle(Palette.secondaryLabel)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background(Palette.controlBackground, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.controlBorder))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Group")
     }
 }
 

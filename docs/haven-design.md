@@ -394,6 +394,65 @@ A TERMINAL session that shows only its prompt lets the Mac sleep. The display ca
 MacBook still sleeps when the user closes the lid, unless it has power and an external display.
 The daemon checks this every 5 seconds.
 
+## Groups (phase 4)
+
+A group sorts the sessions of one project, for example the sessions of one ticket. It has no
+folder of its own: a session in a group starts in the folder of its project. A group only sorts
+sessions (decision of 2026-12-05), so a group with no session stays until the user removes it.
+
+**Where Haven keeps them.** Each project in the state file gets two lists:
+
+| Field | Content |
+| --- | --- |
+| `groups` | The groups of the project, each with an id and a name, in the order in which the user made them. |
+| `sessionOrder` | The ids of the sessions of the project in the order of the lists, for each place of the project together. |
+
+A session gets the field `group`: the id of its group, or nothing for a session directly in its
+project. An ended session keeps its project and its group, so a search shows the same path as
+before its end.
+
+**The order.** A project shows its groups first and then its sessions without a group, as the
+drawings show. In each place, the sessions come in the order of `sessionOrder`. A session that
+is not in that list comes after the others, in the order of its start. Haven adds a new session at
+the end of the list. A session that continues an ended session takes the place of that session. A
+drag puts the session before a different session of the new place, or at its end. Each time
+Haven writes the list, it removes the ids of the sessions that the sidebar no longer shows.
+
+**The messages.** Four new requests. Each one answers `done` or `failed` with a reason.
+
+| From | Message | Content |
+| --- | --- | --- |
+| client | `add group` | The project and the name. `done` gives the id of the new group in the new field `group`. |
+| client | `rename group` | The group and the new name. |
+| client | `remove group` | The group, and if Haven ends the sessions of the group. Without that, the sessions stay in the project. |
+| client | `move session` | The session, the new project, the new group or nothing, and the session before which it goes, or nothing for the end. |
+
+`start session` gets the optional field `group`. A template gets the optional field `group`: a
+template with a fixed project can also have a fixed group of that project. Each change of a group
+or of the order comes to each client as `project changed`. A change of the group of a session
+comes as `session changed`.
+
+**The rules.**
+
+- A group needs a name. Two groups can have the same name.
+- A session moves only inside its own Haven, because it runs on one Mac. A move to a different
+  project keeps the folder of the session: the program already runs there.
+- `remove group` with the end of the sessions ends each session of the group as "End session"
+  does, so Haven keeps a session of an AI tool for the search. Portal asks the user first, and a
+  second time when a session of the group is active. Without the end, the sessions stay in their
+  project and keep their order.
+- The removal of a group takes the group away from each template that has it. The removal of a
+  project takes its groups away.
+- An ended session whose group is gone shows the path of its project only.
+
+**An older Portal and an older Haven.** No new message goes from Haven to a client, so the version
+of the messages stays the same. An older Portal does not read the new fields: it shows each session
+of a group directly in its project, in the order of its start. An older Haven sends projects with no
+field `groups`. Portal then shows no group and sends none of the four new requests, because an
+older Haven closes the connection at a message type that it does not know. An older Haven ignores
+the field `group` of `start session` and of a template. The state file keeps its version: an older
+Haven reads it and loses only the groups and the order.
+
 ## What changes in the code of phase 0
 
 - The keeper gets the watcher client and sends it the changes of the session.
@@ -434,7 +493,7 @@ Each point gets a test before other work depends on it.
 - Portal for iPhone and iPad: phase 2. Apple permits an iPhone app only through TestFlight or the
   App Store.
 - The six session states, notifications and templates of the user: phase 3.
-- Groups and "Move to": phase 4. The Overview of Portal for the Mac and the search on the Mac and the iPhone are built since 2026-12-15 (step 6 of phase 4). The search looks at the name of a session, its earlier names and the name of its project. It also finds an ended session that left the sidebar while Haven keeps it. It does not search the text of a terminal.
+- Groups and "Move to": phase 4, see "Groups (phase 4)". The Overview of Portal for the Mac and the search on the Mac and the iPhone are built since 2026-12-15 (step 6 of phase 4). The search looks at the name of a session, its earlier names and the name of its project. It also finds an ended session that left the sidebar while Haven keeps it. It does not search the text of a terminal.
 - Updates of Haven and crash reports: before the release.
 
 ## Order of the work

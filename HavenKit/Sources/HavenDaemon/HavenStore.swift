@@ -99,7 +99,13 @@ final class HavenStore {
         if staysInTheHistory {
             try append(session)
         }
-        try update { $0.sessions.removeAll { $0.id == id } }
+        // A session that waits for "Close" keeps its place in the lists.
+        try update { state in
+            state.sessions.removeAll { $0.id == id }
+            if !summary.needsClose {
+                state.forgetOrder(of: id)
+            }
+        }
         return staysInTheHistory ? session : nil
     }
 
@@ -110,6 +116,7 @@ final class HavenStore {
         guard var session = endedSessions().first(where: { $0.id == id }) else {
             throw StateError.sessionNotFound
         }
+        try update { $0.forgetOrder(of: id) }
         guard SessionSummary(session, live: nil).isOfAnAITool else {
             try rewriteHistory { $0.id == id ? .remove : .keep }
             return nil
@@ -137,6 +144,11 @@ final class HavenStore {
         }
 
         try rewriteHistory { isOld($0) ? .remove : .keep }
+        try update { state in
+            for session in removed {
+                state.forgetOrder(of: session.id)
+            }
+        }
         return removed
     }
 

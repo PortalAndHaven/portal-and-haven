@@ -585,7 +585,26 @@ final class LinkServer {
             }
         case (.control, .startSession(let request)):
             answer(client, request.request) {
-                LinkDone(request: request.request, session: try engine.startSession(project: request.project, program: request.program, size: request.size, text: request.text))
+                LinkDone(request: request.request, session: try engine.startSession(project: request.project, group: request.group, program: request.program, size: request.size, text: request.text))
+            }
+        case (.control, .addGroup(let request)):
+            answer(client, request.request) {
+                LinkDone(request: request.request, group: try engine.addGroup(to: request.project, name: request.name).id)
+            }
+        case (.control, .renameGroup(let request)):
+            answer(client, request.request) {
+                try engine.renameGroup(request.group, to: request.name)
+                return LinkDone(request: request.request)
+            }
+        case (.control, .removeGroup(let request)):
+            answer(client, request.request) {
+                try engine.removeGroup(request.group, endsSessions: request.endsSessions)
+                return LinkDone(request: request.request)
+            }
+        case (.control, .moveSession(let request)):
+            answer(client, request.request) {
+                try engine.moveSession(request.session, to: request.project, group: request.group, before: request.before)
+                return LinkDone(request: request.request)
             }
         case (.control, .saveTemplate(let request)):
             answer(client, request.request) {
@@ -1139,7 +1158,8 @@ extension SessionSummary {
             activity: toolReports ? activity?.activity : live?.activity,
             activityText: toolReports ? activity?.text : live?.activityText,
             canContinue: canContinue ? true : nil,
-            continues: stored.continues
+            continues: stored.continues,
+            group: stored.group
         )
     }
 }

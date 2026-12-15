@@ -75,7 +75,7 @@ struct SearchResults: View {
     // "Acme Booking API · Working". With more than one Haven the path starts with the name of
     // the Haven, as in the other lists.
     private func detail(of item: Found) -> String {
-        let project = item.portal.projectName(of: item.session)
+        let project = item.portal.path(of: item.session)
         let place = model.havens.count > 1 ? (project.isEmpty ? item.haven.name : "\(item.haven.name) › \(project)") : project
         return place.isEmpty ? item.session.stateLabel : "\(place) · \(item.session.stateLabel)"
     }

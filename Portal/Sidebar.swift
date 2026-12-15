@@ -3,11 +3,11 @@ import HavenCore
 import HavenLink
 import SwiftUI
 
-// The projects of each Haven with their sessions, as in the approved designs. With one Haven the
-// list has the label "Projects". With more Havens each Haven has a row, and its projects are
-// below it. The search shows only the sessions that it finds, with their projects. The groups
-// come later. The sort menu has no "Sort by name" yet. Haven gives the order of the projects, so
-// that item needs a request to Haven first.
+// The projects of each Haven with their groups and sessions, as in the approved designs. With one
+// Haven the list has the label "Projects". With more Havens each Haven has a row, and its projects
+// are below it. The search shows only the sessions that it finds, with their projects and groups.
+// The sort menu has no "Sort by name" yet. Haven gives the order of the projects, so that item
+// needs a request to Haven first.
 struct Sidebar: View {
     @Environment(MacModel.self) private var mac
 
@@ -84,6 +84,10 @@ struct Sidebar: View {
                 Menu {
                     Button("Add project…") { mac.portal(mac.slotForANewSession)?.sheet = .addProject }
                         .disabled(!mac.anyHavenIsConnected)
+                    if mac.portal(mac.slotForANewSession)?.knowsGroups == true {
+                        Button("New group…") { mac.portal(mac.slotForANewSession)?.sheet = .newGroup(project: nil) }
+                            .disabled(!mac.anyHavenIsConnected)
+                    }
                 } label: {
                     BottomBarMenuLabel(icon: .plus, label: "Add project")
                 }
@@ -131,7 +135,8 @@ struct Sidebar: View {
             guard let portal = mac.portal(slot) else {
                 continue
             }
-            portal.collapsedProjects = collapsed ? Set(portal.snapshot.projects.map(\.id)) : []
+            let groups = portal.snapshot.projects.flatMap { $0.groups ?? [] }.map(\.id)
+            portal.collapsedProjects = collapsed ? Set(portal.snapshot.projects.map(\.id) + groups) : []
         }
         if mac.hasMoreHavens {
             mac.collapsedHavens = collapsed ? Set(mac.slots) : []
@@ -156,17 +161,31 @@ private struct ProjectList: View {
         return model.snapshot.projects.filter { !model.snapshot.listedSessions(of: $0.id, matching: mac.search).isEmpty }
     }
 
-    private func isCollapsed(_ project: Project) -> Bool {
-        mac.search.isEmpty && model.collapsedProjects.contains(project.id)
+    private func isCollapsed(_ id: UUID) -> Bool {
+        mac.search.isEmpty && model.collapsedProjects.contains(id)
+    }
+
+    // A search shows only the groups with a session that it finds. Without a search, each group.
+    private func groups(of project: Project, with sessions: [SessionSummary]) -> [ProjectGroup] {
+        let groups = project.groups ?? []
+        guard !mac.search.isEmpty else {
+            return groups
+        }
+        return groups.filter { group in sessions.contains { $0.group == group.id } }
     }
 
     var body: some View {
         ForEach(projects) { project in
-            ProjectRow(project: project, isCollapsed: isCollapsed(project), indent: indent) {
+            let sessions = model.snapshot.listedSessions(of: project.id, matching: mac.search)
+
+            ProjectRow(project: project, isCollapsed: isCollapsed(project.id), indent: indent) {
                 model.collapsedProjects.formSymmetricDifference([project.id])
             }
             .contextMenu {
                 Button("New session…") { model.sheet = .newSession(project: project.id) }
+                if model.knowsGroups {
+                    Button("New group…") { model.sheet = .newGroup(project: project.id) }
+                }
                 Divider()
                 Button("Rename…") { model.sheet = .renameProject(project) }
                 if !project.isHomeFolder {
@@ -174,17 +193,76 @@ private struct ProjectList: View {
                     Button("Remove…", role: .destructive) { model.sheet = .removeProject(project) }
                 }
             }
+            .sessionDrop(on: SessionDropPlace(project: project.id, group: nil), mark: .frame, slot: slot)
 
-            if !isCollapsed(project) {
-                ForEach(model.snapshot.listedSessions(of: project.id, matching: mac.search)) { session in
-                    SessionRow(session: session, isSelected: mac.isSelected(session.id, in: slot), indent: indent)
-                        .onTapGesture { mac.select(session.id, in: slot) }
-                        // VoiceOver chooses a row with this action. A tap gesture gives it none.
-                        .accessibilityAction { mac.select(session.id, in: slot) }
-                        .contextMenu { SessionMenuItems(session: session) }
+            if !isCollapsed(project.id) {
+                ForEach(groups(of: project, with: sessions)) { group in
+                    GroupRow(group: group, isCollapsed: isCollapsed(group.id), indent: indent) {
+                        model.collapsedProjects.formSymmetricDifference([group.id])
+                    }
+                    .contextMenu {
+                        Button("New session…") { model.sheet = .newSession(project: project.id, group: group.id) }
+                        Divider()
+                        Button("Rename…") { model.sheet = .renameGroup(project, group) }
+                        Divider()
+                        Button("Remove…", role: .destructive) { model.askToRemove(group, of: project) }
+                    }
+                    .sessionDrop(on: SessionDropPlace(project: project.id, group: group.id), mark: .frame, slot: slot)
+
+                    if !isCollapsed(group.id) {
+                        // The drawing "Home · Mac" moves the sessions of a group 18 points to the
+                        // right, and the drawings with more Havens 14 points.
+                        ForEach(sessions.filter { $0.group == group.id }) { session in
+                            row(of: session, in: project, group: group.id, indent: indent + (indent == 0 ? 18 : 14))
+                        }
+                    }
+                }
+                ForEach(sessions.filter { project.group($0.group) == nil }) { session in
+                    row(of: session, in: project, group: nil, indent: indent)
                 }
             }
         }
+    }
+
+    // A drop on a session puts the dropped session above it, in the same place.
+    private func row(of session: SessionSummary, in project: Project, group: UUID?, indent: CGFloat) -> some View {
+        SessionRow(session: session, isSelected: mac.isSelected(session.id, in: slot), indent: indent)
+            .onTapGesture { mac.select(session.id, in: slot) }
+            // VoiceOver chooses a row with this action. A tap gesture gives it none.
+            .accessibilityAction { mac.select(session.id, in: slot) }
+            .contextMenu { SessionMenuItems(session: session) }
+            .sessionDrag(session, slot: slot)
+            .sessionDrop(on: SessionDropPlace(project: project.id, group: group, before: session.id), mark: .line(indent: 19 + indent), slot: slot)
+    }
+}
+
+// The row of a group in the drawing "Home · Mac". A click collapses or expands its sessions.
+private struct GroupRow: View {
+    let group: ProjectGroup
+    let isCollapsed: Bool
+    let indent: CGFloat
+    let toggle: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Icon(.layers, size: 15)
+                .foregroundStyle(Palette.secondaryLabel)
+            Text(group.name)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.secondaryLabel)
+                .lineLimit(1)
+            Spacer()
+            Icon(isCollapsed ? .chevronRight : .chevronDown, size: 12)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.leading, 26 + indent)
+        .padding(.trailing, 8)
+        .frame(height: 28)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: toggle)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { toggle() }
     }
 }
 
@@ -419,6 +497,32 @@ struct SessionMenuItems: View {
     var body: some View {
         Button("Rename…") { model.sheet = .renameSession(session) }
             .disabled(session.isEnded)
+        // The projects and the groups of the same Haven, as in the drawing "Session · Mac · Move
+        // menu". The check mark shows where the session is now.
+        if !session.isEnded, model.knowsGroups {
+            Menu("Move to") {
+                Picker("Move to", selection: Binding(get: { currentPlace }, set: { model.move(session, to: $0.project, group: $0.group) })) {
+                    ForEach(model.snapshot.projects) { project in
+                        Label {
+                            Text(project.name)
+                        } icon: {
+                            Image.icon(project.isHomeFolder ? .house : .folder, size: 13)
+                        }
+                        .tag(MovePlace(project: project.id, group: nil))
+                        ForEach(project.groups ?? []) { group in
+                            Label {
+                                Text(group.name)
+                            } icon: {
+                                Image.icon(.layers, size: 13)
+                            }
+                            .tag(MovePlace(project: project.id, group: group.id))
+                        }
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
+        }
         // The text size is the size of the terminal in the window. So only the session that the
         // window shows has these items.
         if isShown, !session.isEnded {
@@ -439,5 +543,9 @@ struct SessionMenuItems: View {
 
     private var isShown: Bool {
         mac.slot(of: model).map { mac.isSelected(session.id, in: $0) } ?? false
+    }
+
+    private var currentPlace: MovePlace {
+        MovePlace(session, in: model)
     }
 }

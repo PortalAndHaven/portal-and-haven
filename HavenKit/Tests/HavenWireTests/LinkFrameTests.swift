@@ -8,6 +8,7 @@ import Testing
 struct LinkFrameTests {
     private static let id = SessionID("abcdefgh")!
     private static let project = Project(id: UUID(), name: "Shop", folder: "/Users/someone/shop")
+    private static let groupID = UUID()
 
     private static let session = SessionSummary(
         id: id,
@@ -47,6 +48,13 @@ struct LinkFrameTests {
         .settingsRequest(SettingsRequest(request: 15)),
         .changeSettings(ChangeSettings(request: 16, settings: HavenSettings(keepsMacAwake: false))),
         .accessRequest(AccessRequest(request: 17)),
+        .addGroup(AddGroup(request: 18, project: project.id, name: "PR Reviews")),
+        .renameGroup(RenameGroup(request: 19, group: groupID, name: "Reviews")),
+        .removeGroup(RemoveGroup(request: 20, group: groupID, endsSessions: true)),
+        .moveSession(MoveSession(request: 21, session: id, project: project.id, group: groupID, before: SessionID("bcdefghi"))),
+        .startSession(StartSession(request: 22, project: project.id, program: .claudeCode, size: TerminalSize(columns: 80, rows: 24, cellWidth: 8, cellHeight: 17), group: groupID)),
+        .projectChanged(Project(id: project.id, name: "Shop", folder: "/Users/someone/shop", groups: [ProjectGroup(id: groupID, name: "PR Reviews")], sessionOrder: [id])),
+        .done(LinkDone(request: 18, group: groupID)),
         .welcome(LinkWelcome(haven: HavenInfo(id: UUID(), name: "MacBook"))),
         .refused(LinkRefusal(reason: "Haven only accepts apps from its own developer.")),
         .state(LinkState(projects: [project], sessions: [session])),

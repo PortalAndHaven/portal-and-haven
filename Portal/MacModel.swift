@@ -214,9 +214,10 @@ final class MacModel {
         slots.reduce(0) { $0 + (portal($1)?.snapshot.sessionsThatNeedTheUser.count ?? 0) }
     }
 
-    // "Acme Booking API", or "Mac mini › Acme Booking API" with more Havens, as in the designs.
+    // "Acme Booking API", or "Mac mini › Acme Booking API" with more Havens, as in the designs. A
+    // session in a group ends with its group: "Acme Booking API › PR Reviews".
     func place(of session: SessionSummary, in slot: HavenSlot) -> String {
-        let project = portal(slot)?.projectName(of: session) ?? ""
+        let project = portal(slot)?.path(of: session) ?? ""
         guard hasMoreHavens else {
             return project
         }

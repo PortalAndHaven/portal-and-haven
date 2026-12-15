@@ -346,6 +346,33 @@ struct TemplateScreen: View {
         draft.template.project.flatMap { portal?.snapshot.project($0)?.name } ?? "Ask at start"
     }
 
+    // The groups of the fixed project. A template that asks for the project has no group.
+    private var groups: [ProjectGroup] {
+        draft.template.project.flatMap { portal?.snapshot.project($0) }?.groups ?? []
+    }
+
+    private var groupRow: some View {
+        Menu {
+            Picker("Group", selection: Binding(get: { draft.template.group }, set: { draft.template.group = $0 })) {
+                Text("None").tag(UUID?.none)
+                ForEach(groups) { group in
+                    Text(group.name).tag(UUID?.some(group.id))
+                }
+            }
+        } label: {
+            ValueRow(label: "Group", gap: 12) {
+                Text(groups.first { $0.id == draft.template.group }?.name ?? "None")
+                    .font(.system(size: 16))
+                    .foregroundStyle(Palette.secondaryLabel)
+                    .lineLimit(1)
+                Icon(.chevronsUpDown, size: 14)
+                    .foregroundStyle(Palette.tertiaryLabel)
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Group")
+    }
+
     var body: some View {
         @Bindable var draft = draft
 
@@ -457,6 +484,12 @@ struct TemplateScreen: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    // The row "Group" of the drawing "Template · iPhone". A Haven of before the
+                    // groups does not keep the group of a template, so the row is not there.
+                    if portal?.knowsGroups == true {
+                        RowSeparator(inset: 16)
+                        groupRow
+                    }
                 }
 
                 if draft.isOnHaven {
@@ -887,7 +920,11 @@ struct TemplateProjectScreen: View {
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
+    // A group belongs to one project. So a new project takes the group away.
     private func choose(_ project: UUID?) {
+        if draft.template.project != project {
+            draft.template.group = nil
+        }
         draft.template.project = project
         dismiss()
     }

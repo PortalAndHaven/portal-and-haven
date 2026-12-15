@@ -10,6 +10,8 @@ private enum SheetLayout {
     case rename
     // A question, such as "Remove ...?".
     case question
+    // A question with a choice, such as "Remove <group>?" with "Keep the sessions".
+    case choice
 
     static let extraGapAboveTheButtons: CGFloat = 6
 
@@ -20,7 +22,7 @@ private enum SheetLayout {
     var gapBetweenParts: CGFloat {
         switch self {
         case .form: 14
-        case .rename: 12
+        case .rename, .choice: 12
         case .question: 10
         }
     }
@@ -30,16 +32,17 @@ private enum SheetLayout {
         case .form: 2
         case .rename: 3
         case .question: 10
+        case .choice: 12
         }
     }
 
     var subtitleSize: CGFloat {
-        self == .question ? 13 : 12
+        self == .question || self == .choice ? 13 : 12
     }
 
     // Only the text of a question has the line height 1.35 in the designs.
     var subtitleLineHeight: AttributedString.LineHeight? {
-        self == .question ? .multiple(factor: 1.35) : nil
+        self == .question || self == .choice ? .multiple(factor: 1.35) : nil
     }
 }
 
@@ -123,13 +126,15 @@ private struct Box<Content: View>: View {
 
 private struct LabeledRow<Control: View>: View {
     let label: String
+    // 100 in a form, 70 in a smaller sheet such as "New group".
+    var labelWidth: CGFloat = 100
     @ViewBuilder let control: Control
 
     var body: some View {
         HStack(spacing: 12) {
             // The question of a template can be long. It then takes more lines.
             Text(label)
-                .frame(width: 100, alignment: .leading)
+                .frame(width: labelWidth, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             control
         }
@@ -138,13 +143,23 @@ private struct LabeledRow<Control: View>: View {
 
 private struct Hint: View {
     let text: String
-    var indented = false
+    var indent: CGFloat = 0
+
+    init(text: String, indented: Bool = false) {
+        self.text = text
+        indent = indented ? 112 : 0
+    }
+
+    init(text: String, indent: CGFloat) {
+        self.text = text
+        self.indent = indent
+    }
 
     var body: some View {
         Text(text)
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
-            .padding(.leading, indented ? 112 : 0)
+            .padding(.leading, indent)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -167,10 +182,16 @@ struct NewSessionSheet: View {
     @State private var haven: HavenSlot?
     @State private var chosen = StartTemplate.claudeCode.id
     @State private var project: UUID?
+    @State private var group: UUID?
     @State private var values: [Int: String] = [:]
 
-    init(project: UUID?) {
+    init(project: UUID?, group: UUID? = nil) {
         _project = State(initialValue: project)
+        _group = State(initialValue: group)
+    }
+
+    private var groups: [ProjectGroup] {
+        project.flatMap(model.snapshot.project)?.groups ?? []
     }
 
     private var model: PortalModel {
@@ -229,6 +250,11 @@ struct NewSessionSheet: View {
             LabeledRow(label: "Project") {
                 ProjectField(projects: model.snapshot.projects, selection: $project)
             }
+            if model.knowsGroups {
+                LabeledRow(label: "Group") {
+                    GroupField(groups: groups, selection: $group)
+                }
+            }
             ForEach(template.variables) { variable in
                 LabeledRow(label: variable.question) {
                     ValueField(variable: variable, value: value(of: variable))
@@ -247,7 +273,7 @@ struct NewSessionSheet: View {
                     if let slot = mac.slot(of: model) {
                         mac.showTheSessionsOf(slot)
                     }
-                    model.startSession(in: project, program: template.program, text: template.text(with: values))
+                    model.startSession(in: project, group: groups.contains { $0.id == group } ? group : nil, program: template.program, text: template.text(with: values))
                 }
                 dismiss()
             }
@@ -266,6 +292,12 @@ struct NewSessionSheet: View {
         .onChange(of: template.variables) {
             values = template.valuesThatStillFit(values)
         }
+        // A group belongs to one project.
+        .onChange(of: project) {
+            if !groups.contains(where: { $0.id == group }) {
+                group = nil
+            }
+        }
     }
 
     // Each Haven has its own projects and templates. A template of the same name stays chosen.
@@ -273,16 +305,19 @@ struct NewSessionSheet: View {
         let title = template.title
         haven = slot
         project = model.snapshot.projects.first?.id
+        group = nil
         let sameTemplate = templates.first { $0.title == title } ?? .claudeCode
         choose(sameTemplate)
     }
 
-    // The fixed project of a template is chosen at once. The user can still choose a different one.
+    // The fixed project and group of a template are chosen at once. The user can still choose a
+    // different one.
     private func choose(_ option: StartTemplate) {
         chosen = option.id
         values = option.firstValues
-        if let fixed = option.template?.project, model.snapshot.project(fixed) != nil {
+        if let fixed = option.template?.project, let fixedProject = model.snapshot.project(fixed) {
             project = fixed
+            group = fixedProject.group(option.template?.group)?.id
         }
     }
 
@@ -980,5 +1015,212 @@ struct EndSessionSheet: View {
                 dismiss()
             }
         }
+    }
+}
+
+// MARK: - Groups
+
+// The sheet of the drawing "Project · Mac · New group".
+struct NewGroupSheet: View {
+    @Environment(PortalModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var project: UUID?
+    @State private var name = ""
+
+    init(project: UUID?) {
+        _project = State(initialValue: project)
+    }
+
+    var body: some View {
+        SheetFrame(title: "New group", layout: .rename) {
+            LabeledRow(label: "Project", labelWidth: 70) {
+                ProjectField(projects: model.snapshot.projects, selection: $project)
+            }
+            LabeledRow(label: "Name", labelWidth: 70) {
+                PortalTextField("Name", text: $name, takesTheKeyboard: true, showsItsTitleWhileEmpty: false)
+            }
+            Hint(text: "A new group is empty. Start a session in it or move a session to it.", indent: 82)
+        } buttons: {
+            CancelButton()
+            MainButton(title: "Add", isDisabled: project == nil || name.trimmingCharacters(in: .whitespaces).isEmpty) {
+                if let project {
+                    model.addGroup(to: project, name: name)
+                }
+                dismiss()
+            }
+        }
+        .onAppear {
+            project = project ?? model.selectedSession?.project ?? model.snapshot.projects.first?.id
+        }
+    }
+}
+
+// The sheet of the drawing "Group · Mac · Rename".
+struct RenameGroupSheet: View {
+    @Environment(PortalModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let project: Project
+    let group: ProjectGroup
+    @State private var name: String
+
+    init(project: Project, group: ProjectGroup) {
+        self.project = project
+        self.group = group
+        _name = State(initialValue: group.name)
+    }
+
+    var body: some View {
+        SheetFrame(title: "Rename group", layout: .rename, subtitle: project.name, subtitleIcon: .folder) {
+            PortalTextField("Name", text: $name)
+            Hint(text: "Portal shows this name on every device.")
+        } buttons: {
+            CancelButton()
+            MainButton(title: "Rename", isDisabled: name.trimmingCharacters(in: .whitespaces).isEmpty) {
+                model.rename(group, to: name)
+                dismiss()
+            }
+        }
+    }
+}
+
+// The question of the drawings "Group · Mac · Remove" and "· End sessions". The sessions stay in
+// the project unless the user chooses to end them.
+struct RemoveGroupSheet: View {
+    @Environment(PortalModel.self) private var model
+    let project: Project
+    let group: ProjectGroup
+    @State private var endsSessions = false
+
+    var body: some View {
+        SheetFrame(title: GroupQuestion.removeTitle(for: group), layout: .choice, subtitle: GroupQuestion.count(model.sessions(of: group, in: project).count)) {
+            VStack(alignment: .leading, spacing: 9) {
+                RadioRow(label: GroupQuestion.keepChoice(in: project), isOn: !endsSessions) { endsSessions = false }
+                RadioRow(label: GroupQuestion.endChoice, isOn: endsSessions) { endsSessions = true }
+            }
+        } buttons: {
+            CancelButton()
+            MainButton(title: "Remove", isDestructive: true) {
+                model.confirmRemoval(of: group, in: project, endsSessions: endsSessions)
+            }
+        }
+    }
+}
+
+// The radio buttons of the designs: a filled circle with a white dot, or an empty circle.
+private struct RadioRow: View {
+    let label: String
+    let isOn: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            HStack(spacing: 8) {
+                ZStack {
+                    if isOn {
+                        Circle()
+                            .fill(Palette.primaryButton)
+                        Circle()
+                            .fill(.white)
+                            .frame(width: 5, height: 5)
+                    } else {
+                        Circle()
+                            .fill(Palette.controlBackground)
+                            .overlay(Circle().strokeBorder(Palette.controlBorder))
+                    }
+                }
+                .frame(width: 14, height: 14)
+                Text(label)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.label)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? [.isSelected] : [])
+    }
+}
+
+// The second question of the drawing "Group · Mac · Remove · Sessions active".
+struct EndActiveGroupSessionsSheet: View {
+    @Environment(PortalModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let group: ProjectGroup
+    let sessions: [SessionSummary]
+
+    var body: some View {
+        SheetFrame(
+            title: ActiveSessionsQuestion.title(for: sessions.count),
+            layout: .question,
+            subtitle: ActiveSessionsQuestion.message(for: sessions.count)
+        ) {
+            Box {
+                ForEach(sessions) { session in
+                    HStack(spacing: 10) {
+                        StateIcon(session: session)
+                        Text(session.displayName)
+                            .font(.system(size: 13, weight: .medium))
+                        Spacer()
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                }
+            }
+        } buttons: {
+            CancelButton()
+            MainButton(title: "End and remove", isDestructive: true) {
+                model.remove(group, endsSessions: true)
+                dismiss()
+            }
+        }
+    }
+}
+
+// The field "Group" of the drawing "New Session · Mac": "No group" or a group of the project.
+private struct GroupField: View {
+    let groups: [ProjectGroup]
+    @Binding var selection: UUID?
+
+    private var chosen: ProjectGroup? {
+        groups.first { $0.id == selection }
+    }
+
+    var body: some View {
+        Menu {
+            Picker("Group", selection: $selection) {
+                Text("No group")
+                    .tag(UUID?.none)
+                ForEach(groups) { group in
+                    Label {
+                        Text(group.name)
+                    } icon: {
+                        Image.icon(.layers, size: 13)
+                    }
+                    .tag(UUID?.some(group.id))
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 6) {
+                Icon(.layers, size: 13)
+                    .foregroundStyle(Palette.secondaryLabel)
+                Text(chosen?.name ?? "No group")
+                    .font(.system(size: 13))
+                    .foregroundStyle(chosen == nil ? Palette.secondaryLabel : Palette.label)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Icon(.chevronsUpDown, size: 12)
+                    .foregroundStyle(Palette.secondaryLabel)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background(Palette.controlBackground, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.controlBorder))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Group")
     }
 }

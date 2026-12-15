@@ -274,7 +274,7 @@ struct SessionScreen: View {
         guard let session else {
             return portal.havenName
         }
-        let project = portal.projectName(of: session)
+        let project = portal.path(of: session)
         if model.havens.count > 1 {
             return project.isEmpty ? portal.havenName : "\(portal.havenName) › \(project)"
         }
@@ -292,6 +292,33 @@ struct SessionScreen: View {
                 Label("Rename", icon: .pencil, size: 19)
             }
             .disabled(!portal.isConnected)
+            // The projects and the groups of the same Haven, as in the drawing "Session · iPhone
+            // · Move menu". The check mark shows where the session is now.
+            if portal.knowsGroups, let session {
+                Menu {
+                    Picker("Move to", selection: Binding(get: { MovePlace(session, in: portal) }, set: { portal.move(session, to: $0.project, group: $0.group) })) {
+                        ForEach(portal.snapshot.projects) { project in
+                            Label {
+                                Text(project.name)
+                            } icon: {
+                                Image.icon(project.isHomeFolder ? .house : .folder, size: 19)
+                            }
+                            .tag(MovePlace(project: project.id, group: nil))
+                            ForEach(project.groups ?? []) { group in
+                                Label {
+                                    Text(group.name)
+                                } icon: {
+                                    Image.icon(.layers, size: 19)
+                                }
+                                .tag(MovePlace(project: project.id, group: group.id))
+                            }
+                        }
+                    }
+                } label: {
+                    Label("Move to", icon: .folderInput, size: 19)
+                }
+                .disabled(!portal.isConnected)
+            }
             Menu {
                 Button {
                     controls.changeTextSize(.larger)

@@ -5,9 +5,8 @@ import HavenCore
 import HavenLink
 import HavenWire
 
-// The projects and the sessions of the designs, for a check of the look without a Haven. The
-// launch argument --sample-sessions shows them. Portal then takes nothing from its Haven. The
-// designs have a group "PR Reviews". Its two sessions are in the project of the group here.
+// The projects, the groups and the sessions of the designs, for a check of the look without a
+// Haven. The launch argument --sample-sessions shows them. Portal then takes nothing from its Haven.
 //
 // --sample-sessions designs   the sessions as the designs show them: two of them need the user,
 //                             and the ended session can continue. "Continue session" then shows
@@ -33,12 +32,16 @@ enum SampleSessions {
         var text: String?
         var program = SessionProgram.claudeCode
         var exitCode: Int32?
+        // True for the sessions of the group "PR Reviews" of the designs.
+        var inTheGroup = false
     }
+
+    static let groupOfTheDesigns = ProjectGroup(id: UUID(), name: "PR Reviews")
 
     private static let projects: [(name: String, sessions: [Sample])] = [
         ("Acme Booking API", [
-            Sample(id: "aaaaaaa2", name: "PR 228 refund flow", activity: .working),
-            Sample(id: "aaaaaaa3", name: "PR 231 retry logic", activity: .done),
+            Sample(id: "aaaaaaa2", name: "PR 228 refund flow", activity: .working, inTheGroup: true),
+            Sample(id: "aaaaaaa3", name: "PR 231 retry logic", activity: .done, inTheGroup: true),
             Sample(id: "aaaaaaa4", name: "TT-412 payment retry", activity: .needsInput, text: "Asks permission to run the database migration."),
             Sample(id: "aaaaaaa5", name: "TT-398 refund emails", activity: .working),
         ]),
@@ -60,7 +63,8 @@ enum SampleSessions {
         var listedProjects: [Project] = []
         var sessions: [SessionSummary] = []
         for (name, samples) in projects {
-            let project = Project(id: UUID(), name: name, folder: "/Users/someone/\(name)")
+            let hasTheGroup = samples.contains(where: \.inTheGroup)
+            let project = Project(id: UUID(), name: name, folder: "/Users/someone/\(name)", groups: hasTheGroup ? [groupOfTheDesigns] : [], sessionOrder: [])
             listedProjects.append(project)
             for sample in samples {
                 guard let id = SessionID(sample.id) else {
@@ -83,7 +87,8 @@ enum SampleSessions {
                     tool: sample.program == .claudeCode ? "claude-code" : nil,
                     activity: kind == "calm" && sample.activity == .needsInput ? .working : sample.activity,
                     activityText: kind == "calm" ? nil : sample.text,
-                    canContinue: sample.exitCode == nil || kind == "calm" ? nil : true
+                    canContinue: sample.exitCode == nil || kind == "calm" ? nil : true,
+                    group: sample.inTheGroup ? groupOfTheDesigns.id : nil
                 ))
             }
         }

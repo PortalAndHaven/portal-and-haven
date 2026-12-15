@@ -114,9 +114,9 @@ struct SessionDetail: View {
     // A Haven that refuses Portal gives its reason, for example after the user removed Portal on
     // this Mac in Haven. The user must see that reason, also above a session.
     // "Mac mini › Acme Booking API" with more Havens, as in the drawing "Session · Mac · Two
-    // Havens". With one Haven only the project.
+    // Havens". With one Haven only the project. A session in a group ends with its group.
     private var place: String {
-        let project = model.projectName(of: session)
+        let project = model.path(of: session)
         guard mac.hasMoreHavens, let slot = mac.slot(of: model) else {
             return project
         }

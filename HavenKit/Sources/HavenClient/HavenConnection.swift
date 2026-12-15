@@ -346,8 +346,27 @@ extension HavenConnection {
 
     // With a text, Haven types that text into the program at the start. Give a text only to a
     // Haven that gave its templates: a Haven of before them starts the session without the text.
-    public func startSession(in project: UUID, program: SessionProgram, size: TerminalSize, text: String? = nil) async throws -> SessionID? {
-        try await done { .startSession(StartSession(request: $0, project: project, program: program, size: size, text: text)) }.session
+    // A Haven of before the groups starts the session directly in the project.
+    public func startSession(in project: UUID, group: UUID? = nil, program: SessionProgram, size: TerminalSize, text: String? = nil) async throws -> SessionID? {
+        try await done { .startSession(StartSession(request: $0, project: project, program: program, size: size, text: text, group: group)) }.session
+    }
+
+    // The four requests about groups are only for a Haven with `knowsGroups`. A Haven of before
+    // the groups closes the connection.
+    public func addGroup(to project: UUID, name: String) async throws -> UUID? {
+        try await done { .addGroup(AddGroup(request: $0, project: project, name: name)) }.group
+    }
+
+    public func renameGroup(_ group: UUID, to name: String) async throws {
+        _ = try await done { .renameGroup(RenameGroup(request: $0, group: group, name: name)) }
+    }
+
+    public func removeGroup(_ group: UUID, endsSessions: Bool) async throws {
+        _ = try await done { .removeGroup(RemoveGroup(request: $0, group: group, endsSessions: endsSessions)) }
+    }
+
+    public func moveSession(_ session: SessionID, to project: UUID, group: UUID?, before: SessionID? = nil) async throws {
+        _ = try await done { .moveSession(MoveSession(request: $0, session: session, project: project, group: group, before: before)) }
     }
 
     // The three requests about a template are only for a Haven that gave its templates. A Haven

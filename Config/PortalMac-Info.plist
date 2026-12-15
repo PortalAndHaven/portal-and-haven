@@ -19,5 +19,18 @@
 	<array>
 		<string>$(PAIRING_SERVICE_TYPE)</string>
 	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).session</string>
+			<key>UTTypeDescription</key>
+			<string>Portal session</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

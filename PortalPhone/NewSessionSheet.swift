@@ -43,6 +43,7 @@ struct NewSessionSheet: View {
     @State private var haven: UUID
     @State private var chosen = StartTemplate.claudeCode.id
     @State private var project: UUID?
+    @State private var group: UUID?
     @State private var values: [Int: String] = [:]
     @State private var isStarting = false
     @State private var failure: String?
@@ -55,6 +56,16 @@ struct NewSessionSheet: View {
         self.started = started
         _haven = State(initialValue: request.haven)
         _project = State(initialValue: request.project)
+        _group = State(initialValue: request.group)
+    }
+
+    // The groups of the chosen project. A group of a different project does not count.
+    private var groups: [ProjectGroup] {
+        chosenProject.flatMap { portal?.snapshot.project($0) }?.groups ?? []
+    }
+
+    private var chosenGroup: UUID? {
+        groups.contains { $0.id == group } ? group : nil
     }
 
     private var portal: PortalModel? {
@@ -242,7 +253,41 @@ struct NewSessionSheet: View {
                     }
                 }
             }
+            if portal?.knowsGroups == true {
+                groupField
+            }
         }
+    }
+
+    // The row "Group" of the drawing "New Session · iPhone": "No group" or a group of the project.
+    private var groupField: some View {
+        Menu {
+            Picker("Group", selection: Binding(get: { chosenGroup }, set: { group = $0 })) {
+                Text("No group").tag(UUID?.none)
+                ForEach(groups) { option in
+                    Text(option.name).tag(UUID?.some(option.id))
+                }
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Icon(.layers, size: 18)
+                    .foregroundStyle(Palette.secondaryLabel)
+                Text("Group")
+                    .font(.system(size: 17))
+                    .foregroundStyle(Palette.label)
+                Text(groups.first { $0.id == chosenGroup }?.name ?? "No group")
+                    .font(.system(size: 17))
+                    .foregroundStyle(Palette.secondaryLabel)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                Icon(.chevronsUpDown, size: 14)
+                    .foregroundStyle(Palette.tertiaryLabel)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 50)
+            .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 14))
+        }
+        .accessibilityLabel("Group")
     }
 
     // The fields for the values of the template, and the text that Haven types. A template
@@ -329,12 +374,14 @@ struct NewSessionSheet: View {
         }
     }
 
-    // The fixed project of a template is chosen at once. The user can still choose a different one.
+    // The fixed project and group of a template are chosen at once. The user can still choose a
+    // different one.
     private func choose(_ option: StartTemplate) {
         chosen = option.id
         values = option.firstValues
-        if let fixed = option.template?.project, portal?.snapshot.project(fixed) != nil {
+        if let fixed = option.template?.project, let fixedProject = portal?.snapshot.project(fixed) {
             project = fixed
+            group = fixedProject.group(option.template?.group)?.id
         }
     }
 
@@ -360,12 +407,14 @@ struct NewSessionSheet: View {
         let program = template.program
         let text = template.text(with: values)
         let size = portal.lastTerminalSize ?? Self.firstSize
+        // A Haven of before the groups ignores the group and starts the session in the project.
+        let group = portal.knowsGroups ? chosenGroup : nil
         isStarting = true
         failure = nil
         fieldWithFocus = nil
         Task {
             do {
-                let session = try await portal.connection.startSession(in: project, program: program, size: size, text: text)
+                let session = try await portal.connection.startSession(in: project, group: group, program: program, size: size, text: text)
                 isStarting = false
                 dismiss()
                 if let session {

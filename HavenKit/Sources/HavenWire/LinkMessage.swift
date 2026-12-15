@@ -45,6 +45,10 @@ public enum LinkMessage: Equatable, Sendable {
     case orderTemplates(OrderTemplates)
     // The answer of the Haven app to `note request`. It is the only answer that a client sends.
     case noteAnswer(NoteAnswer)
+    case addGroup(AddGroup)
+    case renameGroup(RenameGroup)
+    case removeGroup(RemoveGroup)
+    case moveSession(MoveSession)
 
     // From the daemon.
     case welcome(LinkWelcome)
@@ -112,6 +116,10 @@ enum LinkType: UInt8 {
     case removeTemplate = 156
     case orderTemplates = 157
     case noteAnswer = 158
+    case addGroup = 159
+    case renameGroup = 160
+    case removeGroup = 161
+    case moveSession = 162
 
     case welcome = 192
     case refused = 193
@@ -172,6 +180,10 @@ public enum LinkFrame {
         case .removeTemplate(let request): frame(.removeTemplate, request)
         case .orderTemplates(let request): frame(.orderTemplates, request)
         case .noteAnswer(let answer): frame(.noteAnswer, answer)
+        case .addGroup(let request): frame(.addGroup, request)
+        case .renameGroup(let request): frame(.renameGroup, request)
+        case .removeGroup(let request): frame(.removeGroup, request)
+        case .moveSession(let request): frame(.moveSession, request)
         case .welcome(let welcome): frame(.welcome, welcome)
         case .refused(let refusal): frame(.refused, refusal)
         case .state(let state): frame(.state, state)
@@ -235,6 +247,10 @@ public enum LinkFrame {
         case .removeTemplate: return .removeTemplate(try WireFrame.value(type, payload))
         case .orderTemplates: return .orderTemplates(try WireFrame.value(type, payload))
         case .noteAnswer: return .noteAnswer(try WireFrame.value(type, payload))
+        case .addGroup: return .addGroup(try WireFrame.value(type, payload))
+        case .renameGroup: return .renameGroup(try WireFrame.value(type, payload))
+        case .removeGroup: return .removeGroup(try WireFrame.value(type, payload))
+        case .moveSession: return .moveSession(try WireFrame.value(type, payload))
         case .welcome: return .welcome(try WireFrame.value(type, payload))
         case .refused: return .refused(try WireFrame.value(type, payload))
         case .state: return .state(try WireFrame.value(type, payload))

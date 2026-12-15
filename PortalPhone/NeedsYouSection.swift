@@ -78,7 +78,7 @@ struct NeedsYouSection: View {
 
     // With more than one Haven the path starts with the name of the Haven, as in the design.
     private func place(of item: Waiting) -> String {
-        let project = item.portal.projectName(of: item.session)
+        let project = item.portal.path(of: item.session)
         guard model.havens.count > 1 else {
             return project
         }
