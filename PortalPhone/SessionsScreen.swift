@@ -40,6 +40,7 @@ struct SessionsScreen: View {
     @State private var projectToRemove: ProjectRoute?
     // The second question, when sessions of the project are active.
     @State private var removalWithActiveSessions: ActiveRemoval?
+    @State private var searchText = ""
 
     private struct ActiveRemoval {
         let route: ProjectRoute
@@ -49,37 +50,47 @@ struct SessionsScreen: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: Self.gapBetweenBlocks(onItsSide: isOnItsSide)) {
-                    ForEach(havensWithABanner) { haven in
-                        if let portal = model.portals[haven.id] {
-                            WarningBanner(text: portal.offlineText(for: haven.name), retry: portal.retry)
-                        }
-                    }
-                    NeedsYouSection { route in
+                if !SessionSearch(searchText).isEmpty {
+                    SearchResults(search: SessionSearch(searchText)) { route in
                         path.append(route)
                     }
-                    ForEach(model.havens) { haven in
-                        if let portal = model.portals[haven.id] {
-                            HavenSection(
-                                haven: haven,
-                                portal: portal,
-                                showsHeader: model.havens.count > 1,
-                                open: { path.append(SessionRoute(haven: haven.id, session: $0)) },
-                                newSession: { newSession = NewSessionRequest(haven: haven.id, project: $0) },
-                                addProject: { addProject = AddProjectRequest(haven: haven.id) },
-                                rename: { projectToRename = ProjectRoute(haven: haven.id, project: $0) },
-                                remove: { projectToRemove = ProjectRoute(haven: haven.id, project: $0) },
-                                showDetails: { showDetails(haven.id) }
-                            )
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, SideLayout.contentPadding(for: sideSafeArea))
+                    .padding(.top, Self.paddingAtTheTop)
+                    .padding(.bottom, Self.paddingAtTheBottom)
+                } else {
+                    VStack(alignment: .leading, spacing: Self.gapBetweenBlocks(onItsSide: isOnItsSide)) {
+                        ForEach(havensWithABanner) { haven in
+                            if let portal = model.portals[haven.id] {
+                                WarningBanner(text: portal.offlineText(for: haven.name), retry: portal.retry)
+                            }
+                        }
+                        NeedsYouSection { route in
+                            path.append(route)
+                        }
+                        ForEach(model.havens) { haven in
+                            if let portal = model.portals[haven.id] {
+                                HavenSection(
+                                    haven: haven,
+                                    portal: portal,
+                                    showsHeader: model.havens.count > 1,
+                                    open: { path.append(SessionRoute(haven: haven.id, session: $0)) },
+                                    newSession: { newSession = NewSessionRequest(haven: haven.id, project: $0) },
+                                    addProject: { addProject = AddProjectRequest(haven: haven.id) },
+                                    rename: { projectToRename = ProjectRoute(haven: haven.id, project: $0) },
+                                    remove: { projectToRemove = ProjectRoute(haven: haven.id, project: $0) },
+                                    showDetails: { showDetails(haven.id) }
+                                )
+                            }
                         }
                     }
+                    // For a moment after a new connection, the list has no content. Without a
+                    // width of its own, the list is then as narrow as its padding.
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, SideLayout.contentPadding(for: sideSafeArea))
+                    .padding(.top, Self.paddingAtTheTop)
+                    .padding(.bottom, Self.paddingAtTheBottom)
                 }
-                // For a moment after a new connection, the list has no content. Without a
-                // width of its own, the list is then as narrow as its padding.
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, SideLayout.contentPadding(for: sideSafeArea))
-                .padding(.top, Self.paddingAtTheTop)
-                .padding(.bottom, Self.paddingAtTheBottom)
             }
             // The side padding of the design counts from the edge of the screen.
             .ignoresSafeArea(.container, edges: .horizontal)
@@ -88,6 +99,8 @@ struct SessionsScreen: View {
                 await model.retryNow()
             }
             .navigationTitle("Sessions")
+            // The field is below the title, as in the drawing "Home · iPhone".
+            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search sessions")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {

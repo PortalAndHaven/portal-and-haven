@@ -33,6 +33,7 @@ nonisolated enum HavenSlot: Hashable, Sendable {
 
 // What the right side of the window shows.
 enum MacScreen: Equatable {
+    case overview
     case sessions
     case havens
 }
@@ -74,7 +75,10 @@ final class MacModel {
             UserDefaults.standard.set(active.key, forKey: Self.activeKey)
         }
     }
-    var screen = MacScreen.sessions
+    // Portal opens on the Overview, as in the designs.
+    var screen = MacScreen.overview
+    // The text in the search field of the sidebar. The search changes only the sidebar.
+    var searchText = ""
     // The Haven that the screen "Havens" shows.
     var chosenOnTheHavensScreen = HavenSlot.thisMac
     // The Havens that show no projects in the sidebar. Only a sidebar with more than one Haven has
@@ -180,6 +184,24 @@ final class MacModel {
         slots.contains { portal($0)?.isConnected == true }
     }
 
+    var search: SessionSearch {
+        SessionSearch(searchText)
+    }
+
+    // The count next to "Overview" in the sidebar.
+    var sessionsThatNeedTheUser: Int {
+        slots.reduce(0) { $0 + (portal($1)?.snapshot.sessionsThatNeedTheUser.count ?? 0) }
+    }
+
+    // "Acme Booking API", or "Mac mini › Acme Booking API" with more Havens, as in the designs.
+    func place(of session: SessionSummary, in slot: HavenSlot) -> String {
+        let project = portal(slot)?.projectName(of: session) ?? ""
+        guard hasMoreHavens else {
+            return project
+        }
+        return project.isEmpty ? name(of: slot) : "\(name(of: slot)) › \(project)"
+    }
+
     // MARK: - The chosen session
 
     func select(_ session: SessionID, in slot: HavenSlot) {
@@ -224,6 +246,10 @@ final class MacModel {
         let parts = slots.compactMap { slot -> (haven: HavenSlot, sessions: [SessionID])? in
             guard let portal = portal(slot) else {
                 return nil
+            }
+            // A search shows each session that it finds, also in a collapsed project.
+            guard search.isEmpty else {
+                return (slot, portal.snapshot.sessions(matching: search).map(\.id))
             }
             let shown = hasMoreHavens && collapsedHavens.contains(slot) ? [] : portal.snapshot.sidebarSessions(collapsed: portal.collapsedProjects)
             return (slot, shown)

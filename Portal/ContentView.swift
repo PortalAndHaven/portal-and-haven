@@ -83,7 +83,9 @@ struct ContentView: View {
 
     @ViewBuilder private var detail: some View {
         let portal = mac.activePortal
-        if mac.screen == .havens {
+        if mac.screen == .overview {
+            OverviewScreen()
+        } else if mac.screen == .havens {
             HavensScreen()
         } else if let session = portal.selectedSession {
             SessionDetail(session: session)

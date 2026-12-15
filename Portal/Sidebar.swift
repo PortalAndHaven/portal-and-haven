@@ -5,12 +5,15 @@ import SwiftUI
 
 // The projects of each Haven with their sessions, as in the approved designs. With one Haven the
 // list has the label "Projects". With more Havens each Haven has a row, and its projects are
-// below it. The Overview, the search and the groups come later. The sort menu has no "Sort by
-// name" yet. Haven gives the order of the projects, so that item needs a request to Haven first.
+// below it. The search shows only the sessions that it finds, with their projects. The groups
+// come later. The sort menu has no "Sort by name" yet. Haven gives the order of the projects, so
+// that item needs a request to Haven first.
 struct Sidebar: View {
     @Environment(MacModel.self) private var mac
 
     var body: some View {
+        @Bindable var mac = mac
+
         VStack(spacing: 8) {
             VStack(spacing: 8) {
                 // The room of the window buttons as in the design: 14 points for the buttons and 2
@@ -18,8 +21,8 @@ struct Sidebar: View {
                 Color.clear
                     .frame(height: 16)
 
-                HStack {
-                    Spacer()
+                HStack(spacing: 8) {
+                    SearchField(text: $mac.searchText)
                     Button {
                         mac.portal(mac.slotForANewSession)?.sheet = .newSession(project: nil)
                     } label: {
@@ -42,18 +45,23 @@ struct Sidebar: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
+                    OverviewRow(isSelected: mac.screen == .overview, count: mac.sessionsThatNeedTheUser) {
+                        mac.screen = .overview
+                    }
                     HavensRow(isSelected: mac.screen == .havens) {
                         mac.screen = .havens
                     }
 
-                    if mac.hasMoreHavens {
-                        ForEach(mac.slots, id: \.self) { slot in
+                    if !foundASession {
+                        ListHeader(text: "No sessions match \"\(mac.search.text)\"")
+                    } else if mac.hasMoreHavens {
+                        ForEach(shownHavens, id: \.self) { slot in
                             if let portal = mac.portal(slot) {
                                 Color.clear
                                     .frame(height: 8)
                                 HavenRow(slot: slot)
                                     .environment(portal)
-                                if !mac.collapsedHavens.contains(slot) {
+                                if !mac.search.isEmpty || !mac.collapsedHavens.contains(slot) {
                                     ProjectList(slot: slot, indent: 14)
                                         .environment(portal)
                                         .opacity(portal.isConnected ? 1 : 0.45)
@@ -61,12 +69,7 @@ struct Sidebar: View {
                             }
                         }
                     } else {
-                        Text("Projects")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.leading, 8)
-                            .padding(.top, 12)
-                            .padding(.bottom, 4)
+                        ListHeader(text: "Projects")
 
                         ProjectList(slot: .thisMac, indent: 0)
                             .environment(mac.local)
@@ -110,6 +113,18 @@ struct Sidebar: View {
         .padding(.bottom, 8)
     }
 
+    // With a search, only the Havens that have a session that it finds.
+    private var shownHavens: [HavenSlot] {
+        guard !mac.search.isEmpty else {
+            return mac.slots
+        }
+        return mac.slots.filter { !(mac.portal($0)?.snapshot.sessions(matching: mac.search).isEmpty ?? true) }
+    }
+
+    private var foundASession: Bool {
+        mac.search.isEmpty || !shownHavens.isEmpty
+    }
+
     // The projects of each Haven. With more Havens, the rows of the Havens too.
     private func collapseAll(_ collapsed: Bool) {
         for slot in mac.slots {
@@ -132,9 +147,22 @@ private struct ProjectList: View {
     // The rows below the row of a Haven move to the right, as in the designs.
     let indent: CGFloat
 
+    // A search shows only the projects with a session that it finds, and it shows each of these
+    // sessions, also in a collapsed project.
+    private var projects: [Project] {
+        guard !mac.search.isEmpty else {
+            return model.snapshot.projects
+        }
+        return model.snapshot.projects.filter { !model.snapshot.listedSessions(of: $0.id, matching: mac.search).isEmpty }
+    }
+
+    private func isCollapsed(_ project: Project) -> Bool {
+        mac.search.isEmpty && model.collapsedProjects.contains(project.id)
+    }
+
     var body: some View {
-        ForEach(model.snapshot.projects) { project in
-            ProjectRow(project: project, isCollapsed: model.collapsedProjects.contains(project.id), indent: indent) {
+        ForEach(projects) { project in
+            ProjectRow(project: project, isCollapsed: isCollapsed(project), indent: indent) {
                 model.collapsedProjects.formSymmetricDifference([project.id])
             }
             .contextMenu {
@@ -147,8 +175,8 @@ private struct ProjectList: View {
                 }
             }
 
-            if !model.collapsedProjects.contains(project.id) {
-                ForEach(model.snapshot.listedSessions(of: project.id)) { session in
+            if !isCollapsed(project) {
+                ForEach(model.snapshot.listedSessions(of: project.id, matching: mac.search)) { session in
                     SessionRow(session: session, isSelected: mac.isSelected(session.id, in: slot), indent: indent)
                         .onTapGesture { mac.select(session.id, in: slot) }
                         // VoiceOver chooses a row with this action. A tap gesture gives it none.
@@ -157,6 +185,76 @@ private struct ProjectList: View {
                 }
             }
         }
+    }
+}
+
+// The field of the drawing "Home · Mac · Search". It has no border, as in the designs.
+private struct SearchField: View {
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Icon(.search, size: 13)
+                .foregroundStyle(Palette.secondaryLabel)
+            TextField("Search sessions", text: $text, prompt: Text("Search sessions").foregroundStyle(Palette.secondaryLabel))
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .accessibilityLabel("Search sessions")
+                // Escape empties the field, as in the search fields of macOS.
+                .onExitCommand { text = "" }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 28)
+        .frame(maxWidth: .infinity)
+        .background(Palette.neutralFill, in: Capsule())
+    }
+}
+
+// "Projects" above the list, or the text of a search that found nothing.
+private struct ListHeader: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .padding(.leading, 8)
+            .padding(.top, 12)
+            .padding(.bottom, 4)
+    }
+}
+
+// The row that opens the screen Overview. Its count is the number of sessions that need the user.
+private struct OverviewRow: View {
+    let isSelected: Bool
+    let count: Int
+    let open: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Icon(.layoutGrid, size: 15)
+                .foregroundStyle(Palette.accent)
+            Text("Overview")
+                .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                .foregroundStyle(isSelected ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(.primary))
+                .lineLimit(1)
+            Spacer()
+            if count > 0 {
+                Text("\(count)")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Palette.warningText)
+            }
+        }
+        .padding(.leading, 6)
+        .padding(.trailing, 8)
+        .frame(height: 28)
+        .background(isSelected ? Palette.selectedRow : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: open)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { open() }
     }
 }
 

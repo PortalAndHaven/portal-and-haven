@@ -262,8 +262,7 @@ struct EmptyDetail: View {
         .navigationTitle(model.havenName)
     }
 
-    // The line of the screen Overview of the designs: "9 sessions · 2 need you". Portal has no
-    // Overview yet, so this screen shows the line.
+    // "9 sessions · 2 need you", as in the drawing "Home · Mac · No session chosen".
     private var sessionCount: String? {
         guard model.knowsTheSessions else {
             return nil

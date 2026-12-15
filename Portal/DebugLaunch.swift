@@ -31,6 +31,7 @@ import HavenLink
 //                         answers at its address, so it is offline. With --sample-sessions it
 //                         shows the sample sessions too. A later start drops it: it has no keys.
 // --havens-screen         shows the screen "Havens".
+// --search <text>         types this text in the search field of the sidebar.
 // --pairing-step <name>   shows the sheet "Add a Haven" in one state with no Haven: code,
 //                         wrong-code, no-haven, too-many, no-local-network, confirm or done.
 // --pairing-address <ip:port>
@@ -97,7 +98,14 @@ enum DebugLaunch {
         if pairingStep != nil || CommandLine.arguments.contains("--add-haven") {
             mac.addsAHaven = true
         }
+        if let search = value(after: "--search") {
+            mac.searchText = search
+        }
         await apply(to: mac.local)
+        // Portal opens on the Overview. A chosen session must show.
+        if value(after: "--session-name") != nil, mac.local.selection != nil {
+            mac.screen = .sessions
+        }
     }
 
     // A paired Haven for a check of the look, at an address of the documentation range where no

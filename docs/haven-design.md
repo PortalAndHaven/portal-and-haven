@@ -434,7 +434,7 @@ Each point gets a test before other work depends on it.
 - Portal for iPhone and iPad: phase 2. Apple permits an iPhone app only through TestFlight or the
   App Store.
 - The six session states, notifications and templates of the user: phase 3.
-- Groups, "Move to", Overview and search: phase 4.
+- Groups and "Move to": phase 4. The Overview of Portal for the Mac and the search on the Mac and the iPhone are built since 2026-12-15 (step 6 of phase 4). The search looks at the name of a session, its earlier names and the name of its project. It also finds an ended session that left the sidebar while Haven keeps it. It does not search the text of a terminal.
 - Updates of Haven and crash reports: before the release.
 
 ## Order of the work
