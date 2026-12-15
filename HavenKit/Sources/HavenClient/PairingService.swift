@@ -80,6 +80,11 @@ public final class PairingAnnouncer: @unchecked Sendable {
     private let directory: any ServiceDirectory
     private let onChange: @Sendable (State) -> Void
     private let lock = NSLock()
+    // Held from a change of the state until `onChange` got it. The answer of macOS comes on a
+    // different thread. Without this lock, its report can pass the report of the start, and
+    // `onChange` then gets the older state last. A report can change the port again, so the
+    // same thread can take this lock two times.
+    private let reports = NSRecursiveLock()
     private var port: UInt16?
     private var registration: (any ServiceHandle)?
     // One more for each new registration. An answer for an earlier registration is too late.
@@ -107,17 +112,21 @@ public final class PairingAnnouncer: @unchecked Sendable {
     // The port of the listener of Haven while a code of 6 numbers works. Nil when no such code
     // works: the service then goes away.
     public func announce(port: UInt16?) {
-        let (old, changed) = lock.withLock { () -> ((any ServiceHandle)?, Bool) in
-            guard port != self.port else {
-                return (nil, false)
+        let old = reports.withLock { () -> (any ServiceHandle)? in
+            let (old, new) = lock.withLock { () -> ((any ServiceHandle)?, State?) in
+                guard port != self.port else {
+                    return (nil, nil)
+                }
+                self.port = port
+                let old = start()
+                return (old, current)
             }
-            self.port = port
-            return (start(), true)
+            if let new {
+                onChange(new)
+            }
+            return old
         }
         old?.cancel()
-        if changed {
-            onChange(state)
-        }
     }
 
     // macOS gives no news when the user allows the local network later. So a service that
@@ -156,23 +165,25 @@ public final class PairingAnnouncer: @unchecked Sendable {
     }
 
     private func took(_ answer: ServiceAnswer, of round: Int) {
-        let changed = lock.withLock {
-            guard round == self.round else {
-                return false
+        reports.withLock {
+            let changed = lock.withLock { () -> State? in
+                guard round == self.round else {
+                    return nil
+                }
+                let new: State = switch answer {
+                case .registered: .on
+                case .notAllowed: .notAllowed
+                case .failed: .failed
+                }
+                guard new != current else {
+                    return nil
+                }
+                current = new
+                return new
             }
-            let new: State = switch answer {
-            case .registered: .on
-            case .notAllowed: .notAllowed
-            case .failed: .failed
+            if let changed {
+                onChange(changed)
             }
-            guard new != current else {
-                return false
-            }
-            current = new
-            return true
-        }
-        if changed {
-            onChange(state)
         }
     }
 }

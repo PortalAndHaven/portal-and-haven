@@ -131,6 +131,26 @@ struct PairingServiceTests {
         #expect(announcer.state == .notAllowed)
     }
 
+    // The answer of macOS comes on a different thread, and it can come while the report of the
+    // start is still on its way. The reports must still come in the order of the changes. Here
+    // the report of the start is slow, so the answer comes during it.
+    @Test func theReportOfTheStartComesBeforeTheAnswerOfMacOS() {
+        let directory = MemoryDirectory()
+        directory.answerEachService(with: .notAllowed)
+        let states = States()
+        let announcer = PairingAnnouncer(type: Self.type, directory: directory) { state in
+            if state == .starting {
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+            states.add(state)
+        }
+
+        announcer.announce(port: 5000)
+        directory.settle()
+
+        #expect(states.all == [.starting, .notAllowed])
+    }
+
     @Test func aNewTryChangesNothingForAServiceThatWorks() {
         let directory = MemoryDirectory()
         let announcer = PairingAnnouncer(type: Self.type, directory: directory) { _ in }
