@@ -195,11 +195,17 @@ public struct CodePairingSearch: Sendable {
     // A Haven that refused the code is most likely the only Haven that shows a code. A second
     // Haven gets this time to show up. So a wrong code gives its answer fast.
     static let timeAfterARefusal = Duration.seconds(1)
+    // macOS blocks each connection of an app to the local network while its question about the
+    // local network for that app is on the screen. The first pairing of a Mac starts that
+    // question. So a Haven that Portal could not reach gets a new try after this time, until the
+    // search time is over.
+    static let retryWait = Duration.seconds(1)
 
     private let type: String
     private let directory: any ServiceDirectory
     private let searchTime: Duration
     private let timeAfterARefusal: Duration
+    private let retryWait: Duration
     private let pair: @Sendable (FoundHaven, String) throws -> PairingInvitation
 
     public init(variant: HavenVariant = .current) {
@@ -211,12 +217,14 @@ public struct CodePairingSearch: Sendable {
         directory: any ServiceDirectory,
         searchTime: Duration = CodePairingSearch.searchTime,
         timeAfterARefusal: Duration = CodePairingSearch.timeAfterARefusal,
+        retryWait: Duration = CodePairingSearch.retryWait,
         pair: @escaping @Sendable (FoundHaven, String) throws -> PairingInvitation = { try CodePairingRoute.invitation(address: $0.address, port: $0.port, code: $1) }
     ) {
         self.type = type
         self.directory = directory
         self.searchTime = searchTime
         self.timeAfterARefusal = timeAfterARefusal
+        self.retryWait = retryWait
         self.pair = pair
     }
 
@@ -230,9 +238,33 @@ public struct CodePairingSearch: Sendable {
         let clock = ContinuousClock()
         var end = clock.now + searchTime
         var tried: Set<FoundHaven> = []
+        var retries: [FoundHaven: ContinuousClock.Instant] = [:]
         var wasRefused = false
 
-        while let event = events.next(until: end, clock: clock) {
+        func attempt(_ haven: FoundHaven) -> PairingInvitation? {
+            do {
+                return try pair(haven, code)
+            } catch CodePairingRouteError.notReachable {
+                retries[haven] = clock.now + retryWait
+            } catch {
+                wasRefused = true
+                end = min(end, clock.now + timeAfterARefusal)
+            }
+            return nil
+        }
+
+        while clock.now < end {
+            let nextRetry = retries.values.min().map { min($0, end) } ?? end
+            guard let event = events.next(until: nextRetry, clock: clock) else {
+                guard let due = retries.first(where: { clock.now >= $0.value })?.key else {
+                    continue
+                }
+                retries[due] = nil
+                if let invitation = attempt(due) {
+                    return invitation
+                }
+                continue
+            }
             switch event {
             case .notAllowed:
                 throw CodePairingSearchError.notAllowed
@@ -243,13 +275,8 @@ public struct CodePairingSearch: Sendable {
                 guard haven.address.isPrivate, tried.insert(haven).inserted else {
                     continue
                 }
-                do {
-                    return try pair(haven, code)
-                } catch CodePairingRouteError.notReachable {
-                    continue
-                } catch {
-                    wasRefused = true
-                    end = min(end, clock.now + timeAfterARefusal)
+                if let invitation = attempt(haven) {
+                    return invitation
                 }
             }
         }

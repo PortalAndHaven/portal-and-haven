@@ -359,6 +359,7 @@ Bonjour, on the home network only.
 - The name of the service is a random text. It has no name of the Mac or of the Haven and no other data. The service goes away when the code stops.
 - Portal looks for that service after the user clicks "Pair". It tries each Haven that it finds, one after the other. It takes only a private IPv4 address, as each other connection does.
 - Portal looks for a maximum of 10 seconds.
+- A Haven that Portal found and could not reach gets a new try each second until the 10 seconds are over. The reason, seen on two real Macs on 2026-12-15: macOS blocks each connection of Portal to the local network while its question about the local network for Portal is on the screen. The first pairing of a Mac starts that question. Bonjour found the Haven in that time, and the connection failed until the user clicked "Allow".
 
 The reasons:
 

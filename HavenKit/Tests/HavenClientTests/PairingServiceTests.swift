@@ -173,8 +173,45 @@ struct PairingServiceTests {
 
     // MARK: - The search of Portal
 
-    private func search(in directory: MemoryDirectory, seconds: Double = 5, afterARefusal: Double = 0.1, pair: @escaping @Sendable (FoundHaven, String) throws -> PairingInvitation) -> CodePairingSearch {
-        CodePairingSearch(type: Self.type, directory: directory, searchTime: .seconds(seconds), timeAfterARefusal: .seconds(afterARefusal), pair: pair)
+    private func search(in directory: MemoryDirectory, seconds: Double = 5, afterARefusal: Double = 0.1, retryAfter: Double = 60, pair: @escaping @Sendable (FoundHaven, String) throws -> PairingInvitation) -> CodePairingSearch {
+        CodePairingSearch(type: Self.type, directory: directory, searchTime: .seconds(seconds), timeAfterARefusal: .seconds(afterARefusal), retryWait: .seconds(retryAfter), pair: pair)
+    }
+
+    // The first connection fails while macOS shows its question about the local network.
+    @Test func aHavenThatPortalCouldNotReachGetsANewTry() throws {
+        let directory = MemoryDirectory()
+        let atHome = FoundHaven(address: Self.home, port: 5000)
+        directory.showToEachSearch([atHome], type: Self.type)
+        let tries = Tries()
+
+        let found = try search(in: directory, seconds: 3, retryAfter: 0.1) { haven, _ in
+            tries.add(haven)
+            guard tries.all.count > 2 else {
+                throw CodePairingRouteError.notReachable
+            }
+            return Self.invitation
+        }.invitation(code: "482936")
+
+        #expect(found == Self.invitation)
+        #expect(tries.all == [atHome, atHome, atHome])
+    }
+
+    @Test func aHavenThatStaysUnreachableEndsWithNoHavenAtTheEndOfTheSearchTime() {
+        let directory = MemoryDirectory()
+        directory.showToEachSearch([FoundHaven(address: Self.home, port: 5000)], type: Self.type)
+        let tries = Tries()
+        let clock = ContinuousClock()
+        let start = clock.now
+
+        #expect(throws: CodePairingSearchError.noHaven) {
+            _ = try search(in: directory, seconds: 1, retryAfter: 0.1) { haven, _ in
+                tries.add(haven)
+                throw CodePairingRouteError.notReachable
+            }.invitation(code: "482936")
+        }
+
+        #expect(clock.now - start < .seconds(3))
+        #expect(tries.all.count >= 3)
     }
 
     @Test func theSearchGivesTheInvitationOfTheHavenThatHasTheCode() throws {
