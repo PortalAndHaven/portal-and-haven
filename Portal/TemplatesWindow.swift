@@ -812,6 +812,7 @@ private struct ChoiceRow: View {
                                 .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
+                        .menuTargetRing(cornerRadius: 10.5)
                         .contextMenu {
                             Button("Remove") { remove(index) }
                         }

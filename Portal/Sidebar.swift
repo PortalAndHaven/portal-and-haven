@@ -181,6 +181,7 @@ private struct ProjectList: View {
             ProjectRow(project: project, isCollapsed: isCollapsed(project.id), indent: indent) {
                 model.collapsedProjects.formSymmetricDifference([project.id])
             }
+            .menuTargetRing()
             .contextMenu {
                 Button("New session…") { model.sheet = .newSession(project: project.id) }
                 if model.knowsGroups {
@@ -200,6 +201,7 @@ private struct ProjectList: View {
                     GroupRow(group: group, isCollapsed: isCollapsed(group.id), indent: indent) {
                         model.collapsedProjects.formSymmetricDifference([group.id])
                     }
+                    .menuTargetRing()
                     .contextMenu {
                         Button("New session…") { model.sheet = .newSession(project: project.id, group: group.id) }
                         Divider()
@@ -230,6 +232,7 @@ private struct ProjectList: View {
             .onTapGesture { mac.select(session.id, in: slot) }
             // VoiceOver chooses a row with this action. A tap gesture gives it none.
             .accessibilityAction { mac.select(session.id, in: slot) }
+            .menuTargetRing()
             .contextMenu { SessionMenuItems(session: session) }
             .sessionDrag(session, slot: slot)
             .sessionDrop(on: SessionDropPlace(project: project.id, group: group, before: session.id), mark: .line(indent: 19 + indent), slot: slot)
@@ -404,6 +407,7 @@ private struct HavenRow: View {
         .accessibilityAction {
             mac.collapsedHavens.formSymmetricDifference([slot])
         }
+        .menuTargetRing()
         .contextMenu {
             Button("New session…") { model.sheet = .newSession(project: nil) }
                 .disabled(!model.isConnected)
