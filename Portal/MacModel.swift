@@ -1,0 +1,348 @@
+import AppKit
+import HavenClient
+import HavenCore
+import HavenLink
+import HavenWire
+import Observation
+
+// One Haven in Portal for the Mac: the Haven on this Mac, or a Haven on a different Mac that this
+// Mac is paired with.
+nonisolated enum HavenSlot: Hashable, Sendable {
+    case thisMac
+    case paired(UUID)
+
+    // The name in the settings of the app.
+    var key: String {
+        switch self {
+        case .thisMac: "this-mac"
+        case .paired(let id): id.uuidString
+        }
+    }
+
+    init?(key: String) {
+        if key == "this-mac" {
+            self = .thisMac
+            return
+        }
+        guard let id = UUID(uuidString: key) else {
+            return nil
+        }
+        self = .paired(id)
+    }
+}
+
+// What the right side of the window shows.
+enum MacScreen: Equatable {
+    case sessions
+    case havens
+}
+
+// A sheet of the main window. Each Haven has its own sheets in its `PortalModel`. The window
+// shows one sheet at a time.
+enum WindowSheet: Identifiable {
+    case ofAHaven(HavenSlot, PortalSheet)
+    case addAHaven
+    case removeHaven(UUID)
+    case removeDevice(RemovedDevice)
+
+    var id: String {
+        switch self {
+        case .ofAHaven(let slot, let sheet): "\(slot.key)-\(sheet.id)"
+        case .addAHaven: "add-a-haven"
+        case .removeHaven(let id): "remove-haven-\(id)"
+        case .removeDevice(let removed): "remove-device-\(removed.slot.key)-\(removed.device.id)"
+        }
+    }
+}
+
+// The state of Portal for the Mac: the Haven on this Mac through its local socket, each paired
+// Haven through the network, the Haven of the chosen session, and the open sheet.
+@Observable
+final class MacModel {
+    private static let activeKey = "activeHaven"
+    private static let collapsedKey = "collapsedHavens"
+    // The drawings of Portal for the Mac say "Trying again every 2 seconds" for a Haven on a
+    // different Mac too.
+    static let retryDelay: TimeInterval = 2
+
+    let local: PortalModel
+    let paired: PairedHavens
+
+    // The Haven of the session that the window shows.
+    private(set) var active: HavenSlot {
+        didSet {
+            UserDefaults.standard.set(active.key, forKey: Self.activeKey)
+        }
+    }
+    var screen = MacScreen.sessions
+    // The Haven that the screen "Havens" shows.
+    var chosenOnTheHavensScreen = HavenSlot.thisMac
+    // The Havens that show no projects in the sidebar. Only a sidebar with more than one Haven has
+    // a row for each Haven.
+    var collapsedHavens: Set<HavenSlot> {
+        didSet {
+            UserDefaults.standard.set(collapsedHavens.map(\.key), forKey: Self.collapsedKey)
+        }
+    }
+    var addsAHaven = false
+    // The question "Remove ... from Portal?".
+    var removesHaven: UUID?
+    // The question "Remove ... from ...?" for a device of a Haven.
+    var removesDevice: RemovedDevice?
+    // The Haven of the window "Templates".
+    var templatesHaven = HavenSlot.thisMac
+
+    init(local: PortalModel) {
+        self.local = local
+        paired = PairedHavens(
+            device: .mac,
+            retryDelay: Self.retryDelay,
+            deviceName: { Host.current().localizedName ?? ProcessInfo.processInfo.hostName },
+            texts: PairedHavens.DeviceTexts(
+                keychainFailed: "Something went wrong while pairing. Try again.",
+                noOneConfirmed: "Something went wrong while pairing. Try again."
+            )
+        )
+        active = UserDefaults.standard.string(forKey: Self.activeKey).flatMap(HavenSlot.init(key:)) ?? .thisMac
+        collapsedHavens = Set((UserDefaults.standard.stringArray(forKey: Self.collapsedKey) ?? []).compactMap(HavenSlot.init(key:)))
+        paired.onForget = { [weak self] id in
+            self?.forgot(id)
+        }
+        // Portal for the Mac is in use while it runs.
+        paired.setInUse(true)
+        #if DEBUG
+        DebugLaunch.addTheSampleHaven(to: paired)
+        #endif
+        if portal(active) == nil {
+            active = .thisMac
+        }
+    }
+
+    // MARK: - The Havens
+
+    // The Haven on this Mac first, then the paired Havens in the order of their pairing. A Mac
+    // that is paired with its own Haven shows that Haven one time.
+    var slots: [HavenSlot] {
+        let ownID = local.snapshot.haven?.id
+        let others = paired.havens
+            .filter { $0.id != ownID && paired.portals[$0.id] != nil }
+            .map { HavenSlot.paired($0.id) }
+        return [.thisMac] + others
+    }
+
+    var hasMoreHavens: Bool {
+        slots.count > 1
+    }
+
+    func portal(_ slot: HavenSlot) -> PortalModel? {
+        switch slot {
+        case .thisMac: local
+        case .paired(let id): paired.portals[id]
+        }
+    }
+
+    var activePortal: PortalModel {
+        portal(active) ?? local
+    }
+
+    func slot(of portal: PortalModel) -> HavenSlot? {
+        slots.first { self.portal($0) === portal }
+    }
+
+    func pairedHaven(_ slot: HavenSlot) -> PairedHaven? {
+        guard case .paired(let id) = slot else {
+            return nil
+        }
+        return paired.havens.first { $0.id == id }
+    }
+
+    func name(of slot: HavenSlot) -> String {
+        if let haven = pairedHaven(slot) {
+            return portal(slot)?.snapshot.haven?.name ?? haven.name
+        }
+        return local.havenName
+    }
+
+    func macKind(of slot: HavenSlot) -> MacKind? {
+        pairedHaven(slot)?.macKind ?? portal(slot)?.snapshot.macKind
+    }
+
+    // "New session" and "Add project" start on the Haven of the chosen session. When that Haven
+    // is offline, a Haven with a connection is a better start.
+    var slotForANewSession: HavenSlot {
+        if activePortal.isConnected {
+            return active
+        }
+        return slots.first { portal($0)?.isConnected == true } ?? active
+    }
+
+    var anyHavenIsConnected: Bool {
+        slots.contains { portal($0)?.isConnected == true }
+    }
+
+    // MARK: - The chosen session
+
+    func select(_ session: SessionID, in slot: HavenSlot) {
+        guard let portal = portal(slot) else {
+            return
+        }
+        makeActive(slot)
+        portal.selection = session
+        screen = .sessions
+    }
+
+    // A new session of this Haven is the next session that the window shows.
+    func showTheSessionsOf(_ slot: HavenSlot) {
+        makeActive(slot)
+        screen = .sessions
+    }
+
+    private func makeActive(_ slot: HavenSlot) {
+        if slot != active {
+            portal(slot)?.takeTheStoredTextSize()
+        }
+        active = slot
+    }
+
+    // The menu bar panel and a notification choose a session from outside the window.
+    func show(_ session: SessionID, in slot: HavenSlot) {
+        guard let portal = portal(slot) else {
+            return
+        }
+        makeActive(slot)
+        screen = .sessions
+        portal.show(session)
+    }
+
+    // True for the row of the session that the window shows.
+    func isSelected(_ session: SessionID, in slot: HavenSlot) -> Bool {
+        screen == .sessions && slot == active && portal(slot)?.selection == session
+    }
+
+    // The arrow keys go through the rows of each Haven, as the sidebar shows them.
+    func showSession(_ step: SidebarStep) {
+        let parts = slots.compactMap { slot -> (haven: HavenSlot, sessions: [SessionID])? in
+            guard let portal = portal(slot) else {
+                return nil
+            }
+            let shown = hasMoreHavens && collapsedHavens.contains(slot) ? [] : portal.snapshot.sidebarSessions(collapsed: portal.collapsedProjects)
+            return (slot, shown)
+        }
+        let rows = SidebarRows(parts)
+        let current = screen == .sessions ? activePortal.selection.map { SidebarRows<HavenSlot>.Row(haven: active, session: $0) } : nil
+        guard let next = rows.row(step, from: current) else {
+            return
+        }
+        select(next.session, in: next.haven)
+    }
+
+    // A link to a session, from the Haven app or from a notification. The session can be of each
+    // Haven. Portal can start because of the link. Then the sessions are not there yet, and only
+    // the Haven on this Mac can have it.
+    func open(_ link: URL) {
+        guard case .session(let id) = PortalLink(link) else {
+            return
+        }
+        if let slot = slots.first(where: { portal($0)?.snapshot.listsSession(id) == true }), let portal = portal(slot) {
+            makeActive(slot)
+            screen = .sessions
+            portal.show(id)
+            return
+        }
+        makeActive(.thisMac)
+        screen = .sessions
+        local.open(link)
+    }
+
+    // MARK: - The window
+
+    func windowChanged(isOpen: Bool) {
+        for slot in slots {
+            portal(slot)?.hasWindow = isOpen
+            if !isOpen {
+                portal(slot)?.sheet = nil
+            }
+        }
+        if !isOpen {
+            addsAHaven = false
+            removesHaven = nil
+            removesDevice = nil
+        }
+    }
+
+    // The most probable reason that this Mac cannot reach a Haven on a different Mac. Nil for
+    // the Haven on this Mac, which Portal reaches without a network.
+    func reachProblem(of slot: HavenSlot) -> ReachProblem? {
+        guard let haven = pairedHaven(slot) else {
+            return nil
+        }
+        let homeAddresses = haven.addresses.filter { $0.kind == .homeNetwork }.map(\.address)
+        return DeviceNetworks.current().problem(reaching: homeAddresses)
+    }
+
+    var sheet: WindowSheet? {
+        get {
+            if addsAHaven {
+                return .addAHaven
+            }
+            if let removesHaven {
+                return .removeHaven(removesHaven)
+            }
+            if let removesDevice {
+                return .removeDevice(removesDevice)
+            }
+            for slot in slots {
+                if let sheet = portal(slot)?.sheet {
+                    return .ofAHaven(slot, sheet)
+                }
+            }
+            return nil
+        }
+        set {
+            guard newValue == nil else {
+                return
+            }
+            addsAHaven = false
+            removesHaven = nil
+            removesDevice = nil
+            for slot in slots {
+                portal(slot)?.sheet = nil
+            }
+        }
+    }
+
+    var problem: String? {
+        get {
+            slots.lazy.compactMap { self.portal($0)?.problem }.first
+        }
+        set {
+            guard newValue == nil else {
+                return
+            }
+            for slot in slots {
+                portal(slot)?.problem = nil
+            }
+        }
+    }
+
+    // MARK: - Removing a Haven
+
+    func remove(_ haven: UUID) {
+        removesHaven = nil
+        paired.remove(haven)
+    }
+
+    private func forgot(_ haven: UUID) {
+        let slot = HavenSlot.paired(haven)
+        collapsedHavens.remove(slot)
+        if active == slot {
+            active = .thisMac
+        }
+        if chosenOnTheHavensScreen == slot {
+            chosenOnTheHavensScreen = .thisMac
+        }
+        if templatesHaven == slot {
+            templatesHaven = .thisMac
+        }
+    }
+}

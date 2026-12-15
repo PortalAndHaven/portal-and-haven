@@ -9,36 +9,43 @@ struct PortalApp: App {
     static let mainWindow = "main"
 
     @NSApplicationDelegateAdaptor private var delegate: PortalDelegate
-    @State private var model: PortalModel
+    @State private var mac: MacModel
+
+    // The model of the chosen session, for the menu items that work on it.
+    private var model: PortalModel {
+        mac.activePortal
+    }
 
     // The notifications follow the model from the start of Portal, also while Portal runs
     // without its window.
     init() {
-        // Portal on the Mac with Haven uses the local socket. It needs no pairing.
-        let model = PortalModel(connection: HavenConnection(client: .portal, name: "Portal on this Mac"), route: .standard)
-        _model = State(initialValue: model)
-        SessionNotifications.shared.follow(model)
+        // Portal on the Mac with Haven uses the local socket. It needs no pairing. A Haven on a
+        // different Mac is paired, and Portal reaches it over the network.
+        let local = PortalModel(connection: HavenConnection(client: .portal, name: "Portal on this Mac"), route: .standard)
+        let mac = MacModel(local: local)
+        _mac = State(initialValue: mac)
+        SessionNotifications.shared.follow(mac)
     }
 
     var body: some Scene {
         Window(HavenVariant.current.portalName, id: Self.mainWindow) {
             ContentView()
-                .environment(model)
+                .environment(mac)
                 .tint(Palette.accent)
                 .frame(minWidth: 800, minHeight: 500)
                 .onOpenURL { link in
-                    model.open(link)
+                    mac.open(link)
                 }
         }
         .defaultSize(width: 1280, height: 800)
         .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .newItem) {
-                WindowCommand(title: "New Session…") { model.sheet = .newSession(project: nil) }
+                WindowCommand(title: "New Session…") { mac.portal(mac.slotForANewSession)?.sheet = .newSession(project: nil) }
                     .keyboardShortcut("n")
-                    .disabled(!model.isConnected)
-                WindowCommand(title: "Add Project…") { model.sheet = .addProject }
-                    .disabled(!model.isConnected)
+                    .disabled(!mac.anyHavenIsConnected)
+                WindowCommand(title: "Add Project…") { mac.portal(mac.slotForANewSession)?.sheet = .addProject }
+                    .disabled(!mac.anyHavenIsConnected)
             }
             // Cmd+W works on the chosen session, as it works on a tab in a terminal app. Without a
             // chosen session, it closes the window. Portal can run without its window. Then the
@@ -47,7 +54,7 @@ struct PortalApp: App {
             // state of the item: the window "Templates" opens from the sheet "New session", and
             // the key must close that window while the sheet is still open.
             CommandGroup(replacing: .saveItem) {
-                Button(model.selectedSession == nil || TemplatesWindowKeyboard.shared.hasIt ? "Close Window" : "Close Session") {
+                Button(mac.screen != .sessions || model.selectedSession == nil || TemplatesWindowKeyboard.shared.hasIt ? "Close Window" : "Close Session") {
                     // A sheet or a question has the keyboard. The key closes nothing then, also
                     // not the session of the window below a question of the window "Templates".
                     guard let window = NSApp.keyWindow, window.sheetParent == nil else {
@@ -55,7 +62,7 @@ struct PortalApp: App {
                     }
                     if Self.templatesWindowHasTheKeyboard {
                         window.performClose(nil)
-                    } else if model.sheet == nil, !Self.mainWindowHasTheKeyboard || !model.closeSelectedSession() {
+                    } else if mac.sheet == nil, mac.screen != .sessions || !Self.mainWindowHasTheKeyboard || !model.closeSelectedSession() {
                         window.performClose(nil)
                     }
                 }
@@ -73,8 +80,12 @@ struct PortalApp: App {
         }
 
         Window("Templates", id: TemplatesWindow.id) {
+            // Each Haven has its own templates. The window shows those of the Haven that the
+            // sheet "New session" had when the user opened the window.
             TemplatesWindow()
-                .environment(model)
+                .environment(mac.portal(mac.templatesHaven) ?? mac.local)
+                .environment(mac)
+                .id(mac.templatesHaven)
                 .tint(Palette.accent)
         }
         .windowStyle(.hiddenTitleBar)
@@ -84,19 +95,22 @@ struct PortalApp: App {
         // A link to a session is for the main window.
         .handlesExternalEvents(matching: [])
 
+        // The panel shows the Haven on this Mac. A panel for more Havens has no design yet.
         MenuBarExtra {
             MenuBarPanel()
-                .environment(model)
+                .environment(mac.local)
+                .environment(mac)
         } label: {
             MenuBarLabel()
-                .environment(model)
+                .environment(mac.local)
         }
         .menuBarExtraStyle(.window)
 
         #if DEBUG
         Window("Panel", id: DebugLaunch.panelWindowID) {
             MenuBarPanel()
-                .environment(model)
+                .environment(mac.local)
+                .environment(mac)
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(DebugLaunch.showsPanelWindow ? .presented : .suppressed)
@@ -143,7 +157,7 @@ struct PortalApp: App {
             ? TemplatesWindow.window
             : NSApp.windows.lazy.compactMap(\.attachedSheet).first
         guard let windowWithText else {
-            model.showSession(step)
+            mac.showSession(step)
             return
         }
         let move = step == .next

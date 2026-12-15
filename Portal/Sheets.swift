@@ -158,15 +158,23 @@ struct NewSessionSheet: View {
     private static let rowHeight: CGFloat = 34
     private static let mostRowsInView = 7
 
-    @Environment(PortalModel.self) private var model
+    // The Haven of the place where the user opened the sheet. With more Havens the user can
+    // choose a different one.
+    @Environment(PortalModel.self) private var opener
+    @Environment(MacModel.self) private var mac
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
+    @State private var haven: HavenSlot?
     @State private var chosen = StartTemplate.claudeCode.id
     @State private var project: UUID?
     @State private var values: [Int: String] = [:]
 
     init(project: UUID?) {
         _project = State(initialValue: project)
+    }
+
+    private var model: PortalModel {
+        haven.flatMap(mac.portal) ?? opener
     }
 
     private var templates: [StartTemplate] {
@@ -183,7 +191,12 @@ struct NewSessionSheet: View {
     }
 
     var body: some View {
-        SheetFrame(title: "New session", layout: .form, subtitle: "Pick a template and a project, then start.") {
+        SheetFrame(title: "New session", layout: .form, subtitle: mac.hasMoreHavens ? "Pick a Haven, a template and a project, then start." : "Pick a template and a project, then start.") {
+            if mac.hasMoreHavens {
+                LabeledRow(label: "Haven") {
+                    HavenField(selection: Binding(get: { haven ?? mac.slot(of: opener) ?? .thisMac }, set: { chooseHaven($0) }))
+                }
+            }
             HStack {
                 Text("Template")
                     .font(.system(size: 12, weight: .semibold))
@@ -191,6 +204,7 @@ struct NewSessionSheet: View {
                 Spacer()
                 if model.templates != nil {
                     Button("Edit templates…") {
+                        mac.templatesHaven = mac.slot(of: model) ?? .thisMac
                         openWindow(id: TemplatesWindow.id)
                     }
                     .buttonStyle(.plain)
@@ -229,6 +243,10 @@ struct NewSessionSheet: View {
             CancelButton()
             MainButton(title: "Start session", isDisabled: !canStart) {
                 if let project {
+                    // The window shows the new session when Haven started it.
+                    if let slot = mac.slot(of: model) {
+                        mac.showTheSessionsOf(slot)
+                    }
                     model.startSession(in: project, program: template.program, text: template.text(with: values))
                 }
                 dismiss()
@@ -248,6 +266,15 @@ struct NewSessionSheet: View {
         .onChange(of: template.variables) {
             values = template.valuesThatStillFit(values)
         }
+    }
+
+    // Each Haven has its own projects and templates. A template of the same name stays chosen.
+    private func chooseHaven(_ slot: HavenSlot) {
+        let title = template.title
+        haven = slot
+        project = model.snapshot.projects.first?.id
+        let sameTemplate = templates.first { $0.title == title } ?? .claudeCode
+        choose(sameTemplate)
     }
 
     // The fixed project of a template is chosen at once. The user can still choose a different one.
@@ -352,6 +379,49 @@ struct Segments: View {
 }
 
 // A field with the chosen option. A click opens the menu of macOS with each option.
+// The menu "Haven" of the drawings "New Session · Mac · Two Havens" and "Project · Mac · Add ·
+// Two Havens". A Haven with no connection shows "Not reachable" and cannot be chosen.
+private struct HavenField: View {
+    @Environment(MacModel.self) private var mac
+    @Binding var selection: HavenSlot
+
+    var body: some View {
+        Menu {
+            ForEach(mac.slots, id: \.self) { slot in
+                let isConnected = mac.portal(slot)?.isConnected == true
+                Toggle(isOn: Binding(get: { selection == slot }, set: { if $0 { selection = slot } })) {
+                    Text(mac.name(of: slot))
+                    if !isConnected {
+                        Text("Not reachable")
+                    }
+                }
+                .disabled(!isConnected)
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Icon(mac.macKind(of: selection).icon, size: 13)
+                    .foregroundStyle(Palette.secondaryLabel)
+                Text(mac.name(of: selection))
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.label)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Icon(.chevronsUpDown, size: 12)
+                    .foregroundStyle(Palette.secondaryLabel)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background(Palette.controlBackground, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.controlBorder))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Haven")
+    }
+}
+
 struct MenuField: View {
     let name: String
     let options: [String]
@@ -470,13 +540,21 @@ private struct ProjectField: View {
 // A project is a folder on the Mac with Haven. Haven gives the folders, because Portal can run on a
 // different device. A click chooses a folder. A double click opens it.
 struct AddProjectSheet: View {
-    @Environment(PortalModel.self) private var model
+    // The Haven of the place where the user opened the sheet. With more Havens the user can
+    // choose a different one.
+    @Environment(PortalModel.self) private var opener
+    @Environment(MacModel.self) private var mac
     @Environment(\.dismiss) private var dismiss
+    @State private var haven: HavenSlot?
     @State private var listing: LinkFolders?
     @State private var chosen: String?
     @State private var name = ""
     @State private var nameIsFromTheFolder = true
     @State private var failure: String?
+
+    private var model: PortalModel {
+        haven.flatMap(mac.portal) ?? opener
+    }
 
     private var folder: String? {
         guard let listing else {
@@ -486,7 +564,12 @@ struct AddProjectSheet: View {
     }
 
     var body: some View {
-        SheetFrame(title: "Add project", layout: .form, subtitle: "Choose a folder on \(model.havenName), then give the project a name.") {
+        SheetFrame(title: "Add project", layout: .form, subtitle: mac.hasMoreHavens ? "Choose a Haven and a folder, then give the project a name." : "Choose a folder on \(model.havenName), then give the project a name.") {
+            if mac.hasMoreHavens {
+                LabeledRow(label: "Haven") {
+                    HavenField(selection: Binding(get: { haven ?? mac.slot(of: opener) ?? .thisMac }, set: { chooseHaven($0) }))
+                }
+            }
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Button {
@@ -582,10 +665,27 @@ struct AddProjectSheet: View {
         }
     }
 
+    // A different Haven has different folders. The list starts again in its home folder.
+    private func chooseHaven(_ slot: HavenSlot) {
+        guard slot != (haven ?? mac.slot(of: opener)) else {
+            return
+        }
+        haven = slot
+        listing = nil
+        chosen = nil
+        failure = nil
+        open(nil)
+    }
+
     private func open(_ path: String?) {
+        let connection = model.connection
         Task {
             do {
-                let opened = try await model.connection.folders(in: path)
+                let opened = try await connection.folders(in: path)
+                // The user can choose a different Haven while the answer is on its way.
+                guard connection === model.connection else {
+                    return
+                }
                 listing = opened
                 chosen = nil
                 failure = nil
@@ -735,6 +835,60 @@ struct RemoveProjectSheet: View {
             CancelButton()
             MainButton(title: "Remove", isDestructive: true) {
                 model.confirmRemoval(of: project)
+            }
+        }
+    }
+}
+
+// The question of the drawing "Haven · Mac · Remove Haven".
+struct RemoveHavenSheet: View {
+    @Environment(MacModel.self) private var mac
+    let haven: UUID
+
+    var body: some View {
+        let name = mac.name(of: .paired(haven))
+        SheetFrame(
+            title: "Remove \(name) from Portal?",
+            layout: .question,
+            subtitle: "After this, Portal on this Mac can't open the sessions on \(name). The sessions keep running. To connect again, pair Portal with \(name)."
+        ) {
+            EmptyView()
+        } buttons: {
+            CancelButton()
+            MainButton(title: "Remove", isDestructive: true) {
+                mac.remove(haven)
+            }
+        }
+    }
+}
+
+// The question of the drawing "Haven · Mac · Remove device". macOS then checks that it is the
+// owner of this Mac.
+struct RemoveDeviceSheet: View {
+    @Environment(MacModel.self) private var mac
+    @Environment(PortalModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let removed: RemovedDevice
+
+    var body: some View {
+        let haven = mac.name(of: removed.slot)
+        let device = removed.device
+        SheetFrame(
+            title: "Remove \(device.name) from \(haven)?",
+            layout: .question,
+            subtitle: "After you remove \(device.name), it can't open the sessions on \(haven) anymore. To add \(device.name) again, pair it with \(haven)."
+        ) {
+            EmptyView()
+        } buttons: {
+            CancelButton()
+            MainButton(title: "Remove", isDestructive: true) {
+                dismiss()
+                model.run { [model] in
+                    guard await MacOwnerCheck.ask("Remove \(device.name) from \(haven).") else {
+                        return
+                    }
+                    try await model.connection.removeDevice(device.id)
+                }
             }
         }
     }

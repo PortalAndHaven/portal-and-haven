@@ -32,6 +32,7 @@ struct MenuBarPanel: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     @Environment(PortalModel.self) private var model
+    @Environment(MacModel.self) private var mac
     @State private var listHeight: CGFloat = 0
     @State private var window: NSWindow?
 
@@ -93,7 +94,7 @@ struct MenuBarPanel: View {
                 VStack(spacing: 0) {
                     ForEach(waiting) { session in
                         PanelSessionRow(session: session, project: model.projectName(of: session)) {
-                            model.show(session.id)
+                            mac.show(session.id, in: .thisMac)
                             showPortal()
                         }
                     }

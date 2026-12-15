@@ -5,10 +5,11 @@ import HavenLink
 import Observation
 import UserNotifications
 
-// The notifications that Portal for the Mac shows itself: a session of the Haven on this Mac
-// needs the user or is done. They do not go through iCloud. Portal has a connection to that
-// Haven while it runs, so it sees each change of a session itself. `SessionAlertDesk` has the
-// rule for a notification.
+// The notifications that Portal for the Mac shows itself: a session of a Haven of this Mac needs
+// the user or is done. They do not go through iCloud. Portal has a connection to each Haven
+// while it runs, so it sees each change of a session itself. This holds for the Haven on this
+// Mac and for each paired Haven on a different Mac. `SessionAlertDesk` has the rule for a
+// notification, with one desk for each Haven.
 //
 // Portal for the Mac has no settings window yet. Until it has one, the user turns the
 // notifications of Portal on and off in the settings of macOS.
@@ -23,15 +24,20 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     // What a notification keeps about its session. The name of a notification is `nameStart`
-    // and the id of its session, so a new one replaces the one before it.
+    // and the id of its session, so a new one replaces the one before it. A notification of a
+    // Haven on a different Mac also has the key of that Haven in its name.
     private nonisolated enum Field {
         static let session = "session"
         static let kind = "kind"
+        static let haven = "haven"
         static let nameStart = "session-"
     }
 
-    private var model: PortalModel?
-    private var desk = SessionAlertDesk()
+    private var mac: MacModel?
+    private var desks: [HavenSlot: SessionAlertDesk] = [:]
+    // The notifications that an earlier run left in the list of macOS, for the desk of each Haven.
+    // A notification of before the Havens on a different Mac has no Haven: it is of this Mac.
+    private var earlier: [HavenSlot: [SessionID: SessionNote.Kind]] = [:]
     // False until Portal read the notifications that an earlier run left in the list of macOS.
     private var knowsTheEarlierRun = false
     private var askedTheUser = false
@@ -43,8 +49,8 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     // Portal calls this one time, at its start. A click on a notification can start Portal. So
     // macOS must find the delegate before the start ends.
-    func follow(_ model: PortalModel) {
-        self.model = model
+    func follow(_ mac: MacModel) {
+        self.mac = mac
         center.delegate = self
 
         // The user looks at a session only while Portal is in front with its window on the
@@ -64,22 +70,28 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
 
         Task {
-            desk.adopt(Self.sessions(of: await center.deliveredNotifications()))
+            earlier = Self.sessions(of: await center.deliveredNotifications())
             knowsTheEarlierRun = true
             watch()
             look()
         }
     }
 
-    // Looks again after each change of the sessions, of the chosen session and of the window.
+    // Looks again after each change of the Havens, of their sessions, of the chosen session and
+    // of the window.
     private func watch() {
-        guard let model else {
+        guard let mac else {
             return
         }
         withObservationTracking {
-            _ = model.snapshot
-            _ = model.selection
-            _ = model.hasWindow
+            _ = mac.active
+            _ = mac.screen
+            for slot in mac.slots {
+                let portal = mac.portal(slot)
+                _ = portal?.snapshot
+                _ = portal?.selection
+                _ = portal?.hasWindow
+            }
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.look()
@@ -89,7 +101,7 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func look() {
-        guard knowsTheEarlierRun, let model, model.snapshot.isLoaded else {
+        guard knowsTheEarlierRun, let mac else {
             return
         }
         #if DEBUG
@@ -98,26 +110,39 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         #endif
-        askTheUserOnce()
+        for slot in mac.slots {
+            guard let portal = mac.portal(slot), portal.snapshot.isLoaded else {
+                continue
+            }
+            askTheUserOnce()
 
-        var kinds: [SessionID: SessionNote.Kind] = [:]
-        for session in model.snapshot.sessions where !session.isEnded {
-            kinds[session.id] = SessionNote.Kind(session.activity)
-        }
-        let actions = desk.follow(kinds: kinds, load: model.snapshot.loadCount, lookedAt: sessionOnTheScreen, wanted: wishes.kinds, now: .now)
-        for action in actions {
-            switch action {
-            case .show(let session, let kind): show(session, kind)
-            case .takeBack(let session): takeBack(session)
+            var kinds: [SessionID: SessionNote.Kind] = [:]
+            for session in portal.snapshot.sessions where !session.isEnded {
+                kinds[session.id] = SessionNote.Kind(session.activity)
+            }
+            var desk = desks[slot] ?? newDesk(for: slot)
+            let actions = desk.follow(kinds: kinds, load: portal.snapshot.loadCount, lookedAt: sessionOnTheScreen(of: slot), wanted: wishes.kinds, now: .now)
+            desks[slot] = desk
+            for action in actions {
+                switch action {
+                case .show(let session, let kind): show(session, kind, of: slot)
+                case .takeBack(let session): takeBack(session, of: slot)
+                }
             }
         }
         waitForTheNextDeadline()
     }
 
+    private func newDesk(for slot: HavenSlot) -> SessionAlertDesk {
+        var desk = SessionAlertDesk()
+        desk.adopt(earlier.removeValue(forKey: slot) ?? [:])
+        return desk
+    }
+
     private func waitForTheNextDeadline() {
         wakeUp?.cancel()
         wakeUp = nil
-        guard let deadline = desk.nextDeadline else {
+        guard let deadline = desks.values.compactMap(\.nextDeadline).min() else {
             return
         }
         wakeUp = Task { [weak self] in
@@ -129,17 +154,17 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    // The session that the user looks at now. A window of Portal behind a different app does
-    // not count: the user can be at work in that app.
-    private var sessionOnTheScreen: SessionID? {
-        guard let model, model.hasWindow, NSApplication.shared.isActive else {
+    // The session of this Haven that the user looks at now. A window of Portal behind a different
+    // app does not count: the user can be at work in that app.
+    private func sessionOnTheScreen(of slot: HavenSlot) -> SessionID? {
+        guard let mac, mac.active == slot, mac.screen == .sessions, let portal = mac.portal(slot), portal.hasWindow, NSApplication.shared.isActive else {
             return nil
         }
         let window = NSApplication.shared.windows.first { $0.identifier?.rawValue == PortalApp.mainWindow }
         guard let window, window.isVisible, !window.isMiniaturized else {
             return nil
         }
-        return model.selection
+        return portal.selection
     }
 
     private var wishes: NoteWishes {
@@ -167,8 +192,8 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: - A notification
 
-    private func show(_ id: SessionID, _ kind: SessionNote.Kind) {
-        guard let model, let session = model.snapshot.session(id), let haven = model.snapshot.haven else {
+    private func show(_ id: SessionID, _ kind: SessionNote.Kind, of slot: HavenSlot) {
+        guard let model = mac?.portal(slot), let session = model.snapshot.session(id), let haven = model.snapshot.haven else {
             return
         }
         let note = SessionNote(
@@ -181,45 +206,48 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
             time: .now
         )
         #if DEBUG
-        add(note, hasSound: !DebugLaunch.notificationsAreSilent)
+        add(note, of: slot, hasSound: !DebugLaunch.notificationsAreSilent)
         #else
-        add(note, hasSound: true)
+        add(note, of: slot, hasSound: true)
         #endif
     }
 
     // The text is the text of a notification on the iPhone, from the same code. A new
     // notification of a session replaces the one before it. Without the permission of the
     // user, macOS shows nothing.
-    private func add(_ note: SessionNote, hasSound: Bool) {
+    private func add(_ note: SessionNote, of slot: HavenSlot, hasSound: Bool) {
         let content = UNMutableNotificationContent()
         content.title = note.title
         content.body = note.detail(namesTheHaven: NoteDeviceSettings.namesTheHaven(in: .standard))
         content.sound = hasSound ? .default : nil
-        content.userInfo = [Field.session: note.session.rawValue, Field.kind: note.kind.rawValue]
-        center.add(UNNotificationRequest(identifier: Self.identifier(of: note.session), content: content, trigger: nil))
+        content.userInfo = [Field.session: note.session.rawValue, Field.kind: note.kind.rawValue, Field.haven: slot.key]
+        center.add(UNNotificationRequest(identifier: Self.identifier(of: note.session, in: slot), content: content, trigger: nil))
     }
 
-    private func takeBack(_ session: SessionID) {
-        center.removeDeliveredNotifications(withIdentifiers: [Self.identifier(of: session)])
-        center.removePendingNotificationRequests(withIdentifiers: [Self.identifier(of: session)])
+    private func takeBack(_ session: SessionID, of slot: HavenSlot) {
+        center.removeDeliveredNotifications(withIdentifiers: [Self.identifier(of: session, in: slot)])
+        center.removePendingNotificationRequests(withIdentifiers: [Self.identifier(of: session, in: slot)])
     }
 
-    private nonisolated static func identifier(of session: SessionID) -> String {
-        Field.nameStart + session.rawValue
+    // A notification of this Mac keeps the name of before the Havens on a different Mac. So
+    // Portal still finds a notification that an older build left.
+    private nonisolated static func identifier(of session: SessionID, in slot: HavenSlot) -> String {
+        slot == .thisMac ? Field.nameStart + session.rawValue : Field.nameStart + slot.key + "-" + session.rawValue
     }
 
     private nonisolated static func session(of content: UNNotificationContent) -> SessionID? {
         (content.userInfo[Field.session] as? String).flatMap(SessionID.init)
     }
 
-    private static func sessions(of delivered: [UNNotification]) -> [SessionID: SessionNote.Kind] {
-        var sessions: [SessionID: SessionNote.Kind] = [:]
+    private static func sessions(of delivered: [UNNotification]) -> [HavenSlot: [SessionID: SessionNote.Kind]] {
+        var sessions: [HavenSlot: [SessionID: SessionNote.Kind]] = [:]
         for notification in delivered {
             let content = notification.request.content
             guard let id = session(of: content), let kind = (content.userInfo[Field.kind] as? String).flatMap(SessionNote.Kind.init) else {
                 continue
             }
-            sessions[id] = kind
+            let slot = (content.userInfo[Field.haven] as? String).flatMap(HavenSlot.init(key:)) ?? .thisMac
+            sessions[slot, default: [:]][id] = kind
         }
         return sessions
     }
@@ -282,7 +310,7 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
             kind: sample.kind,
             time: .now
         )
-        add(note, hasSound: false)
+        add(note, of: .thisMac, hasSound: false)
     }
     #endif
 }

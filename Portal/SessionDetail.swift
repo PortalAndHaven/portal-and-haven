@@ -4,6 +4,7 @@ import SwiftUI
 
 struct SessionDetail: View {
     @Environment(PortalModel.self) private var model
+    @Environment(MacModel.self) private var mac
     let session: SessionSummary
 
     // A session that ended before this view opened has no screen. Haven does not keep the text of
@@ -21,7 +22,7 @@ struct SessionDetail: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            DetailToolbar(title: session.displayName, subtitle: model.projectName(of: session)) {
+            DetailToolbar(title: session.displayName, subtitle: place) {
                 if !model.isConnected {
                     HStack(spacing: 6) {
                         Icon(.wifiOff, size: 14)
@@ -67,6 +68,7 @@ struct SessionDetail: View {
                 if hasScreen {
                     TerminalPane(
                         session: session.id,
+                        route: model.route,
                         configFile: model.engineConfig,
                         textSize: model.textSize,
                         textSizeRequest: model.textSizeRequest,
@@ -111,11 +113,21 @@ struct SessionDetail: View {
 
     // A Haven that refuses Portal gives its reason, for example after the user removed Portal on
     // this Mac in Haven. The user must see that reason, also above a session.
+    // "Mac mini › Acme Booking API" with more Havens, as in the drawing "Session · Mac · Two
+    // Havens". With one Haven only the project.
+    private var place: String {
+        let project = model.projectName(of: session)
+        guard mac.hasMoreHavens, let slot = mac.slot(of: model) else {
+            return project
+        }
+        return "\(mac.name(of: slot)) › \(project)"
+    }
+
     private var connectionProblem: String {
         if case .refused(let reason) = model.status {
-            return "\(reason) Trying again every 2 seconds."
+            return "\(reason) Trying again every \(model.connection.retrySeconds) seconds."
         }
-        return "Lost the connection to \(model.havenName). Trying again every 2 seconds."
+        return "Lost the connection to \(model.havenName). Trying again every \(model.connection.retrySeconds) seconds."
     }
 
     private func openAgain() {
@@ -273,7 +285,7 @@ struct EmptyDetail: View {
                 .foregroundStyle(.secondary)
             Text("No connection to Haven")
                 .font(.headline)
-            Text("\(reason) Trying again every 2 seconds.")
+            Text("\(reason) Trying again every \(model.connection.retrySeconds) seconds.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 440)

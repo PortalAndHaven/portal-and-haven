@@ -195,6 +195,26 @@ final class PortalModel {
         return false
     }
 
+    var isOffline: Bool {
+        switch status {
+        case .offline, .refused: true
+        case .connecting, .connected: false
+        }
+    }
+
+    // True while the first connection after the start of Portal is not there yet.
+    var isConnecting: Bool {
+        status == .connecting
+    }
+
+    // The reason of a Haven that answered and did not accept this device.
+    var refusal: String? {
+        if case .refused(let reason) = status {
+            return reason
+        }
+        return nil
+    }
+
     // False without a connection, and until the sessions of this connection arrived. The
     // snapshot then has the sessions of the connection before, or none. A count of them is not
     // true.
@@ -397,6 +417,19 @@ final class PortalModel {
     func terminalReported(_ size: TerminalTextSize) {
         if size != textSize {
             textSize = size
+        }
+    }
+
+    // The text size is one setting of this device for each Haven. Portal for the Mac has a model
+    // for each Haven in one window. A model whose Haven the window shows again takes the size
+    // that a different model stored in the meantime.
+    func takeTheStoredTextSize() {
+        let stored = TerminalTextSize(
+            chosen: UserDefaults.standard.object(forKey: Self.textSizeKey) as? Float,
+            ofTheConfig: UserDefaults.standard.object(forKey: Self.configTextSizeKey) as? Float
+        )
+        if stored != textSize {
+            textSize = stored
         }
     }
 

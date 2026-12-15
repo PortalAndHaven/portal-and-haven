@@ -1,0 +1,77 @@
+import Foundation
+import HavenCore
+import HavenLink
+import HavenNoise
+
+// One Haven that this device is paired with. The settings of the app keep this part. The keys
+// are in the keychain.
+//
+// Portal for the iPhone stored this before Portal for the Mac had it. So the names of the fields
+// must stay: a new build reads the list of an older build.
+public struct PairedHaven: Codable, Equatable, Identifiable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var addresses: [HavenAddress]
+    public var port: UInt16
+    // About the time of the last message of the Haven. Nil before the first connection.
+    public var lastSeen: Date?
+    // The id of this device in the list of devices of the Haven. Nil until Haven told it.
+    public var device: UUID?
+    // The ids of this device from earlier pairings with the same Haven. Those entries cannot
+    // connect anymore, because their key is gone. Portal removes them from the list of Haven.
+    public var replacedDevices: [UUID]?
+    // Nil until Haven told it.
+    public var macKind: MacKind?
+
+    public init(id: UUID, name: String, addresses: [HavenAddress], port: UInt16) {
+        self.id = id
+        self.name = name
+        self.addresses = addresses
+        self.port = port
+    }
+
+    public func route(device key: NoisePrivateKey, haven: NoisePublicKey) -> DeviceRoute {
+        DeviceRoute(addresses: addresses, port: port, haven: haven, key: key)
+    }
+}
+
+// The list of the paired Havens in the settings of the app.
+public struct PairedHavenStore {
+    // The name of the setting since the first build of Portal for the iPhone.
+    public static let key = "pairedHavens"
+
+    private let settings: UserDefaults
+
+    public init(settings: UserDefaults = .standard) {
+        self.settings = settings
+    }
+
+    // An empty list when the setting is missing or cannot be read.
+    public func load() -> [PairedHaven] {
+        settings.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([PairedHaven].self, from: $0) } ?? []
+    }
+
+    public func save(_ havens: [PairedHaven]) {
+        settings.set(try? JSONEncoder().encode(havens), forKey: Self.key)
+    }
+}
+
+// The wrong codes of 6 numbers in one open sheet "Add a Haven". A false Haven on the network can
+// say "wrong code" for each code. Without a limit it would collect guesses for ever. So Portal
+// stops after three, and the user must open the sheet again. A search that found no Haven does
+// not count, and it does not start the count again: a false Haven could otherwise mix the two.
+public struct CodeTries: Equatable, Sendable {
+    public static let limit = 3
+
+    public private(set) var wrongCodes = 0
+
+    public init() {}
+
+    public var isStopped: Bool {
+        wrongCodes >= Self.limit
+    }
+
+    public mutating func wrongCode() {
+        wrongCodes += 1
+    }
+}

@@ -3,11 +3,12 @@ import HavenCore
 import HavenLink
 import SwiftUI
 
-// The projects of Haven with their sessions, as in the approved designs. Phase 1 has no Overview,
-// no search and no groups. The sort menu has no "Sort by name" yet. Haven gives the order of the
-// projects, so that item needs a request to Haven first.
+// The projects of each Haven with their sessions, as in the approved designs. With one Haven the
+// list has the label "Projects". With more Havens each Haven has a row, and its projects are
+// below it. The Overview, the search and the groups come later. The sort menu has no "Sort by
+// name" yet. Haven gives the order of the projects, so that item needs a request to Haven first.
 struct Sidebar: View {
-    @Environment(PortalModel.self) private var model
+    @Environment(MacModel.self) private var mac
 
     var body: some View {
         VStack(spacing: 8) {
@@ -20,7 +21,7 @@ struct Sidebar: View {
                 HStack {
                     Spacer()
                     Button {
-                        model.sheet = .newSession(project: nil)
+                        mac.portal(mac.slotForANewSession)?.sheet = .newSession(project: nil)
                     } label: {
                         Icon(.plus, size: 12)
                             .foregroundStyle(.white)
@@ -31,7 +32,7 @@ struct Sidebar: View {
                     .buttonStyle(LabelOnlyButtonStyle(offOpacity: 0.35))
                     .help("New session")
                     .accessibilityLabel("New session")
-                    .disabled(!model.isConnected)
+                    .disabled(!mac.anyHavenIsConnected)
                 }
                 .frame(height: 28)
             }
@@ -41,45 +42,45 @@ struct Sidebar: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Projects")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.leading, 8)
-                        .padding(.top, 12)
-                        .padding(.bottom, 4)
+                    HavensRow(isSelected: mac.screen == .havens) {
+                        mac.screen = .havens
+                    }
 
-                    ForEach(model.snapshot.projects) { project in
-                        ProjectRow(project: project, isCollapsed: model.collapsedProjects.contains(project.id)) {
-                            model.collapsedProjects.formSymmetricDifference([project.id])
-                        }
-                        .contextMenu {
-                            Button("New session…") { model.sheet = .newSession(project: project.id) }
-                            Divider()
-                            Button("Rename…") { model.sheet = .renameProject(project) }
-                            if !project.isHomeFolder {
-                                Divider()
-                                Button("Remove…", role: .destructive) { model.sheet = .removeProject(project) }
+                    if mac.hasMoreHavens {
+                        ForEach(mac.slots, id: \.self) { slot in
+                            if let portal = mac.portal(slot) {
+                                Color.clear
+                                    .frame(height: 8)
+                                HavenRow(slot: slot)
+                                    .environment(portal)
+                                if !mac.collapsedHavens.contains(slot) {
+                                    ProjectList(slot: slot, indent: 14)
+                                        .environment(portal)
+                                        .opacity(portal.isConnected ? 1 : 0.45)
+                                }
                             }
                         }
+                    } else {
+                        Text("Projects")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 8)
+                            .padding(.top, 12)
+                            .padding(.bottom, 4)
 
-                        if !model.collapsedProjects.contains(project.id) {
-                            ForEach(model.snapshot.listedSessions(of: project.id)) { session in
-                                SessionRow(session: session, isSelected: model.selection == session.id)
-                                    .onTapGesture { model.selection = session.id }
-                                    .contextMenu { SessionMenuItems(session: session) }
-                            }
-                        }
+                        ProjectList(slot: .thisMac, indent: 0)
+                            .environment(mac.local)
+                            .opacity(mac.local.isConnected ? 1 : 0.45)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
             }
-            .opacity(model.isConnected ? 1 : 0.45)
 
             HStack {
                 Menu {
-                    Button("Add project…") { model.sheet = .addProject }
-                        .disabled(!model.isConnected)
+                    Button("Add project…") { mac.portal(mac.slotForANewSession)?.sheet = .addProject }
+                        .disabled(!mac.anyHavenIsConnected)
                 } label: {
                     BottomBarMenuLabel(icon: .plus, label: "Add project")
                 }
@@ -87,14 +88,14 @@ struct Sidebar: View {
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .opacity(model.isConnected ? 1 : 0.45)
+                .opacity(mac.anyHavenIsConnected ? 1 : 0.45)
                 .help("Add project")
 
                 Spacer()
 
                 Menu {
-                    Button("Collapse all") { model.collapsedProjects = Set(model.snapshot.projects.map(\.id)) }
-                    Button("Expand all") { model.collapsedProjects = [] }
+                    Button("Collapse all") { collapseAll(true) }
+                    Button("Expand all") { collapseAll(false) }
                 } label: {
                     BottomBarMenuLabel(icon: .arrowUpDown, label: "Collapse or expand all")
                 }
@@ -107,6 +108,139 @@ struct Sidebar: View {
             .padding(.horizontal, 10)
         }
         .padding(.bottom, 8)
+    }
+
+    // The projects of each Haven. With more Havens, the rows of the Havens too.
+    private func collapseAll(_ collapsed: Bool) {
+        for slot in mac.slots {
+            guard let portal = mac.portal(slot) else {
+                continue
+            }
+            portal.collapsedProjects = collapsed ? Set(portal.snapshot.projects.map(\.id)) : []
+        }
+        if mac.hasMoreHavens {
+            mac.collapsedHavens = collapsed ? Set(mac.slots) : []
+        }
+    }
+}
+
+// The projects of one Haven with their sessions.
+private struct ProjectList: View {
+    @Environment(MacModel.self) private var mac
+    @Environment(PortalModel.self) private var model
+    let slot: HavenSlot
+    // The rows below the row of a Haven move to the right, as in the designs.
+    let indent: CGFloat
+
+    var body: some View {
+        ForEach(model.snapshot.projects) { project in
+            ProjectRow(project: project, isCollapsed: model.collapsedProjects.contains(project.id), indent: indent) {
+                model.collapsedProjects.formSymmetricDifference([project.id])
+            }
+            .contextMenu {
+                Button("New session…") { model.sheet = .newSession(project: project.id) }
+                Divider()
+                Button("Rename…") { model.sheet = .renameProject(project) }
+                if !project.isHomeFolder {
+                    Divider()
+                    Button("Remove…", role: .destructive) { model.sheet = .removeProject(project) }
+                }
+            }
+
+            if !model.collapsedProjects.contains(project.id) {
+                ForEach(model.snapshot.listedSessions(of: project.id)) { session in
+                    SessionRow(session: session, isSelected: mac.isSelected(session.id, in: slot), indent: indent)
+                        .onTapGesture { mac.select(session.id, in: slot) }
+                        // VoiceOver chooses a row with this action. A tap gesture gives it none.
+                        .accessibilityAction { mac.select(session.id, in: slot) }
+                        .contextMenu { SessionMenuItems(session: session) }
+                }
+            }
+        }
+    }
+}
+
+// The row that opens the screen "Havens".
+private struct HavensRow: View {
+    let isSelected: Bool
+    let open: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Icon(.monitor, size: 15)
+                .foregroundStyle(Palette.accent)
+            Text("Havens")
+                .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                .foregroundStyle(isSelected ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(.primary))
+                .lineLimit(1)
+            Spacer()
+        }
+        .padding(.leading, 6)
+        .padding(.trailing, 8)
+        .frame(height: 28)
+        .background(isSelected ? Palette.selectedRow : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: open)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { open() }
+    }
+}
+
+// The row of one Haven in a sidebar with more Havens. A click collapses or expands its projects.
+private struct HavenRow: View {
+    @Environment(MacModel.self) private var mac
+    @Environment(PortalModel.self) private var model
+    let slot: HavenSlot
+
+    var body: some View {
+        let isCollapsed = mac.collapsedHavens.contains(slot)
+        let name = mac.name(of: slot)
+        let isOffline = model.isOffline
+
+        HStack(spacing: 8) {
+            Icon(mac.macKind(of: slot).icon, size: 15)
+                .foregroundStyle(Palette.secondaryLabel)
+            Text(isOffline ? "\(name) · offline" : name)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(isOffline ? AnyShapeStyle(Palette.warningText) : AnyShapeStyle(.primary))
+                .lineLimit(1)
+            Spacer()
+            if isOffline {
+                Icon(.wifiOff, size: 14)
+                    .foregroundStyle(Palette.warning)
+            } else if model.isConnected {
+                Circle()
+                    .fill(Palette.green)
+                    .frame(width: 7, height: 7)
+                    .padding(.trailing, 1)
+            }
+            Icon(isCollapsed ? .chevronRight : .chevronDown, size: 12)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.leading, 6)
+        .padding(.trailing, 8)
+        .frame(height: 28)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            mac.collapsedHavens.formSymmetricDifference([slot])
+        }
+        .accessibilityAction {
+            mac.collapsedHavens.formSymmetricDifference([slot])
+        }
+        .contextMenu {
+            Button("New session…") { model.sheet = .newSession(project: nil) }
+                .disabled(!model.isConnected)
+            Button("Add project…") { model.sheet = .addProject }
+                .disabled(!model.isConnected)
+            Divider()
+            Button("Show details") {
+                mac.chosenOnTheHavensScreen = slot
+                mac.screen = .havens
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -131,6 +265,7 @@ private struct BottomBarMenuLabel: View {
 private struct ProjectRow: View {
     let project: Project
     let isCollapsed: Bool
+    let indent: CGFloat
     let toggle: () -> Void
 
     var body: some View {
@@ -144,7 +279,7 @@ private struct ProjectRow: View {
             Icon(isCollapsed ? .chevronRight : .chevronDown, size: 12)
                 .foregroundStyle(.tertiary)
         }
-        .padding(.leading, 6)
+        .padding(.leading, 6 + indent)
         .padding(.trailing, 8)
         .frame(height: 28)
         .contentShape(Rectangle())
@@ -156,6 +291,7 @@ private struct ProjectRow: View {
 private struct SessionRow: View {
     let session: SessionSummary
     let isSelected: Bool
+    let indent: CGFloat
 
     var body: some View {
         HStack(spacing: 8) {
@@ -166,7 +302,7 @@ private struct SessionRow: View {
                 .lineLimit(1)
             Spacer()
         }
-        .padding(.leading, 26)
+        .padding(.leading, 26 + indent)
         .padding(.trailing, 8)
         .frame(height: 28)
         .background(isSelected ? Palette.selectedRow : .clear, in: RoundedRectangle(cornerRadius: 6))
@@ -178,6 +314,7 @@ private struct SessionRow: View {
 
 // The items of the menu of a session, in the sidebar and in the toolbar.
 struct SessionMenuItems: View {
+    @Environment(MacModel.self) private var mac
     @Environment(PortalModel.self) private var model
     let session: SessionSummary
 
@@ -186,7 +323,7 @@ struct SessionMenuItems: View {
             .disabled(session.isEnded)
         // The text size is the size of the terminal in the window. So only the session that the
         // window shows has these items.
-        if session.id == model.selection, !session.isEnded {
+        if isShown, !session.isEnded {
             Menu("Text size") {
                 Button("Larger") { model.changeTextSize(.larger) }
                 Button("Smaller") { model.changeTextSize(.smaller) }
@@ -200,5 +337,9 @@ struct SessionMenuItems: View {
             Divider()
             Button("End session…", role: .destructive) { model.sheet = .endSession(session) }
         }
+    }
+
+    private var isShown: Bool {
+        mac.slot(of: model).map { mac.isSelected(session.id, in: $0) } ?? false
     }
 }

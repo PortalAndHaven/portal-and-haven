@@ -7,10 +7,19 @@ import SwiftUI
 // window style `.hiddenTitleBar`, so macOS draws no title bar of its own.
 struct WindowTitleBar: View {
     let title: String
+    // A second part in the color of a hint, as "Templates  MacBook Pro".
+    var detail: String?
 
     var body: some View {
-        Text(title)
-            .font(.system(size: 13, weight: .semibold))
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+            if let detail {
+                Text(detail)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+        }
             .frame(maxWidth: .infinity)
             .frame(height: 44)
             .background(WindowDragArea())

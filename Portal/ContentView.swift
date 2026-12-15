@@ -5,13 +5,13 @@ import SwiftUI
 // The main window as in the designs: a sidebar panel with the window buttons inside it, and the
 // session next to it. The window shows no title bar and no toolbar of macOS.
 struct ContentView: View {
-    @Environment(PortalModel.self) private var model
+    @Environment(MacModel.self) private var mac
     @AppStorage(SidebarState.isHiddenKey) private var sidebarIsHidden = false
     @AppStorage(SidebarState.widthKey) private var sidebarWidth = SidebarState.idealWidth
     @State private var windowIsFullScreen = false
 
     var body: some View {
-        @Bindable var model = model
+        @Bindable var mac = mac
 
         HStack(spacing: 8) {
             if !sidebarIsHidden {
@@ -25,12 +25,7 @@ struct ContentView: View {
                     }
             }
 
-            if let session = model.selectedSession {
-                SessionDetail(session: session)
-                    .id(session.id)
-            } else {
-                EmptyDetail()
-            }
+            detail
         }
         .padding(8)
         .overlay(alignment: .leading) {
@@ -48,40 +43,61 @@ struct ContentView: View {
         .environment(\.windowIsFullScreen, windowIsFullScreen)
         .designTextColors()
         .containerBackground(Palette.windowBackground, for: .window)
-        .sheet(item: $model.sheet) { sheet in
+        .sheet(item: $mac.sheet) { sheet in
             switch sheet {
-            case .newSession(let project): NewSessionSheet(project: project)
-            case .addProject: AddProjectSheet()
-            case .renameProject(let project): RenameProjectSheet(project: project)
-            case .renameSession(let session): RenameSessionSheet(session: session)
-            case .removeProject(let project): RemoveProjectSheet(project: project)
-            case .endActiveSessions(let project, let sessions): EndActiveSessionsSheet(project: project, sessions: sessions)
-            case .endSession(let session): EndSessionSheet(session: session)
+            case .ofAHaven(let slot, let sheet):
+                if let portal = mac.portal(slot) {
+                    HavenSheet(sheet: sheet)
+                        .environment(portal)
+                }
+            case .addAHaven:
+                AddHavenSheet(mac: mac)
+            case .removeHaven(let id):
+                RemoveHavenSheet(haven: id)
+            case .removeDevice(let removed):
+                if let portal = mac.portal(removed.slot) {
+                    RemoveDeviceSheet(removed: removed)
+                        .environment(portal)
+                }
             }
         }
         // Portal runs on after this window closes. A sheet that waits for the window would show
         // at the next opening, for a question that the user asked before.
         .onAppear {
-            model.hasWindow = true
+            mac.windowChanged(isOpen: true)
         }
         .onDisappear {
-            model.hasWindow = false
-            model.sheet = nil
+            mac.windowChanged(isOpen: false)
         }
         .alert("That didn't work", isPresented: hasProblem) {
             Button("OK") {}
         } message: {
-            Text(model.problem ?? "")
+            Text(mac.problem ?? "")
         }
         #if DEBUG
         .task {
-            await DebugLaunch.apply(to: model)
+            await DebugLaunch.apply(to: mac)
         }
         #endif
     }
 
+    @ViewBuilder private var detail: some View {
+        let portal = mac.activePortal
+        if mac.screen == .havens {
+            HavensScreen()
+        } else if let session = portal.selectedSession {
+            SessionDetail(session: session)
+                .environment(portal)
+                .id("\(mac.active.key)-\(session.id)")
+        } else {
+            EmptyDetail()
+                .environment(portal)
+                .id(mac.active.key)
+        }
+    }
+
     private var hasProblem: Binding<Bool> {
-        Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })
+        Binding(get: { mac.problem != nil }, set: { if !$0 { mac.problem = nil } })
     }
 
     // Below half of the smallest width the sidebar hides, as in a split view of macOS.
@@ -89,6 +105,23 @@ struct ContentView: View {
         sidebarIsHidden = wanted < SidebarState.minimumWidth / 2
         if !sidebarIsHidden {
             sidebarWidth = min(max(wanted, SidebarState.minimumWidth), SidebarState.maximumWidth)
+        }
+    }
+}
+
+// The sheets of one Haven.
+private struct HavenSheet: View {
+    let sheet: PortalSheet
+
+    var body: some View {
+        switch sheet {
+        case .newSession(let project): NewSessionSheet(project: project)
+        case .addProject: AddProjectSheet()
+        case .renameProject(let project): RenameProjectSheet(project: project)
+        case .renameSession(let session): RenameSessionSheet(session: session)
+        case .removeProject(let project): RemoveProjectSheet(project: project)
+        case .endActiveSessions(let project, let sessions): EndActiveSessionsSheet(project: project, sessions: sessions)
+        case .endSession(let session): EndSessionSheet(session: session)
         }
     }
 }

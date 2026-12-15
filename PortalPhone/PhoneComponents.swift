@@ -96,17 +96,6 @@ extension View {
     }
 }
 
-extension PairedHaven {
-    // The designs show a MacBook with the icon `laptop` and a Mac mini with the icon `server`.
-    var icon: ImageResource {
-        switch macKind {
-        case .laptop: .laptop
-        case .desktop: .server
-        case nil: .monitor
-        }
-    }
-}
-
 struct MainButton: View {
     let title: String
     var icon: ImageResource?
@@ -493,26 +482,6 @@ extension ReachProblem {
 
 // The texts for a Haven that has no connection now.
 extension PortalModel {
-    var isOffline: Bool {
-        switch status {
-        case .offline, .refused: true
-        case .connecting, .connected: false
-        }
-    }
-
-    // True while the first connection after the start of Portal is not there yet.
-    var isConnecting: Bool {
-        status == .connecting
-    }
-
-    // The reason of a Haven that answered and did not accept this iPhone.
-    var refusal: String? {
-        if case .refused(let reason) = status {
-            return reason
-        }
-        return nil
-    }
-
     // True when the Mac at the address of the Haven closed the connection without an answer.
     // Haven does this for an iPhone that the user removed at the Mac. A different Mac at the
     // same address does it too. So this is no proof that somebody removed the iPhone.

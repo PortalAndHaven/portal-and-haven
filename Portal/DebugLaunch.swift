@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import HavenClient
+import HavenCore
 import HavenLink
 
 // Launch arguments of Portal Dev for a check of the look without a click of a person:
@@ -26,6 +27,16 @@ import HavenLink
 //                         the user allowed the notifications of Portal.
 // --silent-notifications  gives no sound to a notification of a real session, for a test
 //                         that must not disturb the user.
+// --sample-haven <name>   adds a paired Haven with this name for a check of the look. No Mac
+//                         answers at its address, so it is offline. With --sample-sessions it
+//                         shows the sample sessions too. A later start drops it: it has no keys.
+// --havens-screen         shows the screen "Havens".
+// --pairing-step <name>   shows the sheet "Add a Haven" in one state with no Haven: code,
+//                         wrong-code, no-haven, too-many, no-local-network, confirm or done.
+// --pairing-address <ip:port>
+//                         "Add a Haven" does the exchange at this address with no Bonjour
+//                         search, for a test Haven on this Mac.
+// --add-haven             opens the sheet "Add a Haven".
 // --stay-connecting, --stay-empty and --sample-sessions <name>: see PortalModel.
 @MainActor
 enum DebugLaunch {
@@ -67,6 +78,38 @@ enum DebugLaunch {
         let values = argument.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
         return Dictionary(uniqueKeysWithValues: values.enumerated().map { ($0.offset + 1, $0.element) })
     }()
+
+    static let sampleHaven = value(after: "--sample-haven")
+    // "127.0.0.1:52000": the address of a test Haven for "Add a Haven", with no Bonjour.
+    static let pairingAddress: FoundHaven? = value(after: "--pairing-address").flatMap { text in
+        let parts = text.split(separator: ":")
+        guard parts.count == 2, let address = NetworkAddress(String(parts[0])), let port = UInt16(parts[1]) else {
+            return nil
+        }
+        return FoundHaven(address: address, port: port)
+    }
+    static let pairingStep = value(after: "--pairing-step").flatMap { AddHavenModel.Stage(debugName: $0) }
+
+    static func apply(to mac: MacModel) async {
+        if CommandLine.arguments.contains("--havens-screen") {
+            mac.screen = .havens
+        }
+        if pairingStep != nil || CommandLine.arguments.contains("--add-haven") {
+            mac.addsAHaven = true
+        }
+        await apply(to: mac.local)
+    }
+
+    // A paired Haven for a check of the look, at an address of the documentation range where no
+    // Mac answers.
+    static func addTheSampleHaven(to paired: PairedHavens) {
+        guard let name = sampleHaven, let address = NetworkAddress("192.0.2.10") else {
+            return
+        }
+        var sample = PairedHaven(id: UUID(), name: name, addresses: [HavenAddress(kind: .homeNetwork, address: address)], port: 42837)
+        sample.macKind = .desktop
+        paired.addForALookCheck(sample, first: false)
+    }
 
     static func apply(to model: PortalModel) async {
         for _ in 0..<100 where !model.snapshot.isLoaded {

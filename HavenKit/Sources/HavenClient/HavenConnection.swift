@@ -50,6 +50,10 @@ public final class HavenConnection: @unchecked Sendable {
     private var route: HavenRoute
     private let hello: LinkHello
     private let retryDelay: TimeInterval
+    // For the texts, as in "Trying again every 2 seconds."
+    public var retrySeconds: Int {
+        Int(retryDelay)
+    }
     // The wait after a try that Haven did not accept. Haven counts each such try of an address.
     // After too many of them in a minute, it accepts nothing from that address for a time. So a
     // device that the user removed must not try again each few seconds.

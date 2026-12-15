@@ -328,7 +328,7 @@ to click "Allow". This was found with Haven Dev on 2026-12-08.
 
 ## A Mac that pairs with a code of 6 numbers
 
-Status: proposal of 2026-12-14 for step 5 of the plan of phase 4. Tim did not approve it yet. The two parts with no screen are built on 2026-12-14 and not committed: the map with the exchange, and the exchange on the network with its limits in the background program. The section "What the build showed" has the facts of that build. Bonjour and the code of 6 numbers in the window "Add a device" of Haven are built on 2026-12-14 too and not committed. The screens of Portal and the keys on the Mac are not built.
+Status: proposal of 2026-12-14 for step 5 of the plan of phase 4. Tim did not approve it yet. The two parts with no screen are built on 2026-12-14 and not committed: the map with the exchange, and the exchange on the network with its limits in the background program. The section "What the build showed" has the facts of that build. Bonjour and the code of 6 numbers in the window "Add a device" of Haven are built on 2026-12-14 too and committed (e762a6d). The screens of Portal for the Mac and the keys on the Mac are built on 2026-12-14 and not committed. The part "The side of Portal for the Mac" of the section "What the build showed" has their facts.
 
 Scope: Portal on one Mac pairs with a Haven on a different Mac. The user types a code of 6 numbers that Haven shows. After the pairing, the Mac is a device as an iPhone is: the sections "A connection after the pairing", "The addresses" and "A device that the user removes" apply with no change.
 
@@ -458,15 +458,15 @@ Each message has its length before it, as each message of `SecureLink`. The firs
 
 - Portal for the Mac keeps two keys for each Haven in the keychain of the user: its own private key and the public key of that Haven. Each Haven has one item. This is the way of the background program of Haven for its own key: macOS gives the item only to a program with the same identifier and the same signature.
 - macOS has two kinds of keychain (technote TN3137 of Apple). The kind of the iPhone needs entitlements with a signing profile, and Portal for the Mac has none today. So on the Mac the item is in the keychain file of the user, which is the standard of macOS. A backup of the Mac can hold that file. On the iPhone the keys are in no backup.
-- A build with no signature keeps the keys in a file that only the user can read, as the background program does. A test uses such a build.
 - The name and the addresses of each Haven go in the settings of the app, as on the iPhone.
+- Changed in the build: a build with no signature uses the keychain too. Such a build is only a check that the code compiles, and nobody runs it. A test of the pairing uses the signed dev build.
 
 The code that moves from the iPhone app to the code that the two apps share:
 
 - `PairedHaven` and the stored list of Havens.
 - `HavenKeys`, with the part for the Mac.
 - The steps of a pairing and their failures, and the run of a pairing with an invitation.
-- One connection for each Haven, with the new try each 30 seconds and the reason for a Haven that does not answer.
+- One connection for each Haven, with a new try after a wait. The iPhone waits 30 seconds. Changed in the build: the Mac waits 2 seconds, because the drawings of the Mac say "Trying again every 2 seconds" for a Haven on a different Mac too.
 
 Portal for the Mac then has the Haven on the same Mac through the local socket, and each paired Haven through the network.
 
@@ -534,6 +534,17 @@ Bonjour and the code of 6 numbers in Haven are built on 2026-12-14: `HavenClient
 - The search of Portal tries each Haven that it finds, one at a time. A Haven that refuses the code gets 1 second for a second Haven to show up. Then Portal tells the user that the code is wrong. So a wrong code gives its answer fast, and a correct code still works when two Havens show a code.
 - Xcode takes `NSBonjourServices` from no build setting, because the value is a list. So Haven has the new file `Config/Haven-Info.plist`, and Portal for the Mac has `Config/PortalMac-Info.plist` in place of the file of the iPhone. Each one lists `$(PAIRING_SERVICE_TYPE)`: `_haven-pair._tcp`, or `_haven-pair-dev._tcp` for a debug build. The iPhone app keeps its text and lists no service.
 - Haven shows the code of 6 numbers only from a background program that gives it. An older background program gives none, and the window then shows only the QR code, as before.
+
+The side of Portal for the Mac is built on 2026-12-14: the shared model, the sheet "Add a Haven", the screen "Havens" and the lists with more Havens.
+
+- The shared model. `HavenClient/PairedHaven.swift` has `PairedHaven`, its stored list (`PairedHavenStore`, the setting `pairedHavens` with the same fields as before) and `CodeTries`. `PortalShared/HavenKeys.swift` has the keys, with the same keychain service and account as before. `PortalShared/PairedHavens.swift` has the pairing and one connection for each paired Haven. Portal for the iPhone uses it through `PhoneModel`, with the same names of the settings. So an update of the iPhone app keeps its Havens and its keys.
+- On the Mac a key item has no setting for the access of the iPhone kind. The keychain of the user took the item, and a new build of the same signature read it with no question.
+- `Portal/MacModel.swift` has the Havens of the Mac: the Haven on this Mac through the local socket, then each paired Haven in the order of the pairing. A paired Haven with the id of the Haven on this Mac shows one time. Each Haven keeps its own chosen session. The window shows the session of one Haven. The arrow keys go through the rows of each Haven (`SidebarRows` in `HavenClient`).
+- The terminal of a session uses the route of its Haven: the local socket or the network.
+- The sheet "Add a Haven" builds the seven drawn states. After the exchange, the pairing of a new device runs as on the iPhone. A result with no drawing of its own closes the sheet and shows "That didn't work" with a text that Portal has already: the reason of Haven when the user refused the Mac, or else "Something went wrong while pairing. Try again." Three wrong codes in one open sheet stop the pairing. A search that found no Haven neither counts nor starts the count again.
+- The notification of Portal for the Mac covers each Haven, with one rule desk for each Haven. A notification of a paired Haven has the key of that Haven in its name and in its data. A notification of this Mac keeps its name of before.
+- The text size of the terminals is one setting of this Mac. A Haven whose session the window shows again takes the size that a different Haven stored in the meantime.
+- Not built yet: the screen Overview, the search and the groups (step 6 and step 7 of the plan). The menu bar panel shows only the Haven on this Mac: it has no drawing for more Havens.
 
 ### Sources
 

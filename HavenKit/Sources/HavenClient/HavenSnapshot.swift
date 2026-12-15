@@ -169,3 +169,34 @@ public enum SidebarStep: Sendable {
     case next
     case previous
 }
+
+// The rows of a sidebar with more than one Haven: the sessions of each Haven below each other,
+// in the order of the Havens. A step goes from the last row of a Haven to the first row of the
+// next Haven.
+public struct SidebarRows<Haven: Hashable> {
+    public struct Row: Equatable {
+        public let haven: Haven
+        public let session: SessionID
+
+        public init(haven: Haven, session: SessionID) {
+            self.haven = haven
+            self.session = session
+        }
+    }
+
+    public let rows: [Row]
+
+    // The sessions that the sidebar shows for each Haven, from top to bottom.
+    public init(_ havens: [(haven: Haven, sessions: [SessionID])]) {
+        rows = havens.flatMap { part in part.sessions.map { Row(haven: part.haven, session: $0) } }
+    }
+
+    // The same rule as `HavenSnapshot.sidebarSession`, over each Haven.
+    public func row(_ step: SidebarStep, from current: Row?) -> Row? {
+        guard let index = current.flatMap(rows.firstIndex) else {
+            return step == .next ? rows.first : rows.last
+        }
+        let distance = step == .next ? 1 : rows.count - 1
+        return rows[(index + distance) % rows.count]
+    }
+}

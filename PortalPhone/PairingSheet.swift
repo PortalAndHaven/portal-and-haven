@@ -1,3 +1,4 @@
+import HavenClient
 import HavenLink
 import HavenWire
 import SwiftUI

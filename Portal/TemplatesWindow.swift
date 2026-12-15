@@ -14,6 +14,7 @@ struct TemplatesWindow: View {
     private static let saveWait = Duration.milliseconds(400)
 
     @Environment(PortalModel.self) private var model
+    @Environment(MacModel.self) private var mac
     @State private var selection: UUID?
     // The chosen template with the changes of the user.
     @State private var draft: Template?
@@ -56,7 +57,8 @@ struct TemplatesWindow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            WindowTitleBar(title: "Templates")
+            // Each Haven has its own templates. With more Havens the title names the Haven.
+            WindowTitleBar(title: "Templates", detail: mac.hasMoreHavens ? mac.slot(of: model).map(mac.name) : nil)
                 .overlay(alignment: .bottom) {
                     Rectangle()
                         .fill(Palette.separator)

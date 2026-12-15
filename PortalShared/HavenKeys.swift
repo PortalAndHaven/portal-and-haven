@@ -1,23 +1,33 @@
 import Foundation
+import HavenClient
 import HavenCore
+import HavenLink
 import HavenNoise
 import Security
+import SwiftUI
 
 // The keys of this device for one Haven: the private key of the device, and the public key of
-// that Haven. They are in the Keychain of this device only. They are in no backup.
+// that Haven.
+//
+// On the iPhone they are in the Keychain of this device only, in no backup. On the Mac they are
+// in the keychain of the user. macOS gives the item only to a program with the same identifier
+// and the same signature. Portal for the Mac has no signing profile for the other kind of
+// keychain, so this is the standard keychain of macOS. A backup of the Mac can hold it.
 nonisolated struct HavenKeys: Sendable {
     enum Stored {
         case found(HavenKeys)
-        // The Keychain has no keys for this Haven, for example on a new iPhone with a backup of
+        // The keychain has no keys for this Haven, for example on a new iPhone with a backup of
         // the old one.
         case missing
-        // iOS does not give the keys now, for example because the iPhone is locked.
+        // The system does not give the keys now, for example because the iPhone is locked.
         case notAvailable
     }
 
     let device: NoisePrivateKey
     let haven: NoisePublicKey
 
+    // The name of the items since the first build of Portal for the iPhone. A new build must find
+    // the keys of an older build.
     private static let service = "\(HavenIdentifiers.portal).haven-keys"
 
     static func stored(for haven: UUID) -> Stored {
@@ -45,12 +55,16 @@ nonisolated struct HavenKeys: Sendable {
         return .found(HavenKeys(device: device, haven: key))
     }
 
-    // False when the Keychain did not take the keys.
+    // False when the keychain did not take the keys.
     func save(for haven: UUID) -> Bool {
         Self.remove(for: haven)
         var item = Self.item(for: haven)
         item[kSecValueData] = Data(device.bytes + self.haven.bytes)
+        #if os(iOS)
         item[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        #else
+        item[kSecAttrLabel] = "\(HavenVariant.current.portalName) key for a Haven"
+        #endif
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 
@@ -64,5 +78,26 @@ nonisolated struct HavenKeys: Sendable {
             kSecAttrService: service,
             kSecAttrAccount: haven.uuidString,
         ]
+    }
+}
+
+extension PairedHaven {
+    func route(with keys: HavenKeys) -> DeviceRoute {
+        route(device: keys.device, haven: keys.haven)
+    }
+
+    var icon: ImageResource {
+        macKind.icon
+    }
+}
+
+extension Optional<MacKind> {
+    // The designs show a MacBook with the icon `laptop` and a Mac mini with the icon `server`.
+    var icon: ImageResource {
+        switch self {
+        case .laptop: .laptop
+        case .desktop: .server
+        case nil: .monitor
+        }
     }
 }

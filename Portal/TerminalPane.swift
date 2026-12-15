@@ -9,6 +9,8 @@ import SwiftUI
 // keeper of the session.
 struct TerminalPane: NSViewRepresentable {
     let session: SessionID
+    // The local socket for the Haven on this Mac, the network for a paired Haven.
+    let route: HavenRoute
     let configFile: String?
     // The text size at the start. A later change does not make a new terminal.
     let textSize: TerminalTextSize
@@ -19,7 +21,7 @@ struct TerminalPane: NSViewRepresentable {
     let onEnd: @MainActor (SessionStream.End) -> Void
 
     func makeNSView(context: Context) -> TerminalHost {
-        let host = TerminalHost(session: session, configFile: configFile, textSize: textSize, onSize: onSize, onTextSize: onTextSize, onEnd: onEnd)
+        let host = TerminalHost(session: session, route: route, configFile: configFile, textSize: textSize, onSize: onSize, onTextSize: onTextSize, onEnd: onEnd)
         // A request of before this terminal is not for this terminal.
         host.lastTextSizeRequest = textSizeRequest?.number
         return host
@@ -57,13 +59,14 @@ final class TerminalHost: NSView {
 
     init(
         session: SessionID,
+        route: HavenRoute,
         configFile: String?,
         textSize: TerminalTextSize,
         onSize: @escaping (TerminalSize) -> Void,
         onTextSize: @escaping (TerminalTextSize) -> Void,
         onEnd: @escaping @MainActor (SessionStream.End) -> Void
     ) {
-        let stream = SessionStream(session: session)
+        let stream = SessionStream(session: session, route: route)
         self.stream = stream
         self.onSize = onSize
         self.onTextSize = onTextSize
