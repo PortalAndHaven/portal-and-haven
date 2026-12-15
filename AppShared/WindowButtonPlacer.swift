@@ -6,8 +6,9 @@ import SwiftUI
 // the window. The first run of Haven and the main window of Portal use it.
 //
 // macOS centers the buttons in its title bar area. So this makes that area higher and moves the
-// buttons to the right. macOS can put them back when the window changes. So each change of the
-// window places them again.
+// buttons to the right. macOS can put them back when the window changes, for example at a new
+// title of the window. So each change of the window and each change of the frame of a button or
+// of the title bar places them again.
 struct WindowButtonPlacer: NSViewRepresentable {
     // The center of the close button, measured from the top left corner of the window.
     let center: CGPoint
@@ -40,6 +41,12 @@ final class WindowButtonPlacerView: NSView {
         }
     }
 
+    // The distance from one button to the next, as macOS puts them. It is measured before this
+    // view moves a button, because a move of one button changes the distance.
+    private var buttonStep: CGFloat?
+    private var isPlacing = false
+    private var placeIsScheduled = false
+
     init(center: CGPoint) {
         self.center = center
         super.init(frame: .zero)
@@ -53,6 +60,7 @@ final class WindowButtonPlacerView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         NotificationCenter.default.removeObserver(self)
+        buttonStep = nil
 
         guard let window else {
             return
@@ -60,7 +68,19 @@ final class WindowButtonPlacerView: NSView {
         for change in Self.changes {
             NotificationCenter.default.addObserver(self, selector: #selector(place), name: change, object: window)
         }
+        // The title bar lays out its buttons again with no change of the window, and this view
+        // gets no layout then.
+        for part in titleBarParts(of: window) {
+            part.postsFrameChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(placeAfterTitleBarLayout), name: NSView.frameDidChangeNotification, object: part)
+        }
         place()
+    }
+
+    private func titleBarParts(of window: NSWindow) -> [NSView] {
+        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+        let titleBar = buttons.first?.superview
+        return buttons + [titleBar, titleBar?.superview].compactMap { $0 }
     }
 
     override func layout() {
@@ -68,7 +88,30 @@ final class WindowButtonPlacerView: NSView {
         place()
     }
 
+    // While macOS lays out its title bar, a button goes back to the place of macOS when this view
+    // moves it. That move changes its frame again. So a change of a frame places the buttons after
+    // the layout of macOS ends, and a change that this view makes itself places nothing.
+    @objc private func placeAfterTitleBarLayout() {
+        if isPlacing {
+            return
+        }
+
+        if placeIsScheduled {
+            return
+        }
+
+        placeIsScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            self?.placeIsScheduled = false
+            self?.place()
+        }
+    }
+
     @objc private func place() {
+        if isPlacing {
+            return
+        }
+
         // A window that fills the screen shows its buttons in the bar of macOS at the top of the
         // screen. Those buttons must stay where macOS puts them.
         guard let window, !window.styleMask.contains(.fullScreen) else {
@@ -80,13 +123,17 @@ final class WindowButtonPlacerView: NSView {
             return
         }
 
+        isPlacing = true
+        defer { isPlacing = false }
+
         let height = center.y * 2
         let wanted = NSRect(x: 0, y: frame.bounds.height - height, width: frame.bounds.width, height: height)
         if area.frame != wanted {
             area.frame = wanted
         }
 
-        let step = buttons[1].frame.minX - buttons[0].frame.minX
+        let step = buttonStep ?? buttons[1].frame.minX - buttons[0].frame.minX
+        buttonStep = step
         for (index, button) in buttons.enumerated() {
             let origin = NSPoint(
                 x: center.x - button.frame.width / 2 + CGFloat(index) * step,

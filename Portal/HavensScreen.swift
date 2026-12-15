@@ -65,7 +65,8 @@ private struct ToolbarButtonStyle: ButtonStyle {
             .font(.system(size: 13))
             .foregroundStyle(Palette.label)
             .padding(.horizontal, 10)
-            .frame(height: 24)
+            .padding(.vertical, 3)
+            .frame(minHeight: 24)
             .background(Palette.controlBackground, in: .rect(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.controlBorder))
             .opacity(configuration.isPressed ? 0.7 : 1)
@@ -189,8 +190,11 @@ private struct HavenDetails: View {
                     Button {
                         mac.removesHaven = id
                     } label: {
+                        // In a narrow window the text takes two lines and is not cut.
                         Text("Remove this Haven from Portal")
                             .foregroundStyle(Palette.red)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .buttonStyle(ToolbarButtonStyle())
                 }
@@ -292,14 +296,25 @@ private struct InfoRow<Value: View>: View {
     @ViewBuilder let value: Value
 
     var body: some View {
-        // An address stays on one line. In a narrow window the label takes a second line.
-        HStack(spacing: 10) {
-            Text(label)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            value
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+        // The label and the value each stay readable. When the two do not fit on one line, the
+        // value goes below its label. A label that may shrink breaks into one letter on each line.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                Text(label)
+                    .fixedSize()
+                Spacer(minLength: 10)
+                value
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(label)
+                    .fixedSize(horizontal: false, vertical: true)
+                value
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.system(size: 13))
         .padding(.horizontal, 14)
@@ -362,19 +377,35 @@ private struct AddressValue: View {
     let inUse: NetworkAddress?
 
     var body: some View {
-        HStack(spacing: 8) {
-            if let address, address == inUse {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(Palette.green)
-                        .frame(width: 7, height: 7)
-                    Text("Portal uses this address")
-                }
-                .accessibilityElement(children: .combine)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                mark
+                addressText
             }
-            Text(address?.description ?? "Not in use on the Mac")
+            .fixedSize()
+            VStack(alignment: .leading, spacing: 2) {
+                mark
+                    .fixedSize()
+                addressText
+                    .fixedSize()
+            }
         }
-        .fixedSize()
+    }
+
+    @ViewBuilder private var mark: some View {
+        if let address, address == inUse {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(Palette.green)
+                    .frame(width: 7, height: 7)
+                Text("Portal uses this address")
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var addressText: some View {
+        Text(address?.description ?? "Not in use on the Mac")
     }
 }
 
