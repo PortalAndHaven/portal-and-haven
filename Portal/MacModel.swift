@@ -95,6 +95,7 @@ final class MacModel {
     var removesDevice: RemovedDevice?
     // The Haven of the window "Templates".
     var templatesHaven = HavenSlot.thisMac
+    let lock = MacLock(settings: .shared)
 
     init(local: PortalModel) {
         self.local = local
@@ -182,6 +183,26 @@ final class MacModel {
 
     var anyHavenIsConnected: Bool {
         slots.contains { portal($0)?.isConnected == true }
+    }
+
+    // "New session" and "Add project" of the menu bar.
+    func openUnlessLocked(_ sheet: PortalSheet) {
+        guard !lock.isLocked else {
+            return
+        }
+        portal(slotForANewSession)?.sheet = sheet
+    }
+
+    // The text size of each terminal on this Mac. Each Haven has a model, and they share the
+    // setting.
+    var textSize: TerminalTextSize {
+        activePortal.textSize
+    }
+
+    func setTextSize(_ size: Float) {
+        for slot in slots {
+            portal(slot)?.setTextSize(size)
+        }
     }
 
     var search: SessionSearch {

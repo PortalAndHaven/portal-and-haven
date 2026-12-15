@@ -353,16 +353,28 @@ private struct ValueField: View {
     }
 }
 
-// The row of segments of the designs: the chosen segment is white on a gray bar.
-struct Segments: View {
-    let options: [String]
-    @Binding var selection: String
+// The row of segments of the designs: the chosen segment is white on a gray bar. Two options can
+// have the same title, as two Havens with the same name.
+struct Segments<Option: Hashable>: View {
+    let options: [Option]
+    let title: (Option) -> String
+    @Binding var selection: Option
+
+    init(options: [Option], title: @escaping (Option) -> String, selection: Binding<Option>) {
+        self.options = options
+        self.title = title
+        _selection = selection
+    }
+
+    init(options: [String], selection: Binding<String>) where Option == String {
+        self.init(options: options, title: { $0 }, selection: selection)
+    }
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options, id: \.self) { option in
                 let isChosen = option == selection
-                Text(option)
+                Text(title(option))
                     .font(.system(size: 12, weight: isChosen ? .semibold : .medium))
                     .lineLimit(1)
                     .padding(.horizontal, 12)
@@ -806,9 +818,12 @@ struct RenameSessionSheet: View {
                     programCanChangeTheName = false
                 }
             HStack(spacing: 8) {
+                // The style draws no label, so VoiceOver gets the label here.
                 Toggle("Allow the session to change its name", isOn: $programCanChangeTheName)
                     .toggleStyle(PortalSwitchStyle())
+                    .accessibilityLabel("Allow the session to change its name")
                 Text("Allow the session to change its name")
+                    .accessibilityHidden(true)
             }
             Hint(text: "When this is on, the session can set its own name. Turn it off to keep the name you chose.")
                 .padding(.leading, 34)
@@ -884,7 +899,7 @@ struct RemoveDeviceSheet: View {
             MainButton(title: "Remove", isDestructive: true) {
                 dismiss()
                 model.run { [model] in
-                    guard await MacOwnerCheck.ask("Remove \(device.name) from \(haven).") else {
+                    guard await MacOwnerCheck.ask("remove \(device.name) from \(haven)") else {
                         return
                     }
                     try await model.connection.removeDevice(device.id)

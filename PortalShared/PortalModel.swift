@@ -436,7 +436,15 @@ final class PortalModel {
     // The menu of a session on the Mac asks for a step of the text size. The terminal view of the
     // window does the step. The number tells it that the request is new.
     func changeTextSize(_ step: TextSizeStep) {
-        textSizeRequest = TextSizeRequest(step: step, number: (textSizeRequest?.number ?? 0) + 1)
+        textSizeRequest = TextSizeRequest(change: .step(step), number: (textSizeRequest?.number ?? 0) + 1)
+    }
+
+    // The settings window of the Mac sets a size. A new terminal starts with it, and an open
+    // terminal takes it at once. The size of the config is no choice of the user.
+    func setTextSize(_ size: Float) {
+        let isTheSizeOfTheConfig = textSize.ofTheConfig.map { abs($0 - size) < 0.01 } ?? false
+        textSize = TerminalTextSize(chosen: isTheSizeOfTheConfig ? nil : size, ofTheConfig: textSize.ofTheConfig)
+        textSizeRequest = TextSizeRequest(change: .size(size), number: (textSizeRequest?.number ?? 0) + 1)
     }
 
     // MARK: - A link from the Haven app

@@ -2,7 +2,6 @@ import AppKit
 import HavenClient
 import HavenCore
 import HavenLink
-import LocalAuthentication
 import SwiftUI
 
 // The screen "Havens" of the drawings "Havens · Mac" and "Haven · Mac": the list of the Havens
@@ -448,16 +447,4 @@ extension ReachProblem {
 struct RemovedDevice: Equatable {
     let slot: HavenSlot
     let device: Device
-}
-
-// macOS checks that it is the owner of this Mac before Portal removes a device, as the drawing
-// "Haven · Mac · Touch ID" shows. Without Touch ID macOS asks for the password of the user.
-enum MacOwnerCheck {
-    static func ask(_ reason: String) async -> Bool {
-        let context = LAContext()
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
-            return true
-        }
-        return (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
-    }
 }

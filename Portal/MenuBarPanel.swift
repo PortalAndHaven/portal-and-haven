@@ -26,8 +26,7 @@ struct MenuBarLabel: View {
     }
 }
 
-// The panel of the design "Menu bar · Mac". The item "Settings…" of the design is not here,
-// because Portal for the Mac has no settings window yet.
+// The panel of the design "Menu bar · Mac".
 struct MenuBarPanel: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
@@ -61,6 +60,10 @@ struct MenuBarPanel: View {
                 showPortal()
             }
             .keyboardShortcut("o")
+            PanelItem(title: "Settings…", key: "⌘,") {
+                show(window: SettingsWindow.id)
+            }
+            .keyboardShortcut(",")
             PanelItem(title: "Quit Portal", key: "⌘Q") {
                 NSApplication.shared.terminate(nil)
             }
@@ -122,11 +125,15 @@ struct MenuBarPanel: View {
         }
     }
 
-    // macOS closes the panel only after a click outside it. A click in the panel that shows the
-    // window of Portal is no such click. So the panel closes itself then, as a menu does.
     private func showPortal() {
+        show(window: PortalApp.mainWindow)
+    }
+
+    // macOS closes the panel only after a click outside it. A click in the panel that shows a
+    // window of Portal is no such click. So the panel closes itself then, as a menu does.
+    private func show(window id: String) {
         NSApplication.shared.activate()
-        openWindow(id: PortalApp.mainWindow)
+        openWindow(id: id)
         dismiss()
 
         DispatchQueue.main.async {

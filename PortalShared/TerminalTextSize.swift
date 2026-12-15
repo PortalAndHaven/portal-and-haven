@@ -23,6 +23,12 @@ enum TextSizeStep {
 }
 
 struct TextSizeRequest: Equatable {
-    let step: TextSizeStep
+    // A step of the menu of a session, or a size from the settings window of the Mac.
+    enum Change: Equatable {
+        case step(TextSizeStep)
+        case size(Float)
+    }
+
+    let change: Change
     let number: Int
 }

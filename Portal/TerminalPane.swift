@@ -14,7 +14,7 @@ struct TerminalPane: NSViewRepresentable {
     let configFile: String?
     // The text size at the start. A later change does not make a new terminal.
     let textSize: TerminalTextSize
-    // The last step of the text size that the menu of the session asked for.
+    // The last change of the text size that the menu of the session or the settings asked for.
     let textSizeRequest: TextSizeRequest?
     let onSize: (TerminalSize) -> Void
     let onTextSize: (TerminalTextSize) -> Void
@@ -252,7 +252,7 @@ final class TerminalHost: NSView {
             stream.userIsHere()
             return
         }
-        terminalView.performBindingAction(request.step.engineAction)
+        perform(request)
     }
 
     private func doTheTextSizeRequestThatWaited() {
@@ -260,7 +260,14 @@ final class TerminalHost: NSView {
             return
         }
         textSizeRequestAfterTheSmallerText = nil
-        terminalView.performBindingAction(request.step.engineAction)
+        perform(request)
+    }
+
+    private func perform(_ request: TextSizeRequest) {
+        switch request.change {
+        case .step(let step): terminalView.performBindingAction(step.engineAction)
+        case .size(let size): setTheTextSizeOfTheEngine(size)
+        }
     }
 
     // A terminal without a choice of the user starts with the size of the config. That first

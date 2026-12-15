@@ -9,19 +9,10 @@ import UserNotifications
 // the user or is done. They do not go through iCloud. Portal has a connection to each Haven
 // while it runs, so it sees each change of a session itself. This holds for the Haven on this
 // Mac and for each paired Haven on a different Mac. `SessionAlertDesk` has the rule for a
-// notification, with one desk for each Haven.
-//
-// Portal for the Mac has no settings window yet. Until it has one, the user turns the
-// notifications of Portal on and off in the settings of macOS.
+// notification, with one desk for each Haven. The settings window has the switches for the kinds
+// of notification. See `MacSettings`.
 final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
     static let shared = SessionNotifications()
-
-    // The settings window will show these two values as switches. A user without a value gets
-    // the standard of the designs: a notification for "needs input" and none for "done".
-    private nonisolated enum Setting {
-        static let needsInput = "notifiesWhenASessionNeedsInput"
-        static let done = "notifiesWhenASessionIsDone"
-    }
 
     // What a notification keeps about its session. The name of a notification is `nameStart`
     // and the id of its session, so a new one replaces the one before it. A notification of a
@@ -86,6 +77,7 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
         withObservationTracking {
             _ = mac.active
             _ = mac.screen
+            _ = mac.lock.isLocked
             for slot in mac.slots {
                 let portal = mac.portal(slot)
                 _ = portal?.snapshot
@@ -121,7 +113,7 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
                 kinds[session.id] = SessionNote.Kind(session.activity)
             }
             var desk = desks[slot] ?? newDesk(for: slot)
-            let actions = desk.follow(kinds: kinds, load: portal.snapshot.loadCount, lookedAt: sessionOnTheScreen(of: slot), wanted: wishes.kinds, now: .now)
+            let actions = desk.follow(kinds: kinds, load: portal.snapshot.loadCount, lookedAt: sessionOnTheScreen(of: slot), wanted: MacSettings.shared.wishes.kinds, now: .now)
             desks[slot] = desk
             for action in actions {
                 switch action {
@@ -155,9 +147,9 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     // The session of this Haven that the user looks at now. A window of Portal behind a different
-    // app does not count: the user can be at work in that app.
+    // app does not count: the user can be at work in that app. A locked Portal shows no session.
     private func sessionOnTheScreen(of slot: HavenSlot) -> SessionID? {
-        guard let mac, mac.active == slot, mac.screen == .sessions, let portal = mac.portal(slot), portal.hasWindow, NSApplication.shared.isActive else {
+        guard let mac, !mac.lock.isLocked, mac.active == slot, mac.screen == .sessions, let portal = mac.portal(slot), portal.hasWindow, NSApplication.shared.isActive else {
             return nil
         }
         let window = NSApplication.shared.windows.first { $0.identifier?.rawValue == PortalApp.mainWindow }
@@ -165,14 +157,6 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
             return nil
         }
         return portal.selection
-    }
-
-    private var wishes: NoteWishes {
-        let settings = UserDefaults.standard
-        return NoteWishes(
-            needsInput: settings.object(forKey: Setting.needsInput) as? Bool ?? NoteWishes.standard.needsInput,
-            done: settings.object(forKey: Setting.done) as? Bool ?? NoteWishes.standard.done
-        )
     }
 
     // macOS shows its question one time. Portal asks when it knows the sessions of a Haven, so
@@ -218,7 +202,7 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
     private func add(_ note: SessionNote, of slot: HavenSlot, hasSound: Bool) {
         let content = UNMutableNotificationContent()
         content.title = note.title
-        content.body = note.detail(namesTheHaven: NoteDeviceSettings.namesTheHaven(in: .standard))
+        content.body = note.detail(namesTheHaven: MacSettings.shared.namesTheHaven)
         content.sound = hasSound ? .default : nil
         content.userInfo = [Field.session: note.session.rawValue, Field.kind: note.kind.rawValue, Field.haven: slot.key]
         center.add(UNNotificationRequest(identifier: Self.identifier(of: note.session, in: slot), content: content, trigger: nil))

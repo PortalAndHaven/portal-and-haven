@@ -14,6 +14,7 @@ enum SidebarState {
 enum WindowButtons {
     static let centerInTheSidebar = CGPoint(x: 29, y: 29)
     static let centerInTheToolbar = CGPoint(x: 25, y: 34)
+    static let centerOnTheLockScreen = CGPoint(x: 25, y: 26)
     // The width of the three buttons of macOS 27. The toolbar keeps this room for them.
     static let width = 60.0
 }

@@ -6,44 +6,27 @@ import SwiftUI
 // session next to it. The window shows no title bar and no toolbar of macOS.
 struct ContentView: View {
     @Environment(MacModel.self) private var mac
+    @Environment(\.openWindow) private var openWindow
     @AppStorage(SidebarState.isHiddenKey) private var sidebarIsHidden = false
     @AppStorage(SidebarState.widthKey) private var sidebarWidth = SidebarState.idealWidth
     @State private var windowIsFullScreen = false
 
     var body: some View {
-        @Bindable var mac = mac
-
-        HStack(spacing: 8) {
-            if !sidebarIsHidden {
-                Sidebar()
-                    .frame(width: sidebarWidth)
-                    .background(Palette.sidebarBackground)
-                    .clipShape(.rect(cornerRadius: 14))
-                    // The line is on the edge of the panel as in the design: half of it is outside.
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 14).stroke(Palette.separator)
-                    }
+        Group {
+            if mac.lock.isLocked {
+                LockScreen()
+            } else {
+                sidebarAndDetail
             }
-
-            detail
-        }
-        .padding(8)
-        .overlay(alignment: .leading) {
-            SidebarEdge(shownWidth: sidebarIsHidden ? 0 : sidebarWidth, onDrag: dragSidebar)
-                .frame(width: 8)
-                .padding(.leading, sidebarIsHidden ? 0 : 8 + sidebarWidth)
-                // The edge starts below the toolbar. A drag at the height of the toolbar moves the
-                // window, as in a window with a toolbar of macOS.
-                .padding(.top, 60)
-                .padding(.bottom, 8)
         }
         .ignoresSafeArea()
-        .background(WindowButtonPlacer(center: sidebarIsHidden ? WindowButtons.centerInTheToolbar : WindowButtons.centerInTheSidebar))
+        .background(WindowButtonPlacer(center: windowButtonCenter))
         .background(FullScreenReader(isFullScreen: $windowIsFullScreen))
         .environment(\.windowIsFullScreen, windowIsFullScreen)
         .designTextColors()
         .containerBackground(Palette.windowBackground, for: .window)
-        .sheet(item: $mac.sheet) { sheet in
+        // A locked Portal shows no sheet and no message. They can name a session.
+        .sheet(item: sheetWhileOpen) { sheet in
             switch sheet {
             case .ofAHaven(let slot, let sheet):
                 if let portal = mac.portal(slot) {
@@ -76,9 +59,57 @@ struct ContentView: View {
         }
         #if DEBUG
         .task {
+            // The launch behavior of a scene does not open its window next to this one.
+            if DebugLaunch.settingsTab != nil {
+                openWindow(id: SettingsWindow.id)
+            }
+            if DebugLaunch.showsPanelWindow {
+                openWindow(id: DebugLaunch.panelWindowID)
+            }
+            if DebugLaunch.showsTemplatesWindow {
+                openWindow(id: TemplatesWindow.id)
+            }
             await DebugLaunch.apply(to: mac)
         }
         #endif
+    }
+
+    private var sidebarAndDetail: some View {
+        HStack(spacing: 8) {
+            if !sidebarIsHidden {
+                Sidebar()
+                    .frame(width: sidebarWidth)
+                    .background(Palette.sidebarBackground)
+                    .clipShape(.rect(cornerRadius: 14))
+                    // The line is on the edge of the panel as in the design: half of it is outside.
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14).stroke(Palette.separator)
+                    }
+            }
+
+            detail
+        }
+        .padding(8)
+        .overlay(alignment: .leading) {
+            SidebarEdge(shownWidth: sidebarIsHidden ? 0 : sidebarWidth, onDrag: dragSidebar)
+                .frame(width: 8)
+                .padding(.leading, sidebarIsHidden ? 0 : 8 + sidebarWidth)
+                // The edge starts below the toolbar. A drag at the height of the toolbar moves the
+                // window, as in a window with a toolbar of macOS.
+                .padding(.top, 60)
+                .padding(.bottom, 8)
+        }
+    }
+
+    private var windowButtonCenter: CGPoint {
+        if mac.lock.isLocked {
+            return WindowButtons.centerOnTheLockScreen
+        }
+        return sidebarIsHidden ? WindowButtons.centerInTheToolbar : WindowButtons.centerInTheSidebar
+    }
+
+    private var sheetWhileOpen: Binding<WindowSheet?> {
+        Binding(get: { mac.lock.isLocked ? nil : mac.sheet }, set: { mac.sheet = $0 })
     }
 
     @ViewBuilder private var detail: some View {
@@ -99,7 +130,7 @@ struct ContentView: View {
     }
 
     private var hasProblem: Binding<Bool> {
-        Binding(get: { mac.problem != nil }, set: { if !$0 { mac.problem = nil } })
+        Binding(get: { mac.problem != nil && !mac.lock.isLocked }, set: { if !$0 { mac.problem = nil } })
     }
 
     // Below half of the smallest width the sidebar hides, as in a split view of macOS.

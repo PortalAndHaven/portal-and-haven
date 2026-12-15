@@ -38,6 +38,13 @@ import HavenLink
 //                         "Add a Haven" does the exchange at this address with no Bonjour
 //                         search, for a test Haven on this Mac.
 // --add-haven             opens the sheet "Add a Haven".
+// --settings-window <tab> shows the settings window with this tab: general or appearance.
+// --owner-check <kind>    Portal acts as on a Mac with touch-id, password or none. macOS then
+//                         asks nothing, and the answer comes after 2 seconds. With the lock on
+//                         and a kind other than none, Portal starts locked. Without this
+//                         argument a Mac with Touch ID or a password starts locked too: give
+//                         none for a check of the other screens.
+// --owner-answer <answer> the answer of that check: yes or no. Without it, the answer is no.
 // --stay-connecting, --stay-empty and --sample-sessions <name>: see PortalModel.
 @MainActor
 enum DebugLaunch {
@@ -90,6 +97,14 @@ enum DebugLaunch {
         return FoundHaven(address: address, port: port)
     }
     static let pairingStep = value(after: "--pairing-step").flatMap { AddHavenModel.Stage(debugName: $0) }
+    static let settingsTab = value(after: "--settings-window")
+    static let ownerAnswer = value(after: "--owner-answer") == "yes"
+    static let ownerCheck: MacOwnerCheck? = switch value(after: "--owner-check") {
+    case "touch-id": .touchID
+    case "password": .password
+    case "none": .notPossible
+    default: nil
+    }
 
     static func apply(to mac: MacModel) async {
         if CommandLine.arguments.contains("--havens-screen") {

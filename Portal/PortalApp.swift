@@ -40,12 +40,14 @@ struct PortalApp: App {
         .defaultSize(width: 1280, height: 800)
         .windowStyle(.hiddenTitleBar)
         .commands {
+            // A locked Portal opens no sheet. SwiftUI can change the off state of an item late,
+            // so the action checks the lock too.
             CommandGroup(replacing: .newItem) {
-                WindowCommand(title: "New Session…") { mac.portal(mac.slotForANewSession)?.sheet = .newSession(project: nil) }
+                WindowCommand(title: "New Session…") { mac.openUnlessLocked(.newSession(project: nil)) }
                     .keyboardShortcut("n")
-                    .disabled(!mac.anyHavenIsConnected)
-                WindowCommand(title: "Add Project…") { mac.portal(mac.slotForANewSession)?.sheet = .addProject }
-                    .disabled(!mac.anyHavenIsConnected)
+                    .disabled(!mac.anyHavenIsConnected || mac.lock.isLocked)
+                WindowCommand(title: "Add Project…") { mac.openUnlessLocked(.addProject) }
+                    .disabled(!mac.anyHavenIsConnected || mac.lock.isLocked)
             }
             // Cmd+W works on the chosen session, as it works on a tab in a terminal app. Without a
             // chosen session, it closes the window. Portal can run without its window. Then the
@@ -54,13 +56,13 @@ struct PortalApp: App {
             // state of the item: the window "Templates" opens from the sheet "New session", and
             // the key must close that window while the sheet is still open.
             CommandGroup(replacing: .saveItem) {
-                Button(mac.screen != .sessions || model.selectedSession == nil || TemplatesWindowKeyboard.shared.hasIt ? "Close Window" : "Close Session") {
+                Button(mac.screen != .sessions || model.selectedSession == nil || mac.lock.isLocked || TemplatesWindowKeyboard.shared.hasIt ? "Close Window" : "Close Session") {
                     // A sheet or a question has the keyboard. The key closes nothing then, also
                     // not the session of the window below a question of the window "Templates".
                     guard let window = NSApp.keyWindow, window.sheetParent == nil else {
                         return
                     }
-                    if Self.templatesWindowHasTheKeyboard {
+                    if Self.templatesWindowHasTheKeyboard || mac.lock.isLocked {
                         window.performClose(nil)
                     } else if mac.sheet == nil, mac.screen != .sessions || !Self.mainWindowHasTheKeyboard || !model.closeSelectedSession() {
                         window.performClose(nil)
@@ -95,6 +97,24 @@ struct PortalApp: App {
         // A link to a session is for the main window.
         .handlesExternalEvents(matching: [])
 
+        // A `Settings` scene of SwiftUI keeps a title bar of macOS over the title bar of the design.
+        // So the settings are a normal window, as in Haven. The command keeps Cmd+comma for it.
+        Window("\(HavenVariant.current.portalName) Settings", id: SettingsWindow.id) {
+            SettingsWindow()
+                .environment(mac)
+        }
+        .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(Self.opensSettingsAtLaunch ? .presented : .suppressed)
+        // A link to a session is for the main window.
+        .handlesExternalEvents(matching: [])
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                OpenSettingsButton()
+            }
+        }
+
         // The panel shows the Haven on this Mac. A panel for more Havens has no design yet.
         MenuBarExtra {
             MenuBarPanel()
@@ -122,6 +142,14 @@ struct PortalApp: App {
     private static var opensTemplatesAtLaunch: Bool {
         #if DEBUG
         DebugLaunch.showsTemplatesWindow
+        #else
+        false
+        #endif
+    }
+
+    private static var opensSettingsAtLaunch: Bool {
+        #if DEBUG
+        DebugLaunch.settingsTab != nil
         #else
         false
         #endif
@@ -157,7 +185,10 @@ struct PortalApp: App {
             ? TemplatesWindow.window
             : NSApp.windows.lazy.compactMap(\.attachedSheet).first
         guard let windowWithText else {
-            mac.showSession(step)
+            // A locked Portal shows no session.
+            if !mac.lock.isLocked {
+                mac.showSession(step)
+            }
             return
         }
         let move = step == .next

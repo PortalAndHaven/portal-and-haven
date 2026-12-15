@@ -16,7 +16,7 @@ struct SettingsWindow: View {
 
             HStack(spacing: 4) {
                 ForEach(SettingsTab.allCases, id: \.self) { item in
-                    SettingsTabButton(tab: item, isSelected: item == tab) {
+                    SettingsTabButton(title: item.title, icon: item.icon, isSelected: item == tab) {
                         tab = item
                     }
                 }
@@ -95,60 +95,12 @@ private enum SettingsTab: CaseIterable {
         }
     }
 
-    var icon: TabIcon {
+    var icon: SettingsTabIcon {
         switch self {
         case .general: .lucide(.settings)
         case .aiTools: .lucide(.sparkles)
         case .devices: .lucide(.monitorSmartphone)
         case .network: .appleSymbol("network")
-        }
-    }
-}
-
-// The tab "Network" has the Apple symbol of the same tab in the Nexus app. The designs show an
-// icon of Lucide in its place, because the design tool has no Apple symbols.
-private enum TabIcon {
-    case lucide(ImageResource)
-    case appleSymbol(String)
-}
-
-// One tab of the designs: an icon of 20 points above a label. The chosen tab is purple on a light
-// purple fill.
-private struct SettingsTabButton: View {
-    let tab: SettingsTab
-    let isSelected: Bool
-    let choose: () -> Void
-
-    var body: some View {
-        Button(action: choose) {
-            VStack(spacing: 3) {
-                icon
-                Text(tab.title)
-                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
-                    .frame(height: 13)
-            }
-            .foregroundStyle(isSelected ? Palette.accent : Palette.secondaryLabel)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
-            .background(isSelected ? Palette.selectedRow : .clear, in: .rect(cornerRadius: 8))
-            .contentShape(.rect(cornerRadius: 8))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    @ViewBuilder private var icon: some View {
-        switch tab.icon {
-        case .lucide(let image):
-            Icon(image, size: 20)
-        // A Lucide icon leaves a margin in its box of 20 points. An Apple symbol fills its box.
-        case .appleSymbol(let name):
-            Image(systemName: name)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 17, height: 17)
-                .frame(width: 20, height: 20)
-                .accessibilityHidden(true)
         }
     }
 }
@@ -592,26 +544,6 @@ private struct RemoveDeviceSheet: View {
     }
 }
 
-private struct SettingsField<Controls: View>: View {
-    let label: String
-    var labelOffset: CGFloat = 0
-    @ViewBuilder let controls: Controls
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text(label)
-                .font(.system(size: 13))
-                .padding(.top, labelOffset)
-                .frame(width: 170, alignment: .leading)
-
-            VStack(alignment: .leading, spacing: 8) {
-                controls
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
 private struct SettingsSwitch: View {
     let label: String
     @Binding var isOn: Bool
@@ -642,23 +574,5 @@ private struct SettingsWarning: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(Palette.warningText)
-    }
-}
-
-private struct FieldHint: View {
-    let text: String
-    var color: Color?
-
-    init(_ text: String, color: Color? = nil) {
-        self.text = text
-        self.color = color
-    }
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 11))
-            .foregroundStyle(color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
-            .designLineHeight()
-            .fixedSize(horizontal: false, vertical: true)
     }
 }

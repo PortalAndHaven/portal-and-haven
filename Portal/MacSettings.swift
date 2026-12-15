@@ -1,0 +1,58 @@
+import Foundation
+import HavenClient
+import HavenLink
+import Observation
+
+// The settings of Portal for the Mac that the settings window shows. They apply to this Mac only.
+@Observable
+final class MacSettings {
+    static let shared = MacSettings()
+
+    // The two keys of the notifications are older than the settings window. A user keeps the
+    // choice of an earlier build.
+    private enum Key {
+        static let needsInput = "notifiesWhenASessionNeedsInput"
+        static let done = "notifiesWhenASessionIsDone"
+        static let locksPortal = "locksPortal"
+    }
+
+    var notifiesWhenASessionNeedsInput: Bool {
+        didSet {
+            UserDefaults.standard.set(notifiesWhenASessionNeedsInput, forKey: Key.needsInput)
+        }
+    }
+
+    var notifiesWhenASessionIsDone: Bool {
+        didSet {
+            UserDefaults.standard.set(notifiesWhenASessionIsDone, forKey: Key.done)
+        }
+    }
+
+    // The second line of a notification starts with the name of the Haven.
+    var namesTheHaven: Bool {
+        didSet {
+            NoteDeviceSettings.setNamesTheHaven(namesTheHaven, in: .standard)
+        }
+    }
+
+    // The setting "Lock Portal with Touch ID". See `MacLock`.
+    var locksPortal: Bool {
+        didSet {
+            UserDefaults.standard.set(locksPortal, forKey: Key.locksPortal)
+        }
+    }
+
+    // A user without a value gets the standard of the designs: a notification for "needs input",
+    // none for "done", no name of the Haven and the lock on.
+    private init() {
+        let defaults = UserDefaults.standard
+        notifiesWhenASessionNeedsInput = defaults.object(forKey: Key.needsInput) as? Bool ?? NoteWishes.standard.needsInput
+        notifiesWhenASessionIsDone = defaults.object(forKey: Key.done) as? Bool ?? NoteWishes.standard.done
+        namesTheHaven = NoteDeviceSettings.namesTheHaven(in: .standard)
+        locksPortal = defaults.object(forKey: Key.locksPortal) as? Bool ?? true
+    }
+
+    var wishes: NoteWishes {
+        NoteWishes(needsInput: notifiesWhenASessionNeedsInput, done: notifiesWhenASessionIsDone)
+    }
+}
