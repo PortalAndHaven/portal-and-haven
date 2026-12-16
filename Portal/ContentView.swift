@@ -15,6 +15,8 @@ struct ContentView: View {
         Group {
             if mac.lock.isLocked {
                 LockScreen()
+            } else if mac.showsTheFirstStart {
+                FirstStartScreen()
             } else {
                 sidebarAndDetail
             }
@@ -104,6 +106,9 @@ struct ContentView: View {
     private var windowButtonCenter: CGPoint {
         if mac.lock.isLocked {
             return WindowButtons.centerOnTheLockScreen
+        }
+        if mac.showsTheFirstStart {
+            return WindowButtons.centerOnTheFirstStart
         }
         return sidebarIsHidden ? WindowButtons.centerInTheToolbar : WindowButtons.centerInTheSidebar
     }

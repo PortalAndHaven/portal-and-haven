@@ -51,6 +51,23 @@ struct PortalButtonStyle: ButtonStyle {
     }
 }
 
+// The round purple button of the drawings "Lock · Mac" and "Home · Mac · First start". The two
+// drawings have a different room at the sides of the label.
+struct RoundMainButtonStyle: ButtonStyle {
+    let sidePadding: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, sidePadding)
+            .frame(height: 32)
+            .background(Palette.primaryButton, in: Capsule())
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .contentShape(Capsule())
+    }
+}
+
 // A text field with the fill and the border of the designs. The border is purple while the field
 // has the keyboard.
 struct PortalTextField: View {

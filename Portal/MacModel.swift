@@ -62,6 +62,7 @@ enum WindowSheet: Identifiable {
 final class MacModel {
     private static let activeKey = "activeHaven"
     private static let collapsedKey = "collapsedHavens"
+    private static let hadAHavenKey = "hadAHavenOnThisMac"
     // The drawings of Portal for the Mac say "Trying again every 2 seconds" for a Haven on a
     // different Mac too.
     static let retryDelay: TimeInterval = 2
@@ -96,9 +97,21 @@ final class MacModel {
     // The Haven of the window "Templates".
     var templatesHaven = HavenSlot.thisMac
     let lock = MacLock(settings: .shared)
+    // The rule for the screen "Connect Portal to your Mac". The fact that the Haven on this Mac
+    // answered one time stays for each later start.
+    private var firstStart: FirstStart {
+        didSet {
+            if firstStart.hadAHaven, !oldValue.hadAHaven {
+                UserDefaults.standard.set(true, forKey: Self.hadAHavenKey)
+            }
+        }
+    }
+    // True while "Connect to Haven on this Mac" tries. A second click then does nothing.
+    @ObservationIgnored private var connectsToTheLocalHaven = false
 
     init(local: PortalModel) {
         self.local = local
+        firstStart = FirstStart(hadAHaven: Self.hadAHaven(local))
         paired = PairedHavens(
             device: .mac,
             retryDelay: Self.retryDelay,
@@ -113,6 +126,9 @@ final class MacModel {
         paired.onForget = { [weak self] id in
             self?.forgot(id)
         }
+        local.onStatus = { [weak self] status in
+            self?.firstStart.took(status)
+        }
         // Portal for the Mac is in use while it runs.
         paired.setInUse(true)
         #if DEBUG
@@ -120,6 +136,48 @@ final class MacModel {
         #endif
         if portal(active) == nil {
             active = .thisMac
+        }
+    }
+
+    // MARK: - The first start
+
+    // The window shows "Connect Portal to your Mac" in place of the sidebar and the sessions.
+    var showsTheFirstStart: Bool {
+        firstStart.shows(pairedHavens: paired.havens.count)
+    }
+
+    // A Portal of before this screen stored no such fact. The file with the settings of the
+    // terminal comes from the Haven on this Mac, so it shows an earlier connection.
+    private static func hadAHaven(_ local: PortalModel) -> Bool {
+        #if DEBUG
+        if DebugLaunch.showsTheFirstStart {
+            return false
+        }
+        #endif
+        if UserDefaults.standard.bool(forKey: hadAHavenKey) {
+            return true
+        }
+        guard local.engineConfig != nil else {
+            return false
+        }
+        UserDefaults.standard.set(true, forKey: hadAHavenKey)
+        return true
+    }
+
+    // "Connect to Haven on this Mac". Portal tries each few seconds by itself, and the screen
+    // goes away when Haven answers. This try is at once, and it tells the user when no Haven
+    // answers.
+    func connectToTheHavenOnThisMac() {
+        guard !connectsToTheLocalHaven else {
+            return
+        }
+        connectsToTheLocalHaven = true
+        Task {
+            let status = await local.connection.tryNow()
+            connectsToTheLocalHaven = false
+            if case .offline = status {
+                local.problem = HavenConnection.notRunning
+            }
         }
     }
 

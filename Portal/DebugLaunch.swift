@@ -47,6 +47,9 @@ import HavenLink
 //                         argument a Mac with Touch ID or a password starts locked too: give
 //                         none for a check of the other screens.
 // --owner-answer <answer> the answer of that check: yes or no. Without it, the answer is no.
+// --first-start           shows the screen "Connect Portal to your Mac": Portal looks for the
+//                         Haven on this Mac at a socket where no Haven listens, and it acts as
+//                         a Portal that never had one. It stores nothing about this run.
 // --stay-connecting, --stay-empty and --sample-sessions <name>: see PortalModel.
 @MainActor
 enum DebugLaunch {
@@ -100,6 +103,9 @@ enum DebugLaunch {
     }
     static let pairingStep = value(after: "--pairing-step").flatMap { AddHavenModel.Stage(debugName: $0) }
     static let settingsTab = value(after: "--settings-window")
+    static let showsTheFirstStart = CommandLine.arguments.contains("--first-start")
+    // No Haven listens here.
+    static let socketWithNoHaven = URL(filePath: NSTemporaryDirectory()).appending(path: "portal-dev-no-haven.sock")
     static let ownerAnswer = value(after: "--owner-answer") == "yes"
     static let ownerCheck: MacOwnerCheck? = switch value(after: "--owner-check") {
     case "touch-id": .touchID

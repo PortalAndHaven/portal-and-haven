@@ -121,6 +121,38 @@ struct PortalClientTests {
         #expect(statuses.all.filter { $0 == .connecting }.count == 2)
     }
 
+    @Test func aTryWithAResultTellsIfHavenAnswers() async throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let connection = HavenConnection(socket: haven.paths.daemonSocket, client: .portal, name: "test", retryDelay: 600)
+        let statuses = Recorder<HavenConnection.Status>()
+        connection.onStatus = { statuses.add($0) }
+        defer { connection.stop() }
+        connection.start()
+        _ = try haven.wait { statuses.last == .offline(HavenConnection.notRunning) }
+
+        let withoutHaven = await connection.tryNow()
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let withHaven = await connection.tryNow()
+        let whileConnected = await connection.tryNow()
+        let isConnected = if case .connected = withHaven { true } else { false }
+
+        #expect(withoutHaven == .offline("Haven isn't running."))
+        #expect(isConnected)
+        #expect(whileConnected == withHaven)
+    }
+
+    @Test func aTryWithAResultRunsNoTryBeforeTheStart() async throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let connection = HavenConnection(socket: haven.paths.daemonSocket, client: .portal, name: "test", retryDelay: 600)
+
+        let neverStarted = await connection.tryNow()
+
+        #expect(neverStarted == .connecting)
+    }
+
     @Test func aRequestThatFailsThrowsTheReasonOfHaven() async throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }

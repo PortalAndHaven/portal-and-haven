@@ -21,7 +21,7 @@ struct PortalApp: App {
     init() {
         // Portal on the Mac with Haven uses the local socket. It needs no pairing. A Haven on a
         // different Mac is paired, and Portal reaches it over the network.
-        let local = PortalModel(connection: HavenConnection(client: .portal, name: "Portal on this Mac"), route: .standard)
+        let local = PortalModel(connection: HavenConnection(socket: Self.localSocket, client: .portal, name: "Portal on this Mac"), route: .standard)
         let mac = MacModel(local: local)
         _mac = State(initialValue: mac)
         SessionNotifications.shared.follow(mac)
@@ -137,6 +137,15 @@ struct PortalApp: App {
         // A link to a session is for the main window. SwiftUI must not open this window for it.
         .handlesExternalEvents(matching: [])
         #endif
+    }
+
+    private static var localSocket: URL {
+        #if DEBUG
+        if DebugLaunch.showsTheFirstStart {
+            return DebugLaunch.socketWithNoHaven
+        }
+        #endif
+        return DaemonConnection.standardSocket
     }
 
     private static var opensTemplatesAtLaunch: Bool {

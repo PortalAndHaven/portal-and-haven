@@ -137,6 +137,8 @@ final class PortalModel {
     var onSnapshot: ((HavenSnapshot) -> Void)?
     // The connection to Haven ended. Portal for the iPhone keeps the time.
     var onConnectionEnd: (() -> Void)?
+    // Each new status of the connection. Portal for the Mac follows the Haven on its Mac with it.
+    var onStatus: ((HavenConnection.Status) -> Void)?
     // The address of the Haven that the connection of a device uses now.
     private(set) var addressInUse: NetworkAddress?
 
@@ -388,6 +390,7 @@ final class PortalModel {
         #endif
         let hadConnection = isConnected
         status = newStatus
+        onStatus?(newStatus)
         guard case .connected = newStatus else {
             addressInUse = nil
             loadsBeforeThisConnection = snapshot.loadCount

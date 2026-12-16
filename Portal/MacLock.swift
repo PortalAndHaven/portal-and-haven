@@ -184,7 +184,7 @@ struct LockScreen: View {
                     Text("Unlock with \(check.name)")
                 }
             }
-            .buttonStyle(UnlockButtonStyle())
+            .buttonStyle(RoundMainButtonStyle(sidePadding: 22))
         }
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -192,19 +192,5 @@ struct LockScreen: View {
         .onAppear {
             mac.lock.lockScreenAppeared()
         }
-    }
-}
-
-// The round purple button of the drawing "Lock · Mac".
-private struct UnlockButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 22)
-            .frame(height: 32)
-            .background(Palette.primaryButton, in: Capsule())
-            .opacity(configuration.isPressed ? 0.7 : 1)
-            .contentShape(Capsule())
     }
 }

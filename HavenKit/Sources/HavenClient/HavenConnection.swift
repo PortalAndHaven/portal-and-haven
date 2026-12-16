@@ -34,6 +34,9 @@ public final class HavenConnection: @unchecked Sendable {
         case refused(String)
     }
 
+    // The reason of the status `offline` when no Haven listens on this Mac.
+    public static let notRunning = "Haven isn't running."
+
     public var onStatus: @Sendable (Status) -> Void = { _ in }
     public var onChange: @Sendable (HavenSnapshot) -> Void = { _ in }
     // What happens in the pairing that this client started with `startPairing`.
@@ -160,6 +163,21 @@ public final class HavenConnection: @unchecked Sendable {
         }
     }
 
+    // The same try as `retryNow`, for a caller that shows its result to the user: the status
+    // after the try. The status is `connecting` when the connection is not started.
+    public func tryNow() async -> Status {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                if isStarted, connection == nil, waitAfterTheRefusedTry == nil {
+                    plannedTry += 1
+                    status = nil
+                    connect()
+                }
+                continuation.resume(returning: status ?? .connecting)
+            }
+        }
+    }
+
     // Sends a request with a new number. The answer is the message of the daemon with that number.
     // A `failed` answer throws its reason.
     public func perform(_ request: @escaping @Sendable (Int) -> LinkMessage) async throws -> LinkMessage {
@@ -243,7 +261,7 @@ public final class HavenConnection: @unchecked Sendable {
             report(.connected(opened.haven))
             handle([.welcome(opened.welcome)] + (try opened.takeBufferedMessages()))
         } catch let error as SystemError where error.code == ENOENT || error.code == ECONNREFUSED {
-            lose(.offline("Haven isn't running."))
+            lose(.offline(Self.notRunning))
         } catch ConnectionError.refused(let reason) {
             lose(.refused(reason))
         } catch DeviceRouteError.notReachable {
