@@ -31,7 +31,9 @@ import HavenLink
 //                         that must not disturb the user.
 // --sample-haven <name>   adds a paired Haven with this name for a check of the look. No Mac
 //                         answers at its address, so it is offline. With --sample-sessions it
-//                         shows the sample sessions too. A later start drops it: it has no keys.
+//                         shows the sample sessions too under its own name, online. With
+//                         --sample-haven-offline too, it keeps them and is offline. A later
+//                         start drops it: it has no keys.
 // --havens-screen         shows the screen "Havens".
 // --search <text>         types this text in the search field of the sidebar.
 // --pairing-step <name>   shows the sheet "Add a Haven" in one state with no Haven: code,
@@ -140,6 +142,7 @@ enum DebugLaunch {
         var sample = PairedHaven(id: UUID(), name: name, addresses: [HavenAddress(kind: .homeNetwork, address: address)], port: 42837)
         sample.macKind = .desktop
         paired.addForALookCheck(sample, first: false)
+        paired.portals[sample.id]?.showTheSamples(asHaven: name, offline: CommandLine.arguments.contains("--sample-haven-offline"))
     }
 
     static func apply(to model: PortalModel) async {

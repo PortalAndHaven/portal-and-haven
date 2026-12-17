@@ -47,15 +47,18 @@ struct HavenState: Codable, Equatable {
     var blocksLocalPortal = false
     // The templates that the user made in Portal.
     var templates = TemplateList()
+    // The setting "Colors and font" of Portal for this Haven.
+    var colorsAndFont = ColorsAndFont.fromHaven
 
     init(havenName: String, homeFolder: String) {
         haven = HavenInfo(id: UUID(), name: havenName)
         projects = [Project(id: UUID(), name: Self.homeFolderName, folder: Self.clean(homeFolder), isHomeFolder: true, groups: [], sessionOrder: [])]
     }
 
-    // A file of an older version has no settings, no devices, no templates and no groups. It gets
-    // the settings of a new Haven. It accepts Portal on the Mac. A project of such a file gets an
-    // empty list of groups, so each client sees that this Haven knows the groups.
+    // A file of an older version has no settings, no devices, no templates, no groups and no
+    // colors and font. It gets the settings of a new Haven. It accepts Portal on the Mac. A
+    // project of such a file gets an empty list of groups, so each client sees that this Haven
+    // knows the groups.
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         version = try values.decode(Int.self, forKey: .version)
@@ -71,6 +74,7 @@ struct HavenState: Codable, Equatable {
         devices = try values.decodeIfPresent([StoredDevice].self, forKey: .devices) ?? []
         blocksLocalPortal = try values.decodeIfPresent(Bool.self, forKey: .blocksLocalPortal) ?? false
         templates = try values.decodeIfPresent(TemplateList.self, forKey: .templates) ?? TemplateList()
+        colorsAndFont = try values.decodeIfPresent(ColorsAndFont.self, forKey: .colorsAndFont) ?? .fromHaven
     }
 
     var homeFolderProject: Project {

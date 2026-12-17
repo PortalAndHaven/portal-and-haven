@@ -87,6 +87,14 @@ final class PortalModel {
     // One more for each new content of the config file. The path of the file stays the same. So
     // a terminal view opens its session again when this number changes.
     private(set) var engineConfigCount = 0
+    // The lines that Haven sent last, and the colors of the file. A new choice of "Colors and
+    // font" writes the file again with the same lines.
+    private var appearanceLines: [String]?
+    private var writtenColors: ColorsAndFont?
+    #if DEBUG
+    // The config file of a look check with the sample sessions.
+    private var sampleConfigName: String?
+    #endif
 
     var sheet: PortalSheet?
     // False while Portal for the Mac runs without its window. A sheet or a question then has no
@@ -166,6 +174,11 @@ final class PortalModel {
             status = .connected(SampleSessions.haven)
             snapshot = SampleSessions.snapshot()
             havenName = SampleSessions.haven.name
+            // The lines of the last file of a real Haven, in a file of the look check. The file of
+            // Portal Dev stays as it is.
+            sampleConfigName = "\(stored.engineConfigName).sample"
+            appearanceLines = EngineConfig.linesOfHaven(inFileAt: engineConfig)
+            writeTheEngineConfig()
             return
         }
         #endif
@@ -308,6 +321,18 @@ final class PortalModel {
     // see SampleSessions.
     private static let keepsTheFirstStatus = CommandLine.arguments.contains("--stay-connecting")
     private static let keepsNoSessions = CommandLine.arguments.contains("--stay-empty")
+
+    // The paired Haven of --sample-haven with the sample sessions under its own name. Offline, it
+    // keeps them as a Haven that lost its connection does.
+    func showTheSamples(asHaven name: String, offline: Bool) {
+        guard SampleSessions.isOn else {
+            return
+        }
+        let haven = HavenInfo(id: UUID(), name: name)
+        snapshot = SampleSessions.snapshot(of: haven)
+        havenName = name
+        status = offline ? .offline("No Mac answers at the sample address.") : .connected(haven)
+    }
     #endif
 
     func projectName(of session: SessionSummary) -> String {
@@ -343,6 +368,9 @@ final class PortalModel {
         // of no Haven.
         if takesTheReportsOfHaven {
             onSnapshot?(newSnapshot)
+        }
+        if newSnapshot.colorsAndFont != writtenColors {
+            writeTheEngineConfig()
         }
         sessionsThatClose = sessionsThatClose.filter(newSnapshot.listsSession)
         closeQuestionOfASessionThatEnded()
@@ -408,12 +436,56 @@ final class PortalModel {
         guard let lines = try? await connection.appearance(), !isClosed else {
             return
         }
-        guard let written = EngineConfig.write(lines: lines, toFileNamed: stored.engineConfigName) else {
+        appearanceLines = lines
+        writeTheEngineConfig()
+    }
+
+    // The lines of Haven with the colors of the setting "Colors and font". A Haven of before the
+    // themes gives no setting: its Ghostty config applies.
+    private func writeTheEngineConfig() {
+        guard let lines = appearanceLines else {
             return
         }
+        let colors = snapshot.colorsAndFont
+        var name = stored.engineConfigName
+        #if DEBUG
+        name = sampleConfigName ?? name
+        #endif
+        guard let written = EngineConfig.write(lines: lines, colors: colors, toFileNamed: name) else {
+            return
+        }
+        writtenColors = colors
         engineConfig = written.path
         if written.isChanged {
             engineConfigCount += 1
+        }
+    }
+
+    // MARK: - Colors and font
+
+    // Nil for a Haven of before the themes of Portal. Its Ghostty config is then the only choice.
+    var colorsAndFont: ColorsAndFont? {
+        snapshot.colorsAndFont
+    }
+
+    // Haven stores the choice and tells each other device. The file of the engine follows the
+    // snapshot, so a choice on a different device changes this one too. The screens show the
+    // themes only for a Haven that gave the setting.
+    func changeColorsAndFont(to choice: ColorsAndFont) {
+        guard let current = snapshot.colorsAndFont, choice != current else {
+            return
+        }
+        #if DEBUG
+        // The sample sessions of a look check are of no Haven. The choice stays in this model.
+        if SampleSessions.isOn {
+            var withTheChoice = snapshot
+            withTheChoice.apply(.colorsAndFontChanged(ColorsAndFontChange(colorsAndFont: choice)))
+            changed(withTheChoice)
+            return
+        }
+        #endif
+        run { [self] in
+            try await connection.changeColorsAndFont(to: choice)
         }
     }
 

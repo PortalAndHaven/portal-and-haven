@@ -25,6 +25,8 @@ struct EngineSession: Equatable, Sendable {
 enum HavenChange: Equatable, Sendable {
     // The Haven has a new name.
     case havenChanged
+    // The setting "Colors and font" of Portal for this Haven changed.
+    case colorsAndFontChanged
     // A new project, or a project with a new name.
     case projectChanged(UUID)
     case projectRemoved(UUID)

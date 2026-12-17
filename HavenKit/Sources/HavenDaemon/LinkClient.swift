@@ -161,6 +161,8 @@ final class LinkClient {
     var isWatching = false
     // True for a client that knows the message `templates changed`, from its `hello`.
     var followsTemplates = false
+    // True for a client that knows the message `colors and font changed`, from its `hello`.
+    var followsColorsAndFont = false
     // True for a Haven app on the Mac that can write a note to iCloud, from its `hello`.
     var writesNotes = false
     var name: String

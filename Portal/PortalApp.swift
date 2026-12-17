@@ -115,21 +115,18 @@ struct PortalApp: App {
             }
         }
 
-        // The panel shows the Haven on this Mac. A panel for more Havens has no design yet.
         MenuBarExtra {
             MenuBarPanel()
-                .environment(mac.local)
                 .environment(mac)
         } label: {
             MenuBarLabel()
-                .environment(mac.local)
+                .environment(mac)
         }
         .menuBarExtraStyle(.window)
 
         #if DEBUG
         Window("Panel", id: DebugLaunch.panelWindowID) {
             MenuBarPanel()
-                .environment(mac.local)
                 .environment(mac)
         }
         .windowResizability(.contentSize)

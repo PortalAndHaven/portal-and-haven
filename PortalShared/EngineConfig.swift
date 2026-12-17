@@ -1,5 +1,6 @@
 import Foundation
 import HavenCore
+import HavenLink
 
 // The config file of the terminal engine: the lines of the Ghostty config that Haven sends, and
 // the key bindings of Portal.
@@ -37,9 +38,10 @@ enum EngineConfig {
         let isChanged: Bool
     }
 
-    // Nil when the file cannot be written.
-    static func write(lines: [String], toFileNamed name: String) -> Written? {
-        let all = lines + (keysOfTheGhosttyApp + keysOfPortal).map { "keybind = \($0)=unbind" }
+    // Nil when the file cannot be written. The colors of a theme of Portal come after the lines of
+    // Haven, so they win.
+    static func write(lines: [String], colors: ColorsAndFont?, toFileNamed name: String) -> Written? {
+        let all = lines + (colors?.engineLines ?? []) + (keysOfTheGhosttyApp + keysOfPortal).map { "keybind = \($0)=unbind" }
         let text = all.joined(separator: "\n") + "\n"
         let file = file(named: name)
         let path = file.path(percentEncoded: false)
@@ -54,6 +56,19 @@ enum EngineConfig {
         }
         return Written(path: path, isChanged: true)
     }
+
+    #if DEBUG
+    // The lines of Haven in a file that this enum wrote: each line before the colors of a theme
+    // of Portal and the key bindings.
+    static func linesOfHaven(inFileAt path: String?) -> [String] {
+        guard let path, let text = try? String(contentsOfFile: path, encoding: .utf8) else {
+            return []
+        }
+        let lines = text.split(whereSeparator: \.isNewline).map(String.init)
+        let added = Set(ColorsAndFont.allCases.flatMap(\.engineLines))
+        return lines.filter { !$0.hasPrefix("keybind = ") && !added.contains($0) }
+    }
+    #endif
 
     // The text size that the config file gives to a terminal. Nil when the file has no line for
     // it. In Ghostty the last line of a key wins. The value can be in double quotes.

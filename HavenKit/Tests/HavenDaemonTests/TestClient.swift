@@ -15,8 +15,9 @@ final class TestClient {
 
     // Without `followsTemplates`, the client is a Portal of before the templates. With
     // `writesNotes` the client says that it can write a note to iCloud, as the Haven app does.
-    init(socket: URL, name: String, app: ClientApp = .portal, followsTemplates: Bool = false, writesNotes: Bool = false) throws {
-        let hello = LinkHello(client: app, name: name, followsTemplates: followsTemplates ? true : nil, writesNotes: writesNotes ? true : nil)
+    // Without `followsColorsAndFont`, the client is a Portal of before the themes of Portal.
+    init(socket: URL, name: String, app: ClientApp = .portal, followsTemplates: Bool = false, writesNotes: Bool = false, followsColorsAndFont: Bool = false) throws {
+        let hello = LinkHello(client: app, name: name, followsTemplates: followsTemplates ? true : nil, writesNotes: writesNotes ? true : nil, followsColorsAndFont: followsColorsAndFont ? true : nil)
         connection = try DaemonConnection.open(socket: socket, hello: hello)
     }
 

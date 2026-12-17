@@ -606,6 +606,11 @@ final class LinkServer {
                 try engine.moveSession(request.session, to: request.project, group: request.group, before: request.before)
                 return LinkDone(request: request.request)
             }
+        case (.control, .changeColorsAndFont(let request)):
+            answer(client, request.request) {
+                try engine.changeColorsAndFont(to: request.colorsAndFont)
+                return LinkDone(request: request.request)
+            }
         case (.control, .saveTemplate(let request)):
             answer(client, request.request) {
                 try engine.saveTemplate(request.template)
@@ -733,6 +738,7 @@ final class LinkServer {
         }
         client.network?.greetingDeadline = nil
         client.followsTemplates = hello.followsTemplates == true
+        client.followsColorsAndFont = hello.followsColorsAndFont == true
 
         switch client.origin {
         case .local:
@@ -750,7 +756,7 @@ final class LinkServer {
             client.writesNotes = hello.client == .havenApp && hello.writesNotes == true
             client.name = "\(hello.client.rawValue) \"\(hello.name)\""
             client.stage = .control
-            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac, makesNotes: true)))
+            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont)))
             reportLocalPortal()
         case .device(let id):
             welcome(client, asDevice: id)
@@ -774,7 +780,7 @@ final class LinkServer {
         let wasConnected = isConnected(id)
         client.origin = .device(id)
         client.stage = .control
-        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, port: access.port, device: id, macKind: .ofThisMac, makesNotes: true)))
+        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, port: access.port, device: id, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont)))
         if !wasConnected {
             reportDevice(id)
         }
@@ -1065,6 +1071,9 @@ final class LinkServer {
         switch change {
         case .havenChanged:
             broadcast(.havenChanged(engine.state.haven))
+        case .colorsAndFontChanged:
+            // A client of before the themes closes its connection when it gets this message.
+            broadcast(.colorsAndFontChanged(ColorsAndFontChange(colorsAndFont: engine.state.colorsAndFont))) { $0.followsColorsAndFont }
         case .projectChanged(let id):
             guard let project = engine.state.projects.first(where: { $0.id == id }) else {
                 return

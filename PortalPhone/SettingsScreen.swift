@@ -6,11 +6,13 @@ import UIKit
 // The tab Settings: the settings of the terminal on this iPhone, the lock and the notifications.
 struct SettingsScreen: View {
     private enum Screen: Hashable {
+        case colorsAndFont(UUID)
         case textSize
         case orientation
         case keys
     }
 
+    @Environment(PhoneModel.self) private var model
     @Environment(PhoneSettings.self) private var settings
     @Environment(PhoneNotifications.self) private var notifications
     @Environment(\.scenePhase) private var scenePhase
@@ -26,6 +28,7 @@ struct SettingsScreen: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 14) {
+                    colorsAndFont
                     GroupLabel(text: "THIS IPHONE")
                     ListCard {
                         row("Text size", value: "\(settings.textSize) pt", opens: .textSize)
@@ -53,6 +56,7 @@ struct SettingsScreen: View {
             .navigationTitle("Settings")
             .navigationDestination(for: Screen.self) { screen in
                 switch screen {
+                case .colorsAndFont(let haven): ColorsAndFontScreen(haven: haven)
                 case .textSize: TextSizeSettingsScreen()
                 case .orientation: ScreenOrientationSettingsScreen()
                 case .keys: KeyRowSettingsScreen()
@@ -65,6 +69,7 @@ struct SettingsScreen: View {
             #if DEBUG
             .task {
                 switch DebugLaunch.screen {
+                case "colors-and-font": path = model.havens.first.map { [.colorsAndFont($0.id)] } ?? []
                 case "text-size": path = [.textSize]
                 case "orientation": path = [.orientation]
                 case "keys": path = [.keys]
@@ -73,6 +78,51 @@ struct SettingsScreen: View {
             }
             #endif
         }
+    }
+
+    // The group "Appearance" of the drawing "Settings · iPhone", or "Colors and font" with a row
+    // for each Haven in "Settings · iPhone · Two Havens". Each Haven stores its own choice.
+    @ViewBuilder private var colorsAndFont: some View {
+        let havens = model.havens
+
+        if havens.count == 1, let haven = havens.first {
+            GroupLabel(text: "APPEARANCE")
+            ListCard {
+                row("Colors and font", value: choice(of: haven).name, opens: .colorsAndFont(haven.id))
+            }
+            GroupHint(text: "\(haven.name) stores this setting. It is the same on each device.")
+        } else if havens.count > 1 {
+            GroupLabel(text: "COLORS AND FONT")
+            ListCard {
+                ForEach(havens) { haven in
+                    if haven.id != havens.first?.id {
+                        RowSeparator()
+                    }
+                    NavigationLink(value: Screen.colorsAndFont(haven.id)) {
+                        HStack(spacing: 10) {
+                            Icon(haven.icon, size: 18)
+                                .foregroundStyle(.secondary)
+                            ValueRow(label: haven.name) {
+                                Text(choice(of: haven).name)
+                                    .font(.system(size: 16))
+                                    .foregroundStyle(.secondary)
+                                Icon(.chevronRight, size: 16)
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .padding(.leading, -16)
+                        }
+                        .padding(.leading, 16)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            GroupHint(text: "Each Haven stores this setting. It is the same on each device that uses the Haven.")
+        }
+    }
+
+    private func choice(of haven: PairedHaven) -> ColorsAndFont {
+        model.portals[haven.id]?.colorsAndFont ?? .fromHaven
     }
 
     // The setting changes only after iOS checked the owner. Without this, a person who holds the

@@ -344,6 +344,40 @@ with Haven. That is for phase 2.
 A terminal reads the config of the engine at its start. When Haven sends lines that differ from
 the last ones, each open terminal opens its session again.
 
+### The themes of Portal (phase 4)
+
+The setting "Colors and font" has three choices: "From Haven", "Portal Dark" and "Portal Light".
+"From Haven" is the Ghostty config of the user, as above. A theme of Portal changes only the
+colors: the background, the text, the cursor, the selection and the 16 colors. The font and each
+other line of the Ghostty config stay. The colors are in the drawing "Terminal themes · Portal Dark
+and Portal Light". The engine has no selection color with transparency. So the selection color is
+the color of the drawing mixed with the background.
+
+**Where Haven keeps it.** The state file has the field `colorsAndFont`: `from_haven`,
+`portal_dark` or `portal_light`. A state file with no such field has `from_haven`. Each Haven has
+its own choice, and each device that uses the Haven shows the same choice.
+
+**The messages.**
+
+| From | Message | Content |
+| --- | --- | --- |
+| daemon | `welcome` | The new optional field `colorsAndFont`: the choice of now. |
+| client | `change colors and font` | The new choice. The daemon answers `done`. Each client may send it, also a device. |
+| daemon | `colors and font changed` | The new choice, to each client whose `hello` has `followsColorsAndFont`. |
+
+Portal writes the lines of Haven to the config file of the engine, and after them the lines of the
+theme: `background`, `foreground`, `cursor-color`, `selection-background` and `palette`. In
+Ghostty a later line wins. So the theme wins over the colors of the user and of the theme of the
+user. When the choice changes, Portal writes the file again, and each open terminal opens its
+session again.
+
+**An older Portal and an older Haven.** An older Portal does not read the new field of `welcome`
+and does not say `followsColorsAndFont`. So it gets no new message type, and it shows the Ghostty
+config as before. An older Haven sends no `colorsAndFont`. Portal then shows only "From Haven" and
+sends no `change colors and font`, because an older Haven closes the connection at a message type
+that it does not know. An older Haven reads a state file with the new field and drops the field.
+The version of the messages stays the same.
+
 Portal connects a session only when its engine has the real size of the view. A screen that the
 keeper drew for a different size shows as empty or broken.
 

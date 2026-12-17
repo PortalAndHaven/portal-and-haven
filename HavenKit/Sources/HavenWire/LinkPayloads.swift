@@ -31,6 +31,9 @@ public struct LinkHello: Codable, Equatable, Sendable {
     // message `note request` to a client that says this. Only the Haven app on the Mac with
     // Haven can say it.
     public var writesNotes: Bool?
+    // True from a client that knows the message `colors and font changed`, for the same reason
+    // as `followsTemplates`.
+    public var followsColorsAndFont: Bool?
 
     public init(
         client: ClientApp,
@@ -38,6 +41,7 @@ public struct LinkHello: Codable, Equatable, Sendable {
         device: DeviceKind? = nil,
         followsTemplates: Bool? = nil,
         writesNotes: Bool? = nil,
+        followsColorsAndFont: Bool? = nil,
         version: UInt16 = LinkProtocol.version
     ) {
         self.version = version
@@ -46,6 +50,7 @@ public struct LinkHello: Codable, Equatable, Sendable {
         self.device = device
         self.followsTemplates = followsTemplates
         self.writesNotes = writesNotes
+        self.followsColorsAndFont = followsColorsAndFont
     }
 }
 
@@ -66,6 +71,9 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
     // True from a Haven that makes notes for the devices of the user. Nil from a Haven of
     // before the notes. Such a Haven asks the Haven app for nothing.
     public var makesNotes: Bool?
+    // The setting "Colors and font" of this Haven. Nil from a Haven of before the themes of
+    // Portal. Portal then sends no `change colors and font`.
+    public var colorsAndFont: ColorsAndFont?
 
     public init(
         haven: HavenInfo,
@@ -74,6 +82,7 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         device: UUID? = nil,
         macKind: MacKind? = nil,
         makesNotes: Bool? = nil,
+        colorsAndFont: ColorsAndFont? = nil,
         version: UInt16 = LinkProtocol.version
     ) {
         self.version = version
@@ -83,6 +92,7 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         self.device = device
         self.macKind = macKind
         self.makesNotes = makesNotes
+        self.colorsAndFont = colorsAndFont
     }
 }
 
@@ -500,6 +510,27 @@ public struct LinkSettings: Codable, Equatable, Sendable {
     public init(request: Int, settings: HavenSettings) {
         self.request = request
         self.settings = settings
+    }
+}
+
+// The new setting "Colors and font" of the Haven. Each client may change it. Each client that
+// follows it then gets `colors and font changed`. Portal sends it only to a Haven that gave the
+// setting in its `welcome`: a Haven of before the themes closes the connection.
+public struct ChangeColorsAndFont: Codable, Equatable, Sendable {
+    public var request: Int
+    public var colorsAndFont: ColorsAndFont
+
+    public init(request: Int, colorsAndFont: ColorsAndFont) {
+        self.request = request
+        self.colorsAndFont = colorsAndFont
+    }
+}
+
+public struct ColorsAndFontChange: Codable, Equatable, Sendable {
+    public var colorsAndFont: ColorsAndFont
+
+    public init(colorsAndFont: ColorsAndFont) {
+        self.colorsAndFont = colorsAndFont
     }
 }
 

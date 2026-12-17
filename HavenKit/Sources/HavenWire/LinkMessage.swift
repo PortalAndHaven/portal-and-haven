@@ -49,6 +49,7 @@ public enum LinkMessage: Equatable, Sendable {
     case renameGroup(RenameGroup)
     case removeGroup(RemoveGroup)
     case moveSession(MoveSession)
+    case changeColorsAndFont(ChangeColorsAndFont)
 
     // From the daemon.
     case welcome(LinkWelcome)
@@ -76,6 +77,8 @@ public enum LinkMessage: Equatable, Sendable {
     case templatesChanged(TemplateList)
     // Only for a client whose `hello` said that it writes notes.
     case noteRequest(NoteRequest)
+    // Only for a client whose `hello` said that it follows the setting "Colors and font".
+    case colorsAndFontChanged(ColorsAndFontChange)
 }
 
 public enum LinkProtocol {
@@ -120,6 +123,7 @@ enum LinkType: UInt8 {
     case renameGroup = 160
     case removeGroup = 161
     case moveSession = 162
+    case changeColorsAndFont = 163
 
     case welcome = 192
     case refused = 193
@@ -144,6 +148,7 @@ enum LinkType: UInt8 {
     case localPortalChanged = 212
     case templatesChanged = 213
     case noteRequest = 214
+    case colorsAndFontChanged = 215
 }
 
 public enum LinkFrame {
@@ -184,6 +189,7 @@ public enum LinkFrame {
         case .renameGroup(let request): frame(.renameGroup, request)
         case .removeGroup(let request): frame(.removeGroup, request)
         case .moveSession(let request): frame(.moveSession, request)
+        case .changeColorsAndFont(let request): frame(.changeColorsAndFont, request)
         case .welcome(let welcome): frame(.welcome, welcome)
         case .refused(let refusal): frame(.refused, refusal)
         case .state(let state): frame(.state, state)
@@ -207,6 +213,7 @@ public enum LinkFrame {
         case .localPortalChanged(let portal): frame(.localPortalChanged, portal)
         case .templatesChanged(let templates): frame(.templatesChanged, templates)
         case .noteRequest(let request): frame(.noteRequest, request)
+        case .colorsAndFontChanged(let change): frame(.colorsAndFontChanged, change)
         }
     }
 
@@ -251,6 +258,7 @@ public enum LinkFrame {
         case .renameGroup: return .renameGroup(try WireFrame.value(type, payload))
         case .removeGroup: return .removeGroup(try WireFrame.value(type, payload))
         case .moveSession: return .moveSession(try WireFrame.value(type, payload))
+        case .changeColorsAndFont: return .changeColorsAndFont(try WireFrame.value(type, payload))
         case .welcome: return .welcome(try WireFrame.value(type, payload))
         case .refused: return .refused(try WireFrame.value(type, payload))
         case .state: return .state(try WireFrame.value(type, payload))
@@ -274,6 +282,7 @@ public enum LinkFrame {
         case .localPortalChanged: return .localPortalChanged(try WireFrame.value(type, payload))
         case .templatesChanged: return .templatesChanged(try WireFrame.value(type, payload))
         case .noteRequest: return .noteRequest(try WireFrame.value(type, payload))
+        case .colorsAndFontChanged: return .colorsAndFontChanged(try WireFrame.value(type, payload))
         }
     }
 

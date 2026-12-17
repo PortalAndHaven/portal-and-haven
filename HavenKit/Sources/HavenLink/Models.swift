@@ -82,6 +82,20 @@ public struct SentSettings: Codable, Equatable, Sendable {
     }
 }
 
+// The setting "Colors and font" of one Haven: the Ghostty config on its Mac, or a theme of Portal
+// with the colors of the drawing "Terminal themes · Portal Dark and Portal Light".
+public enum ColorsAndFont: String, Codable, Sendable, CaseIterable {
+    case fromHaven = "from_haven"
+    case portalDark = "portal_dark"
+    case portalLight = "portal_light"
+
+    // A choice of a newer version is unknown here. The Ghostty config is then the best guess.
+    public init(from decoder: Decoder) throws {
+        let value = try decoder.singleValueContainer().decode(String.self)
+        self = ColorsAndFont(rawValue: value) ?? .fromHaven
+    }
+}
+
 // The kind of a device with Portal. Each kind has its own icon in a list of devices.
 public enum DeviceKind: String, Codable, Sendable {
     case iPhone = "iphone"

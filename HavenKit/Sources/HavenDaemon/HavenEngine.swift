@@ -800,6 +800,14 @@ final class HavenEngine {
         try store.update { $0.settings = settings }
     }
 
+    func changeColorsAndFont(to colorsAndFont: ColorsAndFont) throws {
+        guard colorsAndFont != store.state.colorsAndFont else {
+            return
+        }
+        try store.update { $0.colorsAndFont = colorsAndFont }
+        changed(.colorsAndFontChanged)
+    }
+
     // MARK: - Devices
 
     func addDevice(name: String, kind: DeviceKind, publicKey: NoisePublicKey, now: Date = .now) throws -> StoredDevice {

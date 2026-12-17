@@ -91,13 +91,13 @@ public final class HavenConnection: @unchecked Sendable {
         writesNotes: Bool = false,
         retryDelay: TimeInterval = 2
     ) {
-        let hello = LinkHello(client: client, name: name, followsTemplates: true, writesNotes: writesNotes ? true : nil)
+        let hello = LinkHello(client: client, name: name, followsTemplates: true, writesNotes: writesNotes ? true : nil, followsColorsAndFont: true)
         self.init(route: .local(socket), hello: hello, retryDelay: retryDelay)
     }
     #endif
 
     public convenience init(route: DeviceRoute, name: String, device: DeviceKind, retryDelay: TimeInterval = 2) {
-        self.init(route: .device(route), hello: LinkHello(client: .portal, name: name, device: device, followsTemplates: true), retryDelay: retryDelay)
+        self.init(route: .device(route), hello: LinkHello(client: .portal, name: name, device: device, followsTemplates: true, followsColorsAndFont: true), retryDelay: retryDelay)
     }
 
     init(route: HavenRoute, hello: LinkHello, retryDelay: TimeInterval, notAcceptedDelay: TimeInterval = 30) {
@@ -468,6 +468,12 @@ extension HavenConnection {
 
     public func changeSettings(to settings: HavenSettings) async throws {
         _ = try await done { .changeSettings(ChangeSettings(request: $0, settings: settings)) }
+    }
+
+    // Only for a Haven that gave the setting in its `welcome`. A Haven of before the themes of
+    // Portal closes the connection.
+    public func changeColorsAndFont(to colorsAndFont: ColorsAndFont) async throws {
+        _ = try await done { .changeColorsAndFont(ChangeColorsAndFont(request: $0, colorsAndFont: colorsAndFont)) }
     }
 
     // True when a session of this Haven can open each file on the Mac.

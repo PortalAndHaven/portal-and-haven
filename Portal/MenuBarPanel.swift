@@ -5,11 +5,18 @@ import HavenLink
 import SwiftUI
 
 // The design "Menu bar · Mac" shows a count next to the icon only when a session needs the user.
+// With more Havens it counts only the Havens with a connection, as in the drawing "Menu bar ·
+// Mac · Two Havens · One offline": the last state of an offline Haven can be old.
 struct MenuBarLabel: View {
-    @Environment(PortalModel.self) private var model
+    @Environment(MacModel.self) private var mac
 
     var body: some View {
-        let count = model.knowsTheSessions ? model.snapshot.sessionsThatNeedTheUser.count : 0
+        let count = mac.slots.reduce(0) { count, slot in
+            guard let portal = mac.portal(slot), portal.knowsTheSessions else {
+                return count
+            }
+            return count + portal.snapshot.sessionsThatNeedTheUser.count
+        }
 
         if count > 0 {
             Label {
@@ -26,11 +33,10 @@ struct MenuBarLabel: View {
     }
 }
 
-// The panel of the design "Menu bar · Mac".
+// The panel of the designs "Menu bar · Mac", "· Two Havens" and "· Two Havens · One offline".
 struct MenuBarPanel: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
-    @Environment(PortalModel.self) private var model
     @Environment(MacModel.self) private var mac
     @State private var listHeight: CGFloat = 0
     @State private var window: NSWindow?
@@ -38,18 +44,40 @@ struct MenuBarPanel: View {
     // Above this height the list scrolls: eight sessions.
     private static let tallestList: CGFloat = 352
 
+    // A waiting session with its Haven.
+    private struct Waiting: Identifiable {
+        let slot: HavenSlot
+        let portal: PortalModel
+        let session: SessionSummary
+
+        var id: String {
+            "\(slot.key)-\(session.id)"
+        }
+    }
+
+    private var portals: [(slot: HavenSlot, portal: PortalModel)] {
+        mac.slots.compactMap { slot in mac.portal(slot).map { (slot, $0) } }
+    }
+
+    // With one Haven only a Haven that gave its sessions shows them. With more Havens an
+    // offline Haven also shows its last waiting sessions, dimmed, as in the Overview.
+    private var waiting: [Waiting] {
+        portals.flatMap { slot, portal -> [Waiting] in
+            guard portal.knowsTheSessions || (mac.hasMoreHavens && portal.isOffline) else {
+                return []
+            }
+            return portal.snapshot.sessionsThatNeedTheUser.map { Waiting(slot: slot, portal: portal, session: $0) }
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            if model.knowsTheSessions {
+            if portals.contains(where: { $0.portal.knowsTheSessions }) {
                 sessions
                 PanelDivider()
-                Text("\(SessionCount.text(model.snapshot.sidebarSessions().count)) on \(model.havenName)")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 2)
+                ForEach(portals, id: \.slot) { slot, portal in
+                    HavenLine(name: mac.name(of: slot), portal: portal)
+                }
             } else {
                 connection
             }
@@ -77,7 +105,7 @@ struct MenuBarPanel: View {
     }
 
     @ViewBuilder private var sessions: some View {
-        let waiting = model.snapshot.sessionsThatNeedTheUser
+        let waiting = waiting
 
         if waiting.isEmpty {
             PanelState(text: "No session needs you") {
@@ -95,11 +123,13 @@ struct MenuBarPanel: View {
 
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(waiting) { session in
-                        PanelSessionRow(session: session, project: model.projectName(of: session)) {
-                            mac.show(session.id, in: .thisMac)
+                    ForEach(waiting) { item in
+                        PanelSessionRow(session: item.session, place: mac.place(of: item.session, in: item.slot)) {
+                            mac.show(item.session.id, in: item.slot)
                             showPortal()
                         }
+                        .opacity(item.portal.isConnected ? 1 : OverviewScreen.opacityWithoutConnection)
+                        .disabled(!item.portal.isConnected)
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
@@ -110,15 +140,15 @@ struct MenuBarPanel: View {
     }
 
     // Without a connection Portal does not know the sessions. So the panel shows no list and no
-    // count then.
+    // count then. With more Havens this is the state of each Haven: while one of them connects
+    // the panel waits for it, and with each one offline it has no connection.
     @ViewBuilder private var connection: some View {
-        switch model.status {
-        case .offline, .refused:
+        if portals.allSatisfy({ $0.portal.isOffline }) {
             PanelState(text: "No connection to Haven") {
                 Icon(.wifiOff, size: 16)
                     .foregroundStyle(Palette.warning)
             }
-        case .connecting, .connected:
+        } else {
             PanelState(text: "Connecting to Haven…") {
                 Spinner(size: 16)
             }
@@ -198,9 +228,43 @@ private struct PanelRow<Label: View>: View {
     }
 }
 
+// "5 sessions on Mac mini", or "MacBook Pro is offline" for a Haven with no connection. A Haven
+// that connects has no line until its sessions arrive.
+private struct HavenLine: View {
+    let name: String
+    let portal: PortalModel
+
+    var body: some View {
+        if portal.knowsTheSessions {
+            line {
+                Text("\(SessionCount.text(portal.snapshot.sidebarSessions().count)) on \(name)")
+            }
+        } else if portal.isOffline {
+            line {
+                HStack(spacing: 6) {
+                    Icon(.wifiOff, size: 13)
+                        .foregroundStyle(Palette.warning)
+                    Text("\(name) is offline")
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private func line(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 2)
+    }
+}
+
 private struct PanelSessionRow: View {
     let session: SessionSummary
-    let project: String
+    let place: String
     let open: () -> Void
 
     var body: some View {
@@ -211,7 +275,7 @@ private struct PanelSessionRow: View {
                     Text(session.displayName)
                         .font(.system(size: 13, weight: .medium))
                         .lineLimit(1)
-                    Text(project)
+                    Text(place)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

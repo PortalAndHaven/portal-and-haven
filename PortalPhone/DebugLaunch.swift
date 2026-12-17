@@ -14,9 +14,11 @@ import HavenLink
 // --ask-link <link>       shows the question of a pairing link from outside Portal.
 // --tab <name>            starts at the tab sessions, havens or settings.
 // --screen <name>         opens one screen: session (the first session), new-session, haven
-//                         (the first Haven), text-size (the setting of the text size),
-//                         orientation (the setting of the screen orientation) or keys (the
-//                         setting of the row of keys).
+//                         (the first Haven), colors-and-font (the setting of the first Haven),
+//                         text-size (the setting of the text size), orientation (the setting of
+//                         the screen orientation) or keys (the setting of the row of keys).
+// --colors-and-font <choice>
+//                         with --sample-sessions: starts with portal_dark or portal_light.
 //                         add-project opens the sheet "Add project".
 // --session-name <name>   with --screen session: opens the session with this name or this id.
 // --project-name <name>   with --screen new-session: chooses this project. With --ask-project:

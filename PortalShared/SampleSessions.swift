@@ -13,6 +13,9 @@ import HavenWire
 //                             a new session in its place, with no Haven.
 // --sample-sessions calm      the same sessions, and no session needs the user. The ended
 //                             session cannot continue.
+//
+// A choice of "Colors and font" stays in the model. The config file of the engine is a copy of
+// the last file of a real Haven with the colors of the choice.
 enum SampleSessions {
     private static let kind: String? = {
         let arguments = CommandLine.arguments
@@ -24,6 +27,15 @@ enum SampleSessions {
 
     static let isOn = kind != nil
     static let haven = HavenInfo(id: UUID(), name: "MacBook Pro")
+
+    // --colors-and-font <portal_dark or portal_light> starts with that theme of Portal.
+    private static let colorsAndFont: ColorsAndFont = {
+        let arguments = CommandLine.arguments
+        guard let index = arguments.firstIndex(of: "--colors-and-font"), index + 1 < arguments.count else {
+            return .fromHaven
+        }
+        return ColorsAndFont(rawValue: arguments[index + 1]) ?? .fromHaven
+    }()
 
     private struct Sample {
         let id: String
@@ -58,7 +70,7 @@ enum SampleSessions {
         ]),
     ]
 
-    static func snapshot() -> HavenSnapshot {
+    static func snapshot(of haven: HavenInfo = haven) -> HavenSnapshot {
         let start = Date.now.addingTimeInterval(-3600)
         var listedProjects: [Project] = []
         var sessions: [SessionSummary] = []
@@ -93,7 +105,7 @@ enum SampleSessions {
             }
         }
         var snapshot = HavenSnapshot()
-        snapshot.apply(.welcome(LinkWelcome(haven: haven)))
+        snapshot.apply(.welcome(LinkWelcome(haven: haven, colorsAndFont: colorsAndFont)))
         snapshot.apply(.state(LinkState(projects: listedProjects, sessions: sessions, templates: TemplateList(templates: templates))))
         return snapshot
     }

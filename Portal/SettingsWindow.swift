@@ -1,5 +1,6 @@
 import AppKit
 import HavenClient
+import HavenLink
 import SwiftUI
 
 // The settings window of the drawings "Settings · Mac" and "Settings · Mac · Appearance": a title
@@ -199,16 +200,20 @@ private struct AppearanceSettings: View {
                                 Text(mac.name(of: slot))
                                     .font(.system(size: 13))
                                     .fixedSize(horizontal: false, vertical: true)
-                                ColorsAndFontField(haven: mac.name(of: slot))
+                                ColorsAndFontField(haven: mac.name(of: slot), portal: mac.portal(slot))
                             }
                         }
                     }
-                    SettingsHint("Portal uses the Ghostty config on each Haven.")
+                    // With a theme of Portal on one Haven this hint is not true. No drawing has a
+                    // hint for that, so the window then shows only the second hint.
+                    if slots.allSatisfy({ (mac.portal($0)?.colorsAndFont ?? .fromHaven) == .fromHaven }) {
+                        SettingsHint("Portal uses the Ghostty config on each Haven.")
+                    }
                     SettingsHint("Each Haven stores this setting. It is the same on each device that uses the Haven.")
                 } else {
                     let name = mac.name(of: .thisMac)
-                    ColorsAndFontField(haven: name)
-                    SettingsHint("Portal uses the Ghostty config on \(name).")
+                    ColorsAndFontField(haven: name, portal: mac.local)
+                    SettingsHint(Self.hint(for: mac.local.colorsAndFont ?? .fromHaven, on: name))
                     SettingsHint("\(name) stores this setting. It is the same on each device.")
                 }
             }
@@ -228,12 +233,28 @@ private struct AppearanceSettings: View {
                 .id("\(shownHaven.key)-\(mac.portal(shownHaven)?.engineConfigCount ?? 0)")
                 .frame(height: previewHeight)
                 .clipShape(.rect(cornerRadius: 8))
+                // The background of a theme of Portal can be the color of the window. The drawings
+                // of the themes give the preview a line around it.
+                .overlay {
+                    if (mac.portal(shownHaven)?.colorsAndFont ?? .fromHaven) != .fromHaven {
+                        RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.separator)
+                    }
+                }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
         }
         .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // The hints of the drawings "Settings · Mac · Appearance", "· Portal Dark" and "· Portal Light".
+    private static func hint(for choice: ColorsAndFont, on haven: String) -> String {
+        switch choice {
+        case .fromHaven: "Portal uses the Ghostty config on \(haven)."
+        case .portalDark: "Portal uses its own dark colors and the font of the Ghostty config on \(haven)."
+        case .portalLight: "Portal uses its own light colors and the font of the Ghostty config on \(haven)."
+        }
     }
 
     // A Haven that left Portal leaves the preview too.
@@ -246,14 +267,28 @@ private struct AppearanceSettings: View {
     }
 }
 
-// The menu "Colors and font" of a Haven. Portal uses the Ghostty config of the Haven. The themes
-// of Portal of the design for the iPhone are not built yet, so the menu has one choice.
+// The menu "Colors and font" of a Haven. A Haven of before the themes of Portal gives no
+// setting, so its menu has only the Ghostty config.
 private struct ColorsAndFontField: View {
     let haven: String
+    let portal: PortalModel?
 
     var body: some View {
-        MenuField(name: "Colors and font for \(haven)", options: ["From Haven"], selection: .constant("From Haven"))
+        let choices = portal?.colorsAndFont == nil ? [ColorsAndFont.fromHaven] : ColorsAndFont.allCases
+
+        MenuField(name: "Colors and font for \(haven)", options: choices.map(\.name), selection: selection)
             .frame(width: 220)
+    }
+
+    private var selection: Binding<String> {
+        Binding(
+            get: { (portal?.colorsAndFont ?? .fromHaven).name },
+            set: { name in
+                if let choice = ColorsAndFont.allCases.first(where: { $0.name == name }) {
+                    portal?.changeColorsAndFont(to: choice)
+                }
+            }
+        )
     }
 }
 
