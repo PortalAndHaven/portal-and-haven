@@ -81,48 +81,73 @@ struct SettingsScreen: View {
     }
 
     // The group "Appearance" of the drawing "Settings · iPhone", or "Colors and font" with a row
-    // for each Haven in "Settings · iPhone · Two Havens". Each Haven stores its own choice.
+    // for each Haven in "Settings · iPhone · Two Havens". Each Haven stores its own choice. Only
+    // a Haven with a connection can change it, as in "Settings · iPhone · Haven offline" and
+    // "· Two Havens · One offline".
     @ViewBuilder private var colorsAndFont: some View {
         let havens = model.havens
 
         if havens.count == 1, let haven = havens.first {
+            let isOffline = isOffline(haven)
+
             GroupLabel(text: "APPEARANCE")
             ListCard {
                 row("Colors and font", value: choice(of: haven).name, opens: .colorsAndFont(haven.id))
+                    .opacity(isOffline ? 0.45 : 1)
+                    .disabled(isOffline)
             }
-            GroupHint(text: "\(haven.name) stores this setting. It is the same on each device.")
+            if isOffline {
+                GroupHint(text: "\(haven.name) is offline, so this setting can't be changed right now.", color: Palette.warningText)
+            } else {
+                GroupHint(text: "\(haven.name) stores this setting. It is the same on each device.")
+            }
         } else if havens.count > 1 {
+            let offline = havens.filter(isOffline)
+
             GroupLabel(text: "COLORS AND FONT")
             ListCard {
                 ForEach(havens) { haven in
                     if haven.id != havens.first?.id {
                         RowSeparator()
                     }
-                    NavigationLink(value: Screen.colorsAndFont(haven.id)) {
-                        HStack(spacing: 10) {
-                            Icon(haven.icon, size: 18)
-                                .foregroundStyle(.secondary)
-                            ValueRow(label: haven.name) {
-                                Text(choice(of: haven).name)
-                                    .font(.system(size: 16))
-                                    .foregroundStyle(.secondary)
-                                Icon(.chevronRight, size: 16)
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .padding(.leading, -16)
-                        }
-                        .padding(.leading, 16)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    havenRow(haven, isOffline: isOffline(haven))
                 }
             }
             GroupHint(text: "Each Haven stores this setting. It is the same on each device that uses the Haven.")
+            ForEach(offline) { haven in
+                GroupHint(text: "\(haven.name) is offline, so its setting can't be changed right now.", color: Palette.warningText)
+            }
         }
+    }
+
+    private func havenRow(_ haven: PairedHaven, isOffline: Bool) -> some View {
+        NavigationLink(value: Screen.colorsAndFont(haven.id)) {
+            HStack(spacing: 10) {
+                Icon(haven.icon, size: 18)
+                    .foregroundStyle(isOffline ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary))
+                ValueRow(label: haven.name) {
+                    Text(isOffline ? "Offline" : choice(of: haven).name)
+                        .font(.system(size: 16))
+                        .foregroundStyle(isOffline ? AnyShapeStyle(Palette.warningText) : AnyShapeStyle(.secondary))
+                    Icon(.chevronRight, size: 16)
+                        .foregroundStyle(.tertiary)
+                }
+                .foregroundStyle(isOffline ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
+                .padding(.leading, -16)
+            }
+            .padding(.leading, 16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isOffline)
     }
 
     private func choice(of haven: PairedHaven) -> ColorsAndFont {
         model.portals[haven.id]?.colorsAndFont ?? .fromHaven
+    }
+
+    private func isOffline(_ haven: PairedHaven) -> Bool {
+        model.portals[haven.id]?.isOffline == true
     }
 
     // The setting changes only after iOS checked the owner. Without this, a person who holds the
