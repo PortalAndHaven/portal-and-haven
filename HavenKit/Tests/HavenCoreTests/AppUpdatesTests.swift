@@ -7,7 +7,7 @@ struct AppUpdatesTests {
     private static var release: [String: Any] {
         [
             "SUPublicEDKey": "h1Yk3vY0eJ8t2bWcQmZ5x7uN4pLrA6sD9fGgHjKlMnE=",
-            "SUFeedURL": "https://github.com/PortalAndHaven/portal-and-haven/releases/download/updates/haven-appcast.xml",
+            "SUFeedURL": "https://github.com/PortalAndHaven/portal-and-haven/releases/latest/download/haven-appcast.xml",
             "SUEnableAutomaticChecks": true,
             "CFBundleShortVersionString": "1.0.0",
         ]
@@ -72,8 +72,8 @@ struct AppUpdatesTests {
     // Each installed app keeps the address of its update list. So the address must never change:
     // an app with an old address finds no update anymore.
     @Test(arguments: [
-        ("Haven-Info.plist", "https://github.com/PortalAndHaven/portal-and-haven/releases/download/updates/haven-appcast.xml"),
-        ("PortalMac-Info.plist", "https://github.com/PortalAndHaven/portal-and-haven/releases/download/updates/portal-appcast.xml"),
+        ("Haven-Info.plist", "https://github.com/PortalAndHaven/portal-and-haven/releases/latest/download/haven-appcast.xml"),
+        ("PortalMac-Info.plist", "https://github.com/PortalAndHaven/portal-and-haven/releases/latest/download/portal-appcast.xml"),
     ])
     func theUpdateListOfAnAppKeepsItsAddress(file: String, address: String) throws {
         let info = try Self.infoFile(file)

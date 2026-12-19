@@ -5,7 +5,6 @@
 #
 # Usage: Config/release.sh <version> [--test]
 # --test makes the same files and publishes nothing.
-# KIND=release publishes a normal release. The standard is a pre-release.
 #
 # This Mac needs:
 # - Xcode with the login of the developer account, as for Config/release-builds.sh
@@ -23,18 +22,18 @@
 # The release notes of a version are in Config/ReleaseNotes/<version>.md. The page of the release
 # on GitHub and the update window of the apps show them.
 #
-# The apps read their update list from a release with the fixed tag "updates", see "Updates" in
-# docs/haven-design.md. So an app finds a pre-release and a normal release at the same address.
+# The apps read their update list from the newest release, see "Updates" in docs/haven-design.md.
+# So each release is a normal release, also a test version: the address "releases/latest" of GitHub
+# skips a pre-release. A published release of this repository cannot change anymore. So the update
+# lists go to GitHub together with the disk images, when the script makes the release.
 
 set -euo pipefail
 
 VERSION="${1:?Give the version, for example: Config/release.sh 0.0.1}"
 MODE="${2:-}"
-KIND="${KIND:-prerelease}"
 REPOSITORY="PortalAndHaven/portal-and-haven"
 NOTARY_PROFILE="${NOTARY_PROFILE:-nexus-notary}"
 UPDATE_KEY_ACCOUNT="${UPDATE_KEY_ACCOUNT:-portal-and-haven}"
-UPDATES_TAG="updates"
 SENTRY_ORGANIZATION="portal-and-haven"
 SENTRY_PROJECT="portal-and-haven"
 SENTRY_TOKEN_ITEM="${SENTRY_TOKEN_ITEM:-portal-and-haven-sentry}"
@@ -47,11 +46,6 @@ LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchSe
 
 if [ -n "$MODE" ] && [ "$MODE" != "--test" ]; then
     echo "Unknown option $MODE. The only option is --test."
-    exit 1
-fi
-
-if [ "$KIND" != "prerelease" ] && [ "$KIND" != "release" ]; then
-    echo "Unknown kind $KIND. Use prerelease or release."
     exit 1
 fi
 
@@ -168,39 +162,24 @@ else
     echo "Warning: no upload of the debug symbols to Sentry. Install sentry-cli and add the Keychain item $SENTRY_TOKEN_ITEM."
 fi
 
-kind_option="--prerelease"
-if [ "$KIND" = "release" ]; then
-    kind_option="--latest"
-fi
-
-gh release create "v$VERSION" "$WORK/release/Haven.dmg" "$WORK/release/Portal.dmg" \
+# gh gives the four files to GitHub before it publishes the release. After that moment the
+# release cannot change anymore.
+gh release create "v$VERSION" \
+    "$WORK/release/Haven.dmg" "$WORK/release/Portal.dmg" \
+    "$WORK/release/haven-appcast.xml" "$WORK/release/portal-appcast.xml" \
     --repo "$REPOSITORY" \
     --target "$COMMIT" \
     --title "Portal and Haven $VERSION" \
     --notes-file "$NOTES" \
-    "$kind_option"
-
-# The apps must find the disk images of the new release before an update list names them.
-if ! gh release view "$UPDATES_TAG" --repo "$REPOSITORY" > /dev/null 2>&1; then
-    gh release create "$UPDATES_TAG" \
-        --repo "$REPOSITORY" \
-        --target "$COMMIT" \
-        --prerelease \
-        --title "Update lists" \
-        --notes "Haven and Portal for the Mac read their updates from the two files on this page. This page is not a release of the apps."
-fi
-
-gh release upload "$UPDATES_TAG" "$WORK/release/haven-appcast.xml" "$WORK/release/portal-appcast.xml" \
-    --repo "$REPOSITORY" \
-    --clobber
+    --latest
 
 # Each app reads its list from this address. The list must name the new version, and the disk
 # image that it names must exist.
 for pair in "haven-appcast.xml:Haven.dmg" "portal-appcast.xml:Portal.dmg"; do
     list="${pair%%:*}"
     image="${pair##*:}"
-    if ! curl -fsSL "https://github.com/$REPOSITORY/releases/download/$UPDATES_TAG/$list" | grep -q "<sparkle:shortVersionString>$VERSION<"; then
-        echo "Warning: $list on GitHub does not name version $VERSION."
+    if ! curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://github.com/$REPOSITORY/releases/latest/download/$list" | grep -q "<sparkle:shortVersionString>$VERSION<"; then
+        echo "Warning: $list of the newest release on GitHub does not name version $VERSION."
     fi
     if ! curl -fsSLI -o /dev/null "https://github.com/$REPOSITORY/releases/download/v$VERSION/$image"; then
         echo "Warning: $image of v$VERSION does not download."

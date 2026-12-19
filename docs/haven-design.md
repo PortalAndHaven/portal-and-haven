@@ -547,44 +547,42 @@ starts with a click of the user.
 
 | App | Address |
 | --- | --- |
-| Haven | `https://github.com/PortalAndHaven/portal-and-haven/releases/download/updates/haven-appcast.xml` |
-| Portal for the Mac | `https://github.com/PortalAndHaven/portal-and-haven/releases/download/updates/portal-appcast.xml` |
+| Haven | `https://github.com/PortalAndHaven/portal-and-haven/releases/latest/download/haven-appcast.xml` |
+| Portal for the Mac | `https://github.com/PortalAndHaven/portal-and-haven/releases/latest/download/portal-appcast.xml` |
 
-The two files are assets of one release on GitHub with the fixed tag `updates`. This release has
-no app. It holds only the two update lists, and each release of the apps replaces them.
+Each release on GitHub has its own two update lists as files, next to the two disk images. The
+address `releases/latest` of GitHub gives the files of the newest release. Nexus works the same
+way, with one list.
 
 Each installed app keeps its address. An app with an address that does not work anymore finds no
-update, and it cannot correct that by itself. So the address must work for each kind of release
-and must never change. `AppUpdatesTests` fails when an address changes.
+update, and it cannot correct that by itself. So the address must never change.
+`AppUpdatesTests` fails when an address changes.
 
 Why this address:
 
-- Nexus uses `releases/latest/download/appcast.xml`. GitHub says: "The latest release is the most
-  recent non-prerelease, non-draft release". The test releases of Portal and Haven are
-  pre-releases (Tim, 2026-12-18). So `latest` names no release of this repository now, and such an
-  address gives "not found".
-- An address with a tag works for a pre-release and for a normal release. A check on 2026-12-19
-  showed that GitHub gives an asset of a pre-release of a different public project at such an address.
-- An app finds a new version in the list, not through `latest`. So the same address still works
-  when the releases are normal releases.
+- The repository has the setting "immutable releases" of GitHub on, as the repository of Nexus
+  has. A published release then never gets a new or changed file. So an update list must be a
+  file of its own release, and the script must give it to GitHub when it makes the release.
+- GitHub says: "The latest release is the most recent non-prerelease, non-draft release". So a
+  release of Portal and Haven is a normal release, also while it is a test version (Tim,
+  2026-12-19). The release notes say that it is an early test version. A pre-release is possible,
+  but the apps do not find it.
 - Each app has a list of its own. Sparkle reads each item of a list as an update of the app that
   asks. One list for the two apps would offer Portal as an update of Haven.
+
+The first design, of the morning of 2026-12-19, had the two lists on one release with the fixed tag
+`updates`, and each release of the apps replaced them. Release 0.0.1 used it and failed: GitHub
+refused the lists with "Cannot upload assets to an immutable release". The releases `v0.0.1` and
+`updates` are deleted, and GitHub permits no new use of those two tag names.
 
 Ways that were not chosen:
 
 | Way | Why not |
 | --- | --- |
-| `releases/latest/download/...`, as Nexus | It does not name a pre-release. |
+| One release with a fixed tag that holds the lists | The setting "immutable releases" refuses each change of that release. |
 | A file in the repository, read through `raw.githubusercontent.com` | Each release then needs a commit and a push only for the lists. |
 | GitHub Pages | A second place to set up and to keep, for two small files. |
 | A channel of Sparkle for the test releases | A channel is for users who choose test versions. Now each release is a test release, and later each release is a normal release. |
-
-The release `updates`:
-
-- It is a pre-release for always. Then it never becomes the "latest" release, and a link to
-  `releases/latest` in the README keeps its meaning.
-- Its tag stays on the commit of its first day. The commit of the tag has no meaning.
-- Its text says that it holds the update lists of the apps and has no download for a person.
 
 ### The key of the updates
 
@@ -621,18 +619,14 @@ script of step 3 of the plan of phase 6 must do these steps in this order.
    the key, and
    `--download-url-prefix https://github.com/PortalAndHaven/portal-and-haven/releases/download/v<version>/`.
    The tool signs each update with the private key.
-5. Publish the release `v<version>` with the two disk images. It is a pre-release while the
-   releases are test releases.
-6. Only then replace the two lists:
-   `gh release upload updates haven-appcast.xml portal-appcast.xml --clobber`. Before this step an
-   app would find an update that has no download yet. The first release makes the release `updates`
-   first.
-7. Check each address of a list: it gives the new version, and the download address in it gives
+5. Publish the release `v<version>` with the two disk images and the two lists in one step, as a
+   normal release that is the latest one. GitHub takes the four files before it publishes the
+   release, so the release is complete at the moment that it cannot change anymore.
+6. Check each address of a list: it gives the new version, and the download address in it gives
    a file.
 
-GitHub removes an old list before it has the new one. An app that checks in that moment gets "not
-found". The automatic check tries again after one hour. A user who clicks "Check now" in that
-moment sees a message of Sparkle and can click again.
+The test mode of the script publishes nothing, so it cannot find a fault of step 5. The first
+release with a new way to publish needs a check of each address directly after it.
 
 ### Tests
 
