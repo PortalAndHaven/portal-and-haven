@@ -13,6 +13,8 @@
 		0000000000000000000000E4 /* HavenCommands in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000D4 /* HavenCommands */; };
 		0000000000000000000000E5 /* HavenCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000D5 /* HavenCore */; };
 		0000000000000000000000FA /* GhosttyTerminal in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000FC /* GhosttyTerminal */; };
+		0000000000000000000001FA /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000001FC /* Sparkle */; };
+		0000000000000000000005FA /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000005FC /* Sparkle */; };
 		0000000000000000000000E6 /* HavenClient in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000D6 /* HavenClient */; };
 		0000000000000000000000E7 /* HavenLink in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000D7 /* HavenLink */; };
 		0000000000000000000000E8 /* HavenWire in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000000D8 /* HavenWire */; };
@@ -171,6 +173,7 @@
 				0000000000000000000000EA /* HavenLink in Frameworks */,
 				0000000000000000000000EB /* HavenWire in Frameworks */,
 				0000000000000000000000EC /* HavenAdapters in Frameworks */,
+				0000000000000000000001FA /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -207,6 +210,7 @@
 				0000000000000000000000E6 /* HavenClient in Frameworks */,
 				0000000000000000000000E7 /* HavenLink in Frameworks */,
 				0000000000000000000000E8 /* HavenWire in Frameworks */,
+				0000000000000000000005FA /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -324,6 +328,7 @@
 				0000000000000000000000DA /* HavenLink */,
 				0000000000000000000000DB /* HavenWire */,
 				0000000000000000000000DC /* HavenAdapters */,
+				0000000000000000000001FC /* Sparkle */,
 			);
 			productName = Haven;
 			productReference = 0000000000000000000000B1 /* Haven.app */;
@@ -419,6 +424,7 @@
 				0000000000000000000000D6 /* HavenClient */,
 				0000000000000000000000D7 /* HavenLink */,
 				0000000000000000000000D8 /* HavenWire */,
+				0000000000000000000005FC /* Sparkle */,
 			);
 			productName = Portal;
 			productReference = 0000000000000000000000B5 /* Portal.app */;
@@ -525,6 +531,7 @@
 			packageReferences = (
 				0000000000000000000000D0 /* XCLocalSwiftPackageReference "HavenKit" */,
 				0000000000000000000000FB /* XCRemoteSwiftPackageReference "libghostty-spm" */,
+				0000000000000000000001FB /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 000000000000000000000002 /* Products */;
@@ -1206,9 +1213,27 @@
 				version = 2.2.2026113001;
 			};
 		};
+		0000000000000000000001FB /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 2.10.1;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		0000000000000000000001FC /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 0000000000000000000001FB /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+		0000000000000000000005FC /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 0000000000000000000001FB /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
 		0000000000000000000000FC /* GhosttyTerminal */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 0000000000000000000000FB /* XCRemoteSwiftPackageReference "libghostty-spm" */;

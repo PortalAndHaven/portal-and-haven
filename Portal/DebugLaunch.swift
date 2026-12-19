@@ -42,7 +42,10 @@ import HavenLink
 //                         "Add a Haven" does the exchange at this address with no Bonjour
 //                         search, for a test Haven on this Mac.
 // --add-haven             opens the sheet "Add a Haven".
-// --settings-window <tab> shows the settings window with this tab: general or appearance.
+// --settings-window <tab> shows the settings window with this tab: general, appearance or
+//                         updates.
+// --sample-updates        shows the tab "Updates" as a release shows it. A debug build has no
+//                         update check, so its switch and its button are off without this.
 // --owner-check <kind>    Portal acts as on a Mac with touch-id, password or none. macOS then
 //                         asks nothing, and the answer comes after 2 seconds. With the lock on
 //                         and a kind other than none, Portal starts locked. Without this

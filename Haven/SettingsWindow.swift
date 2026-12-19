@@ -37,6 +37,7 @@ struct SettingsWindow: View {
             case .aiTools: AIToolSettings()
             case .devices: DeviceSettings()
             case .network: NetworkSettings()
+            case .updates: UpdateSettings()
             }
         }
         // A tab with one setting is as high as the other tabs.
@@ -85,6 +86,7 @@ private enum SettingsTab: CaseIterable {
     case aiTools
     case devices
     case network
+    case updates
 
     var title: String {
         switch self {
@@ -92,6 +94,7 @@ private enum SettingsTab: CaseIterable {
         case .aiTools: "AI tools"
         case .devices: "Devices"
         case .network: "Network"
+        case .updates: "Updates"
         }
     }
 
@@ -101,6 +104,7 @@ private enum SettingsTab: CaseIterable {
         case .aiTools: .lucide(.sparkles)
         case .devices: .lucide(.monitorSmartphone)
         case .network: .appleSymbol("network")
+        case .updates: .lucide(.refreshCw)
         }
     }
 }
@@ -312,6 +316,35 @@ private struct NetworkSettings: View {
         .onAppear {
             Task { await model.loadSettings() }
         }
+    }
+}
+
+// The tab "Updates" of the drawing "Settings · Updates". An app with no update check shows the
+// switch and the button off: a debug build, and a build with no public key of the updates.
+private struct UpdateSettings: View {
+    var body: some View {
+        @Bindable var updater = AppUpdater.shared
+
+        VStack(alignment: .leading, spacing: 16) {
+            SettingsField(label: "Updates") {
+                SettingsSwitch(label: "Check for updates automatically", isOn: $updater.checksAutomatically)
+                    .disabled(!updater.takesAChange)
+
+                HStack(spacing: 10) {
+                    Button("Check now") {
+                        updater.check()
+                    }
+                    .buttonStyle(HavenButtonStyle())
+                    .disabled(!updater.canCheck)
+
+                    Text(updater.versionText)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Palette.secondaryLabel)
+                }
+            }
+        }
+        .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

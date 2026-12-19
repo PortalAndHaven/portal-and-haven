@@ -6,5 +6,15 @@
 	<array>
 		<string>$(PAIRING_SERVICE_TYPE)</string>
 	</array>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/PortalAndHaven/portal-and-haven/releases/download/updates/haven-appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>$(UPDATE_PUBLIC_KEY)</string>
+	<key>SUScheduledCheckInterval</key>
+	<integer>3600</integer>
 </dict>
 </plist>

@@ -3,9 +3,9 @@ import HavenClient
 import HavenLink
 import SwiftUI
 
-// The settings window of the drawings "Settings · Mac" and "Settings · Mac · Appearance": a title
-// bar of 44 points with the title in the center, and a row of large tabs. The window shows no title
-// bar and no tabs of macOS, as the settings window of Haven.
+// The settings window of the drawings "Settings · Mac", "Settings · Mac · Appearance" and
+// "Settings · Mac · Updates": a title bar of 44 points with the title in the center, and a row of
+// large tabs. The window shows no title bar and no tabs of macOS, as the settings window of Haven.
 struct SettingsWindow: View {
     static let id = "settings"
 
@@ -36,6 +36,7 @@ struct SettingsWindow: View {
             switch tab {
             case .general: GeneralSettings()
             case .appearance: AppearanceSettings()
+            case .updates: UpdateSettings()
             }
         }
         .frame(width: 620)
@@ -70,11 +71,13 @@ struct OpenSettingsButton: View {
 private enum SettingsTab: CaseIterable {
     case general
     case appearance
+    case updates
 
     var title: String {
         switch self {
         case .general: "General"
         case .appearance: "Appearance"
+        case .updates: "Updates"
         }
     }
 
@@ -82,6 +85,7 @@ private enum SettingsTab: CaseIterable {
         switch self {
         case .general: .lucide(.settings)
         case .appearance: .lucide(.palette)
+        case .updates: .lucide(.refreshCw)
         }
     }
 }
@@ -175,6 +179,57 @@ private struct SettingsSwitch: View {
         }
         .frame(height: 16)
         .opacity(isEnabled ? 1 : 0.45)
+    }
+}
+
+// The tab "Updates" of the drawing "Settings · Mac · Updates", with the same rows as the tab of
+// Haven. An app with no update check shows the switch and the button off: a debug build, and a
+// build with no public key of the updates.
+private struct UpdateSettings: View {
+    var body: some View {
+        @Bindable var updater = AppUpdater.shared
+
+        VStack(alignment: .leading, spacing: 16) {
+            SettingsField(label: "Updates") {
+                SettingsSwitch(label: "Check for updates automatically", isOn: $updater.checksAutomatically)
+                    .disabled(!updater.takesAChange)
+
+                HStack(spacing: 10) {
+                    Button("Check now") {
+                        updater.check()
+                    }
+                    .buttonStyle(SettingsButtonStyle())
+                    .disabled(!updater.canCheck)
+
+                    Text(updater.versionText)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Palette.secondaryLabel)
+                }
+            }
+        }
+        .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// The white button with a border of the drawing "Settings · Mac · Updates". It is 2 points lower
+// than the buttons of a sheet.
+private struct SettingsButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13))
+            .foregroundStyle(Palette.label)
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .frame(height: 24)
+            .background(Palette.controlBackground, in: .rect(cornerRadius: 6))
+            .overlay {
+                RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.controlBorder)
+            }
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
+            .contentShape(.rect(cornerRadius: 6))
     }
 }
 

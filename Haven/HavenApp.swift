@@ -5,6 +5,8 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         HavenApp.launchModel.start()
+        // The update check starts with the app, also when the settings never open.
+        _ = AppUpdater.shared
     }
 }
 

@@ -25,6 +25,8 @@ struct PortalApp: App {
         let mac = MacModel(local: local)
         _mac = State(initialValue: mac)
         SessionNotifications.shared.follow(mac)
+        // The update check starts with the app, also when the settings never open.
+        _ = AppUpdater.shared
     }
 
     var body: some Scene {

@@ -24,4 +24,9 @@ PORTAL_USES_ICLOUD_NO = NO
 // The place that Portal for the iPhone and its notification extension share.
 PORTAL_APP_GROUP = group.$(PORTAL_BUNDLE_ID)
 
+// The public key of the updates of Haven and of Portal for the Mac. An app accepts an update only
+// when the update has a signature of the private key that fits this key. The value is empty until
+// the key exists. An app with an empty key has no update check.
+UPDATE_PUBLIC_KEY =
+
 #include? "Signing.local.xcconfig"

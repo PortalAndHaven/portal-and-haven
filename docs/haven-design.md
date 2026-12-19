@@ -490,6 +490,161 @@ older Haven closes the connection at a message type that it does not know. An ol
 the field `group` of `start session` and of a template. The state file keeps its version: an older
 Haven reads it and loses only the groups and the order.
 
+## Updates (phase 6)
+
+Status: built for step 4 of the plan of phase 6. No release exists yet, and the key of the updates
+does not exist yet. So no app has checked for a real update.
+
+Haven and Portal for the Mac each have an update check. Portal for the iPhone gets its updates
+from TestFlight or the App Store, and has none of this.
+
+### The parts
+
+- The two Mac apps use [Sparkle](https://github.com/sparkle-project/Sparkle) 2.10, as Nexus does.
+  The project takes each fix of that version line: the rule is "up to the next minor version".
+- `AppShared/AppUpdater.swift` is the one class that the two apps share. It starts Sparkle at the
+  start of the app, also when the settings never open.
+- `HavenKit/Sources/HavenCore/AppUpdates.swift` has the decisions that need no screen: when an app
+  has an update check, the first value of the switch and the text with the version.
+- The tab "Updates" of each settings window has the switch "Check for updates automatically", the
+  button "Check now" and the name of the app with its version. The drawings are "Settings ·
+  Updates" (page Haven) and "Settings · Mac · Updates" (page Portal).
+- The update window is the standard window of Sparkle, with the standard texts of Sparkle.
+- The drawing of Haven has six tabs. The app has five until the crash reports exist: the tab
+  "Advanced" comes with them.
+
+### An app with no update check
+
+Sparkle does not start in three cases. The tab then shows its switch and its button off, with no
+extra text.
+
+| Case | Reason |
+| --- | --- |
+| A debug build | A release must not replace a build of the source. So Haven Dev and Portal Dev never update. |
+| The app has no public key of the updates | Without the key, the app cannot know that an update is from the developer. |
+| The app has no `https` address of its update list | The app does not know where the updates are. |
+
+The debug argument `--sample-updates` shows the tab as a release shows it, for a check of the look.
+
+### The settings in the Info.plist
+
+`Config/Haven-Info.plist` and `Config/PortalMac-Info.plist` have the same five keys of Sparkle.
+
+| Key | Value | Why |
+| --- | --- | --- |
+| `SUFeedURL` | The address of the update list of the app | See "The address of the update list". |
+| `SUPublicEDKey` | The build setting `UPDATE_PUBLIC_KEY` | See "The key of the updates". |
+| `SUEnableAutomaticChecks` | Yes | The switch is on for a new user, as in the drawings. Sparkle then does not ask the user about it at the second start. |
+| `SUScheduledCheckInterval` | 3600 | One check each hour while the app runs, as Nexus. |
+| `SUAllowsAutomaticUpdates` | No | See below. |
+
+Sparkle can download and install an update with no question. Nexus has a switch for this, and a
+question of its own for the restart. The drawings of Haven and Portal have no such switch. So the
+apps do not permit it. The update window of Sparkle then has no checkbox for it, and each install
+starts with a click of the user.
+
+### The address of the update list
+
+| App | Address |
+| --- | --- |
+| Haven | `https://github.com/PortalAndHaven/portal-and-haven/releases/download/updates/haven-appcast.xml` |
+| Portal for the Mac | `https://github.com/PortalAndHaven/portal-and-haven/releases/download/updates/portal-appcast.xml` |
+
+The two files are assets of one release on GitHub with the fixed tag `updates`. This release has
+no app. It holds only the two update lists, and each release of the apps replaces them.
+
+Each installed app keeps its address. An app with an address that does not work anymore finds no
+update, and it cannot correct that by itself. So the address must work for each kind of release
+and must never change. `AppUpdatesTests` fails when an address changes.
+
+Why this address:
+
+- Nexus uses `releases/latest/download/appcast.xml`. GitHub says: "The latest release is the most
+  recent non-prerelease, non-draft release". The test releases of Portal and Haven are
+  pre-releases (Tim, 2026-12-18). So `latest` names no release of this repository now, and such an
+  address gives "not found".
+- An address with a tag works for a pre-release and for a normal release. A check on 2026-12-19
+  showed that GitHub gives an asset of a pre-release of a different public project at such an address.
+- An app finds a new version in the list, not through `latest`. So the same address still works
+  when the releases are normal releases.
+- Each app has a list of its own. Sparkle reads each item of a list as an update of the app that
+  asks. One list for the two apps would offer Portal as an update of Haven.
+
+Ways that were not chosen:
+
+| Way | Why not |
+| --- | --- |
+| `releases/latest/download/...`, as Nexus | It does not name a pre-release. |
+| A file in the repository, read through `raw.githubusercontent.com` | Each release then needs a commit and a push only for the lists. |
+| GitHub Pages | A second place to set up and to keep, for two small files. |
+| A channel of Sparkle for the test releases | A channel is for users who choose test versions. Now each release is a test release, and later each release is a normal release. |
+
+The release `updates`:
+
+- It is a pre-release for always. Then it never becomes the "latest" release, and a link to
+  `releases/latest` in the README keeps its meaning.
+- Its tag stays on the commit of its first day. The commit of the tag has no meaning.
+- Its text says that it holds the update lists of the apps and has no download for a person.
+
+### The key of the updates
+
+Sparkle accepts an update only when the signature of the update fits the public key in the app.
+The private key stays in the Keychain of the Mac that makes the releases.
+
+- The public key is the build setting `UPDATE_PUBLIC_KEY` in `Config/Signing.xcconfig`. It is
+  empty until the key exists. A public key is no secret, so it can be in the repository.
+- The two apps use one key.
+- The key does not exist yet. Tim decides: a new key for Portal and Haven, or the key of Nexus.
+  The proposal is a new key. The tool `generate_keys` of Sparkle keeps each key in the Keychain
+  with an account name, and Sparkle recommends different accounts for different organizations.
+- The key must not change after the first release. An app with the old key refuses each update
+  that has a signature of a new key.
+- A trap of the config file: `//` starts a comment there. When the key has `//` in it, write
+  `/$()/` in that place.
+
+### What the release script must do
+
+`Config/release-builds.sh` builds the apps and publishes nothing. For the updates, the release
+script of step 3 of the plan of phase 6 must do these steps in this order.
+
+1. Stop when `UPDATE_PUBLIC_KEY` is empty. A release with no key can never update.
+2. Give each build its version and its build number: `MARKETING_VERSION` and
+   `CURRENT_PROJECT_VERSION`. Sparkle compares the build numbers, so each release needs a higher
+   number. Nexus uses the number of commits. The number is 1 in each build of today.
+3. Make `Haven.dmg` and `Portal.dmg`, sign them, ask the check of Apple and staple the result.
+4. Make the two update lists with the tool `generate_appcast` of Sparkle. Run it one time for each
+   app, in a folder with only the disk image and the release notes of that app. Give it
+   `-o haven-appcast.xml` or `-o portal-appcast.xml`, `--embed-release-notes`, the account name of
+   the key, and
+   `--download-url-prefix https://github.com/PortalAndHaven/portal-and-haven/releases/download/v<version>/`.
+   The tool signs each update with the private key.
+5. Publish the release `v<version>` with the two disk images. It is a pre-release while the
+   releases are test releases.
+6. Only then replace the two lists:
+   `gh release upload updates haven-appcast.xml portal-appcast.xml --clobber`. Before this step an
+   app would find an update that has no download yet. The first release makes the release `updates`
+   first.
+7. Check each address of a list: it gives the new version, and the download address in it gives
+   a file.
+
+GitHub removes an old list before it has the new one. An app that checks in that moment gets "not
+found". The automatic check tries again after one hour. A user who clicks "Check now" in that
+moment sees a message of Sparkle and can click again.
+
+### Tests
+
+`AppUpdatesTests` checks the three cases with no update check, the first value of the switch, the
+text with the version, the five keys in the two Info.plist files and the two addresses.
+
+### Points to verify
+
+| Point | When |
+| --- | --- |
+| A release build with the key starts Sparkle and finds an update in a real list. | The first test release. |
+| The export with Developer ID signs each program inside the Sparkle framework, and Apple accepts the result. | Step 3 of the plan of phase 6. |
+| A session continues through an update, and the background program has the new build after it. | The test of an update on a test Mac. |
+| macOS keeps the permissions of Haven after an update. | The same test. |
+
 ## What changes in the code of phase 0
 
 - The keeper gets the watcher client and sends it the changes of the session.
@@ -531,7 +686,7 @@ Each point gets a test before other work depends on it.
   App Store.
 - The six session states, notifications and templates of the user: phase 3.
 - Groups and "Move to": phase 4, see "Groups (phase 4)". The Overview of Portal for the Mac and the search on the Mac and the iPhone are built since 2026-12-15 (step 6 of phase 4). The search looks at the name of a session, its earlier names and the name of its project. It also finds an ended session that left the sidebar while Haven keeps it. It does not search the text of a terminal.
-- Updates of Haven and crash reports: before the release.
+- Updates of Haven and of Portal for the Mac: see "Updates (phase 6)". Crash reports: before the release.
 
 ## Order of the work
 
