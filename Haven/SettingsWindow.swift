@@ -353,6 +353,11 @@ private struct UpdateSettings: View {
                 SettingsSwitch(label: "Check for updates automatically", isOn: $updater.checksAutomatically)
                     .disabled(!updater.takesAChange)
 
+                SettingsSwitch(label: "Install updates automatically", isOn: $updater.installsAutomatically)
+                    .disabled(!updater.canInstallAutomatically)
+
+                FieldHint("When this is on, an update downloads in the background. You choose when to restart and install it.")
+
                 HStack(spacing: 10) {
                     Button("Check now") {
                         updater.check()

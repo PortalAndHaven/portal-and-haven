@@ -7,6 +7,14 @@ public enum AppUpdates {
     public static let updateListKey = "SUFeedURL"
     public static let publicKeyKey = "SUPublicEDKey"
     public static let checksAutomaticallyKey = "SUEnableAutomaticChecks"
+    public static let permitsAutomaticInstallKey = "SUAllowsAutomaticUpdates"
+    public static let installsAutomaticallyKey = "SUAutomaticallyUpdate"
+
+    // The repository with the releases, as the start of an address without `https://`.
+    public static let repository = "github.com/PortalAndHaven/portal-and-haven"
+
+    // After "Not now", the question about a downloaded update comes again after this time.
+    public static let timeUntilTheQuestionComesAgain: TimeInterval = 3600
 
     // Why an app has no update check.
     public enum Obstacle: Equatable, Sendable {
@@ -39,6 +47,56 @@ public enum AppUpdates {
     // What the switch of the automatic check shows before the user changed it.
     public static func checksAutomaticallyAtFirst(info: [String: Any]) -> Bool {
         info[checksAutomaticallyKey] as? Bool ?? false
+    }
+
+    // What the switch "Install updates automatically" shows before the user changed it.
+    public static func installsAutomaticallyAtFirst(info: [String: Any]) -> Bool {
+        info[installsAutomaticallyKey] as? Bool ?? false
+    }
+
+    // Sparkle downloads an update by itself only after a check of its own, and only in an app that
+    // permits it. So the switch "Install updates automatically" does nothing in each other case.
+    public static func canInstallAutomatically(checksAutomatically: Bool, info: [String: Any]) -> Bool {
+        checksAutomatically && (info[permitsAutomaticInstallKey] as? Bool ?? true)
+    }
+
+    // The question "Update ready" is only for a user who turned on the switch. The user can turn it
+    // off while a downloaded update waits. Then the update installs when the app quits, with no
+    // question.
+    public static func asksAboutADownloadedUpdate(installsAutomatically: Bool) -> Bool {
+        installsAutomatically
+    }
+
+    // The app that asks the question. A restart of Haven and a restart of Portal do different
+    // things to the sessions, so each app says what is true for it.
+    public enum UpdatedApp: Equatable, Sendable {
+        case haven
+        case portal(havenName: String)
+    }
+
+    // The texts of the question "Update ready", as in the drawings "Update ready" and
+    // "Update ready · Mac".
+    public struct ReadyQuestion: Equatable, Sendable {
+        public let title: String
+        public let message: String
+        public let whatsNew: String
+        // The page of the release on GitHub, with its notes.
+        public let releaseNotes: URL?
+    }
+
+    public static func readyQuestion(for app: UpdatedApp, appName: String, version: String) -> ReadyQuestion {
+        let afterTheVersion = switch app {
+        case .haven: "Your sessions keep running while \(appName) restarts."
+        case .portal(let havenName): "\(appName) closes for a moment, and your sessions keep running in \(havenName)."
+        }
+        let tag = "v\(version)".addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+
+        return ReadyQuestion(
+            title: "A new version of \(appName)",
+            message: "\(appName) \(version) is ready to install. \(afterTheVersion)",
+            whatsNew: "What's new in \(version)",
+            releaseNotes: tag.isEmpty ? nil : URL(string: "https://\(repository)/releases/tag/\(tag)")
+        )
     }
 
     // "Haven 1.0.0": the name of the app and its version, for the tab "Updates".

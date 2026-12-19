@@ -45,7 +45,10 @@ import HavenLink
 // --settings-window <tab> shows the settings window with this tab: general, appearance or
 //                         updates.
 // --sample-updates        shows the tab "Updates" as a release shows it. A debug build has no
-//                         update check, so its switch and its button are off without this.
+//                         update check, so its switches and its button are off without this.
+// --update-ready <version>
+//                         shows the question "Update ready" with this version one second after
+//                         the start. "Restart and install" then only closes the question.
 // --owner-check <kind>    Portal acts as on a Mac with touch-id, password or none. macOS then
 //                         asks nothing, and the answer comes after 2 seconds. With the lock on
 //                         and a kind other than none, Portal starts locked. Without this

@@ -88,10 +88,63 @@ struct AppUpdatesTests {
 
         #expect(info["SUPublicEDKey"] as? String == "$(UPDATE_PUBLIC_KEY)")
         #expect(info["SUEnableAutomaticChecks"] as? Bool == true)
-        #expect(info["SUAllowsAutomaticUpdates"] as? Bool == false)
         #expect(info["SUScheduledCheckInterval"] as? Int == 3600)
 
         info["SUPublicEDKey"] = Self.release["SUPublicEDKey"]
         #expect(AppUpdates.obstacle(isDebugBuild: false, info: info) == nil)
+    }
+
+    // The app permits the automatic install, and the switch is off until the user turns it on.
+    @Test(arguments: ["Haven-Info.plist", "PortalMac-Info.plist"])
+    func theFileOfAMacAppPermitsTheAutomaticInstallAndStartsWithItOff(file: String) throws {
+        let info = try Self.infoFile(file)
+
+        #expect(info["SUAllowsAutomaticUpdates"] as? Bool == true)
+        #expect(info["SUAutomaticallyUpdate"] as? Bool == false)
+        #expect(!AppUpdates.installsAutomaticallyAtFirst(info: info))
+        #expect(AppUpdates.canInstallAutomatically(checksAutomatically: true, info: info))
+    }
+
+    @Test func theSwitchOfTheAutomaticInstallStartsWithTheValueOfTheApp() {
+        #expect(!AppUpdates.installsAutomaticallyAtFirst(info: Self.release))
+        #expect(AppUpdates.installsAutomaticallyAtFirst(info: Self.release { $0["SUAutomaticallyUpdate"] = true }))
+    }
+
+    @Test func theAutomaticInstallNeedsTheAutomaticCheckAndAnAppThatPermitsIt() {
+        #expect(AppUpdates.canInstallAutomatically(checksAutomatically: true, info: Self.release))
+        #expect(!AppUpdates.canInstallAutomatically(checksAutomatically: false, info: Self.release))
+        #expect(!AppUpdates.canInstallAutomatically(checksAutomatically: true, info: Self.release { $0["SUAllowsAutomaticUpdates"] = false }))
+    }
+
+    @Test func theQuestionComesOnlyForAUserWhoTurnedOnTheAutomaticInstall() {
+        #expect(AppUpdates.asksAboutADownloadedUpdate(installsAutomatically: true))
+        #expect(!AppUpdates.asksAboutADownloadedUpdate(installsAutomatically: false))
+    }
+
+    @Test func theQuestionComesAgainAfterOneHour() {
+        #expect(AppUpdates.timeUntilTheQuestionComesAgain == 3600)
+    }
+
+    @Test func theQuestionOfHavenSaysThatTheSessionsKeepRunning() {
+        let question = AppUpdates.readyQuestion(for: .haven, appName: "Haven", version: "1.0.1")
+
+        #expect(question.title == "A new version of Haven")
+        #expect(question.message == "Haven 1.0.1 is ready to install. Your sessions keep running while Haven restarts.")
+        #expect(question.whatsNew == "What's new in 1.0.1")
+    }
+
+    @Test func theQuestionOfPortalSaysThatPortalClosesForAMoment() {
+        let question = AppUpdates.readyQuestion(for: .portal(havenName: "Haven"), appName: "Portal", version: "1.0.1")
+
+        #expect(question.title == "A new version of Portal")
+        #expect(question.message == "Portal 1.0.1 is ready to install. Portal closes for a moment, and your sessions keep running in Haven.")
+        #expect(question.whatsNew == "What's new in 1.0.1")
+    }
+
+    @Test func theLinkOfTheQuestionOpensTheReleaseOfThatVersion() {
+        let question = AppUpdates.readyQuestion(for: .haven, appName: "Haven", version: "0.0.3")
+
+        #expect(question.releaseNotes?.absoluteString == "https://github.com/PortalAndHaven/portal-and-haven/releases/tag/v0.0.3")
+        #expect(AppUpdates.readyQuestion(for: .haven, appName: "Haven", version: "1.0 beta").releaseNotes?.absoluteString == "https://github.com/PortalAndHaven/portal-and-haven/releases/tag/v1.0%20beta")
     }
 }

@@ -9,7 +9,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CrashReports.apply(app: .haven, process: "app", isOn: CrashReports.isOn(for: .haven))
         HavenApp.launchModel.start()
         // The update check starts with the app, also when the settings never open.
-        _ = AppUpdater.shared
+        AppUpdater.shared.asksAboutADownloadedUpdate(as: .haven) {
+            AppIconImage(size: 56)
+        }
     }
 }
 

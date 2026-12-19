@@ -18,7 +18,9 @@ import ServiceManagement
 // --settings-tab <name>    opens the settings at the start, with the tab general, ai-tools,
 //                          devices, network, updates or advanced.
 // --sample-updates         shows the tab "Updates" as a release shows it. A debug build has no
-//                          update check, so its switch and its button are off without this.
+//                          update check, so its switches and its button are off without this.
+// --update-ready <version> shows the question "Update ready" with this version one second after
+//                          the start. "Restart and install" then only closes the question.
 // --add-device             opens the window "Add a device" at the start.
 // --pairing-stage <name>   shows that window in one state without a pairing: starting, code,
 //                          confirm, done, stopped, wrong-codes or failed. The state code has the

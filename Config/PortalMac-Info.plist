@@ -20,6 +20,8 @@
 		<string>$(PAIRING_SERVICE_TYPE)</string>
 	</array>
 	<key>SUAllowsAutomaticUpdates</key>
+	<true/>
+	<key>SUAutomaticallyUpdate</key>
 	<false/>
 	<key>SUEnableAutomaticChecks</key>
 	<true/>

@@ -29,7 +29,9 @@ struct PortalApp: App {
         _mac = State(initialValue: mac)
         SessionNotifications.shared.follow(mac)
         // The update check starts with the app, also when the settings never open.
-        _ = AppUpdater.shared
+        AppUpdater.shared.asksAboutADownloadedUpdate(as: .portal(havenName: HavenVariant.current.havenName)) {
+            AppIconImage(name: "PortalIcon", size: 56)
+        }
     }
 
     var body: some Scene {

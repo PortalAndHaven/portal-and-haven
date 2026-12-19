@@ -493,7 +493,8 @@ Haven reads it and loses only the groups and the order.
 ## Updates (phase 6)
 
 Status: built for step 4 of the plan of phase 6. The key of the updates exists since 2026-12-19.
-No release exists yet. So no app has checked for a real update.
+Release 0.0.2 has the update check. The automatic install with the question "Update ready" is
+built for release 0.0.3 and is not released. No app has installed a real update yet.
 
 Haven and Portal for the Mac each have an update check. Portal for the iPhone gets its updates
 from TestFlight or the App Store, and has none of this.
@@ -505,18 +506,23 @@ from TestFlight or the App Store, and has none of this.
 - `AppShared/AppUpdater.swift` is the one class that the two apps share. It starts Sparkle at the
   start of the app, also when the settings never open.
 - `HavenKit/Sources/HavenCore/AppUpdates.swift` has the decisions that need no screen: when an app
-  has an update check, the first value of the switch and the text with the version.
-- The tab "Updates" of each settings window has the switch "Check for updates automatically", the
-  button "Check now" and the name of the app with its version. The drawings are "Settings ·
-  Updates" (page Haven) and "Settings · Mac · Updates" (page Portal).
-- The update window is the standard window of Sparkle, with the standard texts of Sparkle.
+  has an update check, the first value of each switch, the text with the version, and the texts
+  and the rules of the question "Update ready".
+- The tab "Updates" of each settings window has the switches "Check for updates automatically"
+  and "Install updates automatically", a hint, the button "Check now" and the name of the app with
+  its version. The drawings are "Settings · Updates" (page Haven) and "Settings · Mac · Updates"
+  (page Portal).
+- `AppShared/UpdateReadyQuestion.swift` is the question after a download, see "The automatic
+  install".
+- The update window is the standard window of Sparkle. It shows the texts of
+  `Config/Sparkle.strings`, which are the texts that Nexus uses.
 - The settings window of Haven has the six tabs of the drawing. The tab "Advanced" has the crash
   reports, see "Crash reports (phase 6)".
 
 ### An app with no update check
 
-Sparkle does not start in three cases. The tab then shows its switch and its button off, with no
-extra text.
+Sparkle does not start in three cases. The tab then shows its switches and its button off, with
+no extra text.
 
 | Case | Reason |
 | --- | --- |
@@ -525,10 +531,11 @@ extra text.
 | The app has no `https` address of its update list | The app does not know where the updates are. |
 
 The debug argument `--sample-updates` shows the tab as a release shows it, for a check of the look.
+The debug argument `--update-ready <version>` shows the question "Update ready" with that version.
 
 ### The settings in the Info.plist
 
-`Config/Haven-Info.plist` and `Config/PortalMac-Info.plist` have the same five keys of Sparkle.
+`Config/Haven-Info.plist` and `Config/PortalMac-Info.plist` have the same six keys of Sparkle.
 
 | Key | Value | Why |
 | --- | --- | --- |
@@ -536,12 +543,44 @@ The debug argument `--sample-updates` shows the tab as a release shows it, for a
 | `SUPublicEDKey` | The build setting `UPDATE_PUBLIC_KEY` | See "The key of the updates". |
 | `SUEnableAutomaticChecks` | Yes | The switch is on for a new user, as in the drawings. Sparkle then does not ask the user about it at the second start. |
 | `SUScheduledCheckInterval` | 3600 | One check each hour while the app runs, as Nexus. |
-| `SUAllowsAutomaticUpdates` | No | See below. |
+| `SUAllowsAutomaticUpdates` | Yes | The app permits the automatic install. Without this, the switch "Install updates automatically" can do nothing. |
+| `SUAutomaticallyUpdate` | No | The switch "Install updates automatically" is off for a new user, as in Nexus (Tim, 2026-12-19). |
 
-Sparkle can download and install an update with no question. Nexus has a switch for this, and a
-question of its own for the restart. The drawings of Haven and Portal have no such switch. So the
-apps do not permit it. The update window of Sparkle then has no checkbox for it, and each install
-starts with a click of the user.
+### The automatic install
+
+Tim decided on 2026-12-19 that Haven and Portal for the Mac install updates as Nexus does. The
+drawings are the changed tabs "Updates", "Update ready" (page Haven) and "Update ready · Mac"
+(page Portal).
+
+- With "Install updates automatically" on, Sparkle downloads an update in the background, with no
+  window. Sparkle installs such an update only when the app quits. Haven lives in the menu bar and
+  Portal stays there without its window, so a user seldom quits them.
+- So the app asks the question "Update ready" as soon as the update is ready. "Restart and
+  install" installs the update and starts the app again. "Not now" closes the question, and the
+  question comes again after one hour. Sparkle also installs the update when the user quits the
+  app in that time.
+- The question of Haven says that the sessions keep running. That is true because each session
+  lives in its keeper, and the new Haven app starts the background program again by itself, see
+  "The rule for versions" in `docs/connection-design.md`.
+- The question of Portal says that Portal closes for a moment and that the sessions keep running
+  in Haven.
+- "What's new in <version>" opens the page of that release on GitHub.
+- The question is a window of the app with no title bar, as in the drawings. It floats above the
+  windows of other apps and does not hide when a different app is in front, because macOS does
+  not always bring an app to the front.
+- The question comes only for a user who turned on the switch. When the user turns the switch off
+  while a downloaded update waits, no question comes, and the update installs when the app quits.
+- The switch does nothing while "Check for updates automatically" is off: Sparkle downloads an
+  update only after a check of its own. The user then cannot change the switch.
+- The update window of Sparkle has a checkbox for the same setting: "Download and install updates
+  automatically from now on". Sparkle has no way to hide it. So the switch of the tab follows that
+  checkbox.
+- While a question waits, Sparkle does no new update check. A newer release then comes after the
+  restart.
+- Nothing in the quit of Haven or of Portal asks a question, so nothing stops the install.
+
+This replaces the first build of step 4, which did not permit the automatic install because the
+drawings of that day had no switch for it.
 
 ### The address of the update list
 
@@ -630,8 +669,11 @@ release with a new way to publish needs a check of each address directly after i
 
 ### Tests
 
-`AppUpdatesTests` checks the three cases with no update check, the first value of the switch, the
-text with the version, the five keys in the two Info.plist files and the two addresses.
+`AppUpdatesTests` checks the three cases with no update check, the first value of each switch, the
+text with the version, the keys in the two Info.plist files and the two addresses. For the
+automatic install it checks that the app permits it, that it needs the automatic check, that the
+question comes only with the switch on and again after one hour, the texts of the question of each
+app, and the address of the release notes.
 
 ### Points to verify
 
@@ -641,6 +683,9 @@ text with the version, the five keys in the two Info.plist files and the two add
 | The export with Developer ID signs each program inside the Sparkle framework, and Apple accepts the result. | Step 3 of the plan of phase 6. |
 | A session continues through an update, and the background program has the new build after it. | The test of an update on a test Mac. |
 | macOS keeps the permissions of Haven after an update. | The same test. |
+| An app with "Install updates automatically" on downloads an update by itself and asks the question "Update ready". | A real automatic install needs two releases that have this code. Release 0.0.3 is the first one, so the first test is the update from 0.0.3 to the release after it. |
+| "Restart and install" installs the update and starts the app again, and "Not now" brings the question again after one hour. | The same test. Until then, only the look of the question and its two buttons are checked, with the debug argument. |
+| The switch of the tab follows the checkbox in the update window of Sparkle. | The first update of an app that has this code. |
 
 ## Crash reports (phase 6)
 
