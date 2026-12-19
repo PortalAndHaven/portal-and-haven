@@ -756,7 +756,7 @@ final class LinkServer {
             client.writesNotes = hello.client == .havenApp && hello.writesNotes == true
             client.name = "\(hello.client.rawValue) \"\(hello.name)\""
             client.stage = .control
-            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont)))
+            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, build: ProgramBuild.ofThisProgram)))
             reportLocalPortal()
         case .device(let id):
             welcome(client, asDevice: id)

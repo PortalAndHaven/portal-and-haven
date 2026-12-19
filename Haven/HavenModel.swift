@@ -17,6 +17,9 @@ final class HavenModel {
 
     private static let log = Logger(subsystem: HavenIdentifiers.haven, category: "app")
 
+    // The havend that macOS starts for this app. The launchd job names the same file.
+    private static let buildsOfTheDaemonInThisApp = ProgramBuild.builds(inProgramAt: Bundle.main.bundleURL.appending(path: "Contents/Helpers/havend"))
+
     // What the tab General tells about iCloud, which carries the notifications to the devices.
     enum ICloudState {
         case works
@@ -810,9 +813,9 @@ final class HavenModel {
     }
 
     // The havend that runs does not fit this app. That happens after an update: the old havend
-    // still runs. It refuses the app when it has a different version of the messages. An older
-    // havend with the same version tells nothing about Portal on this Mac. The app holds the
-    // havend that fits. So the app starts havend again, one time. Each session continues.
+    // still runs. It refuses the app when it has a different version of the messages. With the
+    // same version, its build differs from the build of the havend in this app. The app holds
+    // the havend that fits. So the app starts havend again, one time. Each session continues.
     private func startTheDaemonOfThisAppAgain(after reason: String) {
         guard !restartedTheDaemonThatDoesNotFit else {
             return
@@ -833,6 +836,9 @@ final class HavenModel {
         // notification until the havend of this app runs.
         if newSnapshot.isLoaded, CloudNoteStore.appCanUseICloud, !newSnapshot.havenMakesNotes {
             startTheDaemonOfThisAppAgain(after: "It makes no notes for the devices.")
+        }
+        if newSnapshot.isLoaded, let reason = ProgramBuild.reasonForANewStart(buildsInTheApp: Self.buildsOfTheDaemonInThisApp, buildThatRuns: newSnapshot.havenBuild) {
+            startTheDaemonOfThisAppAgain(after: reason)
         }
         let listed = Set(newSnapshot.sessions.filter { !$0.isEnded }.map(\.id))
         memory = memory.filter { listed.contains($0.key) }

@@ -3,8 +3,10 @@
 Status: base for phase 2 since 7 December 2026. Tim chose Noise and told the work to continue. The other proposals of the section "Decisions for Tim" stand until he says something different.
 Scope: phase 2. Portal on an iPhone reaches Haven on the Mac over a private network. Portal on the
 same Mac keeps the local socket of phase 1.
-The last section is of phase 4: a Mac that pairs with a code of 6 numbers. It is a proposal of
+The section "A Mac that pairs with a code of 6 numbers" is of phase 4. It is a proposal of
 2026-12-14.
+The last section, "The rule for versions", is of phase 6. It is a draft of 2026-12-18 that waits
+for the approval of Tim.
 
 ## The job
 
@@ -558,3 +560,71 @@ The side of Portal for the Mac is built on 2026-12-14: the shared model, the she
 - The two kinds of keychain on macOS: technote TN3137 of Apple, "On Mac keychain APIs and implementations".
 - No exchange of this kind in the libraries of Apple: issue 514 of the Swift Crypto project.
 - No multicast through Tailscale: issue 11134 of the Tailscale project.
+
+## The rule for versions
+
+Status: draft of 2026-12-18 for step 1 of the plan of phase 6. It waits for the approval of Tim. The part "The background program after an update" and the tests are built. The part "When a number must change" is a proposal with no code.
+
+### Why a rule is necessary
+
+- After a release, the parts of Portal and Haven get a new version at different moments. Haven updates through its own update check. Portal for the iPhone updates through the App Store, after a review of Apple.
+- A session runs in a process of its own, the keeper. A session can run for days. Its keeper keeps the code of the release that started it, also after an update of Haven.
+- So two programs of different releases must work together. The table shows each pair.
+
+| Pair | The side that can be older | For how long |
+| --- | --- | --- |
+| Portal on a device and Haven | Each of the two | Until the user updated the two |
+| The Haven app and the background program of Haven | The background program | Some seconds: the app starts it again |
+| A keeper and each program that talks to it: the background program, Portal and the `haven` tool | The keeper | Until its session ends |
+
+### The three version numbers
+
+- `SecureLink.version` is 1. It is the first byte of a connection on the network.
+- `LinkProtocol.version` is 4. It is the version of the messages between a client and the background program. `hello` and `open session` have it.
+- `WireProtocol.version` is 1. It is the version of the messages between a keeper and its clients. Portal also uses these messages: after `session opened`, the background program passes each byte on.
+- Two sides with a different number refuse each other. So a new number stops each Portal and each session of an older release.
+- The rule: the three numbers stay. A change of a number needs a decision of Tim.
+
+### How a message gets a new part
+
+1. A new part of a message is an optional field. A program that does not know the field ignores it. A program that gets no such field does what it did before the field.
+2. A new message type goes only to a side that knows it. A program closes the connection when it gets a type that it does not know. So a client says in `hello` which new messages it follows, as `followsTemplates` does. A client sends a new request only to a Haven that showed that it knows the request, as the field `groups` of a project does.
+3. A new value of a choice needs a rule for an older program. An example is `ColorsAndFont`: it reads a value that it does not know as "from Haven". A choice with no such rule gets no new value. It gets a new optional field.
+4. A field never changes its name, its type or its meaning. A field that is not necessary anymore stays in the message.
+5. A message type never changes its number. The number of a type that is gone is not used again.
+
+### When a number must change
+
+This part is a proposal.
+
+- The messages with the background program (`LinkProtocol.version` and `SecureLink.version`): the Haven of the release that changes a number accepts the new number and the number before it. It accepts the older number for 90 days after that release. A later release removes the older number.
+- Haven gets its release first. Portal with the new number follows when the review of Apple is done. A Portal with the new number shows the existing text for an older Haven: "Haven on the Mac and this app use different versions (4 and 5). Update both to the latest version."
+- The messages with a keeper (`WireProtocol.version`): a keeper cannot update, so a time limit does not help. Each program that talks to a keeper keeps the older number for a session that started before the update. That code goes away when no such session can exist anymore.
+
+### The background program after an update
+
+- The Haven app has the background program (`havend`) in its bundle. After an update, the `havend` of before the update still runs. Before this change, the app started it again only in three cases: `havend` refused the app, told nothing about Portal on this Mac or made no notes for the devices.
+- `havend` now tells its build in `welcome`, in the new optional field `build`. Only a client on the Mac with Haven gets the field. A device gets the same `welcome` as before.
+- The build is the UUID that the linker writes into the program file (the load command `LC_UUID`). The linker makes it from the content of the program. So the same code gives the same build, and a change of the code gives a new one. The version of the app cannot do this: the version and the build number are the same for each build of today.
+- `havend` reads its build from its own code in memory, not from its file. An update can replace the file while the program still runs.
+- The Haven app reads the build of the `havend` file in its own bundle. A file for more than one kind of processor has one build for each kind, and each of them fits.
+- The app starts `havend` again through launchd when the build that runs is not in that list, or when `havend` tells no build. It does this one time for each run of the app, so no loop is possible.
+- Each session continues, because a session lives in its keeper.
+- A known effect: a second copy of the Haven app with a different build starts the `havend` of the first copy again one time. The sessions continue.
+
+### Tests
+
+- `StoredMessageTests`: the three version numbers, and the stored bytes of the messages of the start of a connection as the build of December 2026 sends them. These are `hello`, `welcome`, `refused`, `open session` and `session opened` of the background program, and `hello`, `welcome` and `refused` of a keeper. Each one must still read the same and must still have the same bytes.
+- `StoredMessageTests` also reads a message with a part that this build does not know, and a `welcome` with no build.
+- `ProgramBuildTests`: the build in a program file is the build of that program when it runs. A file that is no program has no build. The decision for a new start has its five cases.
+- `DaemonBuildTests`: the real `havend` tells a client on the Mac the build of its file. A paired device gets no build. A file for more than one kind of processor gives the build of its part.
+
+### Not in this rule
+
+- The state file of Haven has a version of its own. A newer Haven reads the file of an older Haven. An older Haven does not read the file of a newer Haven. So a return to an older release is not possible with the same state file.
+- The stored bytes cover the start of a connection. The messages after the start have no stored bytes yet. Some of them have a test for the names in their JSON in `LinkFrameTests`.
+
+### Points to verify
+
+- That a session continues through an update by the update check of the release. Step 4 of the plan of phase 6 tests it.
+- That an older Portal from the App Store works with a newer Haven. This needs two real releases.

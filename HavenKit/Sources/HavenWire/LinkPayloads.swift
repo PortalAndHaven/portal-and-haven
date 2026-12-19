@@ -74,6 +74,9 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
     // The setting "Colors and font" of this Haven. Nil from a Haven of before the themes of
     // Portal. Portal then sends no `change colors and font`.
     public var colorsAndFont: ColorsAndFont?
+    // The build of the background program of this Haven: see `ProgramBuild`. Only a client on
+    // the Mac with Haven gets it. Nil from a Haven of before this field.
+    public var build: String?
 
     public init(
         haven: HavenInfo,
@@ -83,6 +86,7 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         macKind: MacKind? = nil,
         makesNotes: Bool? = nil,
         colorsAndFont: ColorsAndFont? = nil,
+        build: String? = nil,
         version: UInt16 = LinkProtocol.version
     ) {
         self.version = version
@@ -93,6 +97,7 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         self.macKind = macKind
         self.makesNotes = makesNotes
         self.colorsAndFont = colorsAndFont
+        self.build = build
     }
 }
 

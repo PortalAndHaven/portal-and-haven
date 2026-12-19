@@ -15,6 +15,9 @@ public struct HavenSnapshot: Equatable, Sendable {
     // The setting "Colors and font" of the Haven. Nil until the first connection, and for a Haven
     // of before the themes of Portal. Such a Haven closes the connection at a request to change it.
     public private(set) var colorsAndFont: ColorsAndFont?
+    // The build of the background program of the Haven. Nil until the first connection, for a
+    // client on a different device and for a Haven of before this value.
+    public private(set) var havenBuild: String?
     public private(set) var projects: [Project] = []
     public private(set) var sessions: [SessionSummary] = []
     public private(set) var devices: [Device] = []
@@ -50,6 +53,7 @@ public struct HavenSnapshot: Equatable, Sendable {
             macKind = welcome.macKind
             havenMakesNotes = welcome.makesNotes == true
             colorsAndFont = welcome.colorsAndFont
+            havenBuild = welcome.build
             addresses = welcome.addresses
             port = welcome.port
             ownDevice = welcome.device
