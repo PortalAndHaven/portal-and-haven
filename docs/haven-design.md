@@ -492,8 +492,8 @@ Haven reads it and loses only the groups and the order.
 
 ## Updates (phase 6)
 
-Status: built for step 4 of the plan of phase 6. No release exists yet, and the key of the updates
-does not exist yet. So no app has checked for a real update.
+Status: built for step 4 of the plan of phase 6. The key of the updates exists since 2026-12-19.
+No release exists yet. So no app has checked for a real update.
 
 Haven and Portal for the Mac each have an update check. Portal for the iPhone gets its updates
 from TestFlight or the App Store, and has none of this.
@@ -591,12 +591,15 @@ The release `updates`:
 Sparkle accepts an update only when the signature of the update fits the public key in the app.
 The private key stays in the Keychain of the Mac that makes the releases.
 
-- The public key is the build setting `UPDATE_PUBLIC_KEY` in `Config/Signing.xcconfig`. It is
-  empty until the key exists. A public key is no secret, so it can be in the repository.
+- The public key is the build setting `UPDATE_PUBLIC_KEY` in `Config/Signing.xcconfig`. A public
+  key is no secret, so it can be in the repository.
 - The two apps use one key.
-- The key does not exist yet. Tim decides: a new key for Portal and Haven, or the key of Nexus.
-  The proposal is a new key. The tool `generate_keys` of Sparkle keeps each key in the Keychain
-  with an account name, and Sparkle recommends different accounts for different organizations.
+- Portal and Haven have a key of their own, not the key of Nexus (Tim, 2026-12-19). A problem
+  with one key then does not touch the other product. The tool `generate_keys` of Sparkle made it
+  on 2026-12-19 and keeps it in the Keychain with the account name `portal-and-haven`. The release
+  script always names that account: with no account, Sparkle signs with the key of Nexus.
+- A copy of the private key must exist outside this Mac. Without the private key, no installed app
+  can get an update anymore.
 - The key must not change after the first release. An app with the old key refuses each update
   that has a signature of a new key.
 - A trap of the config file: `//` starts a comment there. When the key has `//` in it, write

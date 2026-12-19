@@ -25,8 +25,10 @@ PORTAL_USES_ICLOUD_NO = NO
 PORTAL_APP_GROUP = group.$(PORTAL_BUNDLE_ID)
 
 // The public key of the updates of Haven and of Portal for the Mac. An app accepts an update only
-// when the update has a signature of the private key that fits this key. The value is empty until
-// the key exists. An app with an empty key has no update check.
-UPDATE_PUBLIC_KEY =
+// when the update has a signature of the private key that fits this key. An app with an empty key
+// has no update check. A build of a different developer needs a key of its own: set it in
+// Signing.local.xcconfig. This key must never change: an app refuses each update with a signature
+// of a different key.
+UPDATE_PUBLIC_KEY = Gi3sK02vv6Y+9ntId6oA9mQGo5gJwKBVE1V5xnr0t58=
 
 #include? "Signing.local.xcconfig"

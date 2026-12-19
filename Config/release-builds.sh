@@ -8,6 +8,8 @@
 # Portal.ipa, and one archive for each app with its debug symbols.
 # DERIVED_DATA=<folder> chooses the build folder of Xcode. The standard is a folder in the
 # output folder.
+# VERSION=<version> and BUILD_NUMBER=<number> give each app that version and that build number.
+# Without them, an app gets the values of the project. Config/release.sh sets the two.
 #
 # The developer team comes from Config/Signing.local.xcconfig. Xcode makes each signing profile
 # itself, so Xcode must have the login of the developer account.
@@ -47,19 +49,29 @@ quiet() {
 }
 
 forget() {
-    "$LSREGISTER" -u "$1" > /dev/null 2>&1 || true
     if [ -e "$1" ]; then
+        # An app can hold a second app, such as the updater of Sparkle. macOS knows that one too.
+        find "$1" -depth -name "*.app" -exec "$LSREGISTER" -u {} \; > /dev/null 2>&1 || true
         rm -rf "$1"
     fi
+    "$LSREGISTER" -u "$1" > /dev/null 2>&1 || true
 }
 
 archive() {
     local scheme="$1" destination="$2"
     echo "Archive $scheme..."
     rm -rf "$OUT/$scheme.xcarchive" "$OUT/$scheme-export"
+    local version=()
+    if [ -n "${VERSION:-}" ]; then
+        version+=("MARKETING_VERSION=$VERSION")
+    fi
+    if [ -n "${BUILD_NUMBER:-}" ]; then
+        version+=("CURRENT_PROJECT_VERSION=$BUILD_NUMBER")
+    fi
+    # The bash of macOS reads an empty list as a variable that is not set.
     quiet xcodebuild archive -project "$PROJECT" -scheme "$scheme" -configuration Release \
         -destination "$destination" -archivePath "$OUT/$scheme.xcarchive" \
-        -derivedDataPath "$DERIVED" -allowProvisioningUpdates
+        -derivedDataPath "$DERIVED" -allowProvisioningUpdates ${version[@]+"${version[@]}"}
 }
 
 export_archive() {

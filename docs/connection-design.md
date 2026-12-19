@@ -5,8 +5,7 @@ Scope: phase 2. Portal on an iPhone reaches Haven on the Mac over a private netw
 same Mac keeps the local socket of phase 1.
 The section "A Mac that pairs with a code of 6 numbers" is of phase 4. It is a proposal of
 2026-12-14.
-The last section, "The rule for versions", is of phase 6. It is a draft of 2026-12-18 that waits
-for the approval of Tim.
+The last section, "The rule for versions", is of phase 6. Tim approved it on 2026-12-19.
 
 ## The job
 
@@ -563,7 +562,7 @@ The side of Portal for the Mac is built on 2026-12-14: the shared model, the she
 
 ## The rule for versions
 
-Status: draft of 2026-12-18 for step 1 of the plan of phase 6. It waits for the approval of Tim. The part "The background program after an update" and the tests are built. The part "When a number must change" is a proposal with no code.
+Status: approved by Tim on 2026-12-19, for step 1 of the plan of phase 6. The part "The background program after an update" and the tests are built. The part "When a number must change" has no code: it applies at the first change of a number.
 
 ### Why a rule is necessary
 
@@ -595,7 +594,7 @@ Status: draft of 2026-12-18 for step 1 of the plan of phase 6. It waits for the 
 
 ### When a number must change
 
-This part is a proposal.
+This part has no code yet.
 
 - The messages with the background program (`LinkProtocol.version` and `SecureLink.version`): the Haven of the release that changes a number accepts the new number and the number before it. It accepts the older number for 90 days after that release. A later release removes the older number.
 - Haven gets its release first. Portal with the new number follows when the review of Apple is done. A Portal with the new number shows the existing text for an older Haven: "Haven on the Mac and this app use different versions (4 and 5). Update both to the latest version."

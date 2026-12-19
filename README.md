@@ -63,6 +63,12 @@ the Mac with a Developer ID signature, and Portal for the iPhone for the registe
 team. These apps use the Production environment of iCloud. So the schema of the iCloud container
 must be in Production before Haven can send a notification.
 
+`Config/release.sh <version>` makes a release from those builds and publishes it on GitHub: one
+disk image for each Mac app, with the check of Apple, and the update lists that the apps read.
+`Config/release.sh <version> --test` makes the same files and publishes nothing. The top of the
+script lists what your Mac needs. A build of your own needs its own update key: see
+`UPDATE_PUBLIC_KEY` in `Config/Signing.xcconfig`.
+
 Portal for the iPhone has its own scheme. This command builds it for the simulator:
 
 ```sh
