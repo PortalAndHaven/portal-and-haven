@@ -886,15 +886,16 @@ final class LinkServer {
         }
     }
 
-    // The user chooses at the Mac on which networks Haven listens and if Haven sends
-    // notifications. A device cannot change that. Haven keeps its own value for each setting
-    // that a request has no value for.
+    // The user chooses at the Mac on which networks Haven listens, and if Haven sends
+    // notifications and crash reports. A device cannot change that. Haven keeps its own value
+    // for each setting that a request has no value for.
     private func settings(_ sent: SentSettings, from client: LinkClient) -> HavenSettings {
         var allowed = sent
         if !client.isLocal {
             allowed.listensOnHomeNetwork = nil
             allowed.listensOnVPN = nil
             allowed.sendsNotifications = nil
+            allowed.sendsCrashReports = nil
         }
         return engine.state.settings.changed(by: allowed)
     }

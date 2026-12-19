@@ -470,6 +470,11 @@ extension HavenConnection {
         _ = try await done { .changeSettings(ChangeSettings(request: $0, settings: settings)) }
     }
 
+    // Changes only the settings that have a value. Haven keeps its own value for each other one.
+    public func changeSettings(to settings: SentSettings) async throws {
+        _ = try await done { .changeSettings(ChangeSettings(request: $0, settings: settings)) }
+    }
+
     // Only for a Haven that gave the setting in its `welcome`. A Haven of before the themes of
     // Portal closes the connection.
     public func changeColorsAndFont(to colorsAndFont: ColorsAndFont) async throws {

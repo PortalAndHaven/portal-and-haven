@@ -42,6 +42,28 @@ struct HavenSnapshotTests {
         return snapshot
     }
 
+    // A crash report must not hold these names. See `CrashReports`.
+    @Test func thePrivateNamesAreTheNamesOfTheProjectsTheGroupsTheSessionsAndTheDevices() {
+        var project = shop
+        project.groups = [ProjectGroup(id: UUID(), name: "PR Reviews")]
+        var first = session("aaaaaaaa", in: project, startedAt: -60)
+        first.name = "TT-412 payment retry"
+        first.nameOfTheUser = "Payment retry"
+        first.earlierNames = ["An older name"]
+        first.activityText = "Asks which tax rate applies."
+        var snapshot = HavenSnapshot()
+        snapshot.apply(.state(LinkState(
+            projects: [home, project],
+            sessions: [first],
+            devices: [Device(id: UUID(), name: "iPhone of Jo", kind: .iPhone, isConnected: true)]
+        )))
+
+        #expect(snapshot.privateNames == [
+            "Home folder", "/Users/someone", "someone", "Shop", "/Users/someone/shop", "shop", "PR Reviews",
+            "TT-412 payment retry", "Payment retry", "An older name", "Asks which tax rate applies.", "iPhone of Jo",
+        ])
+    }
+
     @Test func theStateReplacesEverythingAndEachChangeReplacesOneItem() {
         var snapshot = HavenSnapshot()
         let first = session("aaaaaaaa", in: home, startedAt: -60)

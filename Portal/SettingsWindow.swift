@@ -90,8 +90,7 @@ private enum SettingsTab: CaseIterable {
     }
 }
 
-// The settings of the notifications and of the lock. The crash reports of the drawing come with
-// the release phase.
+// The settings of the notifications, of the lock and of the crash reports.
 private struct GeneralSettings: View {
     @Environment(MacModel.self) private var mac
     @State private var ownerCheck = MacOwnerCheck.ofThisMac
@@ -114,6 +113,11 @@ private struct GeneralSettings: View {
                 if ownerCheck == .notPossible {
                     SettingsHint("To lock Portal, set a password on this Mac first.")
                 }
+            }
+
+            SettingsField(label: "Crash reports") {
+                SettingsSwitch(label: "Send crash reports", isOn: $settings.sendsCrashReports)
+                SettingsHint("A crash report helps to fix a problem. It contains no text from your sessions.")
             }
         }
         .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))

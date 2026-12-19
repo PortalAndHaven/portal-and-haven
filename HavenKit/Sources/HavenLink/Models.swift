@@ -26,23 +26,34 @@ public struct HavenSettings: Codable, Equatable, Sendable {
     public var listensOnVPN: Bool
     // On: the devices of the user get a notification when a session needs the user or is done.
     public var sendsNotifications: Bool
+    // On: the background program of Haven sends a report of its crash. The Haven app keeps the
+    // switch "Send crash reports" and gives its value to the background program.
+    public var sendsCrashReports: Bool
 
-    public init(keepsMacAwake: Bool = true, listensOnHomeNetwork: Bool = false, listensOnVPN: Bool = false, sendsNotifications: Bool = true) {
+    public init(
+        keepsMacAwake: Bool = true,
+        listensOnHomeNetwork: Bool = false,
+        listensOnVPN: Bool = false,
+        sendsNotifications: Bool = true,
+        sendsCrashReports: Bool = true
+    ) {
         self.keepsMacAwake = keepsMacAwake
         self.listensOnHomeNetwork = listensOnHomeNetwork
         self.listensOnVPN = listensOnVPN
         self.sendsNotifications = sendsNotifications
+        self.sendsCrashReports = sendsCrashReports
     }
 
     // A state file of an older version has no settings for the addresses. Haven then listens on
-    // no network until the user chooses one. A file of before the notifications has no switch
-    // for them. The switch is then on, as for a new Haven.
+    // no network until the user chooses one. A file of before the notifications or of before the
+    // crash reports has no switch for them. The switch is then on, as for a new Haven.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         keepsMacAwake = try values.decode(Bool.self, forKey: .keepsMacAwake)
         listensOnHomeNetwork = try values.decodeIfPresent(Bool.self, forKey: .listensOnHomeNetwork) ?? false
         listensOnVPN = try values.decodeIfPresent(Bool.self, forKey: .listensOnVPN) ?? false
         sendsNotifications = try values.decodeIfPresent(Bool.self, forKey: .sendsNotifications) ?? true
+        sendsCrashReports = try values.decodeIfPresent(Bool.self, forKey: .sendsCrashReports) ?? true
     }
 
     // These settings with each value that the request of a client has.
@@ -51,7 +62,8 @@ public struct HavenSettings: Codable, Equatable, Sendable {
             keepsMacAwake: sent.keepsMacAwake ?? keepsMacAwake,
             listensOnHomeNetwork: sent.listensOnHomeNetwork ?? listensOnHomeNetwork,
             listensOnVPN: sent.listensOnVPN ?? listensOnVPN,
-            sendsNotifications: sent.sendsNotifications ?? sendsNotifications
+            sendsNotifications: sent.sendsNotifications ?? sendsNotifications,
+            sendsCrashReports: sent.sendsCrashReports ?? sendsCrashReports
         )
     }
 }
@@ -64,12 +76,20 @@ public struct SentSettings: Codable, Equatable, Sendable {
     public var listensOnHomeNetwork: Bool?
     public var listensOnVPN: Bool?
     public var sendsNotifications: Bool?
+    public var sendsCrashReports: Bool?
 
-    public init(keepsMacAwake: Bool? = nil, listensOnHomeNetwork: Bool? = nil, listensOnVPN: Bool? = nil, sendsNotifications: Bool? = nil) {
+    public init(
+        keepsMacAwake: Bool? = nil,
+        listensOnHomeNetwork: Bool? = nil,
+        listensOnVPN: Bool? = nil,
+        sendsNotifications: Bool? = nil,
+        sendsCrashReports: Bool? = nil
+    ) {
         self.keepsMacAwake = keepsMacAwake
         self.listensOnHomeNetwork = listensOnHomeNetwork
         self.listensOnVPN = listensOnVPN
         self.sendsNotifications = sendsNotifications
+        self.sendsCrashReports = sendsCrashReports
     }
 
     public init(_ settings: HavenSettings) {
@@ -77,7 +97,8 @@ public struct SentSettings: Codable, Equatable, Sendable {
             keepsMacAwake: settings.keepsMacAwake,
             listensOnHomeNetwork: settings.listensOnHomeNetwork,
             listensOnVPN: settings.listensOnVPN,
-            sendsNotifications: settings.sendsNotifications
+            sendsNotifications: settings.sendsNotifications,
+            sendsCrashReports: settings.sendsCrashReports
         )
     }
 }

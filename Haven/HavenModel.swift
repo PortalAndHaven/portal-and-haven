@@ -3,6 +3,7 @@ import CloudKit
 import Foundation
 import HavenClient
 import HavenCore
+import HavenCrashReports
 import HavenLink
 import HavenWire
 import Observation
@@ -318,6 +319,32 @@ final class HavenModel {
         if let loaded = try? await connection.settings() {
             settings = loaded
         }
+    }
+
+    // MARK: - Crash reports
+
+    // The switch "Send crash reports". The app keeps it, so it works while havend does not run.
+    // havend gets the value at each connection and at each change.
+    var sendsCrashReports = CrashReports.isOn(for: .haven) {
+        didSet {
+            guard sendsCrashReports != oldValue else {
+                return
+            }
+            UserDefaults.standard.set(sendsCrashReports, forKey: CrashReports.setting)
+            CrashReports.apply(app: .haven, process: "app", isOn: sendsCrashReports)
+            Task {
+                await giveTheCrashReportSwitchToTheDaemon()
+            }
+        }
+    }
+
+    // A failure shows no message: havend gets the value again at its next connection. A havend
+    // of before the crash reports ignores the value.
+    private func giveTheCrashReportSwitchToTheDaemon() async {
+        guard isConnected else {
+            return
+        }
+        try? await connection.changeSettings(to: SentSettings(sendsCrashReports: sendsCrashReports))
     }
 
     // MARK: - The notifications for the devices
@@ -801,6 +828,9 @@ final class HavenModel {
         case .connected:
             Task {
                 await loadSettings()
+                if let settings, settings.sendsCrashReports != sendsCrashReports {
+                    await giveTheCrashReportSwitchToTheDaemon()
+                }
                 await loadMemory()
             }
         case .refused(let reason):
@@ -843,6 +873,7 @@ final class HavenModel {
         let listed = Set(newSnapshot.sessions.filter { !$0.isEnded }.map(\.id))
         memory = memory.filter { listed.contains($0.key) }
         followTheVPN()
+        CrashReports.remember(names: newSnapshot.privateNames)
     }
 
     // Runs a request. A failure shows its reason to the user.

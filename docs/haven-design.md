@@ -510,8 +510,8 @@ from TestFlight or the App Store, and has none of this.
   button "Check now" and the name of the app with its version. The drawings are "Settings ·
   Updates" (page Haven) and "Settings · Mac · Updates" (page Portal).
 - The update window is the standard window of Sparkle, with the standard texts of Sparkle.
-- The drawing of Haven has six tabs. The app has five until the crash reports exist: the tab
-  "Advanced" comes with them.
+- The settings window of Haven has the six tabs of the drawing. The tab "Advanced" has the crash
+  reports, see "Crash reports (phase 6)".
 
 ### An app with no update check
 
@@ -648,6 +648,183 @@ text with the version, the five keys in the two Info.plist files and the two add
 | A session continues through an update, and the background program has the new build after it. | The test of an update on a test Mac. |
 | macOS keeps the permissions of Haven after an update. | The same test. |
 
+## Crash reports (phase 6)
+
+Status: built for step 5 of the plan of phase 6, and not released. Three test reports of dev builds
+went to Sentry on 2026-12-19.
+
+A crash report tells the developer where a program stopped. Rule 11 of the security rules applies:
+a report never has text of a session, and the user can turn the reports off.
+
+### The parts
+
+- The apps use the [Sentry SDK for Apple platforms](https://github.com/getsentry/sentry-cocoa), as
+  Nexus does. The SDK writes a crash to disk. The next start of the process sends it.
+- `HavenKit/Sources/HavenCrashReports` is the one place that starts the SDK: `CrashReports`,
+  `PrivateNames` and `ExceptionPorts`. The static library of the SDK is in each program that uses
+  it, so `havend` needs no folder for frameworks.
+- The reports go to the Sentry organization `portal-and-haven`, project `portal-and-haven`, with
+  its data in the European Union. The address of the project (the DSN) is in `CrashReports`. A DSN
+  is no secret.
+- The three apps send to one project. The release of a report names the app: `haven@1.0.0+120`,
+  `portal-mac@1.0.0+120` or `portal-iphone@1.0.0+120`. The tag `process` is `app` or `havend`.
+
+### Which programs send a report
+
+| Program | Reports | Reason |
+| --- | --- | --- |
+| The Haven app | Yes | It has the setup and the settings. |
+| `havend` | Yes | A crash stops each connection of each Portal. launchd starts it again, so the user sees no message of macOS. |
+| Portal for the Mac | Yes | |
+| Portal for the iPhone | Yes | |
+| `haven-keeper` | No | It has the screen of a session in its memory, and it starts the program of the user. One keeper runs for each session, so the SDK would be in memory one time for each session. A crash of a keeper shows in Portal as a session that Haven lost. |
+| `haven` | No | It runs for a moment in the terminal of the user, who sees its error there. |
+| The notification extension of Portal | No | iOS starts it for one notification and gives it little memory and time. |
+
+### What a report has, and what it never has
+
+A report has the place of the crash in the code, the kind of the crash, the version and the build
+of the app, the version of macOS or iOS, and the model of the device.
+
+| What must not be in a report | How |
+| --- | --- |
+| Text of a session | The SDK does not read memory near a crash (`enableMemoryIntrospection` is off, which is also the standard of the SDK). It keeps no breadcrumbs, no extra data and no values of variables. The text of a session is in no message of a crash: see "The messages of a crash". |
+| The IP address and the location | The organization in Sentry stores no IP address ("Prevent Storing of IP Addresses"), and a rule removes the location (`$user.geo.**`). The SDK asks Sentry not to derive an address (`sendDefaultPii` is off). |
+| The user and the device | `CrashReports.anonymized` removes the user, the name of the device, the server name, the hash of the device, the language and the time zone. |
+| The home folder | Each path starts with `~` in place of the home folder. |
+| The name of a session, a project, a group, a Haven or a device, and the folder of a project | `PrivateNames`, see below. |
+| Other events | Only a crash goes. The SDK has each other part off: errors, hangs, sessions, performance data, logs, metrics, network data and pictures of the screen. `CrashReports.anonymized` drops each event that is no crash. |
+
+### The names
+
+- A name can only come into a report through a text: the message of a crash, or the name of a
+  thread. The place of a crash is an address in the code.
+- Each process gives the names that it knows to `CrashReports.remember`. `havend` gives the names
+  of its state and of its history. The Haven app and Portal give the names of each Haven that they
+  show. The lists are `privateNames` of `HavenState`, `HavenStore` and `HavenSnapshot`.
+- Before a report goes, each name leaves the message, the description and the names of the
+  threads. The mark `…` comes in its place. The paths of the programs keep their names, so a
+  project with the name "Portal" does not change the place of a crash.
+- A report of a crash goes at the next start. That start does not know the names of the run before.
+  So each run also keeps its names in the file `private-names.json` next to the reports that wait,
+  in the Caches folder of the app. The next start reads the file before the first report goes. The
+  file is of the last run only. With the reports off, the file does not exist.
+- No person can read a name in that file. Rule 7 of the security rules says that Portal keeps no
+  session content on the device, and this file must not be the first place with the names of the
+  sessions and the projects. The file has a random salt of 32 bytes and, for each name, the count
+  of its characters and the SHA-256 hash of the salt with the name in lowercase. Each run has a
+  salt of its own.
+- The names of the run itself stay in memory as text. Their removal from a text is a search for
+  each name, with no difference for the case.
+- The removal of the names of the run before works on the hashes. For each count of characters in
+  the file, it hashes each part of the text with that count and replaces each part whose hash is
+  in the file. The longest names go first, so a name that is a part of a longer name leaves no
+  rest. Each character becomes lowercase by itself and gets one fixed form of Unicode. So the
+  places in the text stay the same, and a name leaves a text with a different case too.
+- Limits: a name of one or two characters stays, because it can be a part of each word. A name
+  longer than 300 characters counts with its first 300, and a file has a maximum of 5000 names.
+  The removal with the hashes checks the first 2000 characters of a text. The rest of a longer
+  text does not stay: the mark comes in its place. A test keeps the removal from the longest text,
+  with a name of each length, below 2 seconds. A name that the process never knew is not in a list.
+- A hash does not show its name. A person who has the file can still test if one known name is
+  in it.
+
+### The messages of a crash
+
+A message of `fatalError`, `precondition` or a forced `try` can become the text of a report. So no
+such message may have a name or text of a session. A search on 2026-12-19 found no such message in
+the code: the messages are fixed texts, and the two dictionaries with unique keys in
+`PortalShared/Templates.swift` have numbers as keys. Two messages of a debug build have a
+name, and they exist to test the removal: the debug argument `--crash-after` of Portal and the
+setting `crashesWithThisNameForACheck` of `havend`.
+
+### The switch
+
+| App | Where | For a new user | Stored |
+| --- | --- | --- | --- |
+| Haven | Tab "Advanced" of the settings | On | Defaults of the Haven app, and the settings of `havend` |
+| Portal for the Mac | Tab "General" of the settings | On | Defaults of Portal |
+| Portal for the iPhone | Group "Privacy" of the settings | On | Defaults of Portal |
+
+- The switch is on for a new user in each app, as in Nexus (Tim, 2026-12-19). Most of the screen
+  code is in Portal, so its crashes tell the most. The drawings are "Settings · Advanced" (page
+  Haven), "Settings · Mac" and "Settings · iPhone" (page Portal).
+- The Haven app keeps its switch, so the switch works while Haven does not run. `havend` has the
+  setting `sendsCrashReports` in its state. The app sends its value at each change and at each
+  connection where the two differ. The value is a new optional part of `change settings`, so the
+  version of the messages stays 4. A device cannot change it.
+- A change applies at once in each process. With the switch off, the SDK stops, and each report
+  that waits on disk goes away.
+
+### Programs that Haven starts
+
+A program that a process starts inherits the Mach exception ports of that process. With the ports
+of the SDK, a crash of a keeper or of a shell arrives at the crash handler of `havend`. So
+`CrashReports` puts back the ports from before the start of the SDK, as Nexus does. The lock
+`ProcessStarts` keeps each start of a program out of the moment between the two. A crash of the
+process itself still reaches the signal handler of the SDK. The SDK leaves a signal alone that the
+process ignores, such as the signal for a write to a closed connection in `havend`.
+
+`havend` starts the SDK after it read its state and not at its first line. The names for a report
+of the run before are in the state.
+
+### A build of the source
+
+Only an installed app sends by itself: a program with one of the bundle ids of the release. A dev
+build, a program of `swift build` and a test send nothing. A `havend` with a home folder of its own
+(`HAVEN_HOME`) never sends. Four settings in the defaults of the dev app are for a check:
+
+| Setting | What it does |
+| --- | --- |
+| `sendsDebugCrashReports` | The dev build starts the SDK. The reports have the environment `development`. |
+| `crashReportCopyFolder` | The dev build writes each report to this folder at the moment before it goes. |
+| `keepsCrashReportsHere` | The dev build sends no report. It only writes the copy. |
+| `crashesWithThisNameForACheck` | A debug build of `havend` stops one time with a crash. The message has the value of the setting, and the value counts as a name of that run. The state does not have that name. |
+
+Portal for the Mac has the debug argument `--crash-after <seconds>` for the same check. Its message
+has the name of the chosen session, the name of its project and the folder of the project.
+
+### Tests
+
+- `HavenCrashReportsTests`: what leaves a report, the names, the names file with its hashes, the
+  rule for a dev build, the value of the switch for a new user, the name of the release, and the
+  exception ports. The file has no name in plain text. A name of the run before leaves a text, also
+  with a different case and as a part of a longer name. A text with no name stays the same.
+- `CrashReportSettingTests`: the setting of `havend`, an older state file, an older client and a
+  device. `HavenSnapshotTests` has the names of a snapshot.
+- The test with a real crash of 2026-12-19, in Portal Dev for the Mac and in the dev `havend`: a
+  session of its own showed a known text. Portal crashed with a message that had the name of the
+  session, the name of its project and the folder of the project. `havend` crashed by a signal
+  while Portal showed the session. The report on disk and the report at the moment before it went
+  were searched for five texts.
+
+| Text | Portal: on disk | Portal: before it went | `havend`: on disk | `havend`: before it went |
+| --- | --- | --- | --- | --- |
+| The known text of the session | 0 | 0 | 0 | 0 |
+| The name of the session | 1, in the test message | 0 | 0 | 0 |
+| The name of the project | 1, in the test message | 0 | 0 | 0 |
+| The path of the home folder | 4, in the test message and in the paths of the dev build | 0 | 1, in the path of the dev build | 0 |
+| The name of this Mac | 0 | 0 | 0 | 0 |
+
+- A session whose program stopped with a real memory fault left no report in `havend`, and
+  `havend` continued. So a crash of a started program does not arrive at the handler of `havend`.
+- The same test ran again on 2026-12-19 with the hashes in the names file, and no report went. The
+  next start had the names only from the file of the run before. Portal started with no Haven
+  (`--first-start`), and its message became "Fatal error: … crash of … in … at …". `havend` crashed
+  with a name that its state does not have, and its message became "Fatal error: … crash of …". In
+  the report before it went, the name of the session, the name of the project, the path of the
+  home folder and the name that only the file had were there 0 times. The two names files had no
+  name in plain text.
+
+### Points to verify
+
+| Point | When |
+| --- | --- |
+| That Sentry shows the three test reports of 2026-12-19, with no user, no IP address and no location. Each report left the send folder after an answer of Sentry. The log of the answer was not read. | With the MCP server of the organization. |
+| A report of a release build shows the file and the line. This needs the debug symbols in Sentry. | The release script, step 3 of the plan of phase 6. |
+| A crash of Portal on a real iPhone gives a report. Only the switch was tested in the simulator. | Before the first build for a tester. |
+| A crash of the Haven app gives a report. It uses the code that Portal for the Mac uses. | Before the first test release. |
+
 ## What changes in the code of phase 0
 
 - The keeper gets the watcher client and sends it the changes of the session.
@@ -689,7 +866,7 @@ Each point gets a test before other work depends on it.
   App Store.
 - The six session states, notifications and templates of the user: phase 3.
 - Groups and "Move to": phase 4, see "Groups (phase 4)". The Overview of Portal for the Mac and the search on the Mac and the iPhone are built since 2026-12-15 (step 6 of phase 4). The search looks at the name of a session, its earlier names and the name of its project. It also finds an ended session that left the sidebar while Haven keeps it. It does not search the text of a terminal.
-- Updates of Haven and of Portal for the Mac: see "Updates (phase 6)". Crash reports: before the release.
+- Updates of Haven and of Portal for the Mac: see "Updates (phase 6)". Crash reports: see "Crash reports (phase 6)".
 
 ## Order of the work
 

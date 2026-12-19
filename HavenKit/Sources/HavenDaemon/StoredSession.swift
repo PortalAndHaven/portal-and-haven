@@ -84,6 +84,11 @@ struct StoredSession: Codable, Equatable, Sendable {
         endedAt != nil
     }
 
+    // Each name that the session has or had, and its folder. A crash report must not hold them.
+    var privateNames: [String] {
+        [title, nameOfTheUser].compactMap { $0 } + earlierNames + [folder]
+    }
+
     // The session that opens the conversation of this ended session again. It keeps the project,
     // the folder, the conversation and each name. So for the user it is the same session.
     func continued(as id: SessionID, tool: String, program: SessionProgram, command: [String], at time: Date) -> StoredSession {

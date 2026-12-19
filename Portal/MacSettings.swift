@@ -1,5 +1,6 @@
 import Foundation
 import HavenClient
+import HavenCrashReports
 import HavenLink
 import Observation
 
@@ -42,14 +43,23 @@ final class MacSettings {
         }
     }
 
+    // The setting "Send crash reports". The change applies at once.
+    var sendsCrashReports: Bool {
+        didSet {
+            UserDefaults.standard.set(sendsCrashReports, forKey: CrashReports.setting)
+            CrashReports.apply(app: .portalForMac, process: "app", isOn: sendsCrashReports)
+        }
+    }
+
     // A user without a value gets the standard of the designs: a notification for "needs input",
-    // none for "done", no name of the Haven and the lock on.
+    // none for "done", no name of the Haven, the lock on and no crash reports.
     private init() {
         let defaults = UserDefaults.standard
         notifiesWhenASessionNeedsInput = defaults.object(forKey: Key.needsInput) as? Bool ?? NoteWishes.standard.needsInput
         notifiesWhenASessionIsDone = defaults.object(forKey: Key.done) as? Bool ?? NoteWishes.standard.done
         namesTheHaven = NoteDeviceSettings.namesTheHaven(in: .standard)
         locksPortal = defaults.object(forKey: Key.locksPortal) as? Bool ?? true
+        sendsCrashReports = CrashReports.isOn(for: .portalForMac, in: defaults)
     }
 
     var wishes: NoteWishes {

@@ -110,7 +110,9 @@ public struct LoginShell: Sendable {
             arguments.forEach { free($0) }
             variables.forEach { free($0) }
         }
-        return posix_spawn(&process, shell, &actions, &attributes, arguments, variables)
+        return ProcessStarts.withLock {
+            posix_spawn(&process, shell, &actions, &attributes, arguments, variables)
+        }
     }
 
     private final class Output: @unchecked Sendable {

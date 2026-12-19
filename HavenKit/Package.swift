@@ -20,12 +20,14 @@ let package = Package(
         .library(name: "HavenLink", targets: ["HavenLink"]),
         .library(name: "HavenNoise", targets: ["HavenNoise"]),
         .library(name: "HavenAdapters", targets: ["HavenAdapters"]),
+        .library(name: "HavenCrashReports", targets: ["HavenCrashReports"]),
         .executable(name: "haven", targets: ["haven"]),
         .executable(name: "haven-keeper", targets: ["haven-keeper"]),
         .executable(name: "havend", targets: ["havend"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
+        .package(url: "https://github.com/getsentry/sentry-cocoa", from: "9.37.0"),
     ],
     targets: [
         // libghostty-vt, the terminal engine of Ghostty. Config/ghostty-vt.sh builds it.
@@ -63,7 +65,13 @@ let package = Package(
         ]),
         .executableTarget(name: "haven-keeper", dependencies: ["HavenKeeperTool"]),
         .target(name: "HavenDaemon", dependencies: ["CHavenSystem", "HavenCore", "HavenWire", "HavenClient", "HavenLink", "HavenNoise", "HavenAdapters"]),
-        .executableTarget(name: "havend", dependencies: ["HavenDaemon"]),
+        .executableTarget(name: "havend", dependencies: ["HavenDaemon", "HavenCrashReports"]),
+        // The Haven app, havend and Portal send their crashes to Sentry. The product Sentry is a
+        // static library, so havend needs no folder for frameworks.
+        .target(name: "HavenCrashReports", dependencies: [
+            "HavenCore",
+            .product(name: "Sentry", package: "sentry-cocoa"),
+        ]),
         // The adapters connect an AI tool to the command `haven report`. The Haven app installs
         // them, and the daemon reads how a tool opens an old conversation.
         .target(name: "HavenAdapters", dependencies: ["HavenCore"]),
@@ -71,6 +79,11 @@ let package = Package(
         .target(name: "HavenTestSupport", dependencies: ["HavenCore", "HavenClient"], path: "Tests/HavenTestSupport"),
         .testTarget(name: "HavenCoreTests", dependencies: ["HavenCore"]),
         .testTarget(name: "HavenNoiseTests", dependencies: ["HavenNoise"]),
+        .testTarget(name: "HavenCrashReportsTests", dependencies: [
+            "HavenCrashReports",
+            "HavenCore",
+            .product(name: "Sentry", package: "sentry-cocoa"),
+        ]),
         // These tests start real sessions, the daemon and the haven tool. So they need the three programs.
         .testTarget(name: "HavenDaemonTests", dependencies: ["HavenDaemon", "HavenLink", "HavenCore", "HavenWire", "HavenClient", "HavenNoise", "HavenAdapters", "HavenTestSupport", "haven", "haven-keeper", "havend"]),
         .testTarget(name: "HavenWireTests", dependencies: ["HavenWire", "HavenLink", "HavenCore", "HavenNoise"]),

@@ -1,6 +1,7 @@
 import Foundation
 import HavenClient
 import HavenCore
+import HavenCrashReports
 import HavenLink
 import HavenWire
 import Observation
@@ -368,6 +369,8 @@ final class PortalModel {
         // of no Haven.
         if takesTheReportsOfHaven {
             onSnapshot?(newSnapshot)
+            // A crash report must not hold these names. Each Haven gives its own list.
+            CrashReports.remember(names: newSnapshot.privateNames, from: stored.selectionKey)
         }
         if newSnapshot.colorsAndFont != writtenColors {
             writeTheEngineConfig()

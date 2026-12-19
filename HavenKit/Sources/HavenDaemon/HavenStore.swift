@@ -140,6 +140,11 @@ final class HavenStore {
         return session
     }
 
+    // The names that a crash report must not hold: those of the state and of the history.
+    var privateNames: Set<String> {
+        state.privateNames.union(endedSessions().flatMap(\.privateNames))
+    }
+
     func endedSessions() -> [StoredSession] {
         guard let text = try? String(contentsOf: endedFile, encoding: .utf8) else {
             return []

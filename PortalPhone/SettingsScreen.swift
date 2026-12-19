@@ -47,6 +47,11 @@ struct SettingsScreen: View {
                         GroupHint(text: "To lock Portal, set a passcode on this iPhone first.")
                     }
                     notificationSettings
+                    GroupLabel(text: "PRIVACY")
+                    ListCard {
+                        SwitchRow(label: "Send crash reports", isOn: $settings.sendsCrashReports)
+                    }
+                    GroupHint(text: "A crash report helps to fix a problem. It contains no text from your sessions.")
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)

@@ -16,7 +16,7 @@ import ServiceManagement
 //                          failed, no-answer (the check gave no answer), looking (the look
 //                          never ends) or adding (the work on a plugin never ends).
 // --settings-tab <name>    opens the settings at the start, with the tab general, ai-tools,
-//                          devices, network or updates.
+//                          devices, network, updates or advanced.
 // --sample-updates         shows the tab "Updates" as a release shows it. A debug build has no
 //                          update check, so its switch and its button are off without this.
 // --add-device             opens the window "Add a device" at the start.

@@ -1,9 +1,12 @@
 import AppKit
 import HavenCore
+import HavenCrashReports
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // The crash reports come first, so a crash of the start has a report.
+        CrashReports.apply(app: .haven, process: "app", isOn: CrashReports.isOn(for: .haven))
         HavenApp.launchModel.start()
         // The update check starts with the app, also when the settings never open.
         _ = AppUpdater.shared

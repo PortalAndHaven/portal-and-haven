@@ -28,6 +28,10 @@
 		0000000000000000000006E4 /* HavenWire in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000006D4 /* HavenWire */; };
 		0000000000000000000006E5 /* HavenNoise in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000006D5 /* HavenNoise */; };
 		0000000000000000000006E6 /* GhosttyTerminal in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000006D6 /* GhosttyTerminal */; };
+		0000000000000000000001E0 /* HavenCrashReports in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000001D0 /* HavenCrashReports */; };
+		0000000000000000000002E0 /* HavenCrashReports in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000002D0 /* HavenCrashReports */; };
+		0000000000000000000005E0 /* HavenCrashReports in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000005D0 /* HavenCrashReports */; };
+		0000000000000000000006E7 /* HavenCrashReports in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000006D7 /* HavenCrashReports */; };
 		0000000000000000000009E1 /* HavenCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000009D1 /* HavenCore */; };
 		0000000000000000000009E2 /* HavenLink in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000000009D2 /* HavenLink */; };
 		0000000000000000000009F1 /* PortalNotifications.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000B7 /* PortalNotifications.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -174,6 +178,7 @@
 				0000000000000000000000EB /* HavenWire in Frameworks */,
 				0000000000000000000000EC /* HavenAdapters in Frameworks */,
 				0000000000000000000001FA /* Sparkle in Frameworks */,
+				0000000000000000000001E0 /* HavenCrashReports in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -182,6 +187,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0000000000000000000000E2 /* HavenDaemon in Frameworks */,
+				0000000000000000000002E0 /* HavenCrashReports in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -211,6 +217,7 @@
 				0000000000000000000000E7 /* HavenLink in Frameworks */,
 				0000000000000000000000E8 /* HavenWire in Frameworks */,
 				0000000000000000000005FA /* Sparkle in Frameworks */,
+				0000000000000000000005E0 /* HavenCrashReports in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -224,6 +231,7 @@
 				0000000000000000000006E3 /* HavenLink in Frameworks */,
 				0000000000000000000006E4 /* HavenWire in Frameworks */,
 				0000000000000000000006E5 /* HavenNoise in Frameworks */,
+				0000000000000000000006E7 /* HavenCrashReports in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -330,6 +338,7 @@
 				0000000000000000000000DB /* HavenWire */,
 				0000000000000000000000DC /* HavenAdapters */,
 				0000000000000000000001FC /* Sparkle */,
+				0000000000000000000001D0 /* HavenCrashReports */,
 			);
 			productName = Haven;
 			productReference = 0000000000000000000000B1 /* Haven.app */;
@@ -352,6 +361,7 @@
 			name = havend;
 			packageProductDependencies = (
 				0000000000000000000000D2 /* HavenDaemon */,
+				0000000000000000000002D0 /* HavenCrashReports */,
 			);
 			productName = havend;
 			productReference = 0000000000000000000000B2 /* havend */;
@@ -427,6 +437,7 @@
 				0000000000000000000000D7 /* HavenLink */,
 				0000000000000000000000D8 /* HavenWire */,
 				0000000000000000000005FC /* Sparkle */,
+				0000000000000000000005D0 /* HavenCrashReports */,
 			);
 			productName = Portal;
 			productReference = 0000000000000000000000B5 /* Portal.app */;
@@ -459,6 +470,7 @@
 				0000000000000000000006D3 /* HavenLink */,
 				0000000000000000000006D4 /* HavenWire */,
 				0000000000000000000006D5 /* HavenNoise */,
+				0000000000000000000006D7 /* HavenCrashReports */,
 			);
 			productName = PortalPhone;
 			productReference = 0000000000000000000000B6 /* PortalPhone.app */;
@@ -1365,6 +1377,22 @@
 		0000000000000000000009D2 /* HavenLink */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = HavenLink;
+		};
+		0000000000000000000001D0 /* HavenCrashReports */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HavenCrashReports;
+		};
+		0000000000000000000002D0 /* HavenCrashReports */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HavenCrashReports;
+		};
+		0000000000000000000005D0 /* HavenCrashReports */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HavenCrashReports;
+		};
+		0000000000000000000006D7 /* HavenCrashReports */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HavenCrashReports;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

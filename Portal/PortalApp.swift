@@ -1,6 +1,7 @@
 import AppKit
 import HavenClient
 import HavenCore
+import HavenCrashReports
 import HavenWire
 import SwiftUI
 
@@ -19,6 +20,8 @@ struct PortalApp: App {
     // The notifications follow the model from the start of Portal, also while Portal runs
     // without its window.
     init() {
+        // The crash reports come first, so a crash of the start has a report.
+        CrashReports.apply(app: .portalForMac, process: "app", isOn: CrashReports.isOn(for: .portalForMac))
         // Portal on the Mac with Haven uses the local socket. It needs no pairing. A Haven on a
         // different Mac is paired, and Portal reaches it over the network.
         let local = PortalModel(connection: HavenConnection(socket: Self.localSocket, client: .portal, name: "Portal on this Mac"), route: .standard)

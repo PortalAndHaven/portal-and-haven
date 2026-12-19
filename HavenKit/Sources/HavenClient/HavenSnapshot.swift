@@ -42,6 +42,18 @@ public struct HavenSnapshot: Equatable, Sendable {
         loadCount > 0
     }
 
+    // The names of this Haven that a crash report must not hold.
+    public var privateNames: Set<String> {
+        var names = Set(projects.flatMap(\.privateNames))
+        names.formUnion(sessions.flatMap(\.privateNames))
+        names.formUnion(devices.map(\.name))
+        names.formUnion(templates?.templates.map(\.name) ?? [])
+        if let haven {
+            names.insert(haven.name)
+        }
+        return names
+    }
+
     public init() {}
 
     // True when the message changed the snapshot.

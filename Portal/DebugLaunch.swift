@@ -56,6 +56,8 @@ import HavenLink
 //                         Haven on this Mac at a socket where no Haven listens, and it acts as
 //                         a Portal that never had one. It stores nothing about this run.
 // --stay-connecting, --stay-empty and --sample-sessions <name>: see PortalModel.
+// --crash-after <seconds> stops Portal with a crash that names the session of --session-name and
+//                         its project, for a check of the crash reports.
 @MainActor
 enum DebugLaunch {
     // The notification of the frame "Notification · Mac" and the two other texts of a
@@ -133,6 +135,14 @@ enum DebugLaunch {
         // Portal opens on the Overview. A chosen session must show.
         if value(after: "--session-name") != nil, mac.local.selection != nil {
             mac.screen = .sessions
+        }
+        // The message of this crash has the names of the chosen session and of its project. A
+        // crash report must not show them.
+        if let seconds = value(after: "--crash-after").flatMap(Double.init) {
+            try? await Task.sleep(for: .seconds(seconds))
+            let session = mac.local.selectedSession
+            let project = session.flatMap { mac.local.snapshot.project($0.project) }
+            fatalError("Test crash of \(session?.name ?? "no session") in \(project?.name ?? "no project") at \(project?.folder ?? "no folder")")
         }
     }
 

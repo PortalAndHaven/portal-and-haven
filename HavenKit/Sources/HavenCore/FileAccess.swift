@@ -92,7 +92,10 @@ public enum FileAccess {
         let environment: [UnsafeMutablePointer<CChar>?] = [nil]
 
         var process: pid_t = 0
-        guard posix_spawn(&process, reader, &fileActions, &attributes, arguments, environment) == 0 else {
+        let code = ProcessStarts.withLock {
+            posix_spawn(&process, reader, &fileActions, &attributes, arguments, environment)
+        }
+        guard code == 0 else {
             return nil
         }
         return process

@@ -1,4 +1,5 @@
 import Foundation
+import HavenCrashReports
 import Observation
 
 enum RowKey: String, CaseIterable, Identifiable {
@@ -148,6 +149,14 @@ final class PhoneSettings {
         }
     }
 
+    // The setting "Send crash reports". The change applies at once.
+    var sendsCrashReports: Bool {
+        didSet {
+            UserDefaults.standard.set(sendsCrashReports, forKey: CrashReports.setting)
+            CrashReports.apply(app: .portalForIPhone, process: "app", isOn: sendsCrashReports)
+        }
+    }
+
     // iOS asks the app for its orientations before the first screen exists. So the answer comes
     // from the stored setting.
     static var storedScreenOrientation: ScreenOrientation {
@@ -163,6 +172,7 @@ final class PhoneSettings {
         screenOrientation = Self.storedScreenOrientation
         hidesTitleBarInLandscape = defaults.object(forKey: Self.hidesTitleBarKey) as? Bool ?? true
         locksPortal = defaults.object(forKey: Self.locksPortalKey) as? Bool ?? true
+        sendsCrashReports = CrashReports.isOn(for: .portalForIPhone, in: defaults)
     }
 
     var settingEngineSize: Float {

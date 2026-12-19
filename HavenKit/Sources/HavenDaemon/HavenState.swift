@@ -368,4 +368,14 @@ struct HavenState: Codable, Equatable {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
+
+    // The names in the state that a crash report must not hold.
+    var privateNames: Set<String> {
+        var names = Set(projects.flatMap(\.privateNames))
+        names.formUnion(sessions.flatMap(\.privateNames))
+        names.formUnion(devices.map(\.name))
+        names.formUnion(templates.templates.map(\.name))
+        names.insert(haven.name)
+        return names
+    }
 }

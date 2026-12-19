@@ -119,7 +119,7 @@ final class BackgroundService {
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
 
-        guard (try? process.run()) != nil else {
+        guard (try? ProcessStarts.withLock { try process.run() }) != nil else {
             return nil
         }
 

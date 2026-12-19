@@ -1,4 +1,5 @@
 import CoreText
+import HavenCrashReports
 import SwiftUI
 import UIKit
 
@@ -11,6 +12,8 @@ struct PortalPhoneApp: App {
     private let lock: AppLock
 
     init() {
+        // The crash reports come first, so a crash of the start has a report.
+        CrashReports.apply(app: .portalForIPhone, process: "app", isOn: CrashReports.isOn(for: .portalForIPhone))
         TerminalFonts.register()
         let model = PhoneModel()
         let settings = PhoneSettings()

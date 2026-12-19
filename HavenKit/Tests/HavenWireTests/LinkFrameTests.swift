@@ -454,11 +454,11 @@ struct LinkFrameTests {
     }
 
     @Test func aChangeOfSettingsHasEachSettingOfTheHaven() throws {
-        let settings = HavenSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false)
+        let settings = HavenSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false, sendsCrashReports: false)
 
         let sent = ChangeSettings(request: 1, settings: settings).settings
 
-        #expect(sent == SentSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false))
+        #expect(sent == SentSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false, sendsCrashReports: false))
         #expect(HavenSettings().changed(by: sent) == settings)
     }
 }

@@ -13,6 +13,24 @@ enum DaemonError: Error, Equatable, CustomStringConvertible {
     }
 }
 
+// What havend does for the reports of its own crashes. The program gives these two steps. So the
+// code of the daemon does not need the SDK of the crash reports, and a test starts none. Each
+// call comes on the thread of the loop, which is the main thread of havend.
+public struct DaemonCrashReports: Sendable {
+    // The switch "Send crash reports" of the Haven app. The call comes at the start, and after
+    // each change of the settings.
+    public var apply: @Sendable (_ isOn: Bool) -> Void
+    // The names that a report must not hold. The call comes at the start, and after each save.
+    public var remember: @Sendable (_ names: Set<String>) -> Void
+
+    public init(apply: @escaping @Sendable (_ isOn: Bool) -> Void, remember: @escaping @Sendable (_ names: Set<String>) -> Void) {
+        self.apply = apply
+        self.remember = remember
+    }
+
+    public static let none = DaemonCrashReports(apply: { _ in }, remember: { _ in })
+}
+
 // The start of havend, the daemon of Haven. One loop on one thread follows the keepers and serves
 // the clients.
 public enum DaemonTool {
@@ -21,9 +39,9 @@ public enum DaemonTool {
     // macOS waits minutes before it lets the Mac sleep. So a check each few seconds is enough.
     private static let awakeCheckTime = Duration.seconds(5)
 
-    public static func main() {
+    public static func main(crashReports: DaemonCrashReports = .none) {
         do {
-            try run(environment: ProcessInfo.processInfo.environment)
+            try run(environment: ProcessInfo.processInfo.environment, crashReports: crashReports)
         } catch {
             report(error)
             exit(1)
@@ -32,7 +50,7 @@ public enum DaemonTool {
 
     // Runs until SIGTERM. The stop changes nothing: each keeper continues, and the next start of
     // the daemon finds it again.
-    static func run(environment: [String: String]) throws {
+    static func run(environment: [String: String], crashReports: DaemonCrashReports = .none) throws {
         let signals = try Signals.pipe()
         try Signals.watch(SIGTERM)
         // The daemon starts each keeper and never waits for its end. With this, macOS keeps no
@@ -57,6 +75,13 @@ public enum DaemonTool {
             havenName: Host.current().localizedName ?? ProcessInfo.processInfo.hostName,
             homeFolder: FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false)
         )
+        // The crash reports start here and not at the first line of the program. A report of the
+        // run before goes a moment after their start, and the names for it are in the state.
+        // A name stays in this list after its session or project is gone, until the end of havend.
+        var privateNames = store.privateNames
+        crashReports.remember(privateNames)
+        crashReports.apply(store.state.settings.sendsCrashReports)
+
         let engine = try HavenEngine(
             store: store,
             paths: paths,
@@ -80,6 +105,7 @@ public enum DaemonTool {
         let awake = AwakeHold()
         server.onSettingsChange = {
             awake.set(engine.keepsTheMacAwake())
+            crashReports.apply(engine.state.settings.sendsCrashReports)
         }
 
         let clock = ContinuousClock()
@@ -102,6 +128,8 @@ public enum DaemonTool {
                 attempt { try engine.refresh() }
                 attempt { try engine.removeToolsThatAreGone() }
                 attempt { try engine.save() }
+                privateNames.formUnion(engine.state.privateNames)
+                crashReports.remember(privateNames)
                 nextRefresh = clock.now + refreshTime
             }
 

@@ -38,6 +38,7 @@ struct SettingsWindow: View {
             case .devices: DeviceSettings()
             case .network: NetworkSettings()
             case .updates: UpdateSettings()
+            case .advanced: AdvancedSettings()
             }
         }
         // A tab with one setting is as high as the other tabs.
@@ -87,6 +88,7 @@ private enum SettingsTab: CaseIterable {
     case devices
     case network
     case updates
+    case advanced
 
     var title: String {
         switch self {
@@ -95,6 +97,7 @@ private enum SettingsTab: CaseIterable {
         case .devices: "Devices"
         case .network: "Network"
         case .updates: "Updates"
+        case .advanced: "Advanced"
         }
     }
 
@@ -105,7 +108,27 @@ private enum SettingsTab: CaseIterable {
         case .devices: .lucide(.monitorSmartphone)
         case .network: .appleSymbol("network")
         case .updates: .lucide(.refreshCw)
+        case .advanced: .appleSymbol("wrench.and.screwdriver")
         }
+    }
+}
+
+// The tab "Advanced" of the drawing "Settings · Advanced". The app keeps this switch, so it works
+// while Haven does not run.
+private struct AdvancedSettings: View {
+    @Environment(HavenModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+
+        VStack(alignment: .leading, spacing: 16) {
+            SettingsField(label: "Crash reports") {
+                SettingsSwitch(label: "Send crash reports", isOn: $model.sendsCrashReports)
+                FieldHint("A crash report helps to fix a problem. It contains no text from your sessions.")
+            }
+        }
+        .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

@@ -133,7 +133,9 @@ package enum KeeperLauncher {
         }
 
         var processID: pid_t = 0
-        return posix_spawn(&processID, path, &fileActions, &attributes, argumentPointers, environmentPointers)
+        return ProcessStarts.withLock {
+            posix_spawn(&processID, path, &fileActions, &attributes, argumentPointers, environmentPointers)
+        }
     }
 
     private static func waitUntilReady(_ descriptor: Int32) throws {
