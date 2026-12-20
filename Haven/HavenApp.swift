@@ -15,6 +15,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+// The icon of Haven in the menu bar. It has a round mark while an update waits for the user.
+private struct MenuBarIcon: View {
+    var body: some View {
+        if let update = WaitingUpdateNotice.shared.update {
+            Image("MenuBarIconUpdate")
+                .accessibilityLabel(update.iconLabel)
+        } else {
+            Image("MenuBarIcon")
+                .accessibilityLabel(HavenVariant.current.havenName)
+        }
+    }
+}
+
 // Haven lives in the menu bar and has no Dock icon. Its windows are the first run and the settings.
 @main
 struct HavenApp: App {
@@ -47,8 +60,7 @@ struct HavenApp: App {
             MenuBarPanel()
                 .environment(model)
         } label: {
-            Image("MenuBarIcon")
-                .accessibilityLabel(HavenVariant.current.havenName)
+            MenuBarIcon()
         }
         .menuBarExtraStyle(.window)
 

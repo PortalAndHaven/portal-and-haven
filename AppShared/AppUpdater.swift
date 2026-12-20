@@ -56,7 +56,9 @@ final class AppUpdater {
 
     private let info: [String: Any]
     private let appName: String
+    // Sparkle does not keep its two delegates, so this class keeps them.
     private let question = UpdateReadyQuestion()
+    private let reminder: WaitingUpdateReminder
     private let controller: SPUStandardUpdaterController?
     private var observers: Set<AnyCancellable> = []
     private let showsASample: Bool
@@ -64,7 +66,10 @@ final class AppUpdater {
     private init() {
         let info = Bundle.main.infoDictionary ?? [:]
         self.info = info
-        appName = info["CFBundleDisplayName"] as? String ?? ProcessInfo.processInfo.processName
+        let appName = info["CFBundleDisplayName"] as? String ?? ProcessInfo.processInfo.processName
+        self.appName = appName
+        let reminder = WaitingUpdateReminder(appName: appName)
+        self.reminder = reminder
 
         #if DEBUG
         let isDebugBuild = true
@@ -87,7 +92,7 @@ final class AppUpdater {
             return
         }
 
-        let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: question, userDriverDelegate: nil)
+        let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: question, userDriverDelegate: reminder)
         self.controller = controller
         checksAutomatically = controller.updater.automaticallyChecksForUpdates
         installsAutomatically = controller.updater.automaticallyDownloadsUpdates
@@ -119,6 +124,7 @@ final class AppUpdater {
             .store(in: &observers)
     }
 
+    // While an update waits for the user, a check brings the update window of Sparkle to the front.
     func check() {
         controller?.checkForUpdates(nil)
     }
@@ -138,7 +144,66 @@ final class AppUpdater {
                 question.preview(version: version)
             }
         }
+        // `--update-available <version>` shows this version as an update that waits, one second
+        // after the start, for a check of the look. The button "Update…" then opens no window.
+        if let place = CommandLine.arguments.firstIndex(of: "--update-available"), CommandLine.arguments.indices.contains(place + 1) {
+            let update = AppUpdates.waitingUpdate(appName: appName, version: CommandLine.arguments[place + 1])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                WaitingUpdateNotice.shared.update = update
+            }
+        }
         #endif
+    }
+}
+
+// The update that waits for the user, for the menu bar icon and the menu bar panel of an app with
+// no Dock icon. It is no part of `AppUpdater`: a view that reads it must not start Sparkle. The
+// app delegate starts Sparkle, after the crash reports.
+@Observable
+final class WaitingUpdateNotice {
+    static let shared = WaitingUpdateNotice()
+
+    // The texts of the box about the update. Nil when no update waits, and in an app that leaves
+    // each update to the window of Sparkle.
+    fileprivate(set) var update: AppUpdates.WaitingUpdate?
+}
+
+// Sparkle asks this object how it shows an update that it found. The answers are for an app with
+// no Dock icon, see `AppUpdates.showsAWaitingUpdateItself`. An app with a Dock icon gets the
+// standard answers of Sparkle.
+private final class WaitingUpdateReminder: NSObject, SPUStandardUserDriverDelegate {
+    private let appName: String
+
+    init(appName: String) {
+        self.appName = appName
+    }
+
+    // Sparkle uses the same test for an app in the background.
+    private var hasDockIcon: Bool {
+        NSApplication.shared.activationPolicy() != .accessory
+    }
+
+    var supportsGentleScheduledUpdateReminders: Bool {
+        AppUpdates.showsAWaitingUpdateItself(hasDockIcon: hasDockIcon)
+    }
+
+    func standardUserDriverShouldHandleShowingScheduledUpdate(_ update: SUAppcastItem, andInImmediateFocus immediateFocus: Bool) -> Bool {
+        AppUpdates.sparkleOpensItsWindowByItself(hasDockIcon: hasDockIcon, theWindowComesInFront: immediateFocus)
+    }
+
+    // Sparkle calls this for each update that it found, with its own window or without it. The
+    // window can go behind other windows after the user saw it, so the app shows the update for
+    // as long as it waits.
+    func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState) {
+        guard AppUpdates.showsAWaitingUpdateItself(hasDockIcon: hasDockIcon) else {
+            return
+        }
+        WaitingUpdateNotice.shared.update = AppUpdates.waitingUpdate(appName: appName, version: update.displayVersionString)
+    }
+
+    // The user installed the update, skipped it or asked for it later, or the update failed.
+    func standardUserDriverWillFinishUpdateSession() {
+        WaitingUpdateNotice.shared.update = nil
     }
 }
 #endif

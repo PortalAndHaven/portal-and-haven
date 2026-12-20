@@ -11,6 +11,8 @@ enum Palette {
     static let accent = color(light: 0x7A3CF0, dark: 0xB48CFF)
     static let primaryButton = color(light: 0x7A3CF0, dark: 0x7C4DEB)
     static let selectedRow = color(light: 0x7A3CF0, lightAlpha: 0.08, dark: 0xB48CFF, darkAlpha: 0.12)
+    // `$accent-soft` of the designs is also the fill of the box about an update.
+    static let accentFill = selectedRow
     // The three text colors of the designs: `$label`, `$secondary-label` and `$tertiary-label`.
     static let label = color(light: 0x000000, lightAlpha: 0.85, dark: 0xFFFFFF, darkAlpha: 0.9)
     static let secondaryLabel = color(light: 0x000000, lightAlpha: 0.55, dark: 0xFFFFFF, darkAlpha: 0.6)

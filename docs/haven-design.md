@@ -493,8 +493,9 @@ Haven reads it and loses only the groups and the order.
 ## Updates (phase 6)
 
 Status: built for step 4 of the plan of phase 6. The key of the updates exists since 2026-12-19.
-Release 0.0.2 has the update check. The automatic install with the question "Update ready" is
-built for release 0.0.3 and is not released. No app has installed a real update yet.
+Release 0.0.2 has the update check. Release 0.0.3 has the automatic install with the question
+"Update ready". The first real update was from 0.0.2 to 0.0.3 on 2026-12-20, and it worked. The
+mark and the box for an update that waits are built and not released, see "An update that waits".
 
 Haven and Portal for the Mac each have an update check. Portal for the iPhone gets its updates
 from TestFlight or the App Store, and has none of this.
@@ -506,14 +507,16 @@ from TestFlight or the App Store, and has none of this.
 - `AppShared/AppUpdater.swift` is the one class that the two apps share. It starts Sparkle at the
   start of the app, also when the settings never open.
 - `HavenKit/Sources/HavenCore/AppUpdates.swift` has the decisions that need no screen: when an app
-  has an update check, the first value of each switch, the text with the version, and the texts
-  and the rules of the question "Update ready".
+  has an update check, the first value of each switch, the text with the version, the texts and
+  the rules of the question "Update ready", and the texts and the rules of an update that waits.
 - The tab "Updates" of each settings window has the switches "Check for updates automatically"
   and "Install updates automatically", a hint, the button "Check now" and the name of the app with
   its version. The drawings are "Settings · Updates" (page Haven) and "Settings · Mac · Updates"
   (page Portal).
 - `AppShared/UpdateReadyQuestion.swift` is the question after a download, see "The automatic
   install".
+- The menu bar icon of Haven gets a mark and its menu bar panel gets a box while an update waits
+  for the user, see "An update that waits".
 - The update window is the standard window of Sparkle. It shows the texts of
   `Config/Sparkle.strings`, which are the texts that Nexus uses.
 - The settings window of Haven has the six tabs of the drawing. The tab "Advanced" has the crash
@@ -532,6 +535,8 @@ no extra text.
 
 The debug argument `--sample-updates` shows the tab as a release shows it, for a check of the look.
 The debug argument `--update-ready <version>` shows the question "Update ready" with that version.
+The debug argument `--update-available <version>` shows the mark and the box of an update that
+waits, with that version.
 
 ### The settings in the Info.plist
 
@@ -581,6 +586,42 @@ drawings are the changed tabs "Updates", "Update ready" (page Haven) and "Update
 
 This replaces the first build of step 4, which did not permit the automatic install because the
 drawings of that day had no switch for it.
+
+### An update that waits
+
+Tim approved the drawing "Menu bar panel · Update available" (page Haven) on 2026-12-20. The
+reason is the first real update. Haven 0.0.2 opened its update window behind the windows of the
+other apps, and the window stayed there for a night with nobody who saw it.
+
+- Haven has no Dock icon. After a check that the user did not ask for, Sparkle opens the update
+  window of such an app behind the other windows. Sparkle does no new check while that window
+  waits.
+- So Haven keeps that window closed and shows the update in two places of its own: a round mark
+  on its menu bar icon, and a purple box at the top of its menu bar panel. The box has the title
+  "Haven <version> is available", the sentence about the sessions of the question "Update ready"
+  and the button "Update…".
+- "Update…" closes the panel and asks Sparkle for a check. While an update waits, a check brings
+  the update window to the front, with the notes of the release and the buttons of Sparkle.
+- The mark and the box stay for as long as the update waits, also while the update window is
+  open. That window can go behind other windows again, and no Dock icon leads back to it.
+- The mark and the box go away when the user installs the update, skips it or chooses "Remind me
+  later", and when the update fails. After "Remind me later" they come again with the next check.
+- Sparkle still opens the window by itself when the window comes in front. That is so just after
+  the start of Haven. The mark and the box show then too, and also after "Check now".
+- The box is in each state of the panel. When the panel also has a problem box, the problem box
+  comes first and the update box is below it.
+- With "Install updates automatically" on, Sparkle downloads an update with no window, and the
+  question "Update ready" comes. No mark and no box come then.
+- Portal for the Mac has a Dock icon. Sparkle then waits until the user comes back to Portal and
+  opens the window there. So Portal has no mark and no box.
+- The two images of the menu bar icon have the same size, 24 by 22 points, with the glyph of 18
+  points in the middle. So the glyph does not move when the mark comes. The mark needs room at
+  the right of the glyph and above it. The image was 18 by 18 points before, so the item of Haven
+  in the menu bar is 6 points wider than in release 0.0.3.
+- `WaitingUpdateReminder` in `AppShared/AppUpdater.swift` gives Sparkle the answers. Sparkle calls
+  this "gentle reminders". The two rules are in `AppUpdates`.
+- The icon and the panel read the update from `WaitingUpdateNotice`, not from `AppUpdater`. So
+  the icon does not start Sparkle before the app delegate does, after the crash reports.
 
 ### The address of the update list
 
@@ -673,16 +714,20 @@ release with a new way to publish needs a check of each address directly after i
 text with the version, the keys in the two Info.plist files and the two addresses. For the
 automatic install it checks that the app permits it, that it needs the automatic check, that the
 question comes only with the switch on and again after one hour, the texts of the question of each
-app, and the address of the release notes.
+app, and the address of the release notes. For an update that waits it checks that only an app
+with no Dock icon shows the update itself, that such an app keeps the update window closed when
+the window would open behind other windows, and the texts of the box.
 
 ### Points to verify
 
 | Point | When |
 | --- | --- |
-| A release build with the key starts Sparkle and finds an update in a real list. | The first test release. |
-| The export with Developer ID signs each program inside the Sparkle framework, and Apple accepts the result. | Step 3 of the plan of phase 6. |
-| A session continues through an update, and the background program has the new build after it. | The test of an update on a test Mac. |
-| macOS keeps the permissions of Haven after an update. | The same test. |
+| A release build with the key starts Sparkle and finds an update in a real list. | Checked on 2026-12-20: Haven 0.0.2 and Portal 0.0.2 found release 0.0.3 and installed it. |
+| The export with Developer ID signs each program inside the Sparkle framework, and Apple accepts the result. | Checked with the releases 0.0.2 and 0.0.3. |
+| A session continues through an update, and the background program has the new build after it. | Checked on 2026-12-20 with the update of Haven from 0.0.2 to 0.0.3: a session that started before the update continued, and the background program started again as the new build. |
+| macOS keeps the permissions of Haven after an update. | After that update, Tim saw no new question about a permission, and the background program ran as a login item. Nobody read the state of each permission. |
+| Haven shows the mark and the box after a check of Sparkle itself, and "Update…" brings the update window to the front. | A debug build has no update check, so this needs two releases that have this code: the first test is the update from the first such release to the release after it. Until then, only the look is checked, with the debug argument. |
+| The item of Haven in the menu bar looks correct while its panel is open. The image of the icon is wider than before. | A look of a person at Haven Dev. A program cannot open the real panel. |
 | An app with "Install updates automatically" on downloads an update by itself and asks the question "Update ready". | A real automatic install needs two releases that have this code. Release 0.0.3 is the first one, so the first test is the update from 0.0.3 to the release after it. |
 | "Restart and install" installs the update and starts the app again, and "Not now" brings the question again after one hour. | The same test. Until then, only the look of the question and its two buttons are checked, with the debug argument. |
 | The switch of the tab follows the checkbox in the update window of Sparkle. | The first update of an app that has this code. |

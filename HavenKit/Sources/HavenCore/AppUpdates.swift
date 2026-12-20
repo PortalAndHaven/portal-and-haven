@@ -84,9 +84,47 @@ public enum AppUpdates {
         public let releaseNotes: URL?
     }
 
+    // An app with no Dock icon cannot count on the update window of Sparkle. The window goes
+    // behind the windows of the other apps, and no Dock icon leads back to it. So such an app
+    // shows an update that waits for the user in a place of its own, for as long as it waits.
+    public static func showsAWaitingUpdateItself(hasDockIcon: Bool) -> Bool {
+        !hasDockIcon
+    }
+
+    // After a check that the user did not ask for, Sparkle opens its update window by itself. In
+    // an app with no Dock icon the window then opens behind the other windows, where the user
+    // does not see it. That app keeps the window closed until the user asks for it. Sparkle still
+    // opens the window when it comes in front, as it does just after the app started.
+    public static func sparkleOpensItsWindowByItself(hasDockIcon: Bool, theWindowComesInFront: Bool) -> Bool {
+        hasDockIcon || theWindowComesInFront
+    }
+
+    // The texts of the box about an update that waits, as in the drawing "Menu bar panel · Update
+    // available".
+    public struct WaitingUpdate: Equatable, Sendable {
+        public let title: String
+        public let message: String
+        public let button: String
+        // What VoiceOver says for the menu bar icon with the mark.
+        public let iconLabel: String
+    }
+
+    public static func waitingUpdate(appName: String, version: String) -> WaitingUpdate {
+        WaitingUpdate(
+            title: "\(appName) \(version) is available",
+            message: sessionsKeepRunning(appName: appName),
+            button: "Update…",
+            iconLabel: "\(appName), update available"
+        )
+    }
+
+    private static func sessionsKeepRunning(appName: String) -> String {
+        "Your sessions keep running while \(appName) restarts."
+    }
+
     public static func readyQuestion(for app: UpdatedApp, appName: String, version: String) -> ReadyQuestion {
         let afterTheVersion = switch app {
-        case .haven: "Your sessions keep running while \(appName) restarts."
+        case .haven: sessionsKeepRunning(appName: appName)
         case .portal(let havenName): "\(appName) closes for a moment, and your sessions keep running in \(havenName)."
         }
         let tag = "v\(version)".addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""

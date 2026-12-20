@@ -141,6 +141,37 @@ struct AppUpdatesTests {
         #expect(question.whatsNew == "What's new in 1.0.1")
     }
 
+    @Test func onlyAnAppWithNoDockIconShowsAWaitingUpdateItself() {
+        #expect(AppUpdates.showsAWaitingUpdateItself(hasDockIcon: false))
+        #expect(!AppUpdates.showsAWaitingUpdateItself(hasDockIcon: true))
+    }
+
+    @Test func anAppWithNoDockIconKeepsTheUpdateWindowClosedWhenItWouldOpenBehindOtherWindows() {
+        #expect(!AppUpdates.sparkleOpensItsWindowByItself(hasDockIcon: false, theWindowComesInFront: false))
+        #expect(AppUpdates.sparkleOpensItsWindowByItself(hasDockIcon: false, theWindowComesInFront: true))
+    }
+
+    @Test(arguments: [true, false])
+    func anAppWithADockIconLeavesTheUpdateWindowToSparkle(inFront: Bool) {
+        #expect(AppUpdates.sparkleOpensItsWindowByItself(hasDockIcon: true, theWindowComesInFront: inFront))
+    }
+
+    @Test func theBoxAboutAWaitingUpdateHasTheTextsOfTheDrawing() {
+        let update = AppUpdates.waitingUpdate(appName: "Haven", version: "1.0.1")
+
+        #expect(update.title == "Haven 1.0.1 is available")
+        #expect(update.message == "Your sessions keep running while Haven restarts.")
+        #expect(update.button == "Update…")
+        #expect(update.iconLabel == "Haven, update available")
+    }
+
+    @Test func theBoxAndTheQuestionSayTheSameAboutTheSessions() {
+        let update = AppUpdates.waitingUpdate(appName: "Haven Dev", version: "1.0.1")
+        let question = AppUpdates.readyQuestion(for: .haven, appName: "Haven Dev", version: "1.0.1")
+
+        #expect(question.message.hasSuffix(update.message))
+    }
+
     @Test func theLinkOfTheQuestionOpensTheReleaseOfThatVersion() {
         let question = AppUpdates.readyQuestion(for: .haven, appName: "Haven", version: "0.0.3")
 

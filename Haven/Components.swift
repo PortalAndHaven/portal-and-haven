@@ -386,3 +386,34 @@ struct ProblemBox: View {
         .background(Palette.redFill, in: .rect(cornerRadius: 8))
     }
 }
+
+// The purple box of the panel about an update that waits for the user, as in the drawing "Menu
+// bar panel · Update available".
+struct WaitingUpdateBox: View {
+    let update: AppUpdates.WaitingUpdate
+    let action: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Icon(.refreshCw, size: 14)
+                Text(update.title)
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundStyle(Palette.accent)
+
+            Text(update.message)
+                .font(.system(size: 12))
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack {
+                Spacer()
+                Button(update.button, action: action)
+                    .buttonStyle(.havenMain)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.accentFill, in: .rect(cornerRadius: 8))
+    }
+}

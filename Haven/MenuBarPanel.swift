@@ -23,10 +23,19 @@ struct MenuBarPanel: View {
 
             if model.isOffline {
                 problem
-            } else if !model.waitsForTheStateOfHaven {
-                if model.vpnIsOff {
-                    vpnProblem
+            } else if showsTheStateOfHaven, model.vpnIsOff {
+                vpnProblem
+            }
+
+            // An update that waits has its box in each state of the panel, below a problem.
+            if let update = WaitingUpdateNotice.shared.update {
+                WaitingUpdateBox(update: update) {
+                    AppUpdater.shared.check()
+                    close()
                 }
+            }
+
+            if showsTheStateOfHaven {
                 sessions
                 devices
             }
@@ -50,6 +59,10 @@ struct MenuBarPanel: View {
                 Task { await refreshWhileVisible() }
             }
         }
+    }
+
+    private var showsTheStateOfHaven: Bool {
+        !model.isOffline && !model.waitsForTheStateOfHaven
     }
 
     // macOS keeps the panel after it closes. So the panel asks for the memory only while a person
