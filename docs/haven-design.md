@@ -102,6 +102,18 @@ the file makes a later change possible.
 its terminal view. The daemon starts a keeper in the folder of the project. The program gets the
 size of Portal at once, so it does not draw first for a wrong size.
 
+**The key for a new terminal.** Cmd+L of Portal for the Mac starts a Terminal session at once, with
+no sheet, as the key for a new tab of a terminal app does. Tim decided this on 2026-12-20. The menu
+item is "New Terminal Session". Cmd+N still opens the sheet "New session".
+
+- The session starts next to the session that the window shows: in its project and its group, on
+  its Haven.
+- Without such a session, or when its Haven has no connection, it starts in "Home folder" of the
+  Haven on the same Mac. When that Haven has no connection, it is the first Haven that has one.
+- The new session becomes the session of the window.
+- The key does nothing while Portal is locked and while a sheet or a question is open.
+- `NewTerminalPlace` has the rule, and `NewTerminalPlaceTests` checks it.
+
 **From the `haven` tool.** The tool starts the keeper by itself, as in phase 0. The daemon sees the
 new socket and adds the session to its list. The session goes to the project with the deepest
 folder that contains the folder of the session. When no project fits, it goes to "Home folder".

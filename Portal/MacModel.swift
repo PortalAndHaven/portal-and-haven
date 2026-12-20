@@ -251,6 +251,25 @@ final class MacModel {
         portal(slotForANewSession)?.sheet = sheet
     }
 
+    // The key for a new terminal, as the key for a new tab of a terminal app. It asks nothing:
+    // the terminal starts next to the session that the window shows, see `NewTerminalPlace`. A
+    // sheet or a question is about something else, so the key does nothing then.
+    func startATerminalUnlessLocked() {
+        guard !lock.isLocked, sheet == nil else {
+            return
+        }
+        let shown = screen == .sessions ? activePortal.selection.map { (haven: active, session: $0) } : nil
+        let havens = slots.compactMap { slot in
+            portal(slot).map { (haven: slot, snapshot: $0.snapshot, isConnected: $0.isConnected) }
+        }
+        guard let place = NewTerminalPlace.find(shown: shown, havens: havens), let portal = portal(place.haven) else {
+            return
+        }
+        // The window shows the new session when Haven started it.
+        showTheSessionsOf(place.haven)
+        portal.startSession(in: place.project, group: place.group, program: .terminal)
+    }
+
     // The text size of each terminal on this Mac. Each Haven has a model, and they share the
     // setting.
     var textSize: TerminalTextSize {

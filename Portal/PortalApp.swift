@@ -53,6 +53,10 @@ struct PortalApp: App {
                 WindowCommand(title: "New Session…") { mac.openUnlessLocked(.newSession(project: nil)) }
                     .keyboardShortcut("n")
                     .disabled(!mac.anyHavenIsConnected || mac.lock.isLocked)
+                // A terminal at once, with no sheet, as the key for a new tab of a terminal app.
+                WindowCommand(title: "New Terminal Session") { mac.startATerminalUnlessLocked() }
+                    .keyboardShortcut("l")
+                    .disabled(!mac.anyHavenIsConnected || mac.lock.isLocked)
                 WindowCommand(title: "Add Project…") { mac.openUnlessLocked(.addProject) }
                     .disabled(!mac.anyHavenIsConnected || mac.lock.isLocked)
             }
@@ -211,8 +215,8 @@ struct PortalApp: App {
     }
 }
 
-// An item of the menu bar that opens a sheet. Portal can run without its window, and a sheet
-// needs the window.
+// An item of the menu bar that needs the main window: for a sheet, or for a new session that the
+// window then shows. Portal can run without its window.
 private struct WindowCommand: View {
     @Environment(\.openWindow) private var openWindow
     let title: LocalizedStringKey
