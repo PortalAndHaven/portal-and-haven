@@ -544,7 +544,7 @@ private struct ProjectField: View {
                     Label {
                         Text(project.name)
                     } icon: {
-                        Image.icon(Self.icon(of: project), size: 13)
+                        Image.icon(Self.icon(of: project), size: 13, color: Palette.accent)
                     }
                         .tag(UUID?.some(project.id))
                 }
@@ -1193,7 +1193,7 @@ private struct GroupField: View {
                     Label {
                         Text(group.name)
                     } icon: {
-                        Image.icon(.layers, size: 13)
+                        Image.icon(.layers, size: 13, color: Palette.secondaryLabel)
                     }
                     .tag(UUID?.some(group.id))
                 }

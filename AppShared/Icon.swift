@@ -33,24 +33,32 @@ struct Icon: View {
     }
 }
 
+// A menu and a bar of the system draw an image at the size of the image. They ignore a frame. So
+// these functions give the icon as an image that has the size itself.
+#if canImport(AppKit)
 extension Image {
-    // A menu and a bar of the system draw an image at the size of the image. They ignore a frame.
-    // So this gives the icon as an image that has the size itself.
-    static func icon(_ image: ImageResource, size: CGFloat) -> Image {
-        #if canImport(AppKit)
+    // On the Mac the image has its color itself too. A menu in a window with a tint gives that
+    // tint only to a symbol of the system. It draws each other template image black, also in
+    // the dark look.
+    static func icon(_ image: ImageResource, size: CGFloat, color: Color) -> Image {
+        let color = NSColor(color)
         let sized = NSImage(size: NSSize(width: size, height: size), flipped: false) { box in
             NSImage(resource: image).draw(in: box)
+            color.set()
+            box.fill(using: .sourceAtop)
             return true
         }
-        sized.isTemplate = true
         return Image(nsImage: sized)
-        #else
+    }
+}
+#else
+extension Image {
+    static func icon(_ image: ImageResource, size: CGFloat) -> Image {
         let box = CGRect(x: 0, y: 0, width: size, height: size)
         let sized = UIGraphicsImageRenderer(bounds: box).image { _ in
             UIImage(resource: image).draw(in: box)
         }
         return Image(uiImage: sized.withRenderingMode(.alwaysTemplate))
-        #endif
     }
 }
 
@@ -64,6 +72,7 @@ extension Label where Title == Text, Icon == Image {
         }
     }
 }
+#endif
 
 // The wait sign of the designs: the icon `loader-circle`. It turns one time each second.
 struct Spinner: View {

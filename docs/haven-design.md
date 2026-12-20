@@ -601,6 +601,15 @@ comes as `session changed`.
   project takes its groups away.
 - An ended session whose group is gone shows the path of its project only.
 
+**The icons in a menu of Portal for the Mac.** The menus "Move to", "Project" and "Group" show an
+icon before each project and each group. The icon of a project is purple and the icon of a group
+is gray, as in the drawing "Session · Mac · Move menu". The image has its color itself
+(`Image.icon(_:size:color:)`). The windows of Portal have an accent tint. A menu in such a window
+gives the tint to a symbol of the system only, and it draws each other template image black. That
+was the report of Tim of 2026-12-20: the icons were almost black in the dark look. A check opened
+the menu in Portal Dev with the old images and with the new ones. No other menu of Portal or
+Haven for the Mac has an icon in its items.
+
 **An older Portal and an older Haven.** No new message goes from Haven to a client, so the version
 of the messages stays the same. An older Portal does not read the new fields: it shows each session
 of a group directly in its project, in the order of its start. An older Haven sends projects with no

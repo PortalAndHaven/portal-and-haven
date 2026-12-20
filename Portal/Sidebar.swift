@@ -541,14 +541,14 @@ struct SessionMenuItems: View {
                         Label {
                             Text(project.name)
                         } icon: {
-                            Image.icon(project.isHomeFolder ? .house : .folder, size: 13)
+                            Image.icon(project.isHomeFolder ? .house : .folder, size: 13, color: Palette.accent)
                         }
                         .tag(MovePlace(project: project.id, group: nil))
                         ForEach(project.groups ?? []) { group in
                             Label {
                                 Text(group.name)
                             } icon: {
-                                Image.icon(.layers, size: 13)
+                                Image.icon(.layers, size: 13, color: Palette.secondaryLabel)
                             }
                             .tag(MovePlace(project: project.id, group: group.id))
                         }
