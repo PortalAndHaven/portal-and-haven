@@ -367,6 +367,41 @@ design.
 Portal sets the key bindings of its engine itself. The engine otherwise takes keys such as Cmd+Q
 and Cmd+W for actions of the Ghostty app.
 
+**A key of a menu item of Portal goes to that item.** The terminal view of Portal for the Mac asks
+the menu bar before the engine gets a key with Command (`MenuKeys`, `MainMenuKeys`). When an item
+of the menu bar has the key, the terminal does not take it, and macOS gives the key to the menu.
+This also applies to an item that is off: macOS takes the key of such an item and does nothing
+with it, so the engine does not get that key. The editing commands of the Edit menu are the
+exception. Undo, redo, cut, copy, paste and select all stay keys of the engine, which does them
+itself. Each key with no menu item stays a key of the engine too, such as the text size and the
+scroll keys.
+
+This rule is of 2026-12-20, after a report of Tim: Cmd+comma opened the settings only while the
+screen Overview or Havens was open. The cause was one line of the engine config. Portal removed
+the binding for `super+comma`. That name means the key at that place of the keyboard. Ghostty
+binds its config file to the character `,`, and that is a different binding for the engine. So
+the engine kept the key and did the action "open the config file" of the Ghostty app. That
+action does nothing in Portal, and the menu never got the key. The line now names the character.
+The rule above makes the menu independent of such a line.
+
+A check in Portal Dev on 2026-12-20 gave Cmd+comma to the terminal view while a session showed.
+With the old line and without the rule, the terminal took the key. With only the new line, or
+with only the rule, the terminal did not take it. Apart from the editing commands, Cmd+comma was
+the only key of a menu item of Portal that the engine took.
+
+Portal for the iPhone and the iPad has no menu item with a key. Its terminal view takes the clear
+key Cmd+K of a hardware keyboard before the engine gets it. So it does not have this fault.
+
+The engine still takes keys of the Ghostty app that have no menu item in Portal, so the program
+in the terminal does not get such a key. A check of 2026-12-20 found these: Cmd+1 to Cmd+9 and the
+other keys for tabs (Shift+Cmd+[ and ], Ctrl+Tab), the keys for splits (Cmd+[ and ], Opt+Cmd and
+Ctrl+Cmd with an arrow key, Ctrl+Cmd+=, Shift+Cmd+Return), Opt+Shift+Cmd+W, Ctrl+Cmd+F for the
+full screen, Shift+Cmd+P, Opt+Cmd+I, Cmd+Z and Shift+Cmd+Z, the keys of the search (Cmd+F, Cmd+G,
+Shift+Cmd+G, Cmd+E, Shift+Cmd+F, Cmd+J), and Shift+Cmd+J with its two variants for a file with the
+text of the screen. For most of them the engine only tells its app, and the engine package
+ignores an action that it does not know. The three keys for a file with the text of the screen
+act inside the engine. No decision removes these keys yet.
+
 Cmd+Down and Cmd+Up show the next and the previous session of the sidebar. After the last session
 comes the first one. The engine does not get these two keys. While a sheet or a question covers the
 window, the two keys go to the end and the start of the text in a text field.

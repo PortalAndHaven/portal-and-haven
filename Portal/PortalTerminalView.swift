@@ -1,5 +1,6 @@
 import AppKit
 import GhosttyTerminal
+import HavenClient
 import UniformTypeIdentifiers
 
 // The terminal view of Portal. It adds two things to the view of the engine.
@@ -45,6 +46,12 @@ final class PortalTerminalView: TerminalView {
         }
         if Self.isClearKey(event), window?.firstResponder === self, onClearKey() {
             return true
+        }
+        // The engine takes each key that Ghostty binds, also a key of an action of the Ghostty
+        // app that Portal does not have. A menu item of Portal with that key would never run.
+        // With `false` here, macOS gives the key to the menu bar next.
+        if MainMenuKeys.owner(of: event) == .menu {
+            return false
         }
         return super.performKeyEquivalent(with: event)
     }

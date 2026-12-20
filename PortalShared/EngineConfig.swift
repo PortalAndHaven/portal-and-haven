@@ -6,10 +6,16 @@ import HavenLink
 // the key bindings of Portal.
 enum EngineConfig {
     // Ghostty binds these keys to actions of its own app, such as quit and new window. The engine
-    // then takes the key, and the menu of Portal never gets it.
+    // then takes the key, and the menu of Portal never gets it. The terminal view of Portal for
+    // the Mac also gives each key of a menu item to the menu first, see `MenuKeys`. These lines
+    // stay for the keys with no menu item.
+    //
+    // The comma is the character here, because Ghostty binds its settings to the character. The
+    // name `comma` means the key at that place of the keyboard. That is a different binding for
+    // the engine. So a line with that name removes nothing.
     private static let keysOfTheGhosttyApp = [
         "super+q", "super+w", "super+shift+w", "super+alt+w", "super+n", "super+shift+n", "super+t",
-        "super+d", "super+shift+d", "super+comma", "super+shift+comma", "super+enter",
+        "super+d", "super+shift+d", "super+,", "super+shift+,", "super+enter",
     ]
     // The keys of Portal for the next and the previous session. Ghostty binds them to a jump to
     // the next and the previous prompt.
