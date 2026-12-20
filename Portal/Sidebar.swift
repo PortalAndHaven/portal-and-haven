@@ -228,8 +228,11 @@ private struct ProjectList: View {
 
     // A drop on a session puts the dropped session above it, in the same place.
     private func row(of session: SessionSummary, in project: Project, group: UUID?, indent: CGFloat) -> some View {
-        SessionRow(session: session, isSelected: mac.isSelected(session.id, in: slot), indent: indent)
+        SessionRow(session: session, isSelected: mac.isSelected(session.id, in: slot), indent: indent, isRenamed: mac.isRenamedInTheRow(session, in: slot))
             .onTapGesture { mac.select(session.id, in: slot) }
+            // The first click of a double click chooses the session at once. A tap gesture with a
+            // count of 2 in place of this one would make each single click wait.
+            .simultaneousGesture(TapGesture(count: 2).onEnded { mac.renameInTheRow(session, in: slot) })
             // VoiceOver chooses a row with this action. A tap gesture gives it none.
             .accessibilityAction { mac.select(session.id, in: slot) }
             .menuTargetRing()
@@ -469,26 +472,54 @@ private struct ProjectRow: View {
 }
 
 private struct SessionRow: View {
+    @Environment(MacModel.self) private var mac
     let session: SessionSummary
     let isSelected: Bool
     let indent: CGFloat
+    // The name is a field, as in the drawing "Session · Mac · Rename in the sidebar".
+    let isRenamed: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
+        // The box of the field starts 5 points before the name, so the name stays where it was.
+        HStack(spacing: isRenamed ? 8 - RowNameBox.textInset : 8) {
             StateIcon(session: session)
-            Text(session.displayName)
-                .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-                .foregroundStyle(isSelected ? AnyShapeStyle(Palette.accent) : session.isEnded ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-                .lineLimit(1)
-            Spacer()
+            if isRenamed {
+                nameField
+            } else {
+                Text(session.displayName)
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? AnyShapeStyle(Palette.accent) : session.isEnded ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                    .lineLimit(1)
+                Spacer()
+            }
         }
         .padding(.leading, 26 + indent)
         .padding(.trailing, 8)
         .frame(height: 28)
         .background(isSelected ? Palette.selectedRow : .clear, in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        // VoiceOver must reach the field, so the row is one element only without it.
+        .accessibilityElement(children: isRenamed ? .contain : .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    // The border is outside the box, as in the drawing.
+    private var nameField: some View {
+        RowNameField(name: session.displayName) { typed in
+            mac.saveTheNameOfTheRow(typed)
+        } cancel: {
+            mac.stopTheRenameInTheRow()
+        }
+        .padding(.horizontal, RowNameBox.textInset)
+        .frame(maxWidth: .infinity)
+        .frame(height: RowNameBox.height)
+        .background(Palette.controlBackground, in: .rect(cornerRadius: 5))
+        .overlay {
+            RoundedRectangle(cornerRadius: 7)
+                .strokeBorder(Palette.accent, lineWidth: 2)
+                .padding(-2)
+                .allowsHitTesting(false)
+        }
     }
 }
 

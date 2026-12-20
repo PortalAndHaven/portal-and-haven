@@ -7,6 +7,8 @@ import HavenLink
 // Launch arguments of Portal Dev for a check of the look without a click of a person:
 //
 // --session-name <name>   chooses this session after the sessions arrived.
+// --rename-in-row         with --session-name: shows the name of that session as a field in
+//                         its row of the sidebar, as after a double click on the row.
 // --project-name <name>   the project of a sheet.
 // --sheet <name>          opens one sheet: end-session, rename-session, rename-project,
 //                         remove-project, end-active-sessions, new-session, new-group, or for
@@ -142,6 +144,12 @@ enum DebugLaunch {
         // Portal opens on the Overview. A chosen session must show.
         if value(after: "--session-name") != nil, mac.local.selection != nil {
             mac.screen = .sessions
+        }
+        if CommandLine.arguments.contains("--rename-in-row"), let session = mac.local.selectedSession {
+            // The terminal of the chosen session takes the keyboard when it comes into the
+            // window. The field must get the keyboard after it, as after a click of the user.
+            try? await Task.sleep(for: .milliseconds(500))
+            mac.renameInTheRow(session, in: .thisMac)
         }
         // The message of this crash has the names of the chosen session and of its project. A
         // crash report must not show them.

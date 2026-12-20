@@ -195,12 +195,13 @@ struct PortalApp: App {
 
     // While a sheet or a question covers the window, the two keys keep their work in a text
     // field: the end and the start of the text. The same applies in the window "Templates",
-    // which has text fields and no list of sessions. The check is here and not in a disabled
-    // state of the two items. SwiftUI can change that state late, and then the keys do not work.
+    // which has text fields and no list of sessions, and while a row of the sidebar shows its
+    // name as a field. The check is here and not in a disabled state of the two items. SwiftUI
+    // can change that state late, and then the keys do not work.
     private func showSession(_ step: SidebarStep) {
         let windowWithText = Self.templatesWindowHasTheKeyboard
             ? TemplatesWindow.window
-            : NSApp.windows.lazy.compactMap(\.attachedSheet).first
+            : NSApp.windows.lazy.compactMap(\.attachedSheet).first ?? (mac.renamedRow == nil ? nil : NSApp.keyWindow)
         guard let windowWithText else {
             // A locked Portal shows no session.
             if !mac.lock.isLocked {

@@ -139,6 +139,14 @@ the number of windows changes, and when the program ends.
   gave wins. The switch "Allow the session to change its name" gives the title back. The daemon
   stores the name each time it changes. It also keeps the earlier names, with a maximum of 20. So
   a search finds a session by each name that it had, also after its end.
+- **The rename in the row.** In Portal for the Mac, a double click on the row of a session makes
+  the name a field in the row, with the name selected, as in the drawing "Session · Mac · Rename in
+  the sidebar". Tim approved it on 2026-12-20. The first click of the double click chooses the
+  session at once. Return saves the name, and so does a click outside the field. Esc stops with no
+  change. An empty name and the name that the row showed change nothing. A name from this field
+  stays: the switch goes off, as after a rename in the sheet. "Rename…" of the menu still opens the
+  sheet with the switch. An ended session gets no field, as its "Rename…" is off. After the rename
+  the terminal has the keyboard again. `TypedSessionName` has the rule for the typed name.
 - **The end.** When the program ends, the daemon stores the end time and the exit code. What
   happens next depends on the kind of session and on the kind of end (see "A session that ended").
 - **The memory.** The memory of a session is the sum for the keeper, the program and each process
