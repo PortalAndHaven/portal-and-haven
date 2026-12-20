@@ -8,7 +8,8 @@ struct SignalActivity: Equatable {
     // Who was in the foreground of the terminal when the keeper read a signal.
     enum Sender: Equatable {
         // The program of the session, when that program is not the shell of the user. It is an AI
-        // tool or a command, and the session ends when it ends.
+        // tool or a command. The session ends when it ends, or the shell of the user takes its
+        // place.
         case sessionProgram
         // A program that the shell of the session started, with its process group.
         case job(Int32)

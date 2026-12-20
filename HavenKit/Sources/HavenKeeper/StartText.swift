@@ -63,6 +63,12 @@ struct StartText {
         toolReported = true
     }
 
+    // The program that the text was for is gone. The text is gone too, and a text that arrives
+    // later is not taken: the keeper types only into the program that the text was for.
+    mutating func drop() {
+        stage = .done
+    }
+
     // The keeper tells each output from the start of the session, because the text can arrive
     // after the first screen of the program. `programRuns` is false while the login shell of the
     // session still reads its start files. Its output then is not from the program that gets

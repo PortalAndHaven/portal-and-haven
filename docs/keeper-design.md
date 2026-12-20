@@ -252,6 +252,62 @@ for the Mac does the two steps of the key with no key, for a check.
 **Not covered.** `haven attach` shows a session in a terminal app of the user. The clear key of
 that app clears only that app: the app does not tell Haven about it.
 
+## The shell after the program
+
+Added on 2026-12-20, after a decision of Tim: a session of Claude Code keeps a terminal after
+Claude Code leaves it, as a terminal session in which the user started `claude` and left it. The
+rule for Haven and Portal is "The terminal after Claude Code" in `docs/haven-design.md`.
+
+**The option.** The keeper has the option `--shell-after-command`. The daemon gives it for a
+session of an AI tool: a new session of Claude Code and a session that "Continue session" starts.
+A session with no command, and a session of the `haven` tool with a command, do not have it.
+
+**The rule.** The keeper starts the login shell of the user in place of the program of the
+command when three things are true:
+
+1. The session has the option.
+2. The program ended with exit code 0 and no signal stopped it.
+3. Nobody asked for the end of the session.
+
+Each other end is the end of the session, as before. A crash keeps its exit code for the clients,
+and a user who ended the session wants no shell.
+
+**What the keeper does.**
+
+- It reads the last output of the program, so that output comes before the first output of the
+  shell.
+- It starts the login shell on a new terminal of its own, with the environment and the folder of
+  the session, at the size of the session. This is the start of a session with no command.
+- The copy of the screen stays. So each window keeps the output of the program above the prompt
+  of the shell, and a window that opens later gets the two.
+- From here the session is a session with no command for each rule of the keeper: who sends a
+  terminal signal, when the shell has the keyboard, and the `command` in the data of the session.
+- What the program showed as its work is gone, so the session shows as a terminal.
+- A start text that still waited for the program is gone. A start text that arrives later is not
+  taken. The text was for the tool, and the shell would run it as a command.
+- When the shell does not start, the session ends with the exit of the program.
+
+**How the daemon hears it.** The data of the session for a watcher has an empty `command` and the
+process of the shell. The daemon knows the session with a command. So an empty command tells it
+that the shell took the place of the tool. This needs no new message and no new field. A daemon
+that starts after the change reads the same data in `welcome`.
+
+**The shell ends.** The end of that shell is the end of the session, with its exit code. The
+keeper starts no second shell.
+
+**Why the keeper starts the shell.** Two other ways were possible, and both are worse.
+
+- The command of the session could run the tool and then become a shell (`claude; exec zsh -l`).
+  That needs the syntax of each shell of a user, and the keeper cannot see the moment of the
+  change: the process stays the same.
+- The session could start as a shell, and the keeper could type `claude`. A start file of the
+  shell that reads the keyboard can then take the typed text, and the tool does not start.
+
+The start of Claude Code itself did not change with this rule.
+
+**Tests.** `KeeperShellAfterTests` has the rules of the keeper with test programs. The tests for
+the daemon are `ToolSessionShellTests` and one test in `ContinueSessionTests`.
+
 ## Size and more than one client
 
 - The session has one size at a time.

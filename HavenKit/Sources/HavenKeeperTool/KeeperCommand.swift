@@ -35,6 +35,9 @@ struct KeeperCommand: ParsableCommand {
     @Option var cellWidth: UInt16 = 0
     @Option var cellHeight: UInt16 = 0
 
+    @Flag(help: "When the program ends with no error, the session goes on with the login shell.")
+    var shellAfterCommand = false
+
     @Argument(parsing: .postTerminator, help: "The program to run. The default is the login shell.")
     var command: [String] = []
 
@@ -52,7 +55,8 @@ struct KeeperCommand: ParsableCommand {
             size: TerminalSize(columns: columns, rows: rows, cellWidth: cellWidth, cellHeight: cellHeight),
             environment: environment,
             statusDescriptor: environment[HavenVariable.statusDescriptor].flatMap { Int32($0) },
-            toolPath: KeeperOptions.tool(nextTo: Bundle.main.executableURL)
+            toolPath: KeeperOptions.tool(nextTo: Bundle.main.executableURL),
+            shellAfterTheCommand: shellAfterCommand
         )
 
         // The keeper must not keep the folder of the user busy. The program gets its own folder.

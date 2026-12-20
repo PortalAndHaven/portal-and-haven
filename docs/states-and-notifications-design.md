@@ -61,7 +61,7 @@ The build added these points:
 - The end of the progress gives "done" only after "working". It does not answer a question: a session with "input required" keeps that state until an answer of the user or new progress. A shell that removes a progress mark at each prompt gives no state.
 - In a session with the shell of the user, progress counts only from a program that the shell started. The prompt of a shell can send progress marks too. A program that ended directly after its mark could never end it. Such a mark would stay for the life of the session.
 - A tool that leaves sends no signal for that. When the program that showed the progress is gone, the states working and done go away. The session then shows as a terminal again. The keeper looks each second while such a program exists. "Input required" stays until an answer of the user: a short command can ring the bell at the end of long work.
-- In a session that Haven started with a command, such as Claude Code, the program is the tool. Each signal counts there. The session ends when the tool ends. The same applies when the user replaces the shell with a program (`exec`).
+- In a session that Haven started with a command, such as Claude Code, the program is the tool. Each signal counts there. The session ends when the tool ends. The same applies when the user replaces the shell with a program (`exec`). Since 2026-12-20 a session of Claude Code keeps a terminal after a tool that ended with no error: the shell of the user takes the place of the tool, and from then the rules of a session with the shell of the user apply. See "The terminal after Claude Code" in `docs/haven-design.md`.
 - While an AI tool reports for a session through layer 2, the signals of that session do not count. The one exception is the start of progress while the tool waits for the user.
 
 ## Layer 2: the report command
@@ -200,11 +200,11 @@ A session that Haven lost shows the mark of an error and the text "Lost", as in 
 A tool can leave together with its session, in two ways. (Added in the build.)
 
 - Haven ends the session. The tool in it then leaves a moment before the program stops.
-- The tool is the program of the session, for example after `haven start -- <tool>`. The session then ends because the tool left.
+- The tool is the program of the session, for example after `haven start -- <tool>`. The session then ends because the tool left. A session that Haven started as Claude Code ends this way only when Claude Code ends with an error. After an end with no error it keeps a terminal.
 
 In the two cases the tool counts as the tool of the session at the end. The rule: the tool left less than 3 seconds before the end started, or after that. An end on request starts with the request. The keeper tells the daemon how long before the end of the program the request came. Each other end starts when the program stops. A tool that left earlier does not count.
 
-The conversation of a session stays when its tool reports `ended`. A session that Haven started as Claude Code ends after Claude Code left it, and "Continue session" needs the conversation then.
+The conversation of a session stays when its tool reports `ended`. A session that Haven started as Claude Code can end directly after Claude Code left it: Claude Code ended with an error, or the user ended the session. "Continue session" needs the conversation then.
 
 ## What Portal gets
 
@@ -410,11 +410,11 @@ The build added these points:
 
 - An ended session can continue when four things are true. It was a session of an AI tool at its end. Haven has its conversation. The adapter of that tool has a continue command. The file of the conversation still exists, when the tool gave the place of the file. A terminal that crashed after its tool left has nothing to continue. A folder does not count as the file of a conversation.
 - The id of a conversation comes from a program in a session. So Haven accepts only an id of letters, digits, `-`, `_` and `.` that starts with a letter or a digit. A different id could be read as an option of the tool. Such a session gets no "Continue session".
-- The tool starts through the login shell of the user, as a new session of Claude Code does. The tool is the program of the new session, also when the ended session was a terminal.
+- The tool starts through the login shell of the user, as a new session of Claude Code does. The tool is the program of the new session, also when the ended session was a terminal. The new session keeps a terminal after its tool, as a new session of Claude Code does.
 - The new session takes the place of the ended one. It has the same project, the same folder, the same names and the same conversation. Haven removes the ended session from its history. So a search finds one session for one conversation.
 - The message of the new session names the ended session that it continues. Haven sends the new session first and removes the ended one after that. So each Portal that shows the ended session shows the new session in its place, also a Portal that did not ask.
 - The program of the new session has no terminal title at its start. The new session keeps the title of the ended one until its program sets a title. The state file keeps this, so a new start of the background program does not remove the title.
-- The new session is a session of its tool from its start, also before the first report of the tool. At its end it counts as a session of that tool, also when the tool reported nothing. So a new session that stops at once keeps the conversation and shows "Continue session" again.
+- The new session is a session of its tool from its start, also before the first report of the tool. At its end it counts as a session of that tool, also when the tool reported nothing. So a new session whose tool stops at once with an error keeps the conversation and shows "Continue session" again.
 - Haven starts no tool for a folder that is gone. Portal then shows the reason.
 - The state file gets the new session and the history loses the ended one, or neither. When a file does not take its change, Haven stops the new program and the ended session stays. A new session from Portal follows the same rule since this unit: Haven stops its program when the state file does not take it.
 - Until search exists, Portal shows an ended session only when it crashed or when Haven lost it. So "Continue session" is in the panel of those two states. The frames are "Session · iPhone · Ended", "Session · Mac · Ended" and the two frames "Lost". A session that cannot continue shows only "Close": the frames "Ended · Cannot continue" and "Lost · Cannot continue".

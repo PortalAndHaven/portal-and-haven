@@ -21,6 +21,7 @@ final class TestSession {
         size: TerminalSize = TerminalSize(columns: 80, rows: 24),
         environment extra: [String: String] = [:],
         workingDirectory: String = "/tmp",
+        shellAfterTheCommand: Bool = false,
         paths: HavenPaths = TestSession.makeHome()
     ) throws {
         self.paths = paths
@@ -36,7 +37,7 @@ final class TestSession {
         ]
         environment.merge(extra) { $1 }
 
-        let request = LaunchRequest(id: id, name: name, command: command, workingDirectory: workingDirectory, size: size, environment: environment)
+        let request = LaunchRequest(id: id, name: name, command: command, workingDirectory: workingDirectory, size: size, environment: environment, shellAfterTheCommand: shellAfterTheCommand)
         try KeeperLauncher.launch(request, paths: paths)
     }
 

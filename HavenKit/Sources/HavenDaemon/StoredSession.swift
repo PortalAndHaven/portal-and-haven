@@ -43,11 +43,12 @@ struct StoredSession: Codable, Equatable, Sendable {
     // The process of that tool, when the tool gave it and it is a process of the session.
     var toolProcess: Int32?
     // The last conversation of an AI tool in the session. It stays when the tool leaves, because
-    // a session of Claude Code ends after Claude Code left it.
+    // a session of Claude Code can end directly after Claude Code left it.
     var conversation: StoredConversation?
     // The id of the AI tool that Haven started as the program of the session, with the continue
-    // command of its adapter. The session ends when that tool ends. So it is the tool of the
-    // session at its end, also when it reported nothing.
+    // command of its adapter. While the session has it, that tool is the tool of the session,
+    // also at its end and also when it reported nothing. It goes when the shell of the user
+    // takes the place of the tool, see `HavenEngine.becomeATerminal`.
     var toolOfTheProgram: String?
     // The ended session whose conversation this session opened again. That session is gone. A
     // client that showed it shows this session in its place.

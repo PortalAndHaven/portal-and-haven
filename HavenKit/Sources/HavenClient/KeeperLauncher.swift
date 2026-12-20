@@ -28,14 +28,27 @@ package struct LaunchRequest: Sendable {
     package var workingDirectory: String
     package var size: TerminalSize
     package var environment: [String: String]
+    // True for a session that keeps a terminal after its program: when the program of the
+    // command ends with no error, the keeper starts the login shell of the user in its place.
+    // Haven asks for this for a session of an AI tool.
+    package var shellAfterTheCommand: Bool
 
-    package init(id: SessionID, name: String?, command: [String], workingDirectory: String, size: TerminalSize, environment: [String: String]) {
+    package init(
+        id: SessionID,
+        name: String?,
+        command: [String],
+        workingDirectory: String,
+        size: TerminalSize,
+        environment: [String: String],
+        shellAfterTheCommand: Bool = false
+    ) {
         self.id = id
         self.name = name
         self.command = command
         self.workingDirectory = workingDirectory
         self.size = size
         self.environment = environment
+        self.shellAfterTheCommand = shellAfterTheCommand
     }
 }
 
@@ -92,6 +105,9 @@ package enum KeeperLauncher {
         ]
         if let name = request.name {
             arguments += ["--name", name]
+        }
+        if request.shellAfterTheCommand {
+            arguments.append("--shell-after-command")
         }
         return arguments + ["--"] + request.command
     }

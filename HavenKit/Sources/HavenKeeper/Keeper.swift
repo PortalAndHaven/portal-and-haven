@@ -33,6 +33,10 @@ package final class Keeper {
     private let clock = ContinuousClock()
     private let startedAt = Date.now
 
+    // The command of the program that runs now. Empty means the login shell of the user. It
+    // starts as the command of the options. In a session that keeps a terminal after its program,
+    // it is empty from the moment that the shell took the place of that program.
+    private var command: [String]
     private var listener: Int32 = -1
     private var signalPipe: Int32 = -1
     private var program: ProgramTerminal?
@@ -83,6 +87,7 @@ package final class Keeper {
     package init(options: KeeperOptions, paths: HavenPaths) {
         self.options = options
         self.paths = paths
+        command = options.command
         sessionSize = options.size.isUsable ? options.size : .fallback
         try? paths.prepare()
         log = EventLog(url: paths.log(for: options.id))
@@ -122,7 +127,7 @@ package final class Keeper {
         try Signals.watch(SIGCHLD)
 
         let environment = options.programEnvironment
-        let command = try ProgramCommand.resolve(options.command, environment: environment, workingDirectory: options.workingDirectory)
+        let programCommand = try ProgramCommand.resolve(command, environment: environment, workingDirectory: options.workingDirectory)
 
         let screen = try ScreenCopy(columns: sessionSize.columns, rows: sessionSize.rows, scrollbackBytes: options.scrollbackBytes)
         screen.resize(columns: sessionSize.columns, rows: sessionSize.rows, cellWidth: sessionSize.cellWidth, cellHeight: sessionSize.cellHeight)
@@ -130,11 +135,11 @@ package final class Keeper {
         self.screen = screen
 
         listener = try UnixSocket.listen(at: paths.socket(for: options.id))
-        program = try ProgramTerminal.start(command, environment: environment, workingDirectory: options.workingDirectory, size: sessionSize)
-        programFileAtTheStart = URL(filePath: command.executable).resolvingSymlinksInPath().path(percentEncoded: false)
+        program = try ProgramTerminal.start(programCommand, environment: environment, workingDirectory: options.workingDirectory, size: sessionSize)
+        programFileAtTheStart = URL(filePath: programCommand.executable).resolvingSymlinksInPath().path(percentEncoded: false)
         programStartedAt = clock.now
 
-        log.write("started session \(options.id) with program \(command.executable), process \(program?.processID ?? 0)")
+        log.write("started session \(options.id) with program \(programCommand.executable), process \(program?.processID ?? 0)")
     }
 
     private func finish() {
@@ -313,9 +318,67 @@ package final class Keeper {
         let terminatingSignal = status & 0x7F
         let requested = endRequestedAt != nil
         let sinceRequest = endRequestedAt.map { (clock.now - $0) / .seconds(1) }
-        programExit = terminatingSignal == 0
+        let exit = terminatingSignal == 0
             ? ProgramExit(code: (status >> 8) & 0xFF, signal: nil, requested: requested, secondsSinceRequest: sinceRequest)
             : ProgramExit(code: nil, signal: terminatingSignal, requested: requested, secondsSinceRequest: sinceRequest)
+        if theShellComes(after: exit), startTheShellAfterTheProgram() {
+            return
+        }
+        programExit = exit
+    }
+
+    // MARK: - The shell after the program
+
+    // A session of an AI tool keeps a terminal after its tool, as a terminal session in which the
+    // user started the tool and left it. Only a tool that ends with no error gets the shell. A
+    // crash keeps its exit code for the client, and a user who ended the session wants no shell.
+    private func theShellComes(after exit: ProgramExit) -> Bool {
+        options.shellAfterTheCommand && !command.isEmpty && exit.code == 0 && exit.signal == nil && exit.requested != true
+    }
+
+    // The login shell of the user starts on a new terminal of its own. The copy of the screen
+    // stays, so each window keeps the output of the program above the prompt of the shell. From
+    // here the session is a session with no command for each rule of the keeper. False when the
+    // shell does not start. The session then ends with its program, as before.
+    private func startTheShellAfterTheProgram() -> Bool {
+        guard let ended = program else {
+            return false
+        }
+        // The program can have output that the keeper did not read yet. It comes before the
+        // first output of the shell.
+        readTheLastOutput(of: ended)
+
+        let environment = options.programEnvironment
+        guard
+            let shell = try? ProgramCommand.resolve([], environment: environment, workingDirectory: options.workingDirectory),
+            let started = try? ProgramTerminal.start(shell, environment: environment, workingDirectory: options.workingDirectory, size: sessionSize)
+        else {
+            log.write("the shell did not start after the program, so the session ends")
+            return false
+        }
+
+        ended.closeMaster()
+        program = started
+        command = []
+        programFileAtTheStart = URL(filePath: shell.executable).resolvingSymlinksInPath().path(percentEncoded: false)
+        programStartedAt = clock.now
+        signOfTheProgram = .none
+        shellOfTheUser = nil
+        // What the program showed as its work is over, and a text that still waited was for the
+        // program. The shell would run that text as a command.
+        signals = SignalActivity()
+        startText.drop()
+        log.write("the program ended with no error, so the session goes on with the shell \(shell.executable), process \(started.processID)")
+        return true
+    }
+
+    private func readTheLastOutput(of ended: ProgramTerminal) {
+        for _ in 0..<Limits.lastReads {
+            guard case .bytes(let count) = ended.read(into: &readBuffer) else {
+                return
+            }
+            readBuffer.withUnsafeBytes { handleOutput(UnsafeRawBufferPointer(rebasing: $0[..<count])) }
+        }
     }
 
     private func requestEnd() {
@@ -364,7 +427,7 @@ package final class Keeper {
         }
         screen.write(bytes)
 
-        if options.command.isEmpty, shellOfTheUser == nil, let program {
+        if command.isEmpty, shellOfTheUser == nil, let program {
             shellOfTheUser = Self.programFile(of: program.processID)
         }
         startText.theSessionWrote(now: clock.now, programRuns: theProgramOfTheCommandRuns())
@@ -894,7 +957,7 @@ package final class Keeper {
     }
 
     private func signOfTheProgramNow() -> ProgramSign {
-        guard !options.command.isEmpty, let program, let programStartedAt else {
+        guard !command.isEmpty, let program, let programStartedAt else {
             return .isTheProgram
         }
         // A shell can start the program in a way that shows none of the two changes below. A
@@ -913,7 +976,7 @@ package final class Keeper {
     }
 
     private func theShellHasTheKeyboard() -> Bool {
-        options.command.isEmpty && signalSender() == .shell
+        command.isEmpty && signalSender() == .shell
     }
 
     // In a terminal session, a command of the start files of the shell can read the keyboard
@@ -948,7 +1011,7 @@ package final class Keeper {
     // can also replace the shell with a program (`exec`). That program is then the program of
     // the session.
     private func signalSender() -> SignalActivity.Sender {
-        guard options.command.isEmpty, let program else {
+        guard command.isEmpty, let program else {
             return .sessionProgram
         }
         guard let foreground = program.foregroundGroup else {
@@ -983,7 +1046,7 @@ package final class Keeper {
         SessionInfo(
             id: options.id,
             name: options.name,
-            command: options.command,
+            command: command,
             workingDirectory: options.workingDirectory,
             keeperProcess: getpid(),
             programProcess: program?.processID ?? 0,

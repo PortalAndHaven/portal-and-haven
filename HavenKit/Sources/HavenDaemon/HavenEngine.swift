@@ -265,6 +265,8 @@ final class HavenEngine {
         }
         watchers[info.id] = Watcher(connection: connection, info: info)
         silentUntil[info.id] = nil
+        // The tool of the session can have left while the daemon did not run.
+        try becomeATerminal(info.id, whenTheShellRunsIn: info)
         giveTheStartText(to: connection)
         changed(.sessionChanged(info.id))
 
@@ -280,6 +282,7 @@ final class HavenEngine {
                 if startsToShowWork {
                     theTerminalShowsWork(in: id, now: now)
                 }
+                try becomeATerminal(id, whenTheShellRunsIn: info)
                 // A title can change many times in a second. So the file gets it at the next save.
                 try store.update(savingLater: true) { try $0.changeSession(id) { $0.setTitle(info.title) } }
                 changed(.sessionChanged(id))
@@ -291,6 +294,31 @@ final class HavenEngine {
                 break
             }
         }
+    }
+
+    // A session of an AI tool keeps a terminal after its tool. When the tool ends with no error,
+    // the keeper starts the login shell of the user in its place and reports an empty command.
+    // From that moment the session is a terminal session, as a terminal session in which the
+    // user started the tool and left it: each client shows it as a terminal, and it ends as a
+    // terminal. The keeper sees the end of the program that it started, so this needs no report
+    // of the tool. The conversation stays known. A tool that starts in the terminal again
+    // reports its start, as in each terminal session.
+    private func becomeATerminal(_ id: SessionID, whenTheShellRunsIn info: SessionInfo) throws {
+        guard info.command.isEmpty, let stored = store.state.sessions.first(where: { $0.id == id }), !stored.command.isEmpty else {
+            return
+        }
+        try store.update { state in
+            try state.changeSession(id) { session in
+                session.program = .terminal
+                session.command = []
+                session.tool = nil
+                session.toolProcess = nil
+                session.toolOfTheProgram = nil
+            }
+        }
+        // A text that the keeper did not get yet was for the tool.
+        forgetTheStartText(of: id)
+        reported[id]?.activity = nil
     }
 
     private func end(_ id: SessionID, exit: ProgramExit?, now: Date) throws {
@@ -345,7 +373,16 @@ final class HavenEngine {
         }
 
         let id = SessionID.random()
-        let request = LaunchRequest(id: id, name: nil, command: command, workingDirectory: project.folder, size: size, environment: sessionEnvironment)
+        // A session of an AI tool keeps a terminal after its tool, see `becomeATerminal`.
+        let request = LaunchRequest(
+            id: id,
+            name: nil,
+            command: command,
+            workingDirectory: project.folder,
+            size: size,
+            environment: sessionEnvironment,
+            shellAfterTheCommand: program != .terminal
+        )
         try KeeperLauncher.launch(request, paths: paths)
 
         do {
@@ -707,7 +744,15 @@ final class HavenEngine {
         let shell = sessionEnvironment["SHELL"] ?? SessionEnvironment.fallbackShell
         let command = [shell, "-l", "-i", "-c", text]
         let new = SessionID.random()
-        let request = LaunchRequest(id: new, name: nil, command: command, workingDirectory: ended.folder, size: size, environment: sessionEnvironment)
+        let request = LaunchRequest(
+            id: new,
+            name: nil,
+            command: command,
+            workingDirectory: ended.folder,
+            size: size,
+            environment: sessionEnvironment,
+            shellAfterTheCommand: true
+        )
         try KeeperLauncher.launch(request, paths: paths)
 
         // The state gets the new session and the history loses the ended one, or neither. With

@@ -124,6 +124,29 @@ new window. The program then finds the same tools as in a terminal. For Terminal
 the login shell itself. For Claude Code, the login shell runs `claude`. It is the unmodified
 program, and Haven adds no argument.
 
+**The terminal after Claude Code.** A session of Claude Code keeps a terminal after Claude Code
+leaves it. Tim decided this on 2026-12-20. He expected the terminal that a terminal session shows
+after `claude`, and he can then start Claude Code again in the same session.
+
+- When Claude Code ends with no error (exit code 0), the keeper starts the login shell of the user
+  in its place, in the folder of the session. The screen keeps the output of Claude Code above
+  the prompt of the shell.
+- From that moment the session is a terminal session, as a terminal session in which the user
+  started `claude` and left it. Each client shows it as a terminal, and it ends as a terminal
+  session ends.
+- The keeper sees the end of the program that it started. So this works with the plugin and
+  without it.
+- A tool that starts in the terminal again reports its start. The session is then a session of
+  that tool again, as each terminal session.
+- Claude Code that ends with an error, or that a signal stops, ends the session as before. The
+  session stays in the sidebar with the red cross, and "Continue session" opens its conversation.
+- A session that the user ends while Claude Code runs gets no shell. It ends.
+- A session that "Continue session" started keeps a terminal in the same way.
+- The daemon asks the keeper for this with the option `--shell-after-command`, see "The shell
+  after the program" in `docs/keeper-design.md`. A session from the `haven` tool with a command
+  does not get it: that session ends with its program.
+- A session in a keeper of release 0.0.4 or older keeps its behavior: it ends with Claude Code.
+
 The daemon sets the variables that name the terminal: `TERM`, `TERM_PROGRAM`,
 `TERM_PROGRAM_VERSION`, `COLORTERM` and `TERMINFO`. They name Ghostty, because Portal draws with
 the engine of Ghostty. Haven brings the terminfo file of Ghostty, because Ghostty is not installed
@@ -161,9 +184,13 @@ to the `haven` tool. In phase 1, Haven knows a CLAUDE session from the choice in
 from the command `claude`. From phase 3, the hook of Claude Code also marks a TERMINAL session in
 which the user started `claude` by hand.
 
+Since 2026-12-20 a CLAUDE session that Haven started becomes a TERMINAL session when Claude Code
+leaves it with no error, see "The terminal after Claude Code". So Ctrl+D and `/exit` in Claude Code
+end Claude Code and not the session. The table is about the end of the session itself.
+
 | The end | TERMINAL session | CLAUDE session |
 | --- | --- | --- |
-| The user ends it: Ctrl+D, `exit`, Cmd+W or "End session…" | It leaves the sidebar and the right side. Haven deletes it. | It leaves the sidebar and the right side. Haven keeps it, so a search finds it. |
+| The user ends it: Cmd+W or "End session…", and in a TERMINAL session also Ctrl+D or `exit` | It leaves the sidebar and the right side. Haven deletes it. | It leaves the sidebar and the right side. Haven keeps it, so a search finds it. |
 | The program crashes | It stays in the sidebar with the red cross until the user clicks "Close". Then Haven deletes it. | It stays in the sidebar with the red cross until the user clicks "Close". Then Haven keeps it for search. |
 | Haven loses it, for example after a restart of the Mac | Haven deletes it. | It stays in the sidebar with the red cross until the user clicks "Close". Then Haven keeps it for search. |
 

@@ -338,7 +338,8 @@ struct ContinueSessionTests {
     }
 
     @Test func aContinuedSessionOfAToolWithADifferentProgramStaysASessionOfThatTool() throws {
-        let test = try Continuing(continueCommand: "true", program: "testtool")
+        // A tool that ends with no error leaves a terminal. So this tool ends with an error.
+        let test = try Continuing(continueCommand: "exit 3", program: "testtool")
         defer { test.haven.cleanUp() }
         let ended = try test.crashedSession()
 
@@ -410,6 +411,29 @@ struct ContinueSessionTests {
         #expect(test.store.endedSessions().count == 1)
         #expect(SessionSummary(crashed, live: nil).needsClose)
         #expect(test.engine.canContinue(crashed))
+    }
+
+    // A session that "Continue session" started keeps a terminal after its tool, as a new
+    // session of the tool does.
+    @Test func aContinuedSessionKeepsATerminalAfterItsToolLeftWithNoError() throws {
+        // The tool starts in the folder of the session, which is the home folder of the user.
+        let test = try Continuing(continueCommand: "echo ready > tool-reads; read line")
+        defer { test.haven.cleanUp() }
+        let ready = "\(test.haven.userHome)/tool-reads"
+        let ended = try test.crashedSession()
+        let new = try test.engine.continueSession(ended.id, size: test.haven.size)
+        #expect(test.engine.session(new)?.stored.toolOfTheProgram == "claude-code")
+        #expect(try test.haven.wait { test.haven.text(in: ready) == "ready" })
+
+        try test.haven.type("\r", in: new)
+
+        #expect(try test.haven.wait(test.engine) { test.engine.session(new)?.stored.program == .terminal })
+        let session = try #require(test.engine.session(new))
+        #expect(session.stored.command == [])
+        #expect(session.stored.toolOfTheProgram == nil)
+        #expect(session.live != nil)
+        #expect(!SessionSummary(session).isOfAnAITool)
+        #expect(test.store.endedSessions().isEmpty)
     }
 
     @Test func aSessionOfAProjectThatIsGoneContinuesInTheProjectOfItsFolder() throws {

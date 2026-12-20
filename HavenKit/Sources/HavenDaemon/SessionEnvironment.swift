@@ -80,8 +80,9 @@ extension SessionProgram {
     // The command for the keeper. An empty command gives the login shell of the user. Claude Code
     // starts through that shell too, so it gets the same environment as in a new terminal window.
     // The shell reads `claude` as the user types it. So an alias or a function with that name
-    // works too. Haven adds no argument to `claude`. Nil means that the daemon cannot start this
-    // program.
+    // works too. Haven adds no argument to `claude`. That shell ends with Claude Code. The keeper
+    // then starts a new login shell when Claude Code ended with no error, so the session keeps a
+    // terminal. Nil means that the daemon cannot start this program.
     func command(shell: String) -> [String]? {
         switch self {
         case .terminal: []

@@ -16,6 +16,10 @@ package struct KeeperOptions: Sendable {
     package var statusDescriptor: Int32?
     // The haven tool of the Haven of this keeper. Nil when the keeper finds no such tool.
     package var toolPath: String?
+    // True for a session that keeps a terminal after its program. When the program of the command
+    // ends with no error, the login shell of the user takes its place, and the session goes on
+    // as a session with no command. Haven asks for this for a session of an AI tool.
+    package var shellAfterTheCommand: Bool
 
     package init(
         id: SessionID,
@@ -26,7 +30,8 @@ package struct KeeperOptions: Sendable {
         environment: [String: String],
         scrollbackBytes: Int = ScreenCopy.defaultScrollbackBytes,
         statusDescriptor: Int32? = nil,
-        toolPath: String? = nil
+        toolPath: String? = nil,
+        shellAfterTheCommand: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -37,6 +42,7 @@ package struct KeeperOptions: Sendable {
         self.scrollbackBytes = scrollbackBytes
         self.statusDescriptor = statusDescriptor
         self.toolPath = toolPath
+        self.shellAfterTheCommand = shellAfterTheCommand
     }
 
     // The program gets the environment of the terminal that started the session. So it sees the
