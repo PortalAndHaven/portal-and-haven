@@ -92,10 +92,14 @@ struct KeeperShellAfterTests {
         #expect(session.waitUntilGone())
     }
 
+    // The program waits for a key. A program that stops by itself at once can end the session
+    // before the window of the test has its connection.
     @Test func aProgramThatASignalStopsEndsTheSession() throws {
-        let session = try session("echo ready; kill -SEGV $$")
+        let session = try session("read line; kill -SEGV $$")
         defer { session.end() }
         let terminal = try TestTerminal(session)
+
+        try terminal.type("\r")
 
         #expect(terminal.wait { terminal.programExit != nil })
         #expect(terminal.programExit?.signal == SIGSEGV)
@@ -175,11 +179,14 @@ struct KeeperShellAfterTests {
         #expect(!terminal.screen.plainText().contains("typed-by"))
     }
 
+    // The program shows its work only after a key. A watcher that connects after the progress
+    // mark gets the work in its welcome, and no later message tells it again.
     @Test func whatTheProgramShowedAsItsWorkDoesNotStayForTheShell() throws {
-        let session = try session("printf '\\033]9;4;1;50\\007'; read line")
+        let session = try session("read first; printf '\\033]9;4;1;50\\007'; read line")
         defer { session.end() }
         let terminal = try TestTerminal(session)
         let watcher = try TestWatcher(session)
+        try terminal.type("\r")
         #expect(watcher.waitForInfo { $0.activity == .working })
 
         try terminal.type("\r")
