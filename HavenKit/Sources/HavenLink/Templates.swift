@@ -333,6 +333,17 @@ public enum TemplateText {
         "{\(number)}"
     }
 
+    // The text that the user typed, after the editor of a text field wrote its characters. Nil
+    // when the write is no change of the user: the editor of the system writes each change two
+    // times, and it writes when only the cursor moved.
+    //
+    // The characters that the editor had tell if the user changed them. The text of the template
+    // does not tell it. A different device can give the template a new text in the same moment,
+    // and a text that the editor only showed would then count as typed and go back to Haven.
+    public static func typed(written: String, inAnEditorWith had: String) -> String? {
+        written == had ? nil : written
+    }
+
     // A text as Haven stores it and types it: with one kind of line end and without a control
     // character. A control character in a typed text is a key, such as Escape or Ctrl+C.
     public static func cleaned(_ text: String) -> String {

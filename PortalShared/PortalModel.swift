@@ -75,7 +75,7 @@ final class PortalModel {
     // True between `stopConnection` and `startConnection`. A status that was on its way at the
     // stop arrives after it. The model drops that status.
     private var connectionIsStopped = false
-    private let reporter: AsyncStream<ConnectionReport>.Continuation
+    private let reports: ReportQueue<ConnectionReport>
     // The number of loads of the snapshot at the end of the last connection.
     private var loadsBeforeThisConnection = 0
 
@@ -165,10 +165,10 @@ final class PortalModel {
         collapsedProjects = Set((UserDefaults.standard.stringArray(forKey: stored.collapsedKey) ?? []).compactMap(UUID.init))
         self.connection = connection
         self.route = route
-        // One stream keeps the reports in the order of the connection. A task for each report
+        // One queue keeps the reports in the order of the connection. A task for each report
         // gives no fixed order. A session then can show an older state after a newer one.
-        let (reports, reporter) = AsyncStream.makeStream(of: ConnectionReport.self)
-        self.reporter = reporter
+        let reports = ReportQueue<ConnectionReport>()
+        self.reports = reports
 
         #if DEBUG
         if SampleSessions.isOn {
@@ -183,11 +183,11 @@ final class PortalModel {
             return
         }
         #endif
-        connection.onStatus = { reporter.yield(.status($0)) }
-        connection.onChange = { reporter.yield(.snapshot($0)) }
-        connection.onAddress = { reporter.yield(.address($0)) }
+        connection.onStatus = { reports.give(.status($0)) }
+        connection.onChange = { reports.give(.snapshot($0)) }
+        connection.onAddress = { reports.give(.address($0)) }
         Task { @MainActor [weak self] in
-            for await report in reports {
+            for await report in reports.reports {
                 guard let self else {
                     return
                 }
@@ -204,7 +204,7 @@ final class PortalModel {
     // The task that reads the stream waits for the next report. Without an end of the stream
     // it waits for ever, also after the model is gone.
     deinit {
-        reporter.finish()
+        reports.finish()
     }
 
     private enum ConnectionReport: Sendable {
@@ -289,7 +289,7 @@ final class PortalModel {
     func close(removingFromHaven device: UUID? = nil) {
         let hasConnection = isConnected
         isClosed = true
-        reporter.finish()
+        reports.finish()
         guard let device, hasConnection else {
             connection.stop()
             return
@@ -648,6 +648,11 @@ final class PortalModel {
             throw isConnected ? TemplateProblem.havenIsTooOld : HavenRequestError.offline
         }
         try await request()
+        // Haven tells the new templates before it answers. The answer comes back on a different
+        // path than that report, so it can be here first. The caller then would read the
+        // templates of before its own request, and the window "Templates" would show the old
+        // text of a template again.
+        await reports.theReaderHasEachReport()
     }
 
     func addProject(name: String, folder: String) {

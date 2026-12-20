@@ -48,6 +48,19 @@ struct TemplateTests {
         #expect(TemplateText.filled("/review-pr {1}", with: [:]) == "/review-pr {1}")
     }
 
+    @Test func aWriteOfTheEditorWithNewCharactersIsATextOfTheUser() {
+        #expect(TemplateText.typed(written: "/jira-auto {", inAnEditorWith: "/jira-auto ") == "/jira-auto {")
+        #expect(TemplateText.typed(written: "", inAnEditorWith: "a") == "")
+    }
+
+    // The editor of the system writes each change two times, and it writes when the cursor
+    // moves. A different device can give the template a new text in the same moment. The text
+    // that the editor had already is then no text of the user, and it must not go to Haven.
+    @Test func aWriteOfTheEditorWithTheCharactersThatItHadIsNoTextOfTheUser() {
+        #expect(TemplateText.typed(written: "/jira-auto {}", inAnEditorWith: "/jira-auto {}") == nil)
+        #expect(TemplateText.typed(written: "", inAnEditorWith: "") == nil)
+    }
+
     @Test func aCleanedTextHasOneKindOfLineEndAndNoControlCharacter() {
         #expect(TemplateText.cleaned("one\r\ntwo\rthree\n\tfour\u{1B}[201~\u{03}\u{7F}\u{85}") == "one\ntwo\nthree\n\tfour[201~")
     }

@@ -312,35 +312,48 @@ public final class HavenConnection: @unchecked Sendable {
         }
     }
 
+    // Haven tells a change before it answers the request that made the change. The owner gets
+    // them in that order. With the answer first, the owner would still have the state of before
+    // its own request when the request returns.
     private func handle(_ messages: [LinkMessage]) {
         var changed = false
         for message in messages {
+            let answered: Int
+            let result: Result<LinkMessage, HavenRequestError>
             switch message {
             case .done(let done):
-                waiting.removeValue(forKey: done.request)?(.success(message))
+                (answered, result) = (done.request, .success(message))
             case .memory(let memory):
-                waiting.removeValue(forKey: memory.request)?(.success(message))
+                (answered, result) = (memory.request, .success(message))
             case .appearance(let appearance):
-                waiting.removeValue(forKey: appearance.request)?(.success(message))
+                (answered, result) = (appearance.request, .success(message))
             case .folders(let folders):
-                waiting.removeValue(forKey: folders.request)?(.success(message))
+                (answered, result) = (folders.request, .success(message))
             case .programChecked(let check):
-                waiting.removeValue(forKey: check.request)?(.success(message))
+                (answered, result) = (check.request, .success(message))
             case .settings(let settings):
-                waiting.removeValue(forKey: settings.request)?(.success(message))
+                (answered, result) = (settings.request, .success(message))
             case .access(let access):
-                waiting.removeValue(forKey: access.request)?(.success(message))
+                (answered, result) = (access.request, .success(message))
             case .pairing(let pairing):
-                waiting.removeValue(forKey: pairing.request)?(.success(message))
+                (answered, result) = (pairing.request, .success(message))
+            case .failed(let failure):
+                (answered, result) = (failure.request, .failure(.failed(failure.reason)))
             case .pairingChanged(let change):
                 onPairingChange(change)
+                continue
             case .noteRequest(let request):
                 onNoteRequest(request)
-            case .failed(let failure):
-                waiting.removeValue(forKey: failure.request)?(.failure(.failed(failure.reason)))
+                continue
             default:
                 changed = snapshot.apply(message) || changed
+                continue
             }
+            if changed {
+                changed = false
+                onChange(snapshot)
+            }
+            waiting.removeValue(forKey: answered)?(result)
         }
         if changed {
             onChange(snapshot)

@@ -50,19 +50,19 @@ struct TemplateTextEditor: View {
     }
 
     private var editor: some View {
-        TextEditor(text: $styled, selection: $selection)
+        TextEditor(text: textOfTheEditor, selection: $selection)
             .lineSpacing(lineSpacing)
             .scrollContentBackground(.hidden)
             .onAppear {
                 show(text)
             }
+            // The colors follow the characters. This place writes no text of the user: it also
+            // runs for a text that `show` gave, and it can miss a key that comes while the
+            // screen still works on the key before.
             .onChange(of: styled) {
-                let typed = String(styled.characters)
-                if typed != text {
-                    text = typed
-                }
-                if typed != textWithColors {
-                    textWithColors = typed
+                let characters = String(styled.characters)
+                if characters != textWithColors {
+                    textWithColors = characters
                     styled.transform(updating: &selection) { Self.color(&$0, size: fontSize) }
                 }
             }
@@ -72,6 +72,19 @@ struct TemplateTextEditor: View {
                     show(text)
                 }
             }
+    }
+
+    // Only the editor of the system writes through this binding, and `show` does not. So a
+    // write with new characters is a change of the user, and only such a write goes to the
+    // template. A text that came from the template never goes back to it as typed text.
+    private var textOfTheEditor: Binding<AttributedString> {
+        Binding(get: { styled }, set: { written in
+            let typed = TemplateText.typed(written: String(written.characters), inAnEditorWith: String(styled.characters))
+            styled = written
+            if let typed, typed != text {
+                text = typed
+            }
+        })
     }
 
     private func show(_ text: String) {

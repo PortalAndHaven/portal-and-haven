@@ -344,4 +344,32 @@ struct TemplateLinkTests {
         #expect(try haven.wait { snapshots.last?.templates?.templates.map(\.name) == ["From a different device"] })
         #expect(snapshots.last?.templates?.order == .byHand)
     }
+
+    // Haven tells a change before it answers the request that made the change. The connection
+    // keeps that order. An owner that got the answer first would still have the templates of
+    // before the request, and a window would show the old text of a template again.
+    @Test func theConnectionTellsTheChangeOfARequestBeforeItsAnswer() async throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let connection = HavenConnection(socket: haven.paths.daemonSocket, client: .portal, name: "test", retryDelay: 0.2)
+        let snapshots = Recorder<HavenSnapshot>()
+        let saved = template
+        // The owner is slow with the change of the request. With the answer first, the request
+        // would return before the owner has that change.
+        connection.onChange = { snapshot in
+            if snapshot.template(saved.id) != nil {
+                Thread.sleep(forTimeInterval: 0.3)
+            }
+            snapshots.add(snapshot)
+        }
+        defer { connection.stop() }
+        connection.start()
+        _ = try haven.wait { snapshots.last?.isLoaded == true }
+
+        try await connection.saveTemplate(saved)
+
+        #expect(snapshots.last?.template(saved.id) == saved)
+    }
 }
