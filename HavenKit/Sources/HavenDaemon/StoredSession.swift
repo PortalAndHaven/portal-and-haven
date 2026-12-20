@@ -53,6 +53,9 @@ struct StoredSession: Codable, Equatable, Sendable {
     // The ended session whose conversation this session opened again. That session is gone. A
     // client that showed it shows this session in its place.
     var continues: SessionID?
+    // The session next to which the haven tool started this session. Sessions that started next
+    // to the same session keep the order of their start, see `HavenState.place`.
+    var nextTo: SessionID?
 
     // The title that the program set for its terminal.
     private(set) var title: String?

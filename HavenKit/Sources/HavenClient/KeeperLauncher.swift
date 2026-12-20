@@ -32,6 +32,8 @@ package struct LaunchRequest: Sendable {
     // command ends with no error, the keeper starts the login shell of the user in its place.
     // Haven asks for this for a session of an AI tool.
     package var shellAfterTheCommand: Bool
+    // The session next to which Haven puts the new session. Only the haven tool gives it.
+    package var nextTo: SessionID?
 
     package init(
         id: SessionID,
@@ -40,7 +42,8 @@ package struct LaunchRequest: Sendable {
         workingDirectory: String,
         size: TerminalSize,
         environment: [String: String],
-        shellAfterTheCommand: Bool = false
+        shellAfterTheCommand: Bool = false,
+        nextTo: SessionID? = nil
     ) {
         self.id = id
         self.name = name
@@ -49,6 +52,7 @@ package struct LaunchRequest: Sendable {
         self.size = size
         self.environment = environment
         self.shellAfterTheCommand = shellAfterTheCommand
+        self.nextTo = nextTo
     }
 }
 
@@ -108,6 +112,9 @@ package enum KeeperLauncher {
         }
         if request.shellAfterTheCommand {
             arguments.append("--shell-after-command")
+        }
+        if let nextTo = request.nextTo {
+            arguments += ["--next-to", nextTo.rawValue]
         }
         return arguments + ["--"] + request.command
     }

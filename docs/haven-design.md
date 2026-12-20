@@ -117,6 +117,42 @@ item is "New Terminal Session". Cmd+N still opens the sheet "New session".
 **From the `haven` tool.** The tool starts the keeper by itself, as in phase 0. The daemon sees the
 new socket and adds the session to its list. The session goes to the project with the deepest
 folder that contains the folder of the session. When no project fits, it goes to "Home folder".
+The session goes to the end of that project.
+
+**Next to a session.** `haven start --next-to <session>` puts the new session next to a session
+that runs. Tim asked for this on 2026-12-20: a skill of him starts one Claude Code session for each
+pull request from inside a session of Portal, and he wants those sessions in the project and the
+group of that session.
+
+- The option takes the id or the name of a session, as `haven attach` does.
+- The new session goes to the project and the group of that session. With no group, it goes
+  directly into the project. It keeps its own folder, as a session that the user moves does.
+- The new session goes directly after that session. Sessions that start next to the same session
+  keep the order of their start: after A, the starts X, Y and Z show as A, X, Y, Z. So a new
+  session goes after the sessions that follow A directly and that started next to A. A session
+  that started next to one of those sessions counts too. With P next to X the list shows A, X,
+  P, Y, Z. The next start next to A still goes after Z. A session that the user moved away from A
+  does not count anymore.
+- A plain `haven start` inside a session does the same for that session. The tool reads the
+  session from `HAVEN_SESSION`. The option comes first when the user gives the two. Outside a
+  session and with no option, the rule of the folder above stays.
+- The option works with `--detached` and without it. Inside a session a start without
+  `--detached` is still refused, because a session cannot show a session.
+- The tool checks the session of the option before it starts something. For a session that does
+  not run, it stops with "No session with the id or the name … is running, so nothing was
+  started." An ended session does not run, so it gets the same answer.
+- The tool does not check the session of `HAVEN_SESSION`. That session can be a session of a
+  different Haven, such as the daily Haven around a tool of a dev build. The daemon then uses the
+  rule of the folder. It does the same when the session of the option ends before the daemon sees
+  the new session.
+- `haven help start` shows the option. A script can look for the text `--next-to` there.
+
+How it works: the tool gives the keeper the id with its option `--next-to`. The keeper tells it in
+the data of the session, in the optional field `nextTo`. The daemon reads it when it adds the
+session. It keeps the id with the session for the order of the start. `HavenState.place` has the
+rule, in one function. A daemon of before this part ignores the field and uses the rule of the
+folder. The state file keeps its version, because the new field of a session is optional.
+`ToolSessionPlaceTests` and `HavenToolTests` check each point.
 
 **The environment.** A daemon has almost no environment: no `PATH` of the user and no language.
 So the daemon starts each program through the login shell of the user, as a terminal app does for a
@@ -567,9 +603,11 @@ before its end.
 **The order.** A project shows its groups first and then its sessions without a group, as the
 drawings show. In each place, the sessions come in the order of `sessionOrder`. A session that
 is not in that list comes after the others, in the order of its start. Haven adds a new session at
-the end of the list. A session that continues an ended session takes the place of that session. A
-drag puts the session before a different session of the new place, or at its end. Each time
-Haven writes the list, it removes the ids of the sessions that the sidebar no longer shows.
+the end of the list. A session that the `haven` tool starts next to a session goes directly after
+that session, see "Next to a session". A session that continues an ended session takes the place
+of that session. A drag puts the session before a different session of the new place, or at its
+end. Each time Haven writes the list, it removes the ids of the sessions that the sidebar no
+longer shows.
 
 **The messages.** Four new requests. Each one answers `done` or `failed` with a reason.
 

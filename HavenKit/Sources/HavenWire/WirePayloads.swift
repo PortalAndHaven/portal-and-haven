@@ -86,6 +86,9 @@ package struct SessionInfo: Codable, Equatable, Sendable {
     package var activity: SessionActivity?
     // The text of the notification of the program. Only with `needsInput`.
     package var activityText: String?
+    // The session next to which the haven tool started this session. Haven gives the session
+    // its place from it. Nil for each other session and from a keeper of before this field.
+    package var nextTo: SessionID?
 
     package init(
         id: SessionID,
@@ -99,7 +102,8 @@ package struct SessionInfo: Codable, Equatable, Sendable {
         terminalClients: Int,
         title: String?,
         activity: SessionActivity? = nil,
-        activityText: String? = nil
+        activityText: String? = nil,
+        nextTo: SessionID? = nil
     ) {
         self.id = id
         self.name = name
@@ -113,6 +117,7 @@ package struct SessionInfo: Codable, Equatable, Sendable {
         self.title = title
         self.activity = activity
         self.activityText = activityText
+        self.nextTo = nextTo
     }
 }
 

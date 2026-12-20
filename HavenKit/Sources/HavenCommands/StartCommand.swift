@@ -14,6 +14,9 @@ struct StartCommand: ParsableCommand {
               haven start                      Start your shell.
               haven start claude               Start Claude Code.
               haven start --name ticket-12 -- claude --continue
+              haven start --detached --next-to ticket-12 -- claude
+
+            Inside a session, the new session goes next to that session, even without --next-to.
             """
         )
     }
@@ -26,6 +29,15 @@ struct StartCommand: ParsableCommand {
 
     @Flag(name: .long, help: "Start the session and do not open it.")
     var detached = false
+
+    @Option(
+        name: .long,
+        help: ArgumentHelp(
+            "The id or the name of a running session. The new session goes directly after it in Portal, in the same project and group.",
+            valueName: "session"
+        )
+    )
+    var nextTo: String?
 
     @Argument(parsing: .captureForPassthrough, help: "The program to run. The default is your shell.")
     var command: [String] = []
@@ -40,6 +52,7 @@ struct StartCommand: ParsableCommand {
                 throw CommandFailure("This terminal is inside the session \(current). Add --detached, or detach first with Ctrl+\\.")
             }
             try checkName(paths)
+            let neighbor = try neighbor(paths, environment)
 
             let terminal = LocalTerminal()
             guard detached || terminal.isTerminal else {
@@ -53,7 +66,8 @@ struct StartCommand: ParsableCommand {
                 command: command.first == "--" ? Array(command.dropFirst()) : command,
                 workingDirectory: try workingDirectory(),
                 size: terminal.isTerminal ? terminal.size() : .fallback,
-                environment: environment
+                environment: environment,
+                nextTo: neighbor
             )
             try KeeperLauncher.launch(request, paths: paths)
 
@@ -74,6 +88,20 @@ struct StartCommand: ParsableCommand {
         }
         if SessionDirectory(paths: paths).sessions().contains(where: { $0.name == name }) {
             throw CommandFailure("A session with the name \(name) exists already. Open it with `haven attach \(name)`.")
+        }
+    }
+
+    // The session next to which Haven puts the new session. Without the option it is the session
+    // of this terminal. The tool does not check that one: Haven uses the folder of the new session
+    // when it does not know the session, for example a session of a different Haven.
+    private func neighbor(_ paths: HavenPaths, _ environment: [String: String]) throws -> SessionID? {
+        guard let nextTo else {
+            return environment[HavenVariable.session].flatMap { SessionID($0) }
+        }
+        do {
+            return try SessionDirectory(paths: paths).find(nextTo).id
+        } catch SessionLookupError.notFound {
+            throw CommandFailure("No session with the id or the name \(nextTo) is running, so nothing was started. Run `haven list` to see the sessions.")
         }
     }
 

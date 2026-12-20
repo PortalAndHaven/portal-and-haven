@@ -236,4 +236,114 @@ struct HavenToolTests {
         #expect(result.code == 1)
         #expect(result.errors == "haven: A session needs a terminal. Run this command in a terminal window.\n")
     }
+
+    // MARK: - The option --next-to
+
+    private func session(_ name: String, in home: HavenPaths) throws -> SessionInfo {
+        try #require(SessionDirectory(paths: home).sessions().first { $0.name == name })
+    }
+
+    // A script can look for this text to know that the tool has the option.
+    @Test func theHelpOfStartShowsTheOptionNextTo() throws {
+        let (home, environment) = try makeHome()
+        defer { cleanUp(home, environment) }
+
+        let result = try Tool.run(["help", "start"], environment: environment)
+
+        #expect(result.code == 0)
+        #expect(result.output.contains("--next-to <session>"))
+        #expect(result.output.contains("haven start --detached --next-to ticket-12 -- claude"))
+    }
+
+    @Test func startNextToASessionTakesItsIdOrItsNameAndTellsTheKeeperItsId() throws {
+        let (home, environment) = try makeHome()
+        defer { cleanUp(home, environment) }
+        let neighbor = try TestSession(name: "ticket-9", paths: home)
+
+        let byID = try Tool.run(["start", "--detached", "--name", "by-id", "--next-to", neighbor.id.rawValue, "--", "/bin/sh"], environment: environment)
+        let byName = try Tool.run(["start", "--detached", "--name", "by-name", "--next-to", "ticket-9", "--", "/bin/sh"], environment: environment)
+
+        #expect(byID.code == 0)
+        #expect(byName.code == 0)
+        #expect(try session("by-id", in: home).nextTo == neighbor.id)
+        #expect(try session("by-name", in: home).nextTo == neighbor.id)
+        #expect(neighbor.info?.nextTo == nil)
+    }
+
+    @Test func startNextToASessionWorksWithAWindowToo() throws {
+        let (home, environment) = try makeHome()
+        defer { cleanUp(home, environment) }
+        let neighbor = try TestSession(paths: home)
+
+        let window = try TestWindow([TestProducts.haven, "start", "--name", "shown", "--next-to", neighbor.id.rawValue, "--", "/bin/sh"], environment: environment)
+        #expect(window.waitForText("$"))
+        window.type("echo e2e-$((6*7))\r")
+
+        #expect(window.waitForText("e2e-42"))
+        #expect(try session("shown", in: home).nextTo == neighbor.id)
+        window.press(Self.detachKey)
+        #expect(window.waitForExit() == 0)
+    }
+
+    @Test func startNextToASessionThatDoesNotRunGivesTheReasonAndStartsNothing() throws {
+        let (home, environment) = try makeHome()
+        defer { cleanUp(home, environment) }
+        let ended = try TestSession(name: "ticket-9", paths: home)
+        _ = try Tool.run(["end", "ticket-9"], environment: environment)
+        #expect(ended.waitUntilGone())
+
+        for reference in ["ticket-9", ended.id.rawValue, "abcd2345"] {
+            let result = try Tool.run(["start", "--detached", "--next-to", reference, "--", "/bin/sh"], environment: environment)
+
+            #expect(result.code == 1)
+            #expect(result.output == "")
+            #expect(result.errors == "haven: No session with the id or the name \(reference) is running, so nothing was started. Run `haven list` to see the sessions.\n")
+        }
+        #expect(SessionDirectory(paths: home).sessions().isEmpty)
+    }
+
+    @Test func startNextToANameOfTwoSessionsGivesTheirIdsAndStartsNothing() throws {
+        let (home, environment) = try makeHome()
+        defer { cleanUp(home, environment) }
+        let first = try TestSession(name: "ticket-9", paths: home)
+        let second = try TestSession(name: "ticket-9", paths: home)
+
+        let result = try Tool.run(["start", "--detached", "--next-to", "ticket-9", "--", "/bin/sh"], environment: environment)
+
+        #expect(result.code == 1)
+        #expect(result.errors.hasPrefix("haven: More than one session has the name ticket-9. Use an id: "))
+        #expect(Set(SessionDirectory(paths: home).sessions().map(\.id)) == [first.id, second.id])
+    }
+
+    // Inside a session the variable gives the session. The option of the user comes first.
+    @Test func aStartInsideASessionGoesNextToThatSessionAndTheOptionComesFirst() throws {
+        let (home, environment) = try makeHome()
+        defer { cleanUp(home, environment) }
+        let calling = try TestSession(paths: home)
+        let other = try TestSession(paths: home)
+        var inside = environment
+        inside[HavenVariable.session] = calling.id.rawValue
+
+        _ = try Tool.run(["start", "--detached", "--name", "plain", "--", "/bin/sh"], environment: inside)
+        _ = try Tool.run(["start", "--detached", "--name", "with-option", "--next-to", other.id.rawValue, "--", "/bin/sh"], environment: inside)
+        _ = try Tool.run(["start", "--detached", "--name", "outside", "--", "/bin/sh"], environment: environment)
+
+        #expect(try session("plain", in: home).nextTo == calling.id)
+        #expect(try session("with-option", in: home).nextTo == other.id)
+        #expect(try session("outside", in: home).nextTo == nil)
+    }
+
+    // The session of the variable can be a session of a different Haven. The tool then still
+    // starts the session, and Haven uses the folder of the new session.
+    @Test func aStartInsideASessionThatThisHavenDoesNotKnowStillStarts() throws {
+        let (home, environment) = try makeHome()
+        defer { cleanUp(home, environment) }
+        var inside = environment
+        inside[HavenVariable.session] = "abcd2345"
+
+        let result = try Tool.run(["start", "--detached", "--name", "plain", "--", "/bin/sh"], environment: inside)
+
+        #expect(result.code == 0)
+        #expect(try session("plain", in: home).nextTo == SessionID("abcd2345"))
+    }
 }

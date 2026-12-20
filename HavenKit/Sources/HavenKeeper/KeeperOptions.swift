@@ -20,6 +20,9 @@ package struct KeeperOptions: Sendable {
     // ends with no error, the login shell of the user takes its place, and the session goes on
     // as a session with no command. Haven asks for this for a session of an AI tool.
     package var shellAfterTheCommand: Bool
+    // The session next to which the haven tool started this session. The keeper only tells it
+    // in the data of the session. Haven gives the session its place.
+    package var nextTo: SessionID?
 
     package init(
         id: SessionID,
@@ -31,7 +34,8 @@ package struct KeeperOptions: Sendable {
         scrollbackBytes: Int = ScreenCopy.defaultScrollbackBytes,
         statusDescriptor: Int32? = nil,
         toolPath: String? = nil,
-        shellAfterTheCommand: Bool = false
+        shellAfterTheCommand: Bool = false,
+        nextTo: SessionID? = nil
     ) {
         self.id = id
         self.name = name
@@ -43,6 +47,7 @@ package struct KeeperOptions: Sendable {
         self.statusDescriptor = statusDescriptor
         self.toolPath = toolPath
         self.shellAfterTheCommand = shellAfterTheCommand
+        self.nextTo = nextTo
     }
 
     // The program gets the environment of the terminal that started the session. So it sees the

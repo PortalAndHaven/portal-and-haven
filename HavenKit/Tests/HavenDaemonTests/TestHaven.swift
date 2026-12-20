@@ -85,10 +85,11 @@ final class TestHaven {
         return try? decoder.decode(HavenState.self, from: data)
     }
 
-    // Starts a keeper without the engine, as the haven tool does.
-    func launchKeeper(command: [String] = ["/bin/sh"], name: String? = nil, in folder: String) throws -> SessionID {
+    // Starts a keeper without the engine, as the haven tool does. `nextTo` is the session of its
+    // option `--next-to`.
+    func launchKeeper(command: [String] = ["/bin/sh"], name: String? = nil, in folder: String, nextTo: SessionID? = nil) throws -> SessionID {
         let id = SessionID.random()
-        let request = LaunchRequest(id: id, name: name, command: command, workingDirectory: folder, size: size, environment: environment)
+        let request = LaunchRequest(id: id, name: name, command: command, workingDirectory: folder, size: size, environment: environment, nextTo: nextTo)
         try KeeperLauncher.launch(request, paths: paths)
         return id
     }

@@ -1084,7 +1084,8 @@ package final class Keeper {
             terminalClients: clients.count { $0.isTerminal && !$0.isClosed },
             title: screen?.title,
             activity: forAWatcher ? signals.activity : nil,
-            activityText: forAWatcher ? signals.text : nil
+            activityText: forAWatcher ? signals.text : nil,
+            nextTo: options.nextTo
         )
     }
 }

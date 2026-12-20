@@ -245,11 +245,15 @@ final class HavenEngine {
         // The loop must never wait in a read. So a read gives nothing back when there is nothing to read.
         try Descriptor.setNonBlocking(connection.descriptor)
 
+        // The history is a file. Only a session that goes next to a different session needs it.
+        let endedInTheLists = info.nextTo == nil ? [] : endedSessionsInTheLists()
+        var projectWithANewOrder: UUID?
         try store.update { state in
             if !state.sessions.contains(where: { $0.id == info.id }) {
+                let place = state.place(ofAToolSessionIn: info.workingDirectory, nextTo: info.nextTo, ended: endedInTheLists)
                 var session = StoredSession(
                     id: info.id,
-                    project: state.project(forFolder: info.workingDirectory).id,
+                    project: place.project,
                     program: SessionProgram(ofCommand: info.command),
                     command: info.command,
                     folder: info.workingDirectory,
@@ -259,7 +263,7 @@ final class HavenEngine {
                 if let name = info.name, !name.isEmpty {
                     session.rename(to: name)
                 }
-                state.addSession(session)
+                projectWithANewOrder = try state.addToolSession(session, at: place, ended: endedInTheLists)
             }
             try state.changeSession(info.id) { $0.setTitle(info.title) }
         }
@@ -268,6 +272,11 @@ final class HavenEngine {
         // The tool of the session can have left while the daemon did not run.
         try becomeATerminal(info.id, whenTheShellRunsIn: info)
         giveTheStartText(to: connection)
+        // The order comes first. A client then shows the new session at its place at once, and
+        // not at the end of its project for a moment.
+        if let projectWithANewOrder {
+            changed(.projectChanged(projectWithANewOrder))
+        }
         changed(.sessionChanged(info.id))
 
         try handle(connection.takeBufferedMessages(), from: info.id, now: now)
@@ -981,7 +990,7 @@ final class HavenEngine {
     // search finds has no place in an order.
     func moveSession(_ id: SessionID, to project: UUID, group: UUID?, before: SessionID?) throws {
         let history = store.endedSessions()
-        let listed = history.filter { SessionSummary($0, live: nil).needsClose }
+        let listed = Self.inTheLists(history)
         let runs = store.state.sessions.contains { $0.id == id }
 
         let hasAPlaceInAnOrder = runs || listed.contains { $0.id == id }
@@ -1005,6 +1014,15 @@ final class HavenEngine {
             return
         }
         changed(.sessionEnded(moved))
+    }
+
+    // The ended sessions that the lists still show. Such a session has a place in an order.
+    private static func inTheLists(_ ended: [StoredSession]) -> [StoredSession] {
+        ended.filter { SessionSummary($0, live: nil).needsClose }
+    }
+
+    private func endedSessionsInTheLists() -> [StoredSession] {
+        Self.inTheLists(store.endedSessions())
     }
 
     // MARK: - Templates

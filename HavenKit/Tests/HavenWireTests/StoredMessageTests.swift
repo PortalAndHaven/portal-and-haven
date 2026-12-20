@@ -202,6 +202,21 @@ struct StoredMessageTests {
         #expect(!without.contains("clearsTheScreen"))
     }
 
+    // The haven tool gives the session next to which a new session starts. A Haven of before
+    // this part ignores it. A session with no such session keeps the stored bytes above.
+    @Test func theDataOfASessionTellsTheSessionNextToItOnlyWhenTheToolGaveOne() throws {
+        var next = Self.info
+        next.nextTo = SessionID("abcd2345")
+        let with = WireFrame.encode(.welcome(Welcome(session: next)))
+        let without = String(decoding: WireFrame.encode(.welcome(Welcome(session: Self.info))), as: UTF8.self)
+        var decoder = WireDecoder()
+        decoder.append(with)
+
+        #expect(String(decoding: with, as: UTF8.self).contains("\"nextTo\":\"abcd2345\""))
+        #expect(!without.contains("nextTo"))
+        #expect(try decoder.next() == .welcome(Welcome(session: next)))
+    }
+
     @Test func theRequestForAClearHasTheTypeTwelveAndNoContent() {
         #expect(WireFrame.encode(.clearScreen) == [12, 0, 0, 0, 0])
     }

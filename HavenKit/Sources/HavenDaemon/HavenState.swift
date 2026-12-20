@@ -277,6 +277,74 @@ struct HavenState: Codable, Equatable {
         return fits.max { $0.folder.count < $1.folder.count } ?? homeFolderProject
     }
 
+    // Where a new session from the haven tool goes. `before` applies only with `nextTo`.
+    struct ToolSessionPlace: Equatable {
+        var project: UUID
+        var group: UUID?
+        var nextTo: SessionID?
+        var before: SessionID?
+    }
+
+    // With `nextTo` the new session goes next to that session: in its project and its group,
+    // directly after it. Sessions that started next to the same session keep the order of their
+    // start. So the new one goes after each session that follows that session directly and that
+    // started next to it, or next to a session that started next to it. `ended` are the ended
+    // sessions that the lists still show.
+    // The folder of the new session gives its project when there is no `nextTo` or when that
+    // session does not run in this Haven. The session then goes to the end.
+    func place(ofAToolSessionIn folder: String, nextTo: SessionID?, ended: [StoredSession] = []) -> ToolSessionPlace {
+        guard
+            let nextTo,
+            let neighbor = sessions.first(where: { $0.id == nextTo }),
+            let project = projects.first(where: { $0.id == neighbor.project })
+        else {
+            return ToolSessionPlace(project: project(forFolder: folder).id)
+        }
+
+        let group = project.group(neighbor.group)?.id
+        let listed = sessions + ended.filter { ended in !sessions.contains { $0.id == ended.id } }
+        let startedNextTo = Dictionary(listed.map { ($0.id, $0.nextTo) }) { first, _ in first }
+        let afterTheNeighbor = orderedSessions(of: project.id, in: listed)
+            .filter { project.group($0.group)?.id == group }
+            .drop { $0.id != nextTo }
+            .dropFirst()
+        let before = afterTheNeighbor.first { !Self.session($0.id, belongsTo: nextTo, in: startedNextTo) }?.id
+        return ToolSessionPlace(project: project.id, group: group, nextTo: nextTo, before: before)
+    }
+
+    // True when the session started next to `first`, or next to a session for which this is true.
+    private static func session(_ id: SessionID, belongsTo first: SessionID, in startedNextTo: [SessionID: SessionID?]) -> Bool {
+        var current = id
+        // A session starts next to an older session, so the row ends. The limit is for a file
+        // that somebody changed by hand.
+        for _ in startedNextTo {
+            guard let next = startedNextTo[current] ?? nil else {
+                return false
+            }
+            if next == first {
+                return true
+            }
+            current = next
+        }
+        return false
+    }
+
+    // Adds a new session from the haven tool at its place. Gives the project whose order of
+    // sessions a client must read again, or nil when the session is at the end.
+    mutating func addToolSession(_ session: StoredSession, at place: ToolSessionPlace, ended: [StoredSession] = []) throws -> UUID? {
+        var session = session
+        session.project = place.project
+        session.group = place.group
+        session.nextTo = place.nextTo
+        addSession(session)
+
+        guard place.nextTo != nil else {
+            return nil
+        }
+        _ = try moveSession(session.id, to: place.project, group: place.group, before: place.before, ended: ended)
+        return place.project
+    }
+
     // MARK: - Sessions
 
     // A new session comes at the end of the order of its project. A session that continues an

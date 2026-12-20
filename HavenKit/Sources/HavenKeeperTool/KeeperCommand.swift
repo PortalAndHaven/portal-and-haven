@@ -38,12 +38,22 @@ struct KeeperCommand: ParsableCommand {
     @Flag(help: "When the program ends with no error, the session goes on with the login shell.")
     var shellAfterCommand = false
 
+    @Option(help: "The id of the session next to which Haven puts this session.")
+    var nextTo: String?
+
     @Argument(parsing: .postTerminator, help: "The program to run. The default is the login shell.")
     var command: [String] = []
 
     func run() throws {
         guard let sessionID = SessionID(id) else {
             throw ValidationError("\(id) is not a session id.")
+        }
+        var neighbor: SessionID?
+        if let nextTo {
+            guard let neighborID = SessionID(nextTo) else {
+                throw ValidationError("\(nextTo) is not a session id.")
+            }
+            neighbor = neighborID
         }
 
         let environment = ProcessInfo.processInfo.environment
@@ -56,7 +66,8 @@ struct KeeperCommand: ParsableCommand {
             environment: environment,
             statusDescriptor: environment[HavenVariable.statusDescriptor].flatMap { Int32($0) },
             toolPath: KeeperOptions.tool(nextTo: Bundle.main.executableURL),
-            shellAfterTheCommand: shellAfterCommand
+            shellAfterTheCommand: shellAfterCommand,
+            nextTo: neighbor
         )
 
         // The keeper must not keep the folder of the user busy. The program gets its own folder.
