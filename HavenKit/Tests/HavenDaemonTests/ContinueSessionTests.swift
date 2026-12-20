@@ -18,18 +18,27 @@ struct ContinueSessionTests {
         let haven: TestHaven
         let store: HavenStore
         let engine: HavenEngine
+        private let adapters: [AdapterDefinition]
 
         init(continueCommand: String? = nil, program: String = "claude") throws {
             haven = try TestHaven()
             store = try haven.store()
             let command = continueCommand ?? "printf %s {conversation} > '\(haven.file("conversation"))'; pwd > '\(haven.file("folder"))'; exec sleep 30"
+            adapters = [Self.adapter(program: program, continueCommand: command)]
             engine = try HavenEngine(
                 store: store,
                 paths: haven.paths,
                 environment: haven.environment,
                 terminfoFolder: nil,
-                adapters: [Self.adapter(program: program, continueCommand: command)]
+                adapters: adapters
             )
+        }
+
+        // A second Haven on the same files, as after a new start of the background program.
+        func startedAgain() throws -> (store: HavenStore, engine: HavenEngine) {
+            let store = try haven.store()
+            let engine = try HavenEngine(store: store, paths: haven.paths, environment: haven.environment, terminfoFolder: nil, adapters: adapters)
+            return (store, engine)
         }
 
         static func adapter(program: String = "claude", continueCommand: String?) -> AdapterDefinition {
@@ -214,6 +223,36 @@ struct ContinueSessionTests {
         #expect(test.haven.text(in: test.haven.file("conversation")) == "conversation-1")
         #expect(test.haven.text(in: test.haven.file("folder")) == test.haven.physicalPath(of: folder))
         #expect(test.engine.session(new)?.live != nil)
+    }
+
+    // A restart of the Mac stops Haven and each keeper at the same moment, so Haven sees no end
+    // of the session. At its next start it finds the session in its state, and the socket of the
+    // keeper in the run folder with no keeper behind it.
+    @Test func aSessionOfAToolThatARestartOfTheMacEndedContinuesWithItsConversation() throws {
+        let test = try Continuing()
+        defer { test.haven.cleanUp() }
+        let file = try test.conversationFile()
+        let id = try test.engine.startSession(project: test.store.state.homeFolderProject.id, program: .terminal, size: test.haven.size)
+        try test.engine.report(Self.report(.started, for: id, conversation: "conversation-1", file: file))
+        try test.engine.save()
+        let live = try #require(test.engine.session(id)?.live)
+        let socket = test.haven.paths.socket(for: id)
+
+        kill(live.keeperProcess, SIGKILL)
+        kill(live.programProcess, SIGKILL)
+        try #require(try test.haven.wait { (try? KeeperConnection.open(socket: socket, hello: Hello(kind: .control))) == nil })
+        try #require(test.haven.hasSocket(id))
+        let restarted = try test.startedAgain()
+
+        let ended = try #require(restarted.store.endedSessions().first { $0.id == id })
+        #expect(restarted.store.state.sessions.isEmpty)
+        #expect(restarted.engine.canContinue(ended))
+
+        let new = try restarted.engine.continueSession(id, size: test.haven.size)
+
+        #expect(try test.haven.wait { test.haven.text(in: test.haven.file("folder")) != nil })
+        #expect(test.haven.text(in: test.haven.file("conversation")) == "conversation-1")
+        #expect(restarted.engine.session(new)?.live != nil)
     }
 
     @Test func theNewSessionTakesThePlaceOfTheEndedOne() throws {

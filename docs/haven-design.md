@@ -494,8 +494,9 @@ Haven reads it and loses only the groups and the order.
 
 Status: built for step 4 of the plan of phase 6. The key of the updates exists since 2026-12-19.
 Release 0.0.2 has the update check. Release 0.0.3 has the automatic install with the question
-"Update ready". The first real update was from 0.0.2 to 0.0.3 on 2026-12-20, and it worked. The
-mark and the box for an update that waits are built and not released, see "An update that waits".
+"Update ready". The first real update was from 0.0.2 to 0.0.3 on 2026-12-20, and it worked.
+Release 0.0.4 has the mark and the box for an update that waits, see "An update that waits". The
+update from 0.0.3 to 0.0.4 on the same day was the first automatic install, and it worked.
 
 Haven and Portal for the Mac each have an update check. Portal for the iPhone gets its updates
 from TestFlight or the App Store, and has none of this.
@@ -726,10 +727,10 @@ the window would open behind other windows, and the texts of the box.
 | The export with Developer ID signs each program inside the Sparkle framework, and Apple accepts the result. | Checked with the releases 0.0.2 and 0.0.3. |
 | A session continues through an update, and the background program has the new build after it. | Checked on 2026-12-20 with the update of Haven from 0.0.2 to 0.0.3: a session that started before the update continued, and the background program started again as the new build. |
 | macOS keeps the permissions of Haven after an update. | After that update, Tim saw no new question about a permission, and the background program ran as a login item. Nobody read the state of each permission. |
-| Haven shows the mark and the box after a check of Sparkle itself, and "Update…" brings the update window to the front. | A debug build has no update check, so this needs two releases that have this code: the first test is the update from the first such release to the release after it. Until then, only the look is checked, with the debug argument. |
+| Haven shows the mark and the box after a check of Sparkle itself, and "Update…" brings the update window to the front. | A debug build has no update check, so this needs two releases that have this code. Release 0.0.4 is the first one, so the first test is the update from 0.0.4 to the release after it, with "Install updates automatically" off. Until then, only the look is checked, with the debug argument. |
 | The item of Haven in the menu bar looks correct while its panel is open. The image of the icon is wider than before. | A look of a person at Haven Dev. A program cannot open the real panel. |
-| An app with "Install updates automatically" on downloads an update by itself and asks the question "Update ready". | A real automatic install needs two releases that have this code. Release 0.0.3 is the first one, so the first test is the update from 0.0.3 to the release after it. |
-| "Restart and install" installs the update and starts the app again, and "Not now" brings the question again after one hour. | The same test. Until then, only the look of the question and its two buttons are checked, with the debug argument. |
+| An app with "Install updates automatically" on downloads an update by itself and asks the question "Update ready". | Checked on 2026-12-20 with the update from 0.0.3 to 0.0.4: Haven and Portal for the Mac downloaded the update by themselves, and Tim saw the question in each app. |
+| "Restart and install" installs the update and starts the app again, and "Not now" brings the question again after one hour. | "Restart and install" is checked with the same update: each app started again as 0.0.4. "Not now" is checked only with the debug argument. |
 | The switch of the tab follows the checkbox in the update window of Sparkle. | The first update of an app that has this code. |
 
 ## Crash reports (phase 6)
