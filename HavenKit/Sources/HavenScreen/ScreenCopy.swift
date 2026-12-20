@@ -21,6 +21,18 @@ package enum TerminalSignal: Equatable, Sendable {
     case bell
 }
 
+// What the clear key of a terminal app does to a session, as bytes. The bytes of `output` are for
+// each terminal that shows the session, the copy included. The bytes of `keys` are for the program.
+package struct ScreenClear: Equatable, Sendable {
+    package var output: [UInt8]
+    package var keys: [UInt8]
+
+    package init(output: [UInt8], keys: [UInt8]) {
+        self.output = output
+        self.keys = keys
+    }
+}
+
 // The copy of the screen of one session. It reads the same bytes as the clients, so it can write
 // the screen again for a client that connects.
 package final class ScreenCopy {
@@ -174,6 +186,14 @@ package final class ScreenCopy {
         return count
     }
 
+    // True at the prompt of a shell that marks its prompt (OSC 133). False for a shell without
+    // such marks, and while a command writes its output.
+    package var cursorIsAtPrompt: Bool {
+        var atPrompt = false
+        ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_AT_PROMPT, &atPrompt)
+        return atPrompt
+    }
+
     package var kittyKeyboardFlags: UInt8 {
         var flags: UInt8 = 0
         ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_KITTY_KEYBOARD_FLAGS, &flags)
@@ -222,8 +242,44 @@ package final class ScreenCopy {
     // For a client that missed output: back to the normal state, an empty window and the screen again.
     // The client can be on another screen than the session by now, so it always leaves the alternate
     // screen first. The scrollback is not sent again, because the client already has the older part of it.
-    package func resynchronize() -> [UInt8] {
-        Array((TerminalReset.fromAnyScreen + TerminalReset.emptyWindow).utf8) + redraw(includeScrollback: false)
+    //
+    // A client that missed a clear of the output has output in its history that the session does
+    // not have anymore. So that client erases its history too.
+    package func resynchronize(erasesTheHistory: Bool = false) -> [UInt8] {
+        let history = erasesTheHistory ? Self.eraseHistory : ""
+        return Array((TerminalReset.fromAnyScreen + TerminalReset.emptyWindow + history).utf8) + redraw(includeScrollback: false)
+    }
+
+    private static let eraseHistory = "\u{1B}[3J"
+    // The key Ctrl+L.
+    private static let formFeed: UInt8 = 0x0C
+
+    // MARK: - Clear
+
+    // The clear of the output of the session, with the rules of the clear key of the Ghostty app.
+    // The caller writes `output` to this copy and to each terminal that shows the session. They
+    // all read the same bytes, so they all show the same after it.
+    //
+    // Nil on the alternate screen. A program draws that screen itself, and a clear by the
+    // terminal would break what the program knows about its screen.
+    package func clearSequences() -> ScreenClear? {
+        guard !isAlternateScreen else {
+            return nil
+        }
+        // A shell that marks its prompt draws the prompt again after a form feed, as it does for
+        // Ctrl+L. At a marked prompt the library moves the window into the history when the
+        // window is erased. So the erase of the history comes last. A window that opened later
+        // does not know the marks: its terminal erases the window in place. The cursor goes to
+        // the first row before the erase, so the two kinds of terminal end in the same state.
+        if cursorIsAtPrompt {
+            return ScreenClear(output: Array(("\u{1B}[H\u{1B}[2J" + Self.eraseHistory).utf8), keys: [Self.formFeed])
+        }
+        // Without such marks nobody knows if a shell waits, so the row of the cursor and the
+        // rows below it stay. The rows above the cursor move out of the window, and then the
+        // history goes.
+        let rowsAboveTheCursor = cursor.row
+        let moveUp = rowsAboveTheCursor > 0 ? "\u{1B}[\(rowsAboveTheCursor)S\u{1B}[\(rowsAboveTheCursor)A" : ""
+        return ScreenClear(output: Array((moveUp + Self.eraseHistory).utf8), keys: [])
     }
 
     // The text of the scrollback and the window.

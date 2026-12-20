@@ -61,6 +61,9 @@ import HavenLink
 // --stay-connecting, --stay-empty and --sample-sessions <name>: see PortalModel.
 // --crash-after <seconds> stops Portal with a crash that names the session of --session-name and
 //                         its project, for a check of the crash reports.
+// --clear-key-after <seconds>
+//                         does what Cmd+K does in the terminal of a session, this time after
+//                         that terminal opened. A program cannot press a key of Portal.
 @MainActor
 enum DebugLaunch {
     // The notification of the frame "Notification · Mac" and the two other texts of a
@@ -113,6 +116,7 @@ enum DebugLaunch {
     }
     static let pairingStep = value(after: "--pairing-step").flatMap { AddHavenModel.Stage(debugName: $0) }
     static let settingsTab = value(after: "--settings-window")
+    static let clearKeyAfter = value(after: "--clear-key-after").flatMap(TimeInterval.init)
     static let showsTheFirstStart = CommandLine.arguments.contains("--first-start")
     // No Haven listens here.
     static let socketWithNoHaven = URL(filePath: NSTemporaryDirectory()).appending(path: "portal-dev-no-haven.sock")

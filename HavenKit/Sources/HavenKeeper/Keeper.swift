@@ -46,6 +46,9 @@ package final class Keeper {
     private var programExit: ProgramExit?
     private var signals = SignalActivity()
     private var startText = StartText()
+    // The time of a clear of the output that a window asked for and that is not done yet. The
+    // bytes of the clear can go into the output only between two sequences of the program.
+    private var clearRequestedAt: ContinuousClock.Instant?
     // The program file that the keeper started for a session with a command. A session of an AI
     // tool starts through the login shell of the user. The tool reads the keyboard only after
     // that shell read its start files.
@@ -242,6 +245,7 @@ package final class Keeper {
         }
 
         removeClosedClients()
+        clearTheOutputBetweenTwoSequences()
         admitWaitingClients()
         updateFocus()
         escalateEnd()
@@ -272,6 +276,9 @@ package final class Keeper {
         }
         if let deadline = startText.deadline(now: clock.now) {
             deadlines.append(deadline)
+        }
+        if let clearRequestedAt {
+            deadlines.append(clearRequestedAt + Limits.screenWait)
         }
 
         guard let next = deadlines.min() else {
@@ -384,12 +391,79 @@ package final class Keeper {
         let frame = WireFrame.encodeOutput(bytes)
         for client in liveClients {
             client.outbox.append(frame)
-            if client.waitingOutputBytes > Limits.outboxBytes {
-                client.dropWaitingOutput()
-                client.stage = .awaitingFreshScreen(since: clock.now)
-            }
+            giveAFreshScreenWhenTooFarBehind(client)
         }
     }
+
+    private func giveAFreshScreenWhenTooFarBehind(_ client: KeeperClient) {
+        if client.waitingOutputBytes > Limits.outboxBytes {
+            client.dropWaitingOutput()
+            client.stage = .awaitingFreshScreen(since: clock.now)
+        }
+    }
+
+    // MARK: - The clear key of a window
+
+    // The clear key of a terminal app clears only the terminal of that app. The copy of this
+    // keeper would then still have the output, and each window that opens later would show it
+    // again. So a window asks the keeper for the clear. The keeper writes the bytes of the clear
+    // to its copy and to each window. They all read the same bytes, so they all show the same.
+    private func clearTheOutputBetweenTwoSequences() {
+        guard let clearRequestedAt, let screen else {
+            return
+        }
+        guard screen.isAtGround else {
+            // A program that stops in the middle of a sequence gets no clear. The bytes of the
+            // clear would become a part of that sequence.
+            if clock.now >= clearRequestedAt + Limits.screenWait {
+                self.clearRequestedAt = nil
+                log.write("no clear of the output: the program is in the middle of a sequence")
+            }
+            return
+        }
+        self.clearRequestedAt = nil
+
+        guard let clear = screen.clearSequences() else {
+            passTheClearKeyToTheProgram()
+            return
+        }
+        screen.write(clear.output)
+        let frame = WireFrame.encode(.output(clear.output))
+        for client in clients where !client.isClosed {
+            switch client.stage {
+            case .live:
+                client.sendClear(frame)
+                giveAFreshScreenWhenTooFarBehind(client)
+            case .awaitingFreshScreen:
+                client.missesAClear()
+            default:
+                break
+            }
+        }
+        if !clear.keys.isEmpty {
+            signals.userTyped(clear.keys, now: clock.now)
+            program?.queueInput(clear.keys)
+        }
+        log.write("cleared the output for a window")
+    }
+
+    // On the alternate screen the terminal engine does not clear. It gives the key to the
+    // program, as each key that is no key of the app. A program gets a key with Command only
+    // through the kitty keyboard protocol, so only a program that asked for that protocol gets
+    // the key here.
+    private func passTheClearKeyToTheProgram() {
+        guard let screen, screen.kittyKeyboardFlags & Self.keysWithCommandAsEscapeCodes != 0 else {
+            return
+        }
+        signals.userTyped(Self.commandK, now: clock.now)
+        program?.queueInput(Self.commandK)
+    }
+
+    // The flags of the kitty keyboard protocol with which a program gets a key with Command:
+    // "disambiguate escape codes" and "report all keys as escape codes".
+    private static let keysWithCommandAsEscapeCodes: UInt8 = 1 | 8
+    // The key K (107) with the modifier Command (1 + 8).
+    private static let commandK = Array("\u{1B}[107;9u".utf8)
 
     // MARK: - Clients
 
@@ -541,6 +615,19 @@ package final class Keeper {
                 return
             }
             startText.theToolReportedItsStart()
+        case .clearScreen:
+            // Only a window has a clear key.
+            guard client.isTerminal else {
+                return
+            }
+            // The user pressed a key in this window, so the session comes to this window, as
+            // for each other key.
+            if client !== activeClient {
+                makeActive(client)
+            }
+            if clearRequestedAt == nil {
+                clearRequestedAt = clock.now
+            }
         case .welcome, .output, .programExit, .info, .detached, .refused, .sessionSize:
             client.close()
         }
@@ -573,7 +660,7 @@ package final class Keeper {
             client.size = size
             client.followsTheSize = hello.followsTheSize == true
             client.stage = .awaitingFirstScreen(since: clock.now)
-            client.send(.welcome(Welcome(session: sessionInfo())))
+            client.send(.welcome(Welcome(session: sessionInfo(), clearsTheScreen: true)))
         }
     }
 
@@ -677,7 +764,7 @@ package final class Keeper {
             return
         }
         tellTheSize(to: client)
-        client.sendScreen(screen.resynchronize() + unfinished)
+        client.sendScreen(screen.resynchronize(erasesTheHistory: client.takeMissedClear()) + unfinished)
         client.stage = .live
     }
 

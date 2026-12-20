@@ -587,7 +587,7 @@ Status: approved by Tim on 2026-12-19, for step 1 of the plan of phase 6. The pa
 ### How a message gets a new part
 
 1. A new part of a message is an optional field. A program that does not know the field ignores it. A program that gets no such field does what it did before the field.
-2. A new message type goes only to a side that knows it. A program closes the connection when it gets a type that it does not know. So a client says in `hello` which new messages it follows, as `followsTemplates` does. A client sends a new request only to a Haven that showed that it knows the request, as the field `groups` of a project does.
+2. A new message type goes only to a side that knows it. A program closes the connection when it gets a type that it does not know. So a client says in `hello` which new messages it follows, as `followsTemplates` does. A client sends a new request only to a Haven that showed that it knows the request, as the field `groups` of a project does. A keeper does the same for a window: its `welcome` has `clearsTheScreen`, and a window sends `clear screen` only to such a keeper (see "The clear key of a window" in `docs/keeper-design.md`).
 3. A new value of a choice needs a rule for an older program. An example is `ColorsAndFont`: it reads a value that it does not know as "from Haven". A choice with no such rule gets no new value. It gets a new optional field.
 4. A field never changes its name, its type or its meaning. A field that is not necessary anymore stays in the message.
 5. A message type never changes its number. The number of a type that is gone is not used again.
@@ -615,6 +615,7 @@ This part has no code yet.
 
 - `StoredMessageTests`: the three version numbers, and the stored bytes of the messages of the start of a connection as the build of December 2026 sends them. These are `hello`, `welcome`, `refused`, `open session` and `session opened` of the background program, and `hello`, `welcome` and `refused` of a keeper. Each one must still read the same and must still have the same bytes.
 - `StoredMessageTests` also reads a message with a part that this build does not know, and a `welcome` with no build.
+- `StoredMessageTests` reads the `welcome` of a keeper of before `clear screen`: it does not say that the keeper clears. `ClearScreenTests` shows that a window sends such a keeper no `clear screen`.
 - `ProgramBuildTests`: the build in a program file is the build of that program when it runs. A file that is no program has no build. The decision for a new start has its five cases.
 - `DaemonBuildTests`: the real `havend` tells a client on the Mac the build of its file. A paired device gets no build. A file for more than one kind of processor gives the build of its part.
 

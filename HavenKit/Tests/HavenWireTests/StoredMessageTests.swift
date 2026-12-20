@@ -180,6 +180,32 @@ struct StoredMessageTests {
         #expect(try decoder.next() == .welcome(Welcome(session: Self.info)))
     }
 
+    // A keeper of before the clear closes a window that sends it `clear screen`. So a window
+    // must see in the welcome if the keeper knows that message.
+    @Test func aWelcomeOfASessionOfBeforeTheClearDoesNotSayThatItClears() throws {
+        var decoder = WireDecoder()
+        decoder.append(WireFrame.frame(type: 64, Array("{\"session\":\(Self.infoJSON),\"version\":1}".utf8)))
+
+        guard case .welcome(let welcome) = try decoder.next() else {
+            Issue.record("The message is no welcome.")
+            return
+        }
+
+        #expect(welcome.clearsTheScreen == nil)
+    }
+
+    @Test func aWelcomeOfASessionSaysThatItClearsOnlyWhenItDoes() {
+        let with = String(decoding: WireFrame.encode(.welcome(Welcome(session: Self.info, clearsTheScreen: true))), as: UTF8.self)
+        let without = String(decoding: WireFrame.encode(.welcome(Welcome(session: Self.info))), as: UTF8.self)
+
+        #expect(with.contains("\"clearsTheScreen\":true"))
+        #expect(!without.contains("clearsTheScreen"))
+    }
+
+    @Test func theRequestForAClearHasTheTypeTwelveAndNoContent() {
+        #expect(WireFrame.encode(.clearScreen) == [12, 0, 0, 0, 0])
+    }
+
     @Test func aWelcomeOfAHavenOfBeforeTheBuildHasNoBuild() throws {
         var decoder = LinkDecoder()
         decoder.append(WireFrame.frame(type: 192, Array("{\"addresses\":[],\"colorsAndFont\":\"from_haven\",\"haven\":\(Self.havenJSON),\"macKind\":\"laptop\",\"makesNotes\":true,\"version\":4}".utf8)))

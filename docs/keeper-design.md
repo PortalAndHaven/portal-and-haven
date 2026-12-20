@@ -114,7 +114,8 @@ number. Portal will use the same messages in a later phase.
 | client | `info request`, `end program`, `detach clients` | for `haven list`, `haven end`, `haven detach` and a watcher |
 | client | `start text` | the text of a template, from the background program: the keeper types it one time when the program is ready, and then the Enter key |
 | client | `program is ready` | the AI tool of the session reported its start, from the background program: the start text waits no longer for the tool |
-| keeper | `welcome` | version and the data of the session |
+| client | `clear screen` | the user pressed the clear key in a window: the keeper clears the output of the session (see "The clear key of a window"). Only for a keeper whose `welcome` has `clearsTheScreen` |
+| keeper | `welcome` | version and the data of the session, and `clearsTheScreen` for a window |
 | keeper | `refused` | the reason, for example another version of the messages |
 | keeper | `output` | bytes for the terminal of the client, only for a terminal client |
 | keeper | `info` | the data of the session, as the answer to `info request` or for a watcher after a change |
@@ -182,6 +183,74 @@ the other clients. The missed lines are not in the scrollback of that client.
 
 A watcher has the same limit. A watcher that is too far behind gets the newest data of the session
 in place of the `info` messages that wait for it.
+
+## The clear key of a window
+
+Added on 2026-12-20, after a report of Tim: Cmd+K cleared the output in Portal, and the output came
+back after a change to a different session and back.
+
+**The cause.** Cmd+K is the clear key of the terminal engine in Portal (`clear_screen`). The engine
+clears its own terminal: the history, and the rows above the cursor. The copy of the screen in the
+keeper still had the complete output. A window that opens later gets the redraw of that copy. Portal
+opens a new window at each change of the session.
+
+**The rule.** The keeper owns the output of a session. So the keeper does the clear, and each
+terminal that shows the session follows it.
+
+1. A window sends `clear screen` in place of the clear of its own engine.
+2. The keeper makes the bytes of the clear from the state of its copy (`ScreenCopy.clearSequences`).
+3. The keeper writes these bytes to its copy and sends them as `output` to each window that follows
+   the live output, the window that asked included.
+4. Each terminal reads the same bytes at the same place in the output. So the windows and the copy
+   show the same after the clear, and a window that opens later gets the cleared copy.
+
+The result does not depend on the order of two things, because only the keeper acts. With a clear
+in the engine of a window and a second clear in the keeper, a redraw of the shell could come between
+the two.
+
+**The bytes of the clear** follow the clear key of the Ghostty app:
+
+| State of the copy | Bytes for the terminals | Bytes for the program |
+| --- | --- | --- |
+| The alternate screen | None. A program draws that screen itself. | Cmd+K as a key of the kitty keyboard protocol (`CSI 107;9u`), only when the program asked for that protocol. The engine gives the key to the program there too. |
+| The cursor is at a prompt that the shell marks (OSC 133) | Cursor to the first row, erase the window, erase the history | A form feed (Ctrl+L). The shell draws its prompt again. |
+| Each other state | Scroll the rows above the cursor out of the window, move the cursor up by the same number, erase the history | None |
+
+- Most shells have no prompt marks. Then nobody knows if a shell waits, so the row of the cursor
+  and the rows below it stay, as in the engine.
+- At a marked prompt, the library moves the window into the history when the window is erased. So
+  the erase of the history comes last. The Ghostty app erases the history first there, and the last
+  window stays in its history. This is a difference from the look of before, only for a shell with
+  prompt marks.
+- The Ghostty app also removes each image of the kitty graphics protocol at its clear. The keeper
+  removes only the images that leave the window with the rows above the cursor.
+- A window that opened later does not have the marks: the redraw is text. Its terminal erases the
+  window in place. The cursor goes to the first row before the erase, so the two kinds of terminal
+  end in the same state.
+- The bytes go into the output only between two sequences of the program. The keeper waits a
+  maximum of 250 ms for the end of a sequence. After that time the request is gone.
+- A window that waits for a fresh screen at that moment gets no bytes of the clear. The same holds
+  for a window that is too far behind, when the bytes of the clear are in the output that the keeper
+  drops. A fresh screen draws only the window again. So the fresh screen of such a window also
+  erases the history of its terminal.
+- The window that asks becomes the active client, as for each key that the user types.
+- Only a terminal client can ask. The keeper ignores `clear screen` from each other client.
+
+**An older keeper.** A keeper of before this message closes a connection that sends it a type that
+it does not know. A session can run for days in such a keeper. So the keeper tells a window in
+`welcome` that it knows the message, with the optional field `clearsTheScreen`. A window sends
+`clear screen` only then. For an older keeper the engine of the window clears its own terminal, as
+before, and the output comes back in a later window.
+
+**Portal.** The terminal view takes Cmd+K before the engine gets it (`PortalTerminalView` on the
+Mac, `PhoneTerminalView` for a hardware keyboard of the iPhone). It asks `SessionStream.clearScreen`.
+That function is false for an older keeper and while the stream has no connection. The key then
+goes to the engine. With a keeper that clears, a different binding for Cmd+K in the Ghostty config
+of the Haven has no effect in Portal. The debug argument `--clear-key-after <seconds>` of Portal
+for the Mac does the two steps of the key with no key, for a check.
+
+**Not covered.** `haven attach` shows a session in a terminal app of the user. The clear key of
+that app clears only that app: the app does not tell Haven about it.
 
 ## Size and more than one client
 
@@ -321,6 +390,12 @@ the memory of real sessions.
 - Session tests: they start a real keeper with a shell. A test client acts as a terminal window.
   They cover attach, detach, two clients, sizes, questions of the program, focus, a slow client,
   a watcher and the end of the program.
+- Clear tests. `ScreenCopyTests`: the bytes of a clear in each state of the copy, a second
+  terminal that reads the same bytes, a terminal without the prompt marks, and the redraw after a
+  clear. `KeeperClearTests` with a real keeper: a window that opens after a clear gets no older
+  output, each open window loses the output, the alternate screen, a marked prompt, and a window
+  that missed the clear. `ClearScreenTests`: a window of Portal through the background program,
+  and a keeper of before the clear, which gets no message that it does not know.
 - Tool tests: they run the real `haven` in a pseudo-terminal of the test.
 - Claude Code tests: they start the real Claude Code in a keeper, for the two renderers. They
   compare a window that stayed open with a window that connects later. They only run on request,

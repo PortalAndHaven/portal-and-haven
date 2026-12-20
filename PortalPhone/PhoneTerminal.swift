@@ -84,6 +84,14 @@ final class PhoneTerminalView: TerminalView {
     var onTyping: () -> Void = {}
     // A finger came down on the terminal: a tap, a scroll or a selection.
     var onTouch: () -> Void = {}
+    // The user pressed Cmd+K on a hardware keyboard, the clear key of the engine. The engine
+    // clears only its own terminal: Haven keeps the output of the session, and each window that
+    // opens later shows it again. So Portal asks Haven for the clear. False when Haven cannot
+    // do it. The key then goes to the engine, which clears this terminal as before.
+    var onClearKey: () -> Bool = { false }
+    // The presses of the clear key that Portal took. The engine did not get their start, so it
+    // must not get their end.
+    private var takenPresses: Set<UIPress> = []
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         onTouch()
@@ -106,8 +114,42 @@ final class PhoneTerminalView: TerminalView {
 
     // A key of a hardware keyboard and a paste do not go through `insertText`.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let clearKeys = presses.filter(Self.isClearKey)
+        if !clearKeys.isEmpty, onClearKey() {
+            takenPresses.formUnion(clearKeys)
+            onTyping()
+            return
+        }
         super.pressesBegan(presses, with: event)
         onTyping()
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let forTheEngine = withoutTheTakenPresses(presses)
+        if !forTheEngine.isEmpty {
+            super.pressesEnded(forTheEngine, with: event)
+        }
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let forTheEngine = withoutTheTakenPresses(presses)
+        if !forTheEngine.isEmpty {
+            super.pressesCancelled(forTheEngine, with: event)
+        }
+    }
+
+    private func withoutTheTakenPresses(_ presses: Set<UIPress>) -> Set<UIPress> {
+        let forTheEngine = presses.subtracting(takenPresses)
+        takenPresses.subtract(presses)
+        return forTheEngine
+    }
+
+    private static func isClearKey(_ press: UIPress) -> Bool {
+        guard let key = press.key else {
+            return false
+        }
+        let modifiers = key.modifierFlags.intersection([.command, .control, .alternate, .shift])
+        return modifiers == .command && key.charactersIgnoringModifiers.lowercased() == "k"
     }
 
     override func paste(_ sender: Any?) {
@@ -339,6 +381,9 @@ final class PhoneTerminalController: UIViewController {
         }
         terminalView.onTouch = { [weak self] in
             self?.stream.userIsHere()
+        }
+        terminalView.onClearKey = { [weak self] in
+            self?.stream.clearScreen() ?? false
         }
         terminalView.setStickyModifierChangeHandler { [weak self] in
             self?.showStickyKeys()

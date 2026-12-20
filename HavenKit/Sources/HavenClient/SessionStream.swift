@@ -45,6 +45,9 @@ public final class SessionStream: @unchecked Sendable {
     private var isClosed = false
     // True from the call of `leave`, at once on the thread of the caller.
     private let hasLeft = Atomic<Bool>(false)
+    // True while the stream has a keeper that knows `clear screen`. The view asks this on its
+    // own thread, inside the handling of a key.
+    private let keeperClearsTheScreen = Atomic<Bool>(false)
     private var waitingEvents: [InputEvent] = []
     private var waitingBytes = 0
     private var layoutSize: TerminalSize?
@@ -136,6 +139,25 @@ public final class SessionStream: @unchecked Sendable {
         }
     }
 
+    // The user pressed the clear key of the terminal. The engine of a view clears only its own
+    // terminal: the keeper of the session keeps the output, and each window that opens later
+    // shows it again. So the keeper does the clear, for each window of the session.
+    //
+    // False when the keeper is of before this request, and while the stream has no connection.
+    // The view then lets its engine clear its own terminal, as before.
+    public func clearScreen() -> Bool {
+        guard keeperClearsTheScreen.load(ordering: .sequentiallyConsistent) else {
+            return false
+        }
+        queue.async { [self] in
+            guard !isClosed, let connection, connection.clearsTheScreen else {
+                return
+            }
+            attempt { try connection.send(.clearScreen) }
+        }
+        return true
+    }
+
     // The window closes. The session continues. This does not wait for the queue. The queue can
     // be inside a connect that takes some seconds. The caller can be the main thread.
     public func leave() {
@@ -172,6 +194,7 @@ public final class SessionStream: @unchecked Sendable {
             let hello = Hello(kind: .terminal, size: size, followsTheSize: onSessionSize == nil ? nil : true)
             let opened = try KeeperConnection.open(session: session, through: route, hello: hello)
             connection = opened
+            keeperClearsTheScreen.store(opened.clearsTheScreen, ordering: .sequentiallyConsistent)
             handle(try opened.takeBufferedMessages())
             guard !isClosed else {
                 return
@@ -319,6 +342,7 @@ public final class SessionStream: @unchecked Sendable {
             return
         }
         isClosed = true
+        keeperClearsTheScreen.store(false, ordering: .sequentiallyConsistent)
         pendingFlush?.cancel()
         readSource?.cancel()
         readSource = nil

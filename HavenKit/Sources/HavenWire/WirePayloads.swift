@@ -119,10 +119,14 @@ package struct SessionInfo: Codable, Equatable, Sendable {
 package struct Welcome: Codable, Equatable, Sendable {
     package var version: UInt16
     package var session: SessionInfo
+    // True from a keeper that knows `clear screen`. Nil from a keeper of before that message. A
+    // window sends that message only when this is true.
+    package var clearsTheScreen: Bool?
 
-    package init(session: SessionInfo, version: UInt16 = WireProtocol.version) {
+    package init(session: SessionInfo, clearsTheScreen: Bool? = nil, version: UInt16 = WireProtocol.version) {
         self.version = version
         self.session = session
+        self.clearsTheScreen = clearsTheScreen
     }
 }
 

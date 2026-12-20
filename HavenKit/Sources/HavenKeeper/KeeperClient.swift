@@ -36,6 +36,12 @@ final class KeeperClient {
     // The position in the outbox where the last screen for this client ends. The redraw of a long
     // scrollback is large, and it must not count as "this client is too far behind".
     private var endOfScreen = 0
+    // The position in the outbox where the last clear of the output ends.
+    private var endOfClear = 0
+    // True when the output of the session was cleared and this client did not get the bytes of
+    // that clear. A fresh screen draws only the window again, so the terminal of this client
+    // still has the cleared output in its history.
+    private var missedClear = false
 
     init(descriptor: Int32) {
         self.descriptor = descriptor
@@ -92,6 +98,28 @@ final class KeeperClient {
     func dropWaitingOutput() {
         outbox.keepOnlyStartedFrame()
         endOfScreen = min(endOfScreen, outbox.appendedBytes)
+        if endOfClear > outbox.appendedBytes {
+            missedClear = true
+            endOfClear = 0
+        }
+    }
+
+    // The bytes that clear the output, as one output message for a client that shows the session.
+    func sendClear(_ frame: [UInt8]) {
+        outbox.append(frame)
+        endOfClear = outbox.appendedBytes
+    }
+
+    // For a client that waits for a fresh screen at the moment of a clear.
+    func missesAClear() {
+        missedClear = true
+    }
+
+    // True one time after a clear that this client did not get. Its next screen must then erase
+    // the history of its terminal too.
+    func takeMissedClear() -> Bool {
+        defer { missedClear = false }
+        return missedClear
     }
 
     func close() {

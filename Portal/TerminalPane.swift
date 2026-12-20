@@ -93,6 +93,7 @@ final class TerminalHost: NSView {
         terminalView.onUserAction = { [weak self] in
             self?.theUserWorksInTheTerminal()
         }
+        terminalView.onClearKey = { stream.clearScreen() }
         terminalView.configuration = TerminalSurfaceOptions(backend: .inMemory(terminalSession), fontSize: textSize.chosen)
         terminalView.controller = controller
         terminalView.translatesAutoresizingMaskIntoConstraints = false
@@ -109,7 +110,25 @@ final class TerminalHost: NSView {
         // this view. The view cuts it at the right.
         clipsToBounds = true
         followTheSizeOfTheSession()
+        #if DEBUG
+        pressTheClearKeyForACheck()
+        #endif
     }
+
+    #if DEBUG
+    // The two steps of Cmd+K: Portal asks Haven, and the engine clears when Haven cannot.
+    private func pressTheClearKeyForACheck() {
+        guard let seconds = DebugLaunch.clearKeyAfter else {
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, !terminalView.onClearKey() else {
+                return
+            }
+            terminalView.performBindingAction("clear_screen")
+        }
+    }
+    #endif
 
     // MARK: - A session that is wider than this window
 

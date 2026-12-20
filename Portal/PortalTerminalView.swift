@@ -2,15 +2,22 @@ import AppKit
 import GhosttyTerminal
 import UniformTypeIdentifiers
 
-// The terminal view of Portal. It adds one thing to the view of the engine: Cmd+V with an image
-// on the clipboard. The engine pastes only text. Portal writes the image to a file and pastes the
-// path of the file, as the engine does for an image that the user drops on the terminal. A program
-// such as Claude Code then reads the file.
+// The terminal view of Portal. It adds two things to the view of the engine.
+//
+// Cmd+V with an image on the clipboard: the engine pastes only text. Portal writes the image to a
+// file and pastes the path of the file, as the engine does for an image that the user drops on the
+// terminal. A program such as Claude Code then reads the file.
+//
+// Cmd+K, the clear key: the engine clears only its own terminal. Haven keeps the output of the
+// session, and each window that opens later shows it again. So Portal asks Haven for the clear.
 final class PortalTerminalView: TerminalView {
     // True while an image goes to its file. A key that repeats then makes no second file.
     private var storesAnImage = false
     // The user clicked or scrolled in the terminal. A key needs no call: Haven sees each key.
     var onUserAction: () -> Void = {}
+    // The user pressed the clear key. False when Haven cannot do the clear. The key then goes to
+    // the engine, which clears this terminal as before.
+    var onClearKey: () -> Bool = { false }
 
     override func mouseDown(with event: NSEvent) {
         onUserAction()
@@ -34,6 +41,9 @@ final class PortalTerminalView: TerminalView {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if Self.isPasteKey(event), window?.firstResponder === self, pasteImage(from: .general) {
+            return true
+        }
+        if Self.isClearKey(event), window?.firstResponder === self, onClearKey() {
             return true
         }
         return super.performKeyEquivalent(with: event)
@@ -74,8 +84,17 @@ final class PortalTerminalView: TerminalView {
 
     // With Cmd, macOS gives the Latin letter also for a keyboard layout without Latin letters.
     private static func isPasteKey(_ event: NSEvent) -> Bool {
+        isKey("v", withOnlyCommand: event)
+    }
+
+    // The key that the engine binds to its clear of the screen.
+    private static func isClearKey(_ event: NSEvent) -> Bool {
+        isKey("k", withOnlyCommand: event)
+    }
+
+    private static func isKey(_ letter: String, withOnlyCommand event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
-        return event.type == .keyDown && modifiers == .command && event.characters?.lowercased() == "v"
+        return event.type == .keyDown && modifiers == .command && event.characters?.lowercased() == letter
     }
 }
 

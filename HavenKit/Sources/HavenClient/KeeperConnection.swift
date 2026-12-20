@@ -21,12 +21,16 @@ public enum ConnectionError: Error, Equatable, CustomStringConvertible {
 package final class KeeperConnection {
     package let descriptor: Int32
     package let session: SessionInfo
+    // False for a keeper of before the message `clear screen`. Such a keeper closes the
+    // connection when it gets that message.
+    package let clearsTheScreen: Bool
 
     private var decoder: WireDecoder
 
-    private init(descriptor: Int32, session: SessionInfo, decoder: WireDecoder) {
+    private init(descriptor: Int32, welcome: Welcome, decoder: WireDecoder) {
         self.descriptor = descriptor
-        self.session = session
+        session = welcome.session
+        clearsTheScreen = welcome.clearsTheScreen == true
         self.decoder = decoder
     }
 
@@ -79,7 +83,7 @@ package final class KeeperConnection {
         var decoder = WireDecoder()
         switch try SocketReading.nextMessage(from: descriptor, &decoder, timeout: timeout) {
         case .welcome(let welcome):
-            return KeeperConnection(descriptor: descriptor, session: welcome.session, decoder: decoder)
+            return KeeperConnection(descriptor: descriptor, welcome: welcome, decoder: decoder)
         case .refused(let reason):
             throw ConnectionError.refused(reason)
         default:

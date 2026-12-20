@@ -307,4 +307,143 @@ struct ScreenCopyTests {
         #expect(long.takeSignals() == [])
         #expect(long.plainText() == "after")
     }
+
+    // MARK: - Clear
+
+    private static let thirtyLinesAndAPrompt = (1...30).map { "line \($0)\r\n" }.joined() + "$ typed"
+
+    @Test func aClearRemovesTheHistoryAndTheRowsAboveTheCursor() throws {
+        let session = try screen(Self.thirtyLinesAndAPrompt)
+        let column = session.cursor.column
+
+        let clear = try #require(session.clearSequences())
+        session.write(clear.output)
+
+        #expect(clear.keys.isEmpty)
+        #expect(session.scrollbackRows == 0)
+        #expect(session.plainText() == "$ typed")
+        #expect(session.cursor == ScreenPosition(column: column, row: 0))
+    }
+
+    @Test func aClearKeepsTheRowsBelowTheCursor() throws {
+        let session = try screen((1...30).map { "line \($0)\r\n" }.joined() + "$ typed\r\nbelow the cursor\(escape)[A")
+
+        session.write(try #require(session.clearSequences()).output)
+
+        #expect(session.scrollbackRows == 0)
+        #expect(session.plainText() == "$ typed\nbelow the cursor")
+        #expect(session.cursor.row == 0)
+    }
+
+    @Test func aClearWithTheCursorOnTheFirstRowErasesOnlyTheHistory() throws {
+        let session = try screen("\(escape)[H$ typed")
+
+        let clear = try #require(session.clearSequences())
+
+        #expect(clear == ScreenClear(output: Array("\(escape)[3J".utf8), keys: []))
+    }
+
+    @Test func aTerminalThatReadsTheBytesOfAClearShowsTheSameAsTheCopy() throws {
+        let session = try screen(Self.thirtyLinesAndAPrompt)
+        let client = try clientTerminal(after: session.redraw())
+
+        let clear = try #require(session.clearSequences())
+        session.write(clear.output)
+        client.write(clear.output)
+
+        #expect(client.scrollbackRows == 0)
+        #expect(client.styledText() == session.styledText())
+        #expect(client.cursor == session.cursor)
+    }
+
+    @Test func aRedrawAfterAClearHasNoOlderOutput() throws {
+        let session = try screen(Self.thirtyLinesAndAPrompt)
+        session.write(try #require(session.clearSequences()).output)
+
+        let client = try clientTerminal(after: session.redraw())
+
+        #expect(client.scrollbackRows == 0)
+        #expect(client.plainText() == "$ typed")
+    }
+
+    // A window that is too far behind gets no bytes of a clear. It gets a fresh screen later.
+    @Test func aClientThatMissedAClearLosesItsHistoryWithItsFreshScreen() throws {
+        let session = try screen(Self.thirtyLinesAndAPrompt)
+        let client = try clientTerminal(after: session.redraw())
+        session.write(try #require(session.clearSequences()).output)
+
+        client.write(session.resynchronize(erasesTheHistory: true))
+
+        #expect(client.scrollbackRows == 0)
+        #expect(client.plainText() == "$ typed")
+        #expect(client.cursor == session.cursor)
+    }
+
+    @Test func aFreshScreenWithoutAClearKeepsTheHistoryOfTheClient() throws {
+        let session = try screen(Self.thirtyLinesAndAPrompt)
+        let client = try clientTerminal(after: session.redraw())
+        let rows = client.scrollbackRows
+
+        client.write(session.resynchronize())
+
+        #expect(rows > 0)
+        #expect(client.scrollbackRows >= rows)
+    }
+
+    @Test func aClearDoesNothingOnTheAlternateScreen() throws {
+        let session = try screen((1...30).map { "line \($0)\r\n" }.joined() + "\(escape)[?1049hprogram")
+
+        #expect(session.clearSequences() == nil)
+    }
+
+    // A shell with prompt marks (OSC 133) draws its prompt again after a form feed, as it does
+    // for Ctrl+L.
+    @Test func aClearAtAMarkedPromptErasesTheWindowAndAsksTheShellForItsPrompt() throws {
+        let session = try screen((1...30).map { "line \($0)\r\n" }.joined() + "\(escape)]133;A\(escape)\\info\r\n$ \(escape)]133;B\(escape)\\typed")
+
+        let clear = try #require(session.clearSequences())
+        session.write(clear.output)
+
+        #expect(clear.keys == [0x0C])
+        #expect(session.scrollbackRows == 0)
+        #expect(session.plainText() == "")
+    }
+
+    // A window that opens later gets the screen as text. It does not get the marks of the prompt.
+    @Test func aTerminalWithoutTheMarksShowsTheSameAsTheCopyAfterAClearAtAMarkedPrompt() throws {
+        let session = try screen((1...30).map { "line \($0)\r\n" }.joined() + "\(escape)]133;A\(escape)\\info\r\n$ \(escape)]133;B\(escape)\\typed")
+        let client = try clientTerminal(after: session.redraw())
+
+        let clear = try #require(session.clearSequences())
+        session.write(clear.output)
+        client.write(clear.output)
+
+        #expect(!client.cursorIsAtPrompt)
+        #expect(client.scrollbackRows == 0)
+        #expect(client.plainText() == "")
+        #expect(client.cursor == session.cursor)
+        #expect(session.cursor == ScreenPosition(column: 0, row: 0))
+    }
+
+    @Test func theOutputOfACommandAfterAMarkedPromptIsNotAtThePrompt() throws {
+        let session = try screen("\(escape)]133;A\(escape)\\$ \(escape)]133;B\(escape)\\make\r\n\(escape)]133;C\(escape)\\line 1\r\nline 2")
+
+        let clear = try #require(session.clearSequences())
+        session.write(clear.output)
+
+        #expect(clear.keys.isEmpty)
+        #expect(session.plainText() == "line 2")
+    }
+
+    // The shell answers a form feed with a move to the first row, an erase of the window and
+    // its prompt. The library moves a window with a marked prompt into the history at that erase.
+    @Test func theHistoryStaysEmptyWhenTheShellDrawsItsPromptAgainAfterAClear() throws {
+        let session = try screen((1...30).map { "line \($0)\r\n" }.joined() + "\(escape)]133;A\(escape)\\$ \(escape)]133;B\(escape)\\")
+        session.write(try #require(session.clearSequences()).output)
+
+        session.write(Array("\(escape)[H\(escape)[2J\(escape)]133;A\(escape)\\$ \(escape)]133;B\(escape)\\".utf8))
+
+        #expect(session.scrollbackRows == 0)
+        #expect(session.plainText() == "$")
+    }
 }
