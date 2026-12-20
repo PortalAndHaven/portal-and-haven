@@ -28,6 +28,7 @@ struct PortalApp: App {
         let mac = MacModel(local: local)
         _mac = State(initialValue: mac)
         SessionNotifications.shared.follow(mac)
+        ExtraKeyMonitor.shared.follow(mac)
         // The update check starts with the app, also when the settings never open.
         AppUpdater.shared.asksAboutADownloadedUpdate(as: .portal(havenName: HavenVariant.current.havenName)) {
             AppIconImage(name: "PortalIcon", size: 56)
@@ -193,16 +194,11 @@ struct PortalApp: App {
         return window === NSApp.keyWindow
     }
 
-    // While a sheet or a question covers the window, the two keys keep their work in a text
-    // field: the end and the start of the text. The same applies in the window "Templates",
-    // which has text fields and no list of sessions, and while a row of the sidebar shows its
-    // name as a field. The check is here and not in a disabled state of the two items. SwiftUI
-    // can change that state late, and then the keys do not work.
+    // In a window that keeps the session keys, the two keys keep their work in a text field: the
+    // end and the start of the text. The check is here and not in a disabled state of the two
+    // items. SwiftUI can change that state late, and then the keys do not work.
     private func showSession(_ step: SidebarStep) {
-        let windowWithText = Self.templatesWindowHasTheKeyboard
-            ? TemplatesWindow.window
-            : NSApp.windows.lazy.compactMap(\.attachedSheet).first ?? (mac.renamedRow == nil ? nil : NSApp.keyWindow)
-        guard let windowWithText else {
+        guard let windowWithText = mac.windowThatKeepsTheSessionKeys else {
             // A locked Portal shows no session.
             if !mac.lock.isLocked {
                 mac.showSession(step)

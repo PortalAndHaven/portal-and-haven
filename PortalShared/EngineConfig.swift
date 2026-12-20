@@ -1,26 +1,11 @@
 import Foundation
+import HavenClient
 import HavenCore
 import HavenLink
 
 // The config file of the terminal engine: the lines of the Ghostty config that Haven sends, and
-// the key bindings of Portal.
+// the key bindings that Portal removes from the engine (`EngineKeys`).
 enum EngineConfig {
-    // Ghostty binds these keys to actions of its own app, such as quit and new window. The engine
-    // then takes the key, and the menu of Portal never gets it. The terminal view of Portal for
-    // the Mac also gives each key of a menu item to the menu first, see `MenuKeys`. These lines
-    // stay for the keys with no menu item.
-    //
-    // The comma is the character here, because Ghostty binds its settings to the character. The
-    // name `comma` means the key at that place of the keyboard. That is a different binding for
-    // the engine. So a line with that name removes nothing.
-    private static let keysOfTheGhosttyApp = [
-        "super+q", "super+w", "super+shift+w", "super+alt+w", "super+n", "super+shift+n", "super+t",
-        "super+d", "super+shift+d", "super+,", "super+shift+,", "super+enter",
-    ]
-    // The keys of Portal for the next and the previous session. Ghostty binds them to a jump to
-    // the next and the previous prompt.
-    private static let keysOfPortal = ["super+arrow_down", "super+arrow_up"]
-
     private static let textSizeKey = "font-size"
 
     private static func file(named name: String) -> URL {
@@ -47,7 +32,7 @@ enum EngineConfig {
     // Nil when the file cannot be written. The colors of a theme of Portal come after the lines of
     // Haven, so they win.
     static func write(lines: [String], colors: ColorsAndFont?, toFileNamed name: String) -> Written? {
-        let all = lines + (colors?.engineLines ?? []) + (keysOfTheGhosttyApp + keysOfPortal).map { "keybind = \($0)=unbind" }
+        let all = lines + (colors?.engineLines ?? []) + EngineKeys.configLines
         let text = all.joined(separator: "\n") + "\n"
         let file = file(named: name)
         let path = file.path(percentEncoded: false)

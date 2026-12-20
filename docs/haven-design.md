@@ -428,15 +428,60 @@ the only key of a menu item of Portal that the engine took.
 Portal for the iPhone and the iPad has no menu item with a key. Its terminal view takes the clear
 key Cmd+K of a hardware keyboard before the engine gets it. So it does not have this fault.
 
-The engine still takes keys of the Ghostty app that have no menu item in Portal, so the program
-in the terminal does not get such a key. A check of 2026-12-20 found these: Cmd+1 to Cmd+9 and the
-other keys for tabs (Shift+Cmd+[ and ], Ctrl+Tab), the keys for splits (Cmd+[ and ], Opt+Cmd and
-Ctrl+Cmd with an arrow key, Ctrl+Cmd+=, Shift+Cmd+Return), Opt+Shift+Cmd+W, Ctrl+Cmd+F for the
-full screen, Shift+Cmd+P, Opt+Cmd+I, Cmd+Z and Shift+Cmd+Z, the keys of the search (Cmd+F, Cmd+G,
-Shift+Cmd+G, Cmd+E, Shift+Cmd+F, Cmd+J), and Shift+Cmd+J with its two variants for a file with the
-text of the screen. For most of them the engine only tells its app, and the engine package
-ignores an action that it does not know. The three keys for a file with the text of the screen
-act inside the engine. No decision removes these keys yet.
+**Portal removes each key of the Ghostty app from the engine.** Ghostty binds keys to actions that
+only its own app has: its config file, its windows, tabs and splits, its search, its command
+palette, its inspector and a file with the text of the screen. The engine took such a key. The
+program in the terminal did not get it. Most of these actions did nothing in Portal. The three
+keys for a file with the text of the screen wrote that file. Since 2026-12-20 the config file of
+the engine removes each of these bindings (`EngineKeys`), also Cmd+1 to Cmd+9. The engine now
+handles such a key as each other key with no binding. A program that asks for each key with the
+keyboard protocol of kitty can get it. For each other program a letter or a number with Command
+sends nothing. Tim decided this on that day. The sessions get no keys Cmd+1 to Cmd+9, because he
+runs up to 25 sessions.
+
+These keys of the engine stay, because they work on the terminal itself:
+
+- Cmd+C, Cmd+V, Cmd+A and Shift+Cmd+V for the clipboard and the selection. Shift with an arrow
+  key, Page Up, Page Down, Home or End changes the selection.
+- Cmd+Plus, Cmd+Minus and Cmd+0 for the text size. Cmd+K for the clear.
+- Cmd+Home, Cmd+End, Cmd+Page Up and Cmd+Page Down for the scroll. Cmd+J scrolls to the selection.
+  Shift+Cmd+Up and Shift+Cmd+Down jump to a prompt.
+- Cmd+Left, Cmd+Right, Cmd+Backspace, Opt+Left and Opt+Right. They type the keys of a shell for
+  the start and the end of the line, for the removal of the line and for one word back or forward.
+- Cmd+Z and Shift+Cmd+Z. The engine does nothing with them. Without their bindings the Edit menu
+  gets these keys for the undo of the window. That undo is not for a terminal.
+- Esc. Its binding ends a search of the engine. No key can start a search now.
+
+A binding has the character of its key or the name of the place of its key on the keyboard. The
+two are different bindings for the engine: `super+,` is the character and `super+comma` is the
+place. Ghostty binds a number in the two ways, as `super+1` and as `super+digit_1`. A line with the
+wrong one of the two removes nothing. `EngineKeysTests` has the default bindings of the engine for
+an Apple system, from `Keybinds.init` of the Ghostty source that the engine package builds. It
+checks that each removed key is one of them and that each key of an action of the Ghostty app is
+removed. Read that function again when the engine gets a new version.
+
+A check in Portal Dev on 2026-12-20 gave 74 keys to the terminal view, with the config of before
+and with the new one. The engine had a binding for each of the 38 keys that this change removes.
+It has none of them now. The 22 keys that stay still have their binding.
+
+The search with Cmd+F is a later part of Portal. It gets a drawing first.
+
+**Keys of Portal with no menu item of their own** (`ExtraKeys`, `ExtraKeyMonitor`). Portal for the
+Mac takes these keys before a window gets them. So they work in each window of Portal, as the key
+of a menu item does. The terminal does not get them.
+
+- Shift+Cmd+] and Ctrl+Tab show the next session. Shift+Cmd+[ and Ctrl+Shift+Tab show the previous
+  session. A terminal app has these keys for its next and its previous tab. They do what Cmd+Down
+  and Cmd+Up do. Portal does not take them while a sheet or a question covers a window, in the
+  window "Templates" and while a row of the sidebar shows its name as a field. They keep their
+  work in a text field then. A locked Portal does not take them.
+- Ctrl+Cmd+F puts the main window in the full screen and brings it back, as the green window
+  button does. Portal takes the key only for a window that can fill the screen and that no sheet
+  covers.
+
+Portal for the iPhone and the iPad writes the same config file for its engine. So the engine
+there handles each removed key of a hardware keyboard in the same way. Those apps have no keys
+for the next and the previous session. So Ctrl+Tab goes to the program in the terminal there.
 
 Cmd+Down and Cmd+Up show the next and the previous session of the sidebar. After the last session
 comes the first one. The engine does not get these two keys. While a sheet or a question covers the
