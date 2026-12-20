@@ -76,11 +76,15 @@ package final class Keeper {
     }
 
     private var signOfTheProgram = ProgramSign.none
-    // The program file of the shell, in a session that runs the shell of the user. The keeper
-    // reads it at the first output of the session. The shell runs by then. The user did not type
-    // yet. The path of the command does not tell it: `/bin/sh` of macOS starts a different shell
-    // program.
+    // The program file of the shell, in a session that runs the shell of the user. The path of
+    // the command does not tell it: `/bin/sh` of macOS starts a different shell program, and a
+    // new process is a copy of the keeper for a moment. The first output of the session does not
+    // always tell it either: the terminal shows a key of the user before the shell reads it. See
+    // `readTheShellOfTheUser`.
     private var shellOfTheUser: String?
+    // True when a key came before the first output of the shell. The program file of the shell
+    // can then still change in the time of the start.
+    private var shellCanStillChange = false
     private var readBuffer = [UInt8](repeating: 0, count: Limits.readBufferSize)
     private var clientBuffer = [UInt8](repeating: 0, count: Limits.readBufferSize)
 
@@ -427,9 +431,7 @@ package final class Keeper {
         }
         screen.write(bytes)
 
-        if command.isEmpty, shellOfTheUser == nil, let program {
-            shellOfTheUser = Self.programFile(of: program.processID)
-        }
+        readTheShellOfTheUser(atOutput: true)
         startText.theSessionWrote(now: clock.now, programRuns: theProgramOfTheCommandRuns())
         let signalsOfTheProgram = screen.takeSignals()
         if !signalsOfTheProgram.isEmpty {
@@ -1014,6 +1016,7 @@ package final class Keeper {
         guard command.isEmpty, let program else {
             return .sessionProgram
         }
+        readTheShellOfTheUser(atOutput: false)
         guard let foreground = program.foregroundGroup else {
             return .shell
         }
@@ -1024,6 +1027,32 @@ package final class Keeper {
             return .shell
         }
         return programFile == shellOfTheUser ? .shell : .sessionProgram
+    }
+
+    // The keeper reads the program file of the shell at the first output of the session. The
+    // shell runs by then, when no key came before that output. After a key, that output can be
+    // the key that the terminal shows, and the process can still change its program file: from
+    // the copy of the keeper to the shell, and from `/bin/sh` of macOS to the shell that it
+    // starts. So after such a key the keeper follows the file for the time of the start. In each
+    // other case a different file means that the user replaced the shell with a program (`exec`).
+    private func readTheShellOfTheUser(atOutput: Bool) {
+        guard command.isEmpty, let program else {
+            return
+        }
+        if shellOfTheUser == nil {
+            guard atOutput else {
+                return
+            }
+            shellCanStillChange = program.gotInput
+        } else {
+            guard shellCanStillChange, let programStartedAt, clock.now < programStartedAt + Limits.longestStartOfTheCommand else {
+                return
+            }
+        }
+        guard let file = Self.programFile(of: program.processID), file != Self.programFile(of: getpid()) else {
+            return
+        }
+        shellOfTheUser = file
     }
 
     private static func programFile(of process: pid_t) -> String? {

@@ -77,6 +77,28 @@ struct KeeperWatcherTests {
         #expect(watcher.welcome.activity == nil)
     }
 
+    // The terminal shows a key before the shell reads it, so the first output of a session can
+    // come before its shell runs. `/bin/sh` of macOS also starts a different shell program in
+    // its place. The shell that runs after the start is still the shell of the user, and a
+    // progress mark of that shell is no work.
+    @Test func aShellThatStartsThroughADifferentProgramIsStillTheShellOfTheUser() throws {
+        let paths = TestSession.makeHome()
+        try paths.prepare()
+        let slowShell = paths.home.appending(path: "slow-shell").path(percentEncoded: false)
+        try Data("#!/bin/zsh\nsleep 1\nexec /bin/bash\n".utf8).write(to: URL(filePath: slowShell))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: slowShell)
+        let session = try TestSession(command: [], environment: ["SHELL": slowShell], paths: paths)
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+        let watcher = try TestWatcher(session)
+
+        try terminal.type("printf '\\033]9;4;1;50\\007'; echo mark-$((1+1))-sent\r")
+
+        #expect(terminal.waitForText("mark-2-sent"))
+        terminal.waitUntilQuiet(for: 1)
+        #expect(!watcher.waitForInfo(seconds: 1) { $0.activity == .working })
+    }
+
     @Test func aWatcherGetsTheTextOfANotificationUntilTheUserTypes() throws {
         let session = try TestSession()
         defer { session.end() }

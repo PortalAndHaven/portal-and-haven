@@ -10,6 +10,9 @@ final class ProgramTerminal {
     private var master: Int32
     private var pendingInput: [UInt8] = []
     private var pendingOffset = 0
+    // True from the first key or other input for the program. The terminal shows a key before
+    // the program reads it, so output after that can come from the terminal itself.
+    private(set) var gotInput = false
 
     private static let startAttempts = 3
 
@@ -77,6 +80,7 @@ final class ProgramTerminal {
         guard isOpen, !bytes.isEmpty else {
             return
         }
+        gotInput = true
         pendingInput.append(contentsOf: bytes)
         writePendingInput()
     }
