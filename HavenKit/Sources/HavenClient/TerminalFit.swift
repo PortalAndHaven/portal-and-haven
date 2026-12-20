@@ -115,6 +115,11 @@ public final class TerminalFitter {
     // The view calls `continueAfterTheWait` with this number a moment later. A report that
     // comes in that moment goes on at once, and the call with the number then does nothing.
     public var onWait: (Int) -> Void = { _ in }
+    // The engine reported a grid, and not inside a change of the fitter. The engine can be in
+    // the middle of its own work then, such as a text size that the user chose with a key. A
+    // change of the view at that moment would start a second change inside the first one. So
+    // the view calls `continueAfterTheReport` when the engine has returned.
+    public var onReport: () -> Void = {}
 
     public private(set) var showsSmallerText = false {
         didSet {
@@ -152,6 +157,8 @@ public final class TerminalFitter {
     private var widthOfThePlace: UInt32?
     private var isSettling = false
     private var gridArrived = false
+    // True from a report of the engine until the fitter works with the grid of that report.
+    private var reportWaits = false
     private var steps = 0
     private var textSizesTried = 0
     // One more for each change that the fitter made to the view.
@@ -162,11 +169,21 @@ public final class TerminalFitter {
 
     public init() {}
 
-    // Each grid that the engine reports.
+    // Each grid that the engine reports. The fitter changes nothing in the view inside this call.
     public func engineReported(_ size: TerminalSize, widthInPixels: UInt32) {
         grid = Grid(size: size, widthInPixels: widthInPixels)
         gridArrived = true
-        guard !isSettling else {
+        guard !isSettling, !reportWaits else {
+            return
+        }
+        reportWaits = true
+        onReport()
+    }
+
+    // The engine returned from the call in which it reported a grid. This does nothing when the
+    // fitter used that grid already, for example for a size that Haven sent in the meantime.
+    public func continueAfterTheReport() {
+        guard reportWaits, !isSettling else {
             return
         }
         settle()
@@ -216,6 +233,7 @@ public final class TerminalFitter {
     }
 
     private func settle() {
+        reportWaits = false
         guard let view, grid != nil else {
             return
         }

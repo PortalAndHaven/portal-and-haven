@@ -373,6 +373,9 @@ has its normal size again.
   again when the session gets another size and when the window gets another width.
 - Only the columns count. A window with fewer rows than the session and enough columns stays as it
   is.
+- Portal changes the text size and the width of the view only after the terminal engine has
+  returned from its own call. The engine reports a new grid in the middle of a change of the text
+  size that the user made. See "The calls of the terminal engine to Portal" in `haven-design.md`.
 
 ## Questions from the program to the terminal
 

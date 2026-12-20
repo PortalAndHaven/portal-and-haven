@@ -302,6 +302,12 @@ final class PhoneTerminalController: UIViewController {
                 fitter?.continueAfterTheWait(number)
             }
         }
+        // The next turn of the main queue comes after the engine has returned.
+        fitter.onReport = { [weak fitter] in
+            DispatchQueue.main.async {
+                fitter?.continueAfterTheReport()
+            }
+        }
         stream.onSessionSize = { [weak fitter] note, report in
             Task { @MainActor in
                 fitter?.sessionSizeReported(note, report: report)
@@ -832,20 +838,30 @@ extension PhoneTerminalController: TerminalSurfaceGridResizeDelegate, TerminalSu
 
     // True when Portal took the link. The engine opens a file that it wrote itself, such as the
     // text of the screen. It opens no other link. TerminalLink has the rule for each kind of link.
+    //
+    // The engine holds its lock during this call. A different app or a question takes the
+    // keyboard from the terminal, and the terminal view then calls the engine again. That call
+    // would wait for the lock for ever. So the link opens after the engine has returned.
     func terminalShouldHandleOpenURL(_ url: String, kind: TerminalOpenURLKind) -> Bool {
         switch kind {
         case .text, .html:
             return false
         case .osc8, .unknown:
-            switch TerminalLink(url, permittedSchemes: []) {
-            case .open(let link):
-                UIApplication.shared.open(link)
-            case .ask(let link, _):
-                controls.linkToConfirm = link
-            case nil:
-                break
+            DispatchQueue.main.async { [weak self] in
+                self?.open(url)
             }
             return true
+        }
+    }
+
+    private func open(_ url: String) {
+        switch TerminalLink(url, permittedSchemes: []) {
+        case .open(let link):
+            UIApplication.shared.open(link)
+        case .ask(let link, _):
+            controls.linkToConfirm = link
+        case nil:
+            break
         }
     }
 

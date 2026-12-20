@@ -428,6 +428,43 @@ The version of the messages stays the same.
 Portal connects a session only when its engine has the real size of the view. A screen that the
 keeper drew for a different size shows as empty or broken.
 
+## The calls of the terminal engine to Portal
+
+Added on 2026-12-20, after a report of Tim: Portal 0.0.5 for the Mac did not answer anymore after
+a click with Cmd on a link that Portal asks about first. He had to force quit it.
+
+The terminal engine calls Portal on the main thread. For some calls it holds the lock of its
+terminal during the call, and a click with Cmd on a link is such a call. Portal showed the
+question "Open this link?" inside that call. The question takes the keyboard from the window. The
+terminal view then tells the engine that it lost the keyboard, and that call waits for the same
+lock. So the main thread waited for ever.
+
+**The rule.** Inside a call of the engine, Portal does nothing that changes the keyboard focus,
+the key window, the size of the terminal or its text size. It shows no question and no window
+there. Portal does such work in the next turn of the main queue, when the engine has returned.
+
+- **A link.** `terminalShouldHandleOpenURL` answers `true` at once and opens the link in the next
+  turn, on the Mac and on the iPhone. A link that opens with no question goes the same way.
+- **A new grid.** The engine reports a new grid in the middle of its own change of the text size,
+  for example after Cmd+= of the user. `TerminalFitter` only stores the grid inside that report.
+  It changes the text size or the width of the view for a wider session in the next turn
+  (`onReport`, `continueAfterTheReport`). Before, it set a text size inside the report. The
+  engine then finished its own change after the change of the fitter. A check showed a terminal
+  with the text size 7 in a grid for the text size 4.
+- **The focus and the text size.** `terminalDidChangeFocus` and `terminalDidChangeFontSize` only
+  tell the stream of the session and the settings. They change nothing in the window.
+- **The previews of the settings.** They tell their new height in the next turn already.
+
+A check of the source of the engine on 2026-12-20 found the lock around four actions: a link
+that opens, the link below the mouse, the shape of the mouse and a change of the selection.
+Portal takes only the first one. A new delegate function of Portal for one of these actions must
+follow the rule above.
+
+The check in Portal Dev: a click on a `txmt://` link with the old code made the main thread wait
+for ever, with the same call stack as in the report. With the new code the question came, and
+"Open", "Cancel" and "Always open" worked. No package test covers the link, because it needs the
+engine and a window. The tests of `TerminalFitter` cover the rule for a new grid.
+
 ## The Haven app
 
 `Haven.app` is a client of the daemon, as Portal is. It shows what the daemon reports. It lives in

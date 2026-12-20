@@ -52,6 +52,7 @@ private final class ModelView {
         fitter.onTextSizeOfTheUser = { [unowned self] in textSizesOfTheUser.append($0) }
         fitter.onSettled = { [unowned self] columns, rows, report in settled.append((columns, rows, report)) }
         fitter.onWait = { [unowned self] in waits.append($0) }
+        fitter.onReport = { [unowned self] in reportWaits = true }
     }
 
     // Two pixels for each point of the text, with a smallest cell of one pixel.
@@ -86,29 +87,44 @@ private final class ModelView {
             let number = waits[waitsDone]
             waitsDone += 1
             reportTheGrid()
+            theEngineReturns()
             fitter.continueAfterTheWait(number)
         }
     }
 
     private var waitsDone = 0
+    private var reportWaits = false
+
+    // The real view calls the fitter again when the engine has returned from the call in which
+    // it reported a grid.
+    func theEngineReturns() {
+        guard reportWaits else {
+            return
+        }
+        reportWaits = false
+        fitter.continueAfterTheReport()
+    }
 
     // The user chose a text size. The engine reports the new grid first and the text size after it.
     func theUserChooses(textSize: Float) {
         self.textSize = textSize
         reportTheGrid()
         fitter.textSizeReported(textSize)
+        theEngineReturns()
         doTheWaits()
     }
 
     func start() {
         fitter.textSizeReported(textSize)
         reportTheGrid()
+        theEngineReturns()
         doTheWaits()
     }
 
     func theWindowGetsTheWidth(_ pixels: Int) {
         placeWidth = pixels
         reportTheGrid()
+        theEngineReturns()
         doTheWaits()
     }
 
@@ -195,6 +211,7 @@ struct TerminalFitTests {
         view.engineKnowsItsTextSize = false
 
         view.reportTheGrid()
+        view.theEngineReturns()
 
         #expect(view.ownSizes == [view.grid])
         #expect(view.textSizesSet.isEmpty)
@@ -310,12 +327,67 @@ struct TerminalFitTests {
         view.fitter.sessionSizeReported(note, report: 1)
         let firstWait = view.waits.last ?? 0
         view.reportTheGrid()
+        view.theEngineReturns()
         let changesAfterTheReport = view.textSizesSet.count + view.extraWidthsSet.count
 
         view.fitter.continueAfterTheWait(firstWait)
 
         #expect(changesAfterTheReport == 2)
         #expect(view.textSizesSet.count + view.extraWidthsSet.count == changesAfterTheReport)
+    }
+
+    // The engine reports a new grid in the middle of its own work, for example inside a change
+    // of the text size that the user made with a key. A change of the view by the fitter at
+    // that moment would start a second change of the engine inside the first one.
+    @Test func theFitterChangesNothingInsideAReportOfTheEngine() {
+        let view = ModelView()
+        view.start()
+        view.theSessionHas(columns: 137)
+        let changes = view.textSizesSet.count + view.extraWidthsSet.count
+
+        view.placeWidth = 1800
+        view.reportTheGrid()
+        let changesInsideTheReport = view.textSizesSet.count + view.extraWidthsSet.count
+        view.theEngineReturns()
+        view.doTheWaits()
+
+        #expect(changesInsideTheReport == changes)
+        #expect(view.textSizesSet.count + view.extraWidthsSet.count > changes)
+        #expect(view.grid.columns == 137)
+    }
+
+    // The engine reports the new grid first and the text size after it. The fitter must hear
+    // the text size of the user before it makes the text smaller for the session.
+    @Test func aTextSizeOfTheUserThatMakesTheWindowTooNarrowIsStillATextSizeOfTheUser() {
+        let view = ModelView()
+        view.start()
+        view.theSessionHas(columns: 70)
+
+        view.theUserChooses(textSize: 12)
+
+        #expect(view.textSizesOfTheUser == [9, 12])
+        #expect(view.ownSizes.last?.columns == 57)
+        #expect(view.grid.columns == 70)
+        #expect(view.fitter.showsSmallerText)
+    }
+
+    // A size from Haven can come between a report of the engine and the call of the view for
+    // that report. The fitter then works with the grid of the report at once. The call that
+    // comes after it must not start a step from a grid that the engine has not changed yet.
+    @Test func aCallForAReportThatTheFitterUsedAlreadyDoesNothing() {
+        let view = ModelView()
+        view.start()
+        view.reportsInsideTheCall = false
+        let note = SessionSizeNote(size: TerminalSize(columns: 137, rows: 48), isOfThisWindow: false)
+        view.fitter.sessionSizeReported(note, report: 1)
+        view.reportTheGrid()
+        view.fitter.sessionSizeReported(note, report: 2)
+        let changesAfterTheSize = view.textSizesSet.count + view.extraWidthsSet.count
+
+        view.theEngineReturns()
+
+        #expect(changesAfterTheSize == 2)
+        #expect(view.textSizesSet.count + view.extraWidthsSet.count == changesAfterTheSize)
     }
 
     @Test func theFirstSmallerTextSizeFollowsTheColumns() {

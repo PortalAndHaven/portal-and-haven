@@ -160,6 +160,12 @@ final class TerminalHost: NSView {
                 fitter?.continueAfterTheWait(number)
             }
         }
+        // The next turn of the main queue comes after the engine has returned.
+        fitter.onReport = { [weak fitter] in
+            DispatchQueue.main.async {
+                fitter?.continueAfterTheReport()
+            }
+        }
         stream.onSessionSize = { [weak fitter] note, report in
             Task { @MainActor in
                 fitter?.sessionSizeReported(note, report: report)
@@ -326,12 +332,18 @@ extension TerminalHost: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenUR
 
     // True when Portal took the link. The engine opens a file that it wrote itself, such as the
     // text of the screen. It opens no other link.
+    //
+    // The engine holds its lock during this call. The question about a link takes the keyboard
+    // from the window, and the terminal view then calls the engine again. That call would wait
+    // for the lock for ever. So the link opens after the engine has returned.
     func terminalShouldHandleOpenURL(_ url: String, kind: TerminalOpenURLKind) -> Bool {
         switch kind {
         case .text, .html:
             return false
         case .osc8, .unknown:
-            LinkOpener.open(url, in: window)
+            DispatchQueue.main.async { [weak self] in
+                LinkOpener.open(url, in: self?.window)
+            }
             return true
         }
     }
