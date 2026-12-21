@@ -321,9 +321,9 @@ private struct RowWithAnArrow: View {
     }
 }
 
-// The arrow at the right of a group row and a project row. Only a click on it collapses or expands
-// the row, so a double click on the row is free for the name. Its click area has the height of
-// the row and is wider than the arrow.
+// The arrow at the right of a group row, a project row and the row of a Haven. Only a click on it
+// collapses or expands the row. So a double click on a group row or a project row is free for the
+// name. Its click area has the height of the row and is wider than the arrow.
 private struct RowArrow: View {
     let isCollapsed: Bool
     let rowName: String
@@ -468,7 +468,8 @@ private struct HavensRow: View {
     }
 }
 
-// The row of one Haven in a sidebar with more Havens. A click collapses or expands its projects.
+// The row of one Haven in a sidebar with more Havens. Only the arrow collapses or expands its
+// projects, as in a project row. The name comes from Haven, so the row has no field.
 private struct HavenRow: View {
     @Environment(MacModel.self) private var mac
     @Environment(PortalModel.self) private var model
@@ -479,35 +480,34 @@ private struct HavenRow: View {
         let name = mac.name(of: slot)
         let isOffline = model.isOffline
 
-        HStack(spacing: 8) {
-            Icon(mac.macKind(of: slot).icon, size: 15)
-                .foregroundStyle(Palette.secondaryLabel)
-            Text(isOffline ? "\(name) · offline" : name)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(isOffline ? AnyShapeStyle(Palette.warningText) : AnyShapeStyle(.primary))
-                .lineLimit(1)
-            Spacer()
-            if isOffline {
-                Icon(.wifiOff, size: 14)
-                    .foregroundStyle(Palette.warning)
-            } else if model.isConnected {
-                Circle()
-                    .fill(Palette.green)
-                    .frame(width: 7, height: 7)
-                    .padding(.trailing, 1)
+        HStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Icon(mac.macKind(of: slot).icon, size: 15)
+                    .foregroundStyle(Palette.secondaryLabel)
+                Text(isOffline ? "\(name) · offline" : name)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(isOffline ? AnyShapeStyle(Palette.warningText) : AnyShapeStyle(.primary))
+                    .lineLimit(1)
+                Spacer()
+                if isOffline {
+                    Icon(.wifiOff, size: 14)
+                        .foregroundStyle(Palette.warning)
+                } else if model.isConnected {
+                    Circle()
+                        .fill(Palette.green)
+                        .frame(width: 7, height: 7)
+                        .padding(.trailing, 1)
+                }
             }
-            Icon(isCollapsed ? .chevronRight : .chevronDown, size: 12)
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.leading, 6)
-        .padding(.trailing, 8)
-        .frame(height: 28)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            mac.collapsedHavens.formSymmetricDifference([slot])
-        }
-        .accessibilityAction {
-            mac.collapsedHavens.formSymmetricDifference([slot])
+            .padding(.leading, 6)
+            .frame(height: 28)
+            // Without this, the right-click menu does not open on the empty part of the row.
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+
+            RowArrow(isCollapsed: isCollapsed, rowName: name, isNextToTheField: false) {
+                mac.collapsedHavens.formSymmetricDifference([slot])
+            }
         }
         .menuTargetRing()
         .contextMenu {
@@ -521,8 +521,6 @@ private struct HavenRow: View {
                 mac.screen = .havens
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
     }
 }
 

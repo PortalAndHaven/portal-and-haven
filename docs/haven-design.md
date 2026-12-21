@@ -219,8 +219,12 @@ the number of windows changes, and when the program ends.
   and expands the row. One click on the other parts of the row does nothing. Before, one click on
   the row collapsed it, so a double click collapsed and expanded it. The click area of the arrow
   has the height of the row and is 28 points wide. For VoiceOver the arrow is a button with the
-  name "Collapse" or "Expand" and the name of the row. The row of a Haven, in a sidebar with more
-  Havens, has no field. One click on that row still collapses it.
+  name "Collapse" or "Expand" and the name of the row.
+- **The row of a Haven.** In a sidebar with more Havens, the row of a Haven has the rule of a
+  project row: only its arrow collapses and expands it. Tim decided this on 2026-12-21. Before,
+  one click on the row collapsed it. The row has no field, because the name of a Haven comes from
+  Haven. So a double click on the row does nothing. The right-click menu still opens on each part
+  of the row. For VoiceOver the row is a text and the arrow is a button, as in a project row.
 - **The end.** When the program ends, the daemon stores the end time and the exit code. What
   happens next depends on the kind of session and on the kind of end (see "A session that ended").
 - **The memory.** The memory of a session is the sum for the keeper, the program and each process
