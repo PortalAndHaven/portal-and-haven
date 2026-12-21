@@ -51,9 +51,7 @@ struct PortalApp: App {
             // A locked Portal opens no sheet. SwiftUI can change the off state of an item late,
             // so the action checks the lock too.
             CommandGroup(replacing: .newItem) {
-                WindowCommand(title: "New Session…") { mac.openUnlessLocked(.newSession(project: nil)) }
-                    .keyboardShortcut("n")
-                    .disabled(!mac.anyHavenIsConnected || mac.lock.isLocked)
+                NewSessionCommand(mac: mac)
                 // A terminal at once, with no sheet, as the key for a new tab of a terminal app.
                 WindowCommand(title: "New Terminal Session") { mac.startATerminalUnlessLocked() }
                     .keyboardShortcut("l")
@@ -214,6 +212,29 @@ struct PortalApp: App {
 
 // An item of the menu bar that needs the main window: for a sheet, or for a new session that the
 // window then shows. Portal can run without its window.
+// "New Session" of the File menu, with Cmd+N. When it starts a session at once, Option+Cmd+N opens
+// the window.
+private struct NewSessionCommand: View {
+    let mac: MacModel
+
+    var body: some View {
+        Group {
+            if mac.startsANewSessionAtOnce() {
+                WindowCommand(title: "New Session") { mac.newSession() }
+                    .keyboardShortcut("n")
+                    .modifierKeyAlternate(.option) {
+                        WindowCommand(title: "New Session…") { mac.newSession(asks: true) }
+                            .keyboardShortcut("n", modifiers: [.command, .option])
+                    }
+            } else {
+                WindowCommand(title: "New Session…") { mac.newSession() }
+                    .keyboardShortcut("n")
+            }
+        }
+        .disabled(!mac.anyHavenIsConnected || mac.lock.isLocked)
+    }
+}
+
 private struct WindowCommand: View {
     @Environment(\.openWindow) private var openWindow
     let title: LocalizedStringKey

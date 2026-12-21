@@ -104,7 +104,7 @@ size of Portal at once, so it does not draw first for a wrong size.
 
 **The key for a new terminal.** Cmd+L of Portal for the Mac starts a Terminal session at once, with
 no sheet, as the key for a new tab of a terminal app does. Tim decided this on 2026-12-20. The menu
-item is "New Terminal Session". Cmd+N still opens the sheet "New session".
+item is "New Terminal Session". Cmd+N is for "New session".
 
 - The session starts next to the session that the window shows: in its project and its group, on
   its Haven.
@@ -113,6 +113,26 @@ item is "New Terminal Session". Cmd+N still opens the sheet "New session".
 - The new session becomes the session of the window.
 - The key does nothing while Portal is locked and while a sheet or a question is open.
 - `NewTerminalPlace` has the rule, and `NewTerminalPlaceTests` checks it.
+
+**The setting "New session".** The tab "General" of the settings of Portal for the Mac has the menu
+"New session", as in the drawings "Settings · Mac" and "Settings · Mac · New session starts at
+once". Tim decided this on 2026-12-21. The setting applies to this Mac only.
+
+- With "Ask every time", each "New session" opens the sheet. This is the standard.
+- With a template, each "New session" starts a session at once: the round "+", the button in an
+  empty window, the right-click menus and Cmd+N. Cmd+L still starts a Terminal session.
+- A right-click menu gives the project and the group of its row. In each other case the fixed
+  project of the template counts. Without one, the place is the place of Cmd+L.
+- The key Option opens the sheet, with the template already chosen. In a menu, Option changes "New
+  session" to "New session…". The key is Option+Cmd+N.
+- The menu shows "Terminal", "Claude Code" and each template with no variable. A template with a
+  variable needs a value from the user, so it cannot start at once.
+- The chosen template can get a variable later. The setting then shows "Ask every time", and the
+  sheet opens with that template chosen. The setting also shows "Ask every time" for a template
+  that is gone.
+- Each Haven has its own templates. On a different Haven, the template with the same name counts.
+  Without one, the sheet opens.
+- `NewSessionChoice` has these rules, and `NewSessionChoiceTests` checks them.
 
 **From the `haven` tool.** The tool starts the keeper by itself, as in phase 0. The daemon sees the
 new socket and adds the session to its list. The session goes to the project with the deepest

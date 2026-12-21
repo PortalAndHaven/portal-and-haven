@@ -153,7 +153,7 @@ private struct HavenSheet: View {
 
     var body: some View {
         switch sheet {
-        case .newSession(let project, let group): NewSessionSheet(project: project, group: group)
+        case .newSession(let project, let group, let template): NewSessionSheet(project: project, group: group, template: template)
         case .addProject: AddProjectSheet()
         case .renameProject(let project): RenameProjectSheet(project: project)
         case .renameSession(let session): RenameSessionSheet(session: session)

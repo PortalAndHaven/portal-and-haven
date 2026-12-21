@@ -180,14 +180,15 @@ struct NewSessionSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     @State private var haven: HavenSlot?
-    @State private var chosen = StartTemplate.claudeCode.id
+    @State private var chosen: String
     @State private var project: UUID?
     @State private var group: UUID?
     @State private var values: [Int: String] = [:]
 
-    init(project: UUID?, group: UUID? = nil) {
+    init(project: UUID?, group: UUID? = nil, template: String? = nil) {
         _project = State(initialValue: project)
         _group = State(initialValue: group)
+        _chosen = State(initialValue: template ?? StartTemplate.claudeCode.id)
     }
 
     private var groups: [ProjectGroup] {
@@ -279,6 +280,11 @@ struct NewSessionSheet: View {
             }
         }
         .onAppear {
+            values = template.firstValues
+            // The project that the user clicked counts, and not the fixed project of the template.
+            if project == nil {
+                takeTheFixedPlace(of: template)
+            }
             project = project ?? model.selectedSession?.project ?? model.snapshot.projects.first?.id
             #if DEBUG
             if let start = templates.first(where: { $0.title == DebugLaunch.templateName }) {
@@ -315,6 +321,10 @@ struct NewSessionSheet: View {
     private func choose(_ option: StartTemplate) {
         chosen = option.id
         values = option.firstValues
+        takeTheFixedPlace(of: option)
+    }
+
+    private func takeTheFixedPlace(of option: StartTemplate) {
         if let fixed = option.template?.project, let fixedProject = model.snapshot.project(fixed) {
             project = fixed
             group = fixedProject.group(option.template?.group)?.id
@@ -469,23 +479,24 @@ private struct HavenField: View {
     }
 }
 
-struct MenuField: View {
+struct MenuField<Option: Hashable>: View {
     let name: String
-    let options: [String]
-    @Binding var selection: String
+    let options: [Option]
+    let title: (Option) -> String
+    @Binding var selection: Option
 
     var body: some View {
         Menu {
             Picker(name, selection: $selection) {
                 ForEach(options, id: \.self) { option in
-                    Text(option).tag(option)
+                    Text(title(option)).tag(option)
                 }
             }
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
             HStack(spacing: 6) {
-                Text(selection)
+                Text(title(selection))
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.label)
                     .lineLimit(1)
@@ -503,6 +514,12 @@ struct MenuField: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .accessibilityLabel(name)
+    }
+}
+
+extension MenuField where Option == String {
+    init(name: String, options: [String], selection: Binding<String>) {
+        self.init(name: name, options: options, title: { $0 }, selection: selection)
     }
 }
 

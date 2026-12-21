@@ -90,7 +90,7 @@ private enum SettingsTab: CaseIterable {
     }
 }
 
-// The settings of the notifications, of the lock and of the crash reports.
+// The settings of a new session, of the notifications, of the lock and of the crash reports.
 private struct GeneralSettings: View {
     @Environment(MacModel.self) private var mac
     @State private var ownerCheck = MacOwnerCheck.ofThisMac
@@ -101,6 +101,10 @@ private struct GeneralSettings: View {
         @Bindable var settings = MacSettings.shared
 
         VStack(alignment: .leading, spacing: 16) {
+            SettingsField(label: "New session") {
+                NewSessionField()
+            }
+
             SettingsField(label: "Notifications") {
                 SettingsSwitch(label: "A session needs input", isOn: $settings.notifiesWhenASessionNeedsInput)
                 SettingsSwitch(label: "A session is done", isOn: $settings.notifiesWhenASessionIsDone)
@@ -149,6 +153,30 @@ private struct GeneralSettings: View {
                     lockSwitchDuringTheCheck = nil
                 }
             }
+        )
+    }
+}
+
+// The menu "New session" with its hint, as in the drawings "Settings · Mac" and "Settings · Mac ·
+// New session starts at once".
+private struct NewSessionField: View {
+    @Environment(MacModel.self) private var mac
+
+    var body: some View {
+        let shown = mac.shownNewSessionChoice
+
+        MenuField(
+            name: "New session",
+            options: [nil] + mac.newSessionChoices.map(Optional.some),
+            title: { $0?.name ?? "Ask every time" },
+            selection: Binding(get: { shown }, set: { MacSettings.shared.newSessionChoice = $0 })
+        )
+        .frame(width: 220)
+
+        SettingsHint(
+            shown == nil
+                ? "To skip the New session window, pick the template you use most."
+                : "A new session starts right away. To choose the project or a different template, hold Option."
         )
     }
 }

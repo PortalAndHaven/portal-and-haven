@@ -24,7 +24,7 @@ struct Sidebar: View {
                 HStack(spacing: 8) {
                     SearchField(text: $mac.searchText)
                     Button {
-                        mac.portal(mac.slotForANewSession)?.sheet = .newSession(project: nil)
+                        mac.newSession(asks: NSEvent.modifierFlags.contains(.option))
                     } label: {
                         Icon(.plus, size: 12)
                             .foregroundStyle(.white)
@@ -195,7 +195,7 @@ private struct ProjectList: View {
             }
             .menuTargetRing()
             .contextMenu {
-                Button("New session…") { model.sheet = .newSession(project: project.id) }
+                NewSessionItem(slot: slot, project: project.id)
                 if model.knowsGroups {
                     Button("New group…") { model.sheet = .newGroup(project: project.id) }
                 }
@@ -218,7 +218,7 @@ private struct ProjectList: View {
                     }
                     .menuTargetRing()
                     .contextMenu {
-                        Button("New session…") { model.sheet = .newSession(project: project.id, group: group.id) }
+                        NewSessionItem(slot: slot, project: project.id, group: group.id)
                         Divider()
                         Button("Rename…") { model.sheet = .renameGroup(project, group) }
                         Divider()
@@ -511,7 +511,7 @@ private struct HavenRow: View {
         }
         .menuTargetRing()
         .contextMenu {
-            Button("New session…") { model.sheet = .newSession(project: nil) }
+            NewSessionItem(slot: slot)
                 .disabled(!model.isConnected)
             Button("Add project…") { model.sheet = .addProject }
                 .disabled(!model.isConnected)

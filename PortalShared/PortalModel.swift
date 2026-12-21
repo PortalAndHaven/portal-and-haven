@@ -8,7 +8,8 @@ import Observation
 
 // The sheets of the window. A question is a sheet too, as in the designs.
 enum PortalSheet: Identifiable {
-    case newSession(project: UUID?, group: UUID? = nil)
+    // `template` is the id of the `StartTemplate` that is chosen first.
+    case newSession(project: UUID?, group: UUID? = nil, template: String? = nil)
     case addProject
     case renameProject(Project)
     case renameSession(SessionSummary)

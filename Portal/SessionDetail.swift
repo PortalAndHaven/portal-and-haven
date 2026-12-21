@@ -246,6 +246,7 @@ private struct EndedPanel: View {
 }
 
 struct EmptyDetail: View {
+    @Environment(MacModel.self) private var mac
     @Environment(PortalModel.self) private var model
 
     var body: some View {
@@ -292,15 +293,7 @@ struct EmptyDetail: View {
             Text("Choose a session, or start a new one.")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
-            Button {
-                model.sheet = .newSession(project: nil)
-            } label: {
-                HStack(spacing: 6) {
-                    Icon(.plus, size: 13)
-                    Text("New session…")
-                }
-            }
-            .buttonStyle(PortalButtonStyle(kind: .main))
+            NewSessionButton(slot: mac.slot(of: model))
         }
     }
 }

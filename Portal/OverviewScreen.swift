@@ -344,16 +344,8 @@ private struct NoSessions: View {
                 .background(Palette.selectedRow, in: Circle())
             Text("No sessions")
                 .font(.system(size: 17, weight: .semibold))
-            Button {
-                mac.portal(mac.slotForANewSession)?.sheet = .newSession(project: nil)
-            } label: {
-                HStack(spacing: 6) {
-                    Icon(.plus, size: 13)
-                    Text("New session…")
-                }
-            }
-            .buttonStyle(PortalButtonStyle(kind: .main))
-            .padding(.top, 6)
+            NewSessionButton()
+                .padding(.top, 6)
             .disabled(!mac.anyHavenIsConnected)
         }
     }

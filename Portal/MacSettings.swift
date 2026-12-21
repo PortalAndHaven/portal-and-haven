@@ -15,6 +15,14 @@ final class MacSettings {
         static let needsInput = "notifiesWhenASessionNeedsInput"
         static let done = "notifiesWhenASessionIsDone"
         static let locksPortal = "locksPortal"
+        static let newSessionChoice = "newSessionChoice"
+    }
+
+    // The setting "New session". Nil for "Ask every time".
+    var newSessionChoice: NewSessionChoice? {
+        didSet {
+            UserDefaults.standard.set(newSessionChoice.flatMap { try? JSONEncoder().encode($0) }, forKey: Key.newSessionChoice)
+        }
     }
 
     var notifiesWhenASessionNeedsInput: Bool {
@@ -51,10 +59,12 @@ final class MacSettings {
         }
     }
 
-    // A user without a value gets the standard of the designs: a notification for "needs input",
-    // none for "done", no name of the Haven, the lock on and no crash reports.
+    // A user without a value gets the standard of the designs: Portal asks for each new session, a
+    // notification for "needs input", none for "done", no name of the Haven, the lock on and no
+    // crash reports.
     private init() {
         let defaults = UserDefaults.standard
+        newSessionChoice = defaults.data(forKey: Key.newSessionChoice).flatMap { try? JSONDecoder().decode(NewSessionChoice.self, from: $0) }
         notifiesWhenASessionNeedsInput = defaults.object(forKey: Key.needsInput) as? Bool ?? NoteWishes.standard.needsInput
         notifiesWhenASessionIsDone = defaults.object(forKey: Key.done) as? Bool ?? NoteWishes.standard.done
         namesTheHaven = NoteDeviceSettings.namesTheHaven(in: .standard)

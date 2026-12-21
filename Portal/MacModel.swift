@@ -254,7 +254,7 @@ final class MacModel {
         slots.contains { portal($0)?.isConnected == true }
     }
 
-    // "New session" and "Add project" of the menu bar.
+    // "Add project" of the menu bar.
     func openUnlessLocked(_ sheet: PortalSheet) {
         guard !lock.isLocked else {
             return
@@ -266,19 +266,21 @@ final class MacModel {
     // the terminal starts next to the session that the window shows, see `NewTerminalPlace`. A
     // sheet or a question is about something else, so the key does nothing then.
     func startATerminalUnlessLocked() {
-        guard !lock.isLocked, sheet == nil else {
-            return
-        }
-        let shown = screen == .sessions ? activePortal.selection.map { (haven: active, session: $0) } : nil
-        let havens = slots.compactMap { slot in
-            portal(slot).map { (haven: slot, snapshot: $0.snapshot, isConnected: $0.isConnected) }
-        }
-        guard let place = NewTerminalPlace.find(shown: shown, havens: havens), let portal = portal(place.haven) else {
+        guard !lock.isLocked, sheet == nil, let place = placeOfANewTerminal(), let portal = portal(place.haven) else {
             return
         }
         // The window shows the new session when Haven started it.
         showTheSessionsOf(place.haven)
         portal.startSession(in: place.project, group: place.group, program: .terminal)
+    }
+
+    // With a Haven, only a place on that Haven.
+    func placeOfANewTerminal(on slot: HavenSlot? = nil) -> NewTerminalPlace<HavenSlot>? {
+        let shown = screen == .sessions ? activePortal.selection.map { (haven: active, session: $0) } : nil
+        let havens = (slot.map { [$0] } ?? slots).compactMap { slot in
+            portal(slot).map { (haven: slot, snapshot: $0.snapshot, isConnected: $0.isConnected) }
+        }
+        return NewTerminalPlace.find(shown: shown, havens: havens)
     }
 
     // The text size of each terminal on this Mac. Each Haven has a model, and they share the
