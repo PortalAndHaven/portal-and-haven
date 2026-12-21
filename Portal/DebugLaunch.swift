@@ -9,6 +9,10 @@ import HavenLink
 // --session-name <name>   chooses this session after the sessions arrived.
 // --rename-in-row         with --session-name: shows the name of that session as a field in
 //                         its row of the sidebar, as after a double click on the row.
+// --rename-group-in-row <name>
+//                         shows the name of this group as a field in its row of the sidebar.
+// --rename-project-in-row <name>
+//                         shows the name of this project as a field in its row of the sidebar.
 // --project-name <name>   the project of a sheet.
 // --sheet <name>          opens one sheet: end-session, rename-session, rename-project,
 //                         remove-project, end-active-sessions, new-session, new-group, or for
@@ -145,11 +149,11 @@ enum DebugLaunch {
         if value(after: "--session-name") != nil, mac.local.selection != nil {
             mac.screen = .sessions
         }
-        if CommandLine.arguments.contains("--rename-in-row"), let session = mac.local.selectedSession {
+        if let row = rowToRename(in: mac.local) {
             // The terminal of the chosen session takes the keyboard when it comes into the
             // window. The field must get the keyboard after it, as after a click of the user.
             try? await Task.sleep(for: .milliseconds(500))
-            mac.renameInTheRow(session, in: .thisMac)
+            mac.renameInTheRow(row, in: .thisMac)
         }
         // The message of this crash has the names of the chosen session and of its project. A
         // crash report must not show them.
@@ -159,6 +163,20 @@ enum DebugLaunch {
             let project = session.flatMap { mac.local.snapshot.project($0.project) }
             fatalError("Test crash of \(session?.name ?? "no session") in \(project?.name ?? "no project") at \(project?.folder ?? "no folder")")
         }
+    }
+
+    // The row of the three arguments that show a name as a field.
+    private static func rowToRename(in model: PortalModel) -> RowWithAName? {
+        if let name = value(after: "--rename-group-in-row") {
+            return model.snapshot.projects.lazy.flatMap { $0.groups ?? [] }.first { $0.name == name }.map { .group($0.id) }
+        }
+        if let name = value(after: "--rename-project-in-row") {
+            return model.snapshot.projects.first { $0.name == name }.map { .project($0.id) }
+        }
+        guard CommandLine.arguments.contains("--rename-in-row") else {
+            return nil
+        }
+        return model.selectedSession.map { .session($0.id) }
     }
 
     // A paired Haven for a check of the look, at an address of the documentation range where no

@@ -205,7 +205,21 @@ the number of windows changes, and when the program ends.
   change. An empty name and the name that the row showed change nothing. A name from this field
   stays: the switch goes off, as after a rename in the sheet. "Rename…" of the menu still opens the
   sheet with the switch. An ended session gets no field, as its "Rename…" is off. After the rename
-  the terminal has the keyboard again. `TypedSessionName` has the rule for the typed name.
+  the terminal has the keyboard again. `TypedRowName` has the rule for the typed name.
+- **The rename in the row of a group and of a project.** A double click on the row of a group or
+  of a project makes its name a field in the row too, as in the drawings "Group · Mac · Rename in
+  the sidebar" and "Project · Mac · Rename in the sidebar". Tim decided this on 2026-12-20. The
+  field is the field of a session row, with the same keys. Its text keeps the weight of the name in
+  the row, so the name does not change when the field opens. The home folder gets the field too,
+  as its menu has "Rename…". "Rename…" of the menu still opens the sheet. A row of a Haven with no
+  connection gets no field: that Haven can take no name. `RowWithAName` has the three kinds of row
+  and the rule for a row that can get a name.
+- **The arrow of a group row and a project row.** Only the arrow at the right of the row collapses
+  and expands the row. One click on the other parts of the row does nothing. Before, one click on
+  the row collapsed it, so a double click collapsed and expanded it. The click area of the arrow
+  has the height of the row and is 28 points wide. For VoiceOver the arrow is a button with the
+  name "Collapse" or "Expand" and the name of the row. The row of a Haven, in a sidebar with more
+  Havens, has no field. One click on that row still collapses it.
 - **The end.** When the program ends, the daemon stores the end time and the exit code. What
   happens next depends on the kind of session and on the kind of end (see "A session that ended").
 - **The memory.** The memory of a session is the sum for the keeper, the program and each process

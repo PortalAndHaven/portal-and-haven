@@ -1,15 +1,17 @@
 import AppKit
 import SwiftUI
 
-// The name of a session as a field in its row of the sidebar, as in the drawing "Session · Mac ·
-// Rename in the sidebar". The field has the keyboard from its start, with the name selected.
-// Return saves the name. A click outside the field saves it too, as in Finder. Esc stops with no
-// change.
+// The name of a session, a group or a project as a field in its row of the sidebar, as in the
+// three drawings "Rename in the sidebar". The field has the keyboard from its start, with the name
+// selected. Return saves the name. A click outside the field saves it too, as in Finder. Esc stops
+// with no change.
 //
 // A text field of SwiftUI cannot do this: it has the selection color of the system and it does
 // not tell which key ended the typing.
 struct RowNameField: NSViewRepresentable {
     let name: String
+    // The weight of the name in its row, so the text does not change when the field opens.
+    var weight: NSFont.Weight = .regular
     let save: (String) -> Void
     let cancel: () -> Void
 
@@ -25,7 +27,7 @@ struct RowNameField: NSViewRepresentable {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 13)
+        field.font = .systemFont(ofSize: 13, weight: weight)
         field.textColor = NSColor(Palette.label)
         field.usesSingleLineMode = true
         field.lineBreakMode = .byClipping
@@ -154,6 +156,10 @@ enum RowNameBox {
     // The room between the edge of the box and the text. The editor of the field draws the text
     // at the edge of the field, so this is also the room around the field.
     static let textInset: CGFloat = 5
+    // The room between the box and the icon before it. A row has 8 points before its name, and
+    // the box starts 5 points before the name. So the name stays where it was. The arrow of a
+    // group row and a project row is this far after the box.
+    static let gap: CGFloat = 8 - textInset
 }
 
 // The cell of the field has its own editor, for the selection color of the drawing. The window

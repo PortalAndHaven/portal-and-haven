@@ -56,10 +56,10 @@ enum WindowSheet: Identifiable {
     }
 }
 
-// A session row of the sidebar that shows its name as a field.
+// A row of the sidebar that shows its name as a field.
 struct RenamedRow: Equatable {
     let slot: HavenSlot
-    let session: SessionID
+    let row: RowWithAName
 }
 
 // The state of Portal for the Mac: the Haven on this Mac through its local socket, each paired
@@ -102,7 +102,7 @@ final class MacModel {
     var removesDevice: RemovedDevice?
     // The Haven of the window "Templates".
     var templatesHaven = HavenSlot.thisMac
-    // The session whose row shows its name as a field. One row at a time.
+    // The row that shows its name as a field. One row at a time.
     private(set) var renamedRow: RenamedRow?
     let lock = MacLock(settings: .shared)
     // The rule for the screen "Connect Portal to your Mac". The fact that the Haven on this Mac
@@ -350,32 +350,43 @@ final class MacModel {
 
     // MARK: - The rename in the row
 
-    // A double click on the row of a session makes its name a field in the row, as in the drawing
-    // "Session · Mac · Rename in the sidebar". An ended session keeps its name, as "Rename…" of
-    // its menu is off. A Haven with no connection can take no name.
-    func renameInTheRow(_ session: SessionSummary, in slot: HavenSlot) {
-        guard !session.isEnded, portal(slot)?.isConnected == true else {
+    // A double click on the row of a session, a group or a project makes its name a field in the
+    // row, as in the three drawings "Rename in the sidebar". An ended session keeps its name, as
+    // "Rename…" of its menu is off. A Haven with no connection can take no name.
+    func renameInTheRow(_ row: RowWithAName, in slot: HavenSlot) {
+        guard let portal = portal(slot), portal.isConnected, portal.snapshot.canRename(row) else {
             return
         }
-        renamedRow = RenamedRow(slot: slot, session: session.id)
+        renamedRow = RenamedRow(slot: slot, row: row)
     }
 
-    func isRenamedInTheRow(_ session: SessionSummary, in slot: HavenSlot) -> Bool {
-        renamedRow == RenamedRow(slot: slot, session: session.id) && !session.isEnded
+    func isRenamedInTheRow(_ row: RowWithAName, in slot: HavenSlot) -> Bool {
+        renamedRow == RenamedRow(slot: slot, row: row) && portal(slot)?.snapshot.canRename(row) == true
     }
 
-    // Return, or a click outside the field. A name from the user stays: the session cannot
-    // change it anymore, as after a rename in the sheet with its switch off.
+    // Return, or a click outside the field. A name of a session from the user stays: the session
+    // cannot change it anymore, as after a rename in the sheet with its switch off.
     func saveTheNameOfTheRow(_ typed: String) {
-        guard let row = renamedRow else {
+        guard let renamed = renamedRow else {
             return
         }
         renamedRow = nil
-        guard let portal = portal(row.slot), let session = portal.snapshot.session(row.session), !session.isEnded else {
+        guard let portal = portal(renamed.slot) else {
             return
         }
-        if let name = TypedSessionName.nameToSave(typed: typed, shown: session.displayName) {
-            portal.rename(session, to: name, programCanChangeTheName: false)
+        switch renamed.row {
+        case .session(let id):
+            if let session = portal.snapshot.session(id), !session.isEnded, let name = TypedRowName.nameToSave(typed: typed, shown: session.displayName) {
+                portal.rename(session, to: name, programCanChangeTheName: false)
+            }
+        case .project(let id):
+            if let project = portal.snapshot.project(id), let name = TypedRowName.nameToSave(typed: typed, shown: project.name) {
+                portal.rename(project, to: name)
+            }
+        case .group(let id):
+            if let group = portal.snapshot.group(id), let name = TypedRowName.nameToSave(typed: typed, shown: group.name) {
+                portal.rename(group, to: name)
+            }
         }
     }
 

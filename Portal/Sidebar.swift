@@ -178,8 +178,10 @@ private struct ProjectList: View {
         ForEach(projects) { project in
             let sessions = model.snapshot.listedSessions(of: project.id, matching: mac.search)
 
-            ProjectRow(project: project, isCollapsed: isCollapsed(project.id), indent: indent) {
+            ProjectRow(project: project, isCollapsed: isCollapsed(project.id), indent: indent, isRenamed: mac.isRenamedInTheRow(.project(project.id), in: slot)) {
                 model.collapsedProjects.formSymmetricDifference([project.id])
+            } rename: {
+                mac.renameInTheRow(.project(project.id), in: slot)
             }
             .menuTargetRing()
             .contextMenu {
@@ -198,8 +200,10 @@ private struct ProjectList: View {
 
             if !isCollapsed(project.id) {
                 ForEach(groups(of: project, with: sessions)) { group in
-                    GroupRow(group: group, isCollapsed: isCollapsed(group.id), indent: indent) {
+                    GroupRow(group: group, isCollapsed: isCollapsed(group.id), indent: indent, isRenamed: mac.isRenamedInTheRow(.group(group.id), in: slot)) {
                         model.collapsedProjects.formSymmetricDifference([group.id])
+                    } rename: {
+                        mac.renameInTheRow(.group(group.id), in: slot)
                     }
                     .menuTargetRing()
                     .contextMenu {
@@ -228,11 +232,11 @@ private struct ProjectList: View {
 
     // A drop on a session puts the dropped session above it, in the same place.
     private func row(of session: SessionSummary, in project: Project, group: UUID?, indent: CGFloat) -> some View {
-        SessionRow(session: session, isSelected: mac.isSelected(session.id, in: slot), indent: indent, isRenamed: mac.isRenamedInTheRow(session, in: slot))
+        SessionRow(session: session, isSelected: mac.isSelected(session.id, in: slot), indent: indent, isRenamed: mac.isRenamedInTheRow(.session(session.id), in: slot))
             .onTapGesture { mac.select(session.id, in: slot) }
             // The first click of a double click chooses the session at once. A tap gesture with a
             // count of 2 in place of this one would make each single click wait.
-            .simultaneousGesture(TapGesture(count: 2).onEnded { mac.renameInTheRow(session, in: slot) })
+            .simultaneousGesture(TapGesture(count: 2).onEnded { mac.renameInTheRow(.session(session.id), in: slot) })
             // VoiceOver chooses a row with this action. A tap gesture gives it none.
             .accessibilityAction { mac.select(session.id, in: slot) }
             .menuTargetRing()
@@ -242,33 +246,118 @@ private struct ProjectList: View {
     }
 }
 
-// The row of a group in the drawing "Home · Mac". A click collapses or expands its sessions.
+// The row of a group in the drawing "Home · Mac". Its field is in the drawing "Group · Mac ·
+// Rename in the sidebar".
 private struct GroupRow: View {
     let group: ProjectGroup
     let isCollapsed: Bool
     let indent: CGFloat
+    let isRenamed: Bool
+    let toggle: () -> Void
+    let rename: () -> Void
+
+    var body: some View {
+        RowWithAnArrow(
+            icon: .layers,
+            iconColor: Palette.secondaryLabel,
+            name: group.name,
+            nameStyle: AnyShapeStyle(Palette.secondaryLabel),
+            leading: 26 + indent,
+            isCollapsed: isCollapsed,
+            isRenamed: isRenamed,
+            toggle: toggle,
+            rename: rename
+        )
+    }
+}
+
+// The row of a project or of a group. A double click makes its name a field in the row. Only the
+// arrow collapses or expands the row.
+private struct RowWithAnArrow: View {
+    let icon: ImageResource
+    let iconColor: Color
+    let name: String
+    let nameStyle: AnyShapeStyle
+    let leading: CGFloat
+    let isCollapsed: Bool
+    let isRenamed: Bool
+    let toggle: () -> Void
+    let rename: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: isRenamed ? RowNameBox.gap : 8) {
+                Icon(icon, size: 15)
+                    .foregroundStyle(iconColor)
+                if isRenamed {
+                    BoxedRowNameField(name: name, weight: .semibold)
+                } else {
+                    Text(name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(nameStyle)
+                        .lineLimit(1)
+                    Spacer()
+                }
+            }
+            .padding(.leading, leading)
+            .frame(height: 28)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2, perform: rename)
+            // VoiceOver must reach the field, so this part is one element only without it.
+            .accessibilityElement(children: isRenamed ? .contain : .combine)
+
+            RowArrow(isCollapsed: isCollapsed, rowName: name, isNextToTheField: isRenamed, toggle: toggle)
+        }
+    }
+}
+
+// The arrow at the right of a group row and a project row. Only a click on it collapses or expands
+// the row, so a double click on the row is free for the name. Its click area has the height of
+// the row and is wider than the arrow.
+private struct RowArrow: View {
+    let isCollapsed: Bool
+    let rowName: String
+    let isNextToTheField: Bool
     let toggle: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            Icon(.layers, size: 15)
-                .foregroundStyle(Palette.secondaryLabel)
-            Text(group.name)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Palette.secondaryLabel)
-                .lineLimit(1)
-            Spacer()
-            Icon(isCollapsed ? .chevronRight : .chevronDown, size: 12)
-                .foregroundStyle(.tertiary)
+        Icon(isCollapsed ? .chevronRight : .chevronDown, size: 12)
+            .foregroundStyle(.tertiary)
+            .padding(.leading, isNextToTheField ? RowNameBox.gap : 8)
+            .padding(.trailing, 8)
+            .frame(height: 28)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: toggle)
+            .accessibilityElement()
+            .accessibilityLabel(isCollapsed ? "Expand \(rowName)" : "Collapse \(rowName)")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { toggle() }
+    }
+}
+
+// The field for the name of a row in its box, as in the three drawings "Rename in the sidebar".
+// The border is outside the box.
+private struct BoxedRowNameField: View {
+    @Environment(MacModel.self) private var mac
+    let name: String
+    var weight: NSFont.Weight = .regular
+
+    var body: some View {
+        RowNameField(name: name, weight: weight) { typed in
+            mac.saveTheNameOfTheRow(typed)
+        } cancel: {
+            mac.stopTheRenameInTheRow()
         }
-        .padding(.leading, 26 + indent)
-        .padding(.trailing, 8)
-        .frame(height: 28)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: toggle)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { toggle() }
+        .padding(.horizontal, RowNameBox.textInset)
+        .frame(maxWidth: .infinity)
+        .frame(height: RowNameBox.height)
+        .background(Palette.controlBackground, in: .rect(cornerRadius: 5))
+        .overlay {
+            RoundedRectangle(cornerRadius: 7)
+                .strokeBorder(Palette.accent, lineWidth: 2)
+                .padding(-2)
+                .allowsHitTesting(false)
+        }
     }
 }
 
@@ -445,34 +534,32 @@ private struct BottomBarMenuLabel: View {
     }
 }
 
+// The row of a project. Its field is in the drawing "Project · Mac · Rename in the sidebar".
 private struct ProjectRow: View {
     let project: Project
     let isCollapsed: Bool
     let indent: CGFloat
+    let isRenamed: Bool
     let toggle: () -> Void
+    let rename: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            Icon(project.isHomeFolder ? .house : .folder, size: 15)
-                .foregroundStyle(Palette.accent)
-            Text(project.name)
-                .font(.system(size: 13, weight: .semibold))
-                .lineLimit(1)
-            Spacer()
-            Icon(isCollapsed ? .chevronRight : .chevronDown, size: 12)
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.leading, 6 + indent)
-        .padding(.trailing, 8)
-        .frame(height: 28)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: toggle)
+        RowWithAnArrow(
+            icon: project.isHomeFolder ? .house : .folder,
+            iconColor: Palette.accent,
+            name: project.name,
+            nameStyle: AnyShapeStyle(.primary),
+            leading: 6 + indent,
+            isCollapsed: isCollapsed,
+            isRenamed: isRenamed,
+            toggle: toggle,
+            rename: rename
+        )
         .help(project.folder)
     }
 }
 
 private struct SessionRow: View {
-    @Environment(MacModel.self) private var mac
     let session: SessionSummary
     let isSelected: Bool
     let indent: CGFloat
@@ -480,11 +567,10 @@ private struct SessionRow: View {
     let isRenamed: Bool
 
     var body: some View {
-        // The box of the field starts 5 points before the name, so the name stays where it was.
-        HStack(spacing: isRenamed ? 8 - RowNameBox.textInset : 8) {
+        HStack(spacing: isRenamed ? RowNameBox.gap : 8) {
             StateIcon(session: session)
             if isRenamed {
-                nameField
+                BoxedRowNameField(name: session.displayName)
             } else {
                 Text(session.displayName)
                     .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
@@ -501,25 +587,6 @@ private struct SessionRow: View {
         // VoiceOver must reach the field, so the row is one element only without it.
         .accessibilityElement(children: isRenamed ? .contain : .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-    }
-
-    // The border is outside the box, as in the drawing.
-    private var nameField: some View {
-        RowNameField(name: session.displayName) { typed in
-            mac.saveTheNameOfTheRow(typed)
-        } cancel: {
-            mac.stopTheRenameInTheRow()
-        }
-        .padding(.horizontal, RowNameBox.textInset)
-        .frame(maxWidth: .infinity)
-        .frame(height: RowNameBox.height)
-        .background(Palette.controlBackground, in: .rect(cornerRadius: 5))
-        .overlay {
-            RoundedRectangle(cornerRadius: 7)
-                .strokeBorder(Palette.accent, lineWidth: 2)
-                .padding(-2)
-                .allowsHitTesting(false)
-        }
     }
 }
 
