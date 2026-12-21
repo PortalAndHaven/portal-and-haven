@@ -52,25 +52,40 @@ struct HavenState: Codable, Equatable {
 
     init(havenName: String, homeFolder: String) {
         haven = HavenInfo(id: UUID(), name: havenName)
-        projects = [Project(id: UUID(), name: Self.homeFolderName, folder: Self.clean(homeFolder), isHomeFolder: true, groups: [], sessionOrder: [])]
+        projects = [Project(id: UUID(), name: Self.homeFolderName, folder: Self.clean(homeFolder), isHomeFolder: true, groups: [], sessionOrder: [], listOrder: [])]
     }
 
     // A file of an older version has no settings, no devices, no templates, no groups and no
     // colors and font. It gets the settings of a new Haven. It accepts Portal on the Mac. A
     // project of such a file gets an empty list of groups, so each client sees that this Haven
     // knows the groups.
+    //
+    // A project of a file of before the one order gets that order here: its groups and then its
+    // sessions, as each list showed them. So each client sees that this Haven keeps the one
+    // order, and nothing moves for the user.
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         version = try values.decode(Int.self, forKey: .version)
         haven = try values.decode(HavenInfo.self, forKey: .haven)
         settings = try values.decodeIfPresent(HavenSettings.self, forKey: .settings) ?? HavenSettings()
+        let stored = try values.decode([StoredSession].self, forKey: .sessions)
         projects = try values.decode([Project].self, forKey: .projects).map { project in
             var project = project
             project.groups = project.groups ?? []
             project.sessionOrder = project.sessionOrder ?? []
+            if project.listOrder == nil {
+                let order = ProjectOrder(project)
+                let own = stored
+                    .filter { $0.project == project.id }
+                    .sorted { order.place(ofSession: $0.id, startedAt: $0.startedAt) < order.place(ofSession: $1.id, startedAt: $1.startedAt) }
+                let known = Set(project.sessionOrder ?? [])
+                let sessions = (project.sessionOrder ?? []) + own.map(\.id).filter { !known.contains($0) }
+                project.listOrder = (project.groups ?? []).map { .group($0.id) } + sessions.map { .session($0) }
+                project.sessionOrder = sessions
+            }
             return project
         }
-        sessions = try values.decode([StoredSession].self, forKey: .sessions)
+        sessions = stored
         devices = try values.decodeIfPresent([StoredDevice].self, forKey: .devices) ?? []
         blocksLocalPortal = try values.decodeIfPresent(Bool.self, forKey: .blocksLocalPortal) ?? false
         templates = try values.decodeIfPresent(TemplateList.self, forKey: .templates) ?? TemplateList()
@@ -101,7 +116,7 @@ struct HavenState: Codable, Equatable {
             throw StateError.folderNotFound(folder)
         }
 
-        let project = Project(id: UUID(), name: name, folder: folder, groups: [], sessionOrder: [])
+        let project = Project(id: UUID(), name: name, folder: folder, groups: [], sessionOrder: [], listOrder: [])
         projects.append(project)
         return project
     }
@@ -131,15 +146,31 @@ struct HavenState: Codable, Equatable {
 
     // MARK: - Groups
 
+    // A new group goes directly after the last group of the order, and first when the project
+    // has no group. With `before` it goes before that item of the top level of the project.
+    // `ended` are the ended sessions that the lists still show, so they keep their place.
     @discardableResult
-    mutating func addGroup(to project: UUID, name: String) throws -> ProjectGroup {
+    mutating func addGroup(to project: UUID, name: String, before: ProjectItem? = nil, ended: [StoredSession] = []) throws -> ProjectGroup {
         let name = try Self.checkedGroupName(name)
         guard let index = projects.firstIndex(where: { $0.id == project }) else {
             throw StateError.projectNotFound
         }
 
+        let listed = listed(with: ended)
+        var sequence = orderedItems(of: project, in: listed)
+        let position: Int
+        if let before, let place = sequence.firstIndex(of: before), isAtTheTopLevel(before, of: projects[index], in: listed) {
+            position = place
+        } else if let last = sequence.lastIndex(where: { $0.group != nil }) {
+            position = last + 1
+        } else {
+            position = 0
+        }
+
         let group = ProjectGroup(id: UUID(), name: name)
         projects[index].groups = (projects[index].groups ?? []) + [group]
+        sequence.insert(.group(group.id), at: position)
+        setOrder(sequence, ofProjectAt: index)
         return group
     }
 
@@ -152,19 +183,56 @@ struct HavenState: Codable, Equatable {
         return projects[projectIndex].id
     }
 
-    // The sessions of the group stay in its project, in their order. Gives the project and the
-    // sessions that left the group. A template with the group starts in the project from now on.
-    mutating func removeGroup(_ id: UUID) throws -> (project: UUID, sessions: [SessionID]) {
+    // The sessions of the group stay in its project. They take the place of the group in the
+    // order, in their own order. Gives the project and the sessions that left the group. A
+    // template with the group starts in the project from now on. `ended` are the ended sessions
+    // that the lists still show.
+    mutating func removeGroup(_ id: UUID, ended: [StoredSession] = []) throws -> (project: UUID, sessions: [SessionID]) {
         let (projectIndex, groupIndex) = try place(ofGroup: id)
+        let project = projects[projectIndex].id
+        let listed = listed(with: ended)
+        let members = Set(listed.filter { $0.project == project && $0.group == id }.map(\.id))
+        let sequence = orderedItems(of: project, in: listed)
+        let ofTheGroup = sequence.filter { $0.session.map(members.contains) ?? false }
+        var others = sequence.filter { !ofTheGroup.contains($0) }
+        let place = others.firstIndex(of: .group(id)) ?? others.count
+        others.removeAll { $0 == .group(id) }
+        others.insert(contentsOf: ofTheGroup, at: min(place, others.count))
+
         projects[projectIndex].groups?.remove(at: groupIndex)
         templates.forgetGroup(id)
+        setOrder(others, ofProjectAt: projectIndex)
 
         var left: [SessionID] = []
         for index in sessions.indices where sessions[index].group == id {
             sessions[index].group = nil
             left.append(sessions[index].id)
         }
-        return (projects[projectIndex].id, left)
+        return (project, left)
+    }
+
+    // Puts a group before an item of the top level of its project, or at the end with no item.
+    // The sessions of the group go with it, because a list shows them below their group. A group
+    // stays in its project. Gives the project.
+    @discardableResult
+    mutating func moveGroup(_ id: UUID, before: ProjectItem?, ended: [StoredSession] = []) throws -> UUID {
+        let (projectIndex, _) = try place(ofGroup: id)
+        let project = projects[projectIndex]
+        guard before != .group(id) else {
+            return project.id
+        }
+
+        let listed = listed(with: ended)
+        var sequence = orderedItems(of: project.id, in: listed).filter { $0 != .group(id) }
+        let position: Int
+        if let before, let place = sequence.firstIndex(of: before), isAtTheTopLevel(before, of: project, in: listed) {
+            position = place
+        } else {
+            position = sequence.count
+        }
+        sequence.insert(.group(id), at: position)
+        setOrder(sequence, ofProjectAt: projectIndex)
+        return project.id
     }
 
     func group(_ id: UUID?, in project: UUID) -> ProjectGroup? {
@@ -180,15 +248,24 @@ struct HavenState: Codable, Equatable {
         throw StateError.groupNotFound
     }
 
-    // MARK: - The order of the sessions
+    // MARK: - The one order of the groups and the sessions
 
     // Puts a session into a project of this Haven, into a group of that project or directly into
-    // it, before the session `before` of that place or at its end. `ended` are the ended sessions
+    // it. In a group it goes before the session `before` of that group, or after the last session
+    // of the group. Directly in the project it goes before the session `before` or the group
+    // `beforeGroup` of the top level, or at the end of the project. `ended` are the ended sessions
     // that the lists still show, so they keep their place. The session can be one of them: the
     // history then needs its new project and group from the caller. Gives the projects whose
     // order changed.
-    mutating func moveSession(_ id: SessionID, to project: UUID, group: UUID?, before: SessionID?, ended: [StoredSession] = []) throws -> [UUID] {
-        let listed = sessions + ended.filter { ended in !sessions.contains { $0.id == ended.id } }
+    mutating func moveSession(
+        _ id: SessionID,
+        to project: UUID,
+        group: UUID?,
+        before: SessionID?,
+        beforeGroup: UUID? = nil,
+        ended: [StoredSession] = []
+    ) throws -> [UUID] {
+        let listed = listed(with: ended)
         guard var moved = listed.first(where: { $0.id == id }) else {
             throw StateError.sessionNotFound
         }
@@ -197,13 +274,21 @@ struct HavenState: Codable, Equatable {
         let source = moved.project
         let others = listed.filter { $0.id != id }
 
-        var sequence = orderedSessions(of: project, in: others)
+        var sequence = orderedItems(of: project, in: others)
         let target = projects[targetIndex]
-        let place = { (session: StoredSession) in target.group(session.group)?.id == group }
+        let groupOf = Dictionary(others.filter { $0.project == project }.map { ($0.id, target.group($0.group)?.id) }) { first, _ in first }
+        let isInThePlace = { (item: ProjectItem) -> Bool in
+            guard let session = item.session, let itsGroup = groupOf[session] else {
+                return false
+            }
+            return itsGroup == group
+        }
         let position: Int
-        if let before, let index = sequence.firstIndex(where: { $0.id == before }), place(sequence[index]) {
+        if group == nil, let beforeGroup, let index = sequence.firstIndex(of: .group(beforeGroup)) {
             position = index
-        } else if let last = sequence.lastIndex(where: place) {
+        } else if let before, let index = sequence.firstIndex(of: .session(before)), isInThePlace(sequence[index]) {
+            position = index
+        } else if let group, let last = sequence.lastIndex(where: isInThePlace) ?? sequence.firstIndex(of: .group(group)) {
             position = last + 1
         } else {
             position = sequence.count
@@ -214,14 +299,46 @@ struct HavenState: Codable, Equatable {
         if let sessionIndex = sessions.firstIndex(where: { $0.id == id }) {
             sessions[sessionIndex] = moved
         }
-        sequence.insert(moved, at: position)
-        projects[targetIndex].sessionOrder = sequence.map(\.id)
+        sequence.insert(.session(id), at: position)
+        setOrder(sequence, ofProjectAt: targetIndex)
 
         guard source != project, let sourceIndex = projects.firstIndex(where: { $0.id == source }) else {
             return [project]
         }
-        projects[sourceIndex].sessionOrder = orderedSessions(of: source, in: others).map(\.id)
+        setOrder(orderedItems(of: source, in: others), ofProjectAt: sourceIndex)
         return [source, project]
+    }
+
+    private func listed(with ended: [StoredSession]) -> [StoredSession] {
+        sessions + ended.filter { ended in !sessions.contains { $0.id == ended.id } }
+    }
+
+    // True for a group of the project and for a session directly in the project.
+    private func isAtTheTopLevel(_ item: ProjectItem, of project: Project, in listed: [StoredSession]) -> Bool {
+        switch item {
+        case .group(let id):
+            project.group(id) != nil
+        case .session(let id):
+            listed.contains { $0.id == id && $0.project == project.id && project.group($0.group) == nil }
+        }
+    }
+
+    // `sessionOrder` is the one order without the groups. So a Portal of before the one order
+    // shows the sessions in the same order.
+    private mutating func setOrder(_ items: [ProjectItem], ofProjectAt index: Int) {
+        projects[index].listOrder = items
+        projects[index].sessionOrder = items.compactMap(\.session)
+    }
+
+    // The groups and the sessions of a project in the one order of the lists.
+    func orderedItems(of project: UUID, in listed: [StoredSession]) -> [ProjectItem] {
+        let value = projects.first { $0.id == project }
+        let order = ProjectOrder(value)
+        let groups = (value?.groups ?? []).map { (item: ProjectItem.group($0.id), place: order.place(ofGroup: $0.id)) }
+        let sessions = listed
+            .filter { $0.project == project }
+            .map { (item: ProjectItem.session($0.id), place: order.place(ofSession: $0.id, startedAt: $0.startedAt)) }
+        return (groups + sessions).sorted { $0.place < $1.place }.map(\.item)
     }
 
     // The place of a move: a project of this Haven, and a group of that project or no group.
@@ -238,18 +355,15 @@ struct HavenState: Codable, Equatable {
 
     // The sessions of a project in the order of the lists, for each place of the project together.
     func orderedSessions(of project: UUID, in listed: [StoredSession]) -> [StoredSession] {
-        SessionOrder.sorted(
-            listed.filter { $0.project == project },
-            by: projects.first { $0.id == project }?.sessionOrder,
-            id: \.id,
-            startedAt: \.startedAt
-        )
+        let sessions = Dictionary(listed.map { ($0.id, $0) }) { first, _ in first }
+        return orderedItems(of: project, in: listed).compactMap { $0.session.flatMap { sessions[$0] } }
     }
 
     // A session that the lists no longer show leaves the order of its project.
     mutating func forgetOrder(of id: SessionID) {
         for index in projects.indices {
             projects[index].sessionOrder?.removeAll { $0 == id }
+            projects[index].listOrder?.removeAll { $0 == .session(id) }
         }
     }
 
@@ -277,19 +391,21 @@ struct HavenState: Codable, Equatable {
         return fits.max { $0.folder.count < $1.folder.count } ?? homeFolderProject
     }
 
-    // Where a new session from the haven tool goes. `before` applies only with `nextTo`.
+    // Where a new session from the haven tool goes. `before` applies only with `nextTo`. In a
+    // group it is a session of that group. Directly in a project it can also be a group.
     struct ToolSessionPlace: Equatable {
         var project: UUID
         var group: UUID?
         var nextTo: SessionID?
-        var before: SessionID?
+        var before: ProjectItem?
     }
 
     // With `nextTo` the new session goes next to that session: in its project and its group,
     // directly after it. Sessions that started next to the same session keep the order of their
     // start. So the new one goes after each session that follows that session directly and that
-    // started next to it, or next to a session that started next to it. `ended` are the ended
-    // sessions that the lists still show.
+    // started next to it, or next to a session that started next to it. A group that follows
+    // ends that row, so the new session goes before that group. `ended` are the ended sessions
+    // that the lists still show.
     // The folder of the new session gives its project when there is no `nextTo` or when that
     // session does not run in this Haven. The session then goes to the end.
     func place(ofAToolSessionIn folder: String, nextTo: SessionID?, ended: [StoredSession] = []) -> ToolSessionPlace {
@@ -302,13 +418,24 @@ struct HavenState: Codable, Equatable {
         }
 
         let group = project.group(neighbor.group)?.id
-        let listed = sessions + ended.filter { ended in !sessions.contains { $0.id == ended.id } }
+        let listed = listed(with: ended)
         let startedNextTo = Dictionary(listed.map { ($0.id, $0.nextTo) }) { first, _ in first }
-        let afterTheNeighbor = orderedSessions(of: project.id, in: listed)
-            .filter { project.group($0.group)?.id == group }
-            .drop { $0.id != nextTo }
+        let groupOf = Dictionary(listed.map { ($0.id, project.group($0.group)?.id) }) { first, _ in first }
+        let afterTheNeighbor = orderedItems(of: project.id, in: listed)
+            .filter { item in
+                switch item {
+                case .group: group == nil
+                case .session(let id): groupOf[id] == .some(group)
+                }
+            }
+            .drop { $0 != .session(nextTo) }
             .dropFirst()
-        let before = afterTheNeighbor.first { !Self.session($0.id, belongsTo: nextTo, in: startedNextTo) }?.id
+        let before = afterTheNeighbor.first { item in
+            guard let session = item.session else {
+                return true
+            }
+            return !Self.session(session, belongsTo: nextTo, in: startedNextTo)
+        }
         return ToolSessionPlace(project: project.id, group: group, nextTo: nextTo, before: before)
     }
 
@@ -341,7 +468,14 @@ struct HavenState: Codable, Equatable {
         guard place.nextTo != nil else {
             return nil
         }
-        _ = try moveSession(session.id, to: place.project, group: place.group, before: place.before, ended: ended)
+        _ = try moveSession(
+            session.id,
+            to: place.project,
+            group: place.group,
+            before: place.before?.session,
+            beforeGroup: place.before?.group,
+            ended: ended
+        )
         return place.project
     }
 
@@ -356,13 +490,14 @@ struct HavenState: Codable, Equatable {
         guard let index = projects.firstIndex(where: { $0.id == session.project }) else {
             return
         }
-        var order = projects[index].sessionOrder ?? []
-        if let continued = session.continues, let place = order.firstIndex(of: continued) {
-            order[place] = session.id
-        } else if !order.contains(session.id) {
-            order.append(session.id)
+        let project = projects[index]
+        var order = project.listOrder ?? (project.groups ?? []).map { .group($0.id) } + (project.sessionOrder ?? []).map { .session($0) }
+        if let continued = session.continues, let place = order.firstIndex(of: .session(continued)) {
+            order[place] = .session(session.id)
+        } else if !order.contains(.session(session.id)) {
+            order.append(.session(session.id))
         }
-        projects[index].sessionOrder = order
+        setOrder(order, ofProjectAt: index)
     }
 
     mutating func changeSession(_ id: SessionID, _ change: (inout StoredSession) -> Void) throws {

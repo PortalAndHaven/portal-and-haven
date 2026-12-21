@@ -954,10 +954,18 @@ final class HavenEngine {
     // MARK: - Groups
 
     @discardableResult
-    func addGroup(to project: UUID, name: String) throws -> ProjectGroup {
-        let group = try store.update { try $0.addGroup(to: project, name: name) }
+    func addGroup(to project: UUID, name: String, before: ProjectItem? = nil) throws -> ProjectGroup {
+        let listed = endedSessionsInTheLists()
+        let group = try store.update { try $0.addGroup(to: project, name: name, before: before, ended: listed) }
         changed(.projectChanged(project))
         return group
+    }
+
+    // A group moves with its sessions, because a list shows them below their group.
+    func moveGroup(_ id: UUID, before: ProjectItem?) throws {
+        let listed = endedSessionsInTheLists()
+        let project = try store.update { try $0.moveGroup(id, before: before, ended: listed) }
+        changed(.projectChanged(project))
     }
 
     func renameGroup(_ id: UUID, to name: String) throws {
@@ -969,7 +977,8 @@ final class HavenEngine {
     // session whose keeper Haven cannot reach does not stop the removal.
     func removeGroup(_ id: UUID, endsSessions: Bool) throws {
         let templates = store.state.templates
-        let (project, sessions) = try store.update { try $0.removeGroup(id) }
+        let listed = endedSessionsInTheLists()
+        let (project, sessions) = try store.update { try $0.removeGroup(id, ended: listed) }
         changed(.projectChanged(project))
         for session in sessions {
             changed(.sessionChanged(session))
@@ -988,7 +997,7 @@ final class HavenEngine {
     // A session that runs and an ended session can move. An ended session that the lists still
     // show also gets a place in the order of its new project. An ended session that only the
     // search finds has no place in an order.
-    func moveSession(_ id: SessionID, to project: UUID, group: UUID?, before: SessionID?) throws {
+    func moveSession(_ id: SessionID, to project: UUID, group: UUID?, before: SessionID?, beforeGroup: UUID? = nil) throws {
         let history = store.endedSessions()
         let listed = Self.inTheLists(history)
         let runs = store.state.sessions.contains { $0.id == id }
@@ -1004,7 +1013,7 @@ final class HavenEngine {
             return
         }
 
-        let projects = try store.update { try $0.moveSession(id, to: project, group: group, before: before, ended: listed) }
+        let projects = try store.update { try $0.moveSession(id, to: project, group: group, before: before, beforeGroup: beforeGroup, ended: listed) }
         let moved = runs ? nil : try store.moveEndedSession(id, to: project, group: group)
         for project in projects {
             changed(.projectChanged(project))

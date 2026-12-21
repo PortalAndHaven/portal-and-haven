@@ -51,10 +51,15 @@ struct LinkFrameTests {
         .addGroup(AddGroup(request: 18, project: project.id, name: "PR Reviews")),
         .renameGroup(RenameGroup(request: 19, group: groupID, name: "Reviews")),
         .removeGroup(RemoveGroup(request: 20, group: groupID, endsSessions: true)),
-        .moveSession(MoveSession(request: 21, session: id, project: project.id, group: groupID, before: SessionID("bcdefghi"))),
+        .moveSession(MoveSession(request: 21, session: id, project: project.id, group: groupID, before: SessionID("bcdefghj")!)),
         .startSession(StartSession(request: 22, project: project.id, program: .claudeCode, size: TerminalSize(columns: 80, rows: 24, cellWidth: 8, cellHeight: 17), group: groupID)),
         .projectChanged(Project(id: project.id, name: "Shop", folder: "/Users/someone/shop", groups: [ProjectGroup(id: groupID, name: "PR Reviews")], sessionOrder: [id])),
         .done(LinkDone(request: 18, group: groupID)),
+        .addGroup(AddGroup(request: 24, project: project.id, name: "PR Reviews", before: .session(id))),
+        .moveSession(MoveSession(request: 25, session: id, project: project.id, beforeGroup: groupID)),
+        .moveGroup(MoveGroup(request: 26, group: groupID, before: .group(UUID()))),
+        .moveGroup(MoveGroup(request: 27, group: groupID)),
+        .projectChanged(Project(id: project.id, name: "Shop", folder: "/Users/someone/shop", groups: [ProjectGroup(id: groupID, name: "PR Reviews")], sessionOrder: [id], listOrder: [.session(id), .group(groupID)])),
         .welcome(LinkWelcome(haven: HavenInfo(id: UUID(), name: "MacBook"))),
         .welcome(LinkWelcome(haven: HavenInfo(id: UUID(), name: "MacBook"), colorsAndFont: .portalDark)),
         .changeColorsAndFont(ChangeColorsAndFont(request: 23, colorsAndFont: .portalLight)),
@@ -325,6 +330,76 @@ struct LinkFrameTests {
         #expect(session.activityText == nil)
         #expect(session.canContinue == nil)
         #expect(session.continues == nil)
+    }
+
+    @Test func theNamesOfTheOneOrderOfAProjectInTheJSONAreStable() {
+        let project = Project(id: Self.project.id, name: "Shop", folder: "shop", groups: [], sessionOrder: [Self.id], listOrder: [.group(Self.groupID), .session(Self.id)])
+        let frame = LinkFrame.encode(.projectChanged(project))
+
+        let json = String(decoding: frame.dropFirst(WireFrame.headerLength), as: UTF8.self)
+
+        #expect(frame.first == 195)
+        #expect(json == "{\"folder\":\"shop\",\"groups\":[],\"id\":\"\(Self.project.id.uuidString)\",\"isHomeFolder\":false,\"listOrder\":[{\"group\":\"\(Self.groupID.uuidString)\"},{\"session\":\"abcdefgh\"}],\"name\":\"Shop\",\"sessionOrder\":[\"abcdefgh\"]}")
+    }
+
+    @Test func theNamesOfAMoveOfAGroupInTheJSONAreStable() {
+        let frame = LinkFrame.encode(.moveGroup(MoveGroup(request: 30, group: Self.groupID, before: .session(Self.id))))
+
+        let json = String(decoding: frame.dropFirst(WireFrame.headerLength), as: UTF8.self)
+
+        #expect(frame.first == 164)
+        #expect(json == "{\"before\":{\"session\":\"abcdefgh\"},\"group\":\"\(Self.groupID.uuidString)\",\"request\":30}")
+    }
+
+    @Test func theNewPartsOfAMoveOfASessionAndOfANewGroupHaveStableNames() {
+        let move = LinkFrame.encode(.moveSession(MoveSession(request: 31, session: Self.id, project: Self.project.id, beforeGroup: Self.groupID)))
+        let add = LinkFrame.encode(.addGroup(AddGroup(request: 32, project: Self.project.id, name: "Reviews", before: .group(Self.groupID))))
+
+        let moveJSON = String(decoding: move.dropFirst(WireFrame.headerLength), as: UTF8.self)
+        let addJSON = String(decoding: add.dropFirst(WireFrame.headerLength), as: UTF8.self)
+
+        #expect(moveJSON == "{\"beforeGroup\":\"\(Self.groupID.uuidString)\",\"project\":\"\(Self.project.id.uuidString)\",\"request\":31,\"session\":\"abcdefgh\"}")
+        #expect(addJSON == "{\"before\":{\"group\":\"\(Self.groupID.uuidString)\"},\"name\":\"Reviews\",\"project\":\"\(Self.project.id.uuidString)\",\"request\":32}")
+    }
+
+    // A Haven of before the one order must get the requests that it knows with no new part.
+    @Test func aRequestWithNoPartOfTheOneOrderHasNoNameForItInTheJSON() {
+        let move = LinkFrame.encode(.moveSession(MoveSession(request: 31, session: Self.id, project: Self.project.id, before: SessionID("bcdefghj"))))
+        let add = LinkFrame.encode(.addGroup(AddGroup(request: 32, project: Self.project.id, name: "Reviews")))
+        let project = LinkFrame.encode(.projectChanged(Self.project))
+
+        #expect(String(decoding: move, as: UTF8.self).contains("\"before\":\"bcdefghj\""))
+        #expect(!String(decoding: move, as: UTF8.self).contains("beforeGroup"))
+        #expect(!String(decoding: add, as: UTF8.self).contains("before"))
+        #expect(!String(decoding: project, as: UTF8.self).contains("listOrder"))
+    }
+
+    @Test func aProjectOfAHavenOfBeforeTheOneOrderHasNoSuchOrder() throws {
+        let json = "{\"folder\":\"shop\",\"groups\":[],\"id\":\"\(Self.project.id.uuidString)\",\"isHomeFolder\":false,\"name\":\"Shop\",\"sessionOrder\":[\"abcdefgh\"]}"
+        var decoder = LinkDecoder()
+        decoder.append(WireFrame.frame(type: 195, Array(json.utf8)))
+
+        guard case .projectChanged(let project) = try decoder.next() else {
+            Issue.record("The message is no project.")
+            return
+        }
+
+        #expect(project.listOrder == nil)
+        #expect(project.sessionOrder == [Self.id])
+    }
+
+    @Test func aMoveOfASessionFromAPortalOfBeforeTheOneOrderHasNoGroupBeforeIt() throws {
+        let json = "{\"before\":\"bcdefghj\",\"project\":\"\(Self.project.id.uuidString)\",\"request\":31,\"session\":\"abcdefgh\"}"
+        var decoder = LinkDecoder()
+        decoder.append(WireFrame.frame(type: 162, Array(json.utf8)))
+
+        guard case .moveSession(let move) = try decoder.next() else {
+            Issue.record("The message is no move of a session.")
+            return
+        }
+
+        #expect(move.before == SessionID("bcdefghj"))
+        #expect(move.beforeGroup == nil)
     }
 
     @Test func aSessionWithoutAToolHasNoPartForItInTheJSON() {

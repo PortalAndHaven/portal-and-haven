@@ -132,7 +132,8 @@ group of that session.
   session goes after the sessions that follow A directly and that started next to A. A session
   that started next to one of those sessions counts too. With P next to X the list shows A, X,
   P, Y, Z. The next start next to A still goes after Z. A session that the user moved away from A
-  does not count anymore.
+  does not count anymore. With the one order of a project, a group can follow A or those
+  sessions. The new session then goes before that group.
 - A plain `haven start` inside a session does the same for that session. The tool reads the
   session from `HAVEN_SESSION`. The option comes first when the user gives the two. Outside a
   session and with no option, the rule of the folder above stays.
@@ -648,34 +649,62 @@ A group sorts the sessions of one project, for example the sessions of one ticke
 folder of its own: a session in a group starts in the folder of its project. A group only sorts
 sessions (decision of 2026-12-05), so a group with no session stays until the user removes it.
 
-**Where Haven keeps them.** Each project in the state file gets two lists:
+**Where Haven keeps them.** Each project in the state file gets three lists:
 
 | Field | Content |
 | --- | --- |
 | `groups` | The groups of the project, each with an id and a name, in the order in which the user made them. |
 | `sessionOrder` | The ids of the sessions of the project in the order of the lists, for each place of the project together. |
+| `listOrder` | The one order, since 2026-12-21: the groups and the sessions of the project together in the order of the lists. An item is `{"group": id}` or `{"session": id}`. |
 
 A session gets the field `group`: the id of its group, or nothing for a session directly in its
 project. An ended session keeps its project and its group, so a search shows the same path as
 before its end.
 
-**The order.** A project shows its groups first and then its sessions without a group, as the
-drawings show. In each place, the sessions come in the order of `sessionOrder`. A session that
-is not in that list comes after the others, in the order of its start. Haven adds a new session at
-the end of the list. A session that the `haven` tool starts next to a session goes directly after
-that session, see "Next to a session". A session that continues an ended session takes the place
-of that session. A drag puts the session before a different session of the new place, or at its
-end. Each time Haven writes the list, it removes the ids of the sessions that the sidebar no
-longer shows.
+**The order.** The groups and the sessions with no group of a project share one order: the top
+level of the project. Tim decided this on 2026-12-20, after his report that a group cannot move and
+that a session cannot go above a group. Before, a project showed its groups first and then its
+sessions with no group.
 
-**The messages.** Four new requests. Each one answers `done` or `failed` with a reason.
+- `listOrder` has the order. The groups and the sessions directly in the project show in the
+  order of that list. The sessions of a group show below their group, also in the order of that
+  list. So one list gives the order of each place.
+- A group that is not in the list comes before the items of the list, in the order of `groups`. A
+  session that is not in the list comes after them: first in the order of `sessionOrder` and
+  then in the order of its start. `ProjectOrder` has this rule for Haven and for Portal.
+- `sessionOrder` is `listOrder` without the groups. Haven writes the two lists together.
+  `groups` stays in the order in which the user made the groups.
+- Haven adds a new session at the end of the list. A session that the `haven` tool starts next to
+  a session goes directly after that session, see "Next to a session". A session that continues
+  an ended session takes the place of that session.
+- A new group goes directly after the last group of the list. It goes first when the project has
+  no group. So a project with its groups at the top gets a new group where it got one before.
+  A request can also name the item before which the new group goes.
+- A drag puts a session before a different session of the new place, or at its end. Directly in
+  a project, a session can also go before a group. The end of a project is after its last item,
+  also when that item is a group.
+- A group moves before a group or a session with no group of its project, or to the end of the
+  project. Its sessions go with it, because a list shows them below their group. A group stays
+  in its project.
+- Each time Haven writes the list after a move, it removes the ids of the sessions that the
+  sidebar no longer shows.
+- A state file of before the one order has no `listOrder`. Haven then makes the list when it
+  reads the file: the groups in the order of `groups` and then the sessions in the order of
+  `sessionOrder`. So nothing moves for the user at the update.
+
+On 2026-12-21 only Haven and the client model have the one order (`HavenState`,
+`HavenSnapshot.topLevel`). The views of Portal still show the groups first and send no new
+request. They follow in the next steps.
+
+**The messages.** Five requests. Each one answers `done` or `failed` with a reason.
 
 | From | Message | Content |
 | --- | --- | --- |
-| client | `add group` | The project and the name. `done` gives the id of the new group in the new field `group`. |
+| client | `add group` | The project and the name. `done` gives the id of the new group in the new field `group`. Since the one order: the optional field `before`, the item before which the new group goes. |
 | client | `rename group` | The group and the new name. |
 | client | `remove group` | The group, and if Haven ends the sessions of the group. Without that, the sessions stay in the project. |
-| client | `move session` | The session, the new project, the new group or nothing, and the session before which it goes, or nothing for the end. |
+| client | `move session` | The session, the new project, the new group or nothing, and the session before which it goes, or nothing for the end. Since the one order: the optional field `beforeGroup`, for a session that goes directly into the project before a group. |
+| client | `move group` | Since the one order, type 164: the group and the optional field `before`, the group or the session with no group before which it goes. Nothing means the end of the project. |
 
 `start session` gets the optional field `group`. A template gets the optional field `group`: a
 template with a fixed project can also have a fixed group of that project. Each change of a group
@@ -693,7 +722,9 @@ comes as `session changed`.
 - `remove group` with the end of the sessions ends each session of the group as "End session"
   does, so Haven keeps a session of an AI tool for the search. Portal asks the user first, and a
   second time when a session of the group is active. Without the end, the sessions stay in their
-  project and keep their order.
+  project. They take the place of the group in the one order, in their own order.
+- An item of `before` that is not at the top level of the project counts as no item. Examples
+  are a session of a group and an item that is gone. A group that moves before itself stays.
 - The removal of a group takes the group away from each template that has it. The removal of a
   project takes its groups away.
 - An ended session whose group is gone shows the path of its project only.
@@ -714,6 +745,26 @@ field `groups`. Portal then shows no group and sends none of the four new reques
 older Haven closes the connection at a message type that it does not know. An older Haven ignores
 the field `group` of `start session` and of a template. The state file keeps its version: an older
 Haven reads it and loses only the groups and the order.
+
+**The one order with an older Portal and an older Haven.** The version of the messages stays the
+same, and the state file keeps its version. This follows "The rule for versions" in
+`docs/connection-design.md`.
+
+- An older Portal does not read `listOrder`. It shows the groups first, in the order of `groups`.
+  It shows the sessions of each place in the order of `sessionOrder`, which is the one order
+  without the groups. So its sessions have the same order as in a newer Portal. Only the place of
+  a group between the sessions is different. Its move of a session has no `beforeGroup`, and
+  Haven reads it as before.
+- An older Haven sends projects with no `listOrder`. Portal then shows the groups first and then
+  the sessions, as that Haven means it (`HavenSnapshot.topLevel` gives this order). Portal sends
+  no `move group` to such a Haven, because an older Haven closes the connection at a message
+  type that it does not know. `HavenSnapshot.keepsOneOrder` tells it. An older Haven ignores
+  `beforeGroup` of `move session` and `before` of `add group`: the session goes to the end of the
+  project and the group goes after the other groups.
+- An older Haven that reads a state file with `listOrder` uses `sessionOrder` and loses only the
+  place of the groups between the sessions.
+- An item is a group or a session. This choice gets no third kind, because an older program
+  cannot read a kind that it does not know (point 3 of the rule).
 
 ## Updates (phase 6)
 

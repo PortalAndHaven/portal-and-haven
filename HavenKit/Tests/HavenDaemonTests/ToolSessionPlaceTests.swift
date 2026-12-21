@@ -45,7 +45,7 @@ struct ToolSessionPlaceStateTests {
         let place = try start("xxxxxxxx", nextTo: "aaaaaaaa", in: &state)
 
         let started = try #require(state.sessions.first { $0.id.rawValue == "xxxxxxxx" })
-        #expect(place == HavenState.ToolSessionPlace(project: shop.id, group: nil, nextTo: SessionID("aaaaaaaa"), before: SessionID("bbbbbbbb")))
+        #expect(place == HavenState.ToolSessionPlace(project: shop.id, group: nil, nextTo: SessionID("aaaaaaaa"), before: .session(SessionID("bbbbbbbb")!)))
         #expect(started.project == shop.id)
         #expect(started.group == nil)
         #expect(started.folder == "/Users/someone/outside")

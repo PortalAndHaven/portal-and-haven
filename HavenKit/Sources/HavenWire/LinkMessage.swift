@@ -50,6 +50,7 @@ public enum LinkMessage: Equatable, Sendable {
     case removeGroup(RemoveGroup)
     case moveSession(MoveSession)
     case changeColorsAndFont(ChangeColorsAndFont)
+    case moveGroup(MoveGroup)
 
     // From the daemon.
     case welcome(LinkWelcome)
@@ -124,6 +125,7 @@ enum LinkType: UInt8 {
     case removeGroup = 161
     case moveSession = 162
     case changeColorsAndFont = 163
+    case moveGroup = 164
 
     case welcome = 192
     case refused = 193
@@ -190,6 +192,7 @@ public enum LinkFrame {
         case .removeGroup(let request): frame(.removeGroup, request)
         case .moveSession(let request): frame(.moveSession, request)
         case .changeColorsAndFont(let request): frame(.changeColorsAndFont, request)
+        case .moveGroup(let request): frame(.moveGroup, request)
         case .welcome(let welcome): frame(.welcome, welcome)
         case .refused(let refusal): frame(.refused, refusal)
         case .state(let state): frame(.state, state)
@@ -259,6 +262,7 @@ public enum LinkFrame {
         case .removeGroup: return .removeGroup(try WireFrame.value(type, payload))
         case .moveSession: return .moveSession(try WireFrame.value(type, payload))
         case .changeColorsAndFont: return .changeColorsAndFont(try WireFrame.value(type, payload))
+        case .moveGroup: return .moveGroup(try WireFrame.value(type, payload))
         case .welcome: return .welcome(try WireFrame.value(type, payload))
         case .refused: return .refused(try WireFrame.value(type, payload))
         case .state: return .state(try WireFrame.value(type, payload))

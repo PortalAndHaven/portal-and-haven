@@ -211,14 +211,27 @@ public struct Project: Codable, Equatable, Sendable, Identifiable {
     public var groups: [ProjectGroup]?
     // The sessions of the project in the order of the lists. See `SessionOrder`.
     public var sessionOrder: [SessionID]?
+    // The groups and the sessions of the project in one order, the order of the lists. See
+    // `ProjectOrder`. Nil from a Haven of before the one order. Portal then shows the groups
+    // first and asks that Haven for no move of a group.
+    public var listOrder: [ProjectItem]?
 
-    public init(id: UUID, name: String, folder: String, isHomeFolder: Bool = false, groups: [ProjectGroup]? = nil, sessionOrder: [SessionID]? = nil) {
+    public init(
+        id: UUID,
+        name: String,
+        folder: String,
+        isHomeFolder: Bool = false,
+        groups: [ProjectGroup]? = nil,
+        sessionOrder: [SessionID]? = nil,
+        listOrder: [ProjectItem]? = nil
+    ) {
         self.id = id
         self.name = name
         self.folder = folder
         self.isHomeFolder = isHomeFolder
         self.groups = groups
         self.sessionOrder = sessionOrder
+        self.listOrder = listOrder
     }
 
     public func group(_ id: UUID?) -> ProjectGroup? {
@@ -237,6 +250,100 @@ public struct ProjectGroup: Codable, Equatable, Sendable, Identifiable {
     public init(id: UUID, name: String) {
         self.id = id
         self.name = name
+    }
+}
+
+// A group or a session of a project, by its id. This choice gets no third kind: a program of an
+// older version cannot read a kind that it does not know.
+public enum ProjectItem: Codable, Hashable, Sendable {
+    case group(UUID)
+    case session(SessionID)
+
+    private enum CodingKeys: String, CodingKey {
+        case group
+        case session
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        if let group = try values.decodeIfPresent(UUID.self, forKey: .group) {
+            self = .group(group)
+        } else {
+            self = .session(try values.decode(SessionID.self, forKey: .session))
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .group(let id): try values.encode(id, forKey: .group)
+        case .session(let id): try values.encode(id, forKey: .session)
+        }
+    }
+
+    public var group: UUID? {
+        if case .group(let id) = self {
+            return id
+        }
+        return nil
+    }
+
+    public var session: SessionID? {
+        if case .session(let id) = self {
+            return id
+        }
+        return nil
+    }
+}
+
+// The one order of the groups and the sessions of a project in a list. An item in `listOrder`
+// comes in that order. A group that is not in it comes before those items, in the order of
+// `groups`. A session that is not in it comes after them: first in the order of `sessionOrder`
+// and then in the order of its start. So a project from a Haven of before the one order shows
+// its groups first and then its sessions. Haven and Portal use the same rule, so a move puts an
+// item where the user saw the drop.
+public struct ProjectOrder: Sendable {
+    public struct Place: Comparable, Sendable {
+        fileprivate var part: Int
+        fileprivate var index: Int
+        fileprivate var start: Date
+
+        public static func < (first: Place, second: Place) -> Bool {
+            (first.part, first.index, first.start) < (second.part, second.index, second.start)
+        }
+    }
+
+    private var listed: [ProjectItem: Int] = [:]
+    private var groups: [UUID: Int] = [:]
+    private var sessions: [SessionID: Int] = [:]
+
+    public init(_ project: Project?) {
+        for (place, item) in (project?.listOrder ?? []).enumerated() where listed[item] == nil {
+            listed[item] = place
+        }
+        for (place, group) in (project?.groups ?? []).enumerated() where groups[group.id] == nil {
+            groups[group.id] = place
+        }
+        for (place, session) in (project?.sessionOrder ?? []).enumerated() where sessions[session] == nil {
+            sessions[session] = place
+        }
+    }
+
+    public func place(ofGroup id: UUID) -> Place {
+        if let place = listed[.group(id)] {
+            return Place(part: 1, index: place, start: .distantPast)
+        }
+        return Place(part: 0, index: groups[id] ?? Int.max, start: .distantPast)
+    }
+
+    public func place(ofSession id: SessionID, startedAt: Date) -> Place {
+        if let place = listed[.session(id)] {
+            return Place(part: 1, index: place, start: startedAt)
+        }
+        if let place = sessions[id] {
+            return Place(part: 2, index: place, start: startedAt)
+        }
+        return Place(part: 3, index: 0, start: startedAt)
     }
 }
 

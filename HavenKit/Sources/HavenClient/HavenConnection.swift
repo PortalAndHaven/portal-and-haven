@@ -384,8 +384,15 @@ extension HavenConnection {
 
     // The four requests about groups are only for a Haven with `knowsGroups`. A Haven of before
     // the groups closes the connection.
-    public func addGroup(to project: UUID, name: String) async throws -> UUID? {
-        try await done { .addGroup(AddGroup(request: $0, project: project, name: name)) }.group
+    // A Haven of before the one order ignores `before`. The group then goes after the groups.
+    public func addGroup(to project: UUID, name: String, before: ProjectItem? = nil) async throws -> UUID? {
+        try await done { .addGroup(AddGroup(request: $0, project: project, name: name, before: before)) }.group
+    }
+
+    // Only for a Haven with `keepsOneOrder`. A Haven of before the one order closes the
+    // connection.
+    public func moveGroup(_ group: UUID, before: ProjectItem?) async throws {
+        _ = try await done { .moveGroup(MoveGroup(request: $0, group: group, before: before)) }
     }
 
     public func renameGroup(_ group: UUID, to name: String) async throws {
@@ -396,8 +403,11 @@ extension HavenConnection {
         _ = try await done { .removeGroup(RemoveGroup(request: $0, group: group, endsSessions: endsSessions)) }
     }
 
-    public func moveSession(_ session: SessionID, to project: UUID, group: UUID?, before: SessionID? = nil) async throws {
-        _ = try await done { .moveSession(MoveSession(request: $0, session: session, project: project, group: group, before: before)) }
+    // A Haven of before the one order ignores `beforeGroup`. The session then goes to the end.
+    public func moveSession(_ session: SessionID, to project: UUID, group: UUID?, before: SessionID? = nil, beforeGroup: UUID? = nil) async throws {
+        _ = try await done {
+            .moveSession(MoveSession(request: $0, session: session, project: project, group: group, before: before, beforeGroup: beforeGroup))
+        }
     }
 
     // The three requests about a template are only for a Haven that gave its templates. A Haven

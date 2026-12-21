@@ -589,7 +589,12 @@ final class LinkServer {
             }
         case (.control, .addGroup(let request)):
             answer(client, request.request) {
-                LinkDone(request: request.request, group: try engine.addGroup(to: request.project, name: request.name).id)
+                LinkDone(request: request.request, group: try engine.addGroup(to: request.project, name: request.name, before: request.before).id)
+            }
+        case (.control, .moveGroup(let request)):
+            answer(client, request.request) {
+                try engine.moveGroup(request.group, before: request.before)
+                return LinkDone(request: request.request)
             }
         case (.control, .renameGroup(let request)):
             answer(client, request.request) {
@@ -603,7 +608,7 @@ final class LinkServer {
             }
         case (.control, .moveSession(let request)):
             answer(client, request.request) {
-                try engine.moveSession(request.session, to: request.project, group: request.group, before: request.before)
+                try engine.moveSession(request.session, to: request.project, group: request.group, before: request.before, beforeGroup: request.beforeGroup)
                 return LinkDone(request: request.request)
             }
         case (.control, .changeColorsAndFont(let request)):

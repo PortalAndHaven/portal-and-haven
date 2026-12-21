@@ -258,11 +258,15 @@ public struct AddGroup: Codable, Equatable, Sendable {
     public var request: Int
     public var project: UUID
     public var name: String
+    // The group or the session with no group before which the new group goes. Without it, the
+    // group goes after the last group of the project. A Haven of before the one order ignores it.
+    public var before: ProjectItem?
 
-    public init(request: Int, project: UUID, name: String) {
+    public init(request: Int, project: UUID, name: String, before: ProjectItem? = nil) {
         self.request = request
         self.project = project
         self.name = name
+        self.before = before
     }
 }
 
@@ -300,11 +304,30 @@ public struct MoveSession: Codable, Equatable, Sendable {
     public var project: UUID
     public var group: UUID?
     public var before: SessionID?
+    // Only for a session that goes directly into the project: the group before which it goes. A
+    // Haven of before the one order ignores it and puts the session at the end.
+    public var beforeGroup: UUID?
 
-    public init(request: Int, session: SessionID, project: UUID, group: UUID? = nil, before: SessionID? = nil) {
+    public init(request: Int, session: SessionID, project: UUID, group: UUID? = nil, before: SessionID? = nil, beforeGroup: UUID? = nil) {
         self.request = request
         self.session = session
         self.project = project
+        self.group = group
+        self.before = before
+        self.beforeGroup = beforeGroup
+    }
+}
+
+// Puts a group before a group or a session with no group of its project, or at the end of the
+// project. The sessions of the group go with it. Only for a Haven whose projects have
+// `listOrder`: a Haven of before the one order closes the connection at this message type.
+public struct MoveGroup: Codable, Equatable, Sendable {
+    public var request: Int
+    public var group: UUID
+    public var before: ProjectItem?
+
+    public init(request: Int, group: UUID, before: ProjectItem? = nil) {
+        self.request = request
         self.group = group
         self.before = before
     }

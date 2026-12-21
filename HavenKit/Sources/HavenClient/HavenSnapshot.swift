@@ -133,6 +133,25 @@ public struct HavenSnapshot: Equatable, Sendable {
         projects.contains { $0.groups != nil }
     }
 
+    // True when the Haven keeps one order for the groups and the sessions of a project. A Haven
+    // of before the one order closes the connection at a request to move a group.
+    public var keepsOneOrder: Bool {
+        projects.contains { $0.listOrder != nil }
+    }
+
+    // The top level of a project in the one order of the lists: its groups, and the sessions
+    // directly in it that the sidebar shows. For a Haven of before the one order, the groups come
+    // first and then the sessions.
+    public func topLevel(of project: UUID) -> [TopLevelItem] {
+        let value = self.project(project)
+        let order = ProjectOrder(value)
+        let groups = (value?.groups ?? []).map { (item: TopLevelItem.group($0), place: order.place(ofGroup: $0.id)) }
+        let sessions = sessions
+            .filter { $0.project == project && $0.isInSidebar && value?.group($0.group) == nil }
+            .map { (item: TopLevelItem.session($0), place: order.place(ofSession: $0.id, startedAt: $0.startedAt)) }
+        return (groups + sessions).sorted { $0.place < $1.place }.map(\.item)
+    }
+
     // The group of a session. Nil for a session directly in its project, also when its group is gone.
     public func group(of session: SessionSummary) -> ProjectGroup? {
         project(session.project)?.group(session.group)
@@ -218,6 +237,19 @@ public struct HavenSnapshot: Equatable, Sendable {
 public enum SidebarStep: Sendable {
     case next
     case previous
+}
+
+// One row of the top level of a project: a group, or a session directly in the project.
+public enum TopLevelItem: Equatable, Sendable, Identifiable {
+    case group(ProjectGroup)
+    case session(SessionSummary)
+
+    public var id: ProjectItem {
+        switch self {
+        case .group(let group): .group(group.id)
+        case .session(let session): .session(session.id)
+        }
+    }
 }
 
 // The rows of a sidebar with more than one Haven: the sessions of each Haven below each other,

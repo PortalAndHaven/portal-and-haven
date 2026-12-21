@@ -101,7 +101,7 @@ struct LinkServerTests {
             }
             return removal
         }
-        #expect(added == Project(id: id, name: "Shop", folder: HavenState.clean(folder), groups: [], sessionOrder: []))
+        #expect(added == Project(id: id, name: "Shop", folder: HavenState.clean(folder), groups: [], sessionOrder: [], listOrder: []))
         #expect(renamed?.id == id)
         #expect(removed == LinkRemoval(projects: [id]))
         #expect(other.received.contains { if case .projectChanged = $0 { true } else { false } } == false)

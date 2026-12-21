@@ -5,11 +5,17 @@ import HavenLink
 
 // A Haven of before the groups closes the connection at a request about a group. So Portal hides
 // each item about a group for such a Haven, and this is the reason of a request that comes anyway.
+//
+// A Haven of before the one order does the same at a request to move a group.
 enum GroupProblem: LocalizedError {
     case havenIsTooOld
+    case havenCannotMoveGroups
 
     var errorDescription: String? {
-        "This Haven can't keep groups yet. To use groups, update Haven on your Mac."
+        switch self {
+        case .havenIsTooOld: "This Haven can't keep groups yet. To use groups, update Haven on your Mac."
+        case .havenCannotMoveGroups: "This Haven can't move groups yet. To move a group, update Haven on your Mac."
+        }
     }
 }
 
@@ -19,12 +25,34 @@ extension PortalModel {
         snapshot.knowsGroups
     }
 
-    func addGroup(to project: UUID, name: String) {
+    // True when the Haven keeps one order for the groups and the sessions of a project. Only such
+    // a Haven can move a group, and can put a session or a new group before a group.
+    var keepsOneOrder: Bool {
+        snapshot.keepsOneOrder
+    }
+
+    // With `before`, the new group goes before that group or that session with no group. A Haven
+    // of before the one order puts it after the groups.
+    func addGroup(to project: UUID, name: String, before: ProjectItem? = nil) {
         groupRequest { [self] in
-            if let group = try await connection.addGroup(to: project, name: name) {
+            if let group = try await connection.addGroup(to: project, name: name, before: before) {
                 collapsedProjects.remove(project)
                 collapsedProjects.remove(group)
             }
+        }
+    }
+
+    // Puts the group before a group or a session with no group of its project, or at the end of
+    // the project. Its sessions go with it.
+    func move(_ group: ProjectGroup, before: ProjectItem?) {
+        guard before != .group(group.id) else {
+            return
+        }
+        run { [self] in
+            guard keepsOneOrder else {
+                throw isConnected ? GroupProblem.havenCannotMoveGroups : HavenRequestError.offline
+            }
+            try await connection.moveGroup(group.id, before: before)
         }
     }
 
@@ -68,13 +96,14 @@ extension PortalModel {
     }
 
     // Puts the session into a project of this Haven, directly or into a group of that project,
-    // before the session `before` of that place or at its end.
-    func move(_ session: SessionSummary, to project: UUID, group: UUID?, before: SessionID? = nil) {
+    // before the session `before` of that place or at its end. Directly in the project it can
+    // also go before the group `beforeGroup`. A Haven of before the one order ignores that group.
+    func move(_ session: SessionSummary, to project: UUID, group: UUID?, before: SessionID? = nil, beforeGroup: UUID? = nil) {
         guard session.id != before else {
             return
         }
         groupRequest { [self] in
-            try await connection.moveSession(session.id, to: project, group: group, before: before)
+            try await connection.moveSession(session.id, to: project, group: group, before: before, beforeGroup: beforeGroup)
             collapsedProjects.remove(project)
             if let group {
                 collapsedProjects.remove(group)
