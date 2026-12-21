@@ -26,7 +26,8 @@ import HavenLink
 // --folder <path>         with --screen add-project: opens this folder of the Mac.
 // --choose-folder <name>  with --screen add-project: chooses this folder in the open folder.
 // --ask <name>            with --screen session: shows one question or sheet after 2 seconds:
-//                         end, rename, rename-empty, link or problem.
+//                         end, rename, rename-empty, new-group (the sheet of "New group…" of the
+//                         menu "Move to"), link or problem.
 // --ask-project <name>    shows one sheet or question about a project in the list of sessions:
 //                         rename, remove or remove-active.
 // --ask-group <name>      the same for the first group of a project (--project-name or the

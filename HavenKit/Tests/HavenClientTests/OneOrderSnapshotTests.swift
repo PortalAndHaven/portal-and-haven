@@ -123,4 +123,22 @@ struct OneOrderSnapshotTests {
 
         #expect(rows(snapshot.topLevel(of: id)) == ["PR Reviews", "aaaaaaaa", "bbbbbbbb"])
     }
+
+    @Test func theGroupsOfAMenuHaveTheOneOrderOfTheLists() {
+        let id = UUID()
+        let order: [ProjectItem] = [item("aaaaaaaa"), .group(ticket.id), item("bbbbbbbb"), .group(reviews.id)]
+        let project = Project(id: id, name: "Shop", folder: "/", groups: [reviews, ticket], sessionOrder: order.compactMap(\.session), listOrder: order)
+        let snapshot = snapshot(project, [session("aaaaaaaa", in: id, at: 0), session("bbbbbbbb", in: id, at: 1, group: reviews.id)])
+
+        #expect(snapshot.groups(of: id).map(\.name) == ["TT-412", "PR Reviews"])
+    }
+
+    @Test func theGroupsOfAMenuKeepTheOrderOfAHavenOfBeforeTheOneOrder() {
+        let id = UUID()
+        let project = Project(id: id, name: "Shop", folder: "/", groups: [reviews, ticket], sessionOrder: [SessionID("aaaaaaaa")!])
+        let snapshot = snapshot(project, [session("aaaaaaaa", in: id, at: 0)])
+
+        #expect(snapshot.groups(of: id).map(\.name) == ["PR Reviews", "TT-412"])
+        #expect(snapshot.groups(of: UUID()).isEmpty)
+    }
 }

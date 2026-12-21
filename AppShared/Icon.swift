@@ -60,6 +60,31 @@ extension Image {
         }
         return Image(uiImage: sized.withRenderingMode(.alwaysTemplate))
     }
+
+    // An icon that has its color itself, for the light and for the dark look. A menu of iOS
+    // draws a template image in the color of its text.
+    static func icon(_ image: ImageResource, size: CGFloat, color: Color) -> Image {
+        let box = CGRect(x: 0, y: 0, width: size, height: size)
+        let format = UIGraphicsImageRendererFormat.preferred()
+        let renderer = UIGraphicsImageRenderer(bounds: box, format: format)
+        let looks = UIImageAsset()
+        // Each look names the scale of its image. Without it, iOS draws the image at a
+        // different size.
+        let traits = [UIUserInterfaceStyle.light, .dark].map { style in
+            UITraitCollection { traits in
+                traits.userInterfaceStyle = style
+                traits.displayScale = format.scale
+            }
+        }
+        for look in traits {
+            let tinted = UIImage(resource: image).withTintColor(UIColor(color).resolvedColor(with: look), renderingMode: .alwaysOriginal)
+            let sized = renderer.image { _ in
+                tinted.draw(in: box)
+            }
+            looks.register(sized.withRenderingMode(.alwaysOriginal), with: look)
+        }
+        return Image(uiImage: looks.image(with: traits[0]))
+    }
 }
 
 extension Label where Title == Text, Icon == Image {

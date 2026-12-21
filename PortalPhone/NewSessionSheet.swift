@@ -59,9 +59,10 @@ struct NewSessionSheet: View {
         _group = State(initialValue: request.group)
     }
 
-    // The groups of the chosen project. A group of a different project does not count.
+    // The groups of the chosen project, in the order of the lists. A group of a different project
+    // does not count.
     private var groups: [ProjectGroup] {
-        chosenProject.flatMap { portal?.snapshot.project($0) }?.groups ?? []
+        chosenProject.flatMap { portal?.snapshot.groups(of: $0) } ?? []
     }
 
     private var chosenGroup: UUID? {

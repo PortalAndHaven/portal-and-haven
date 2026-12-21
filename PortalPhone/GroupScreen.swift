@@ -170,16 +170,19 @@ private struct GroupSessionRow: View {
     }
 }
 
-// The sheet of the drawing "Project · iPhone · New group".
+// The sheet of the drawing "Project · iPhone · New group". With a session, it is the sheet of
+// "New group…" of the menu "Move to": that session goes into the new group.
 struct NewGroupSheet: View {
     @Environment(\.dismiss) private var dismiss
     let portal: PortalModel
+    let session: SessionSummary?
     @State private var project: UUID?
     @State private var name = ""
     @FocusState private var nameHasFocus: Bool
 
-    init(portal: PortalModel, project: UUID?) {
+    init(portal: PortalModel, project: UUID?, taking session: SessionSummary? = nil) {
         self.portal = portal
+        self.session = session
         _project = State(initialValue: project ?? portal.snapshot.projects.first?.id)
     }
 
@@ -191,7 +194,7 @@ struct NewGroupSheet: View {
         guard canAdd, let project else {
             return
         }
-        portal.addGroup(to: project, name: name)
+        portal.addGroup(to: project, name: name, taking: session)
         dismiss()
     }
 
@@ -234,7 +237,7 @@ struct NewGroupSheet: View {
                             .padding(.horizontal, 16)
                             .frame(height: 50)
                     }
-                    GroupHint(text: "A new group is empty. Start a session in it or move a session to it.")
+                    GroupHint(text: GroupQuestion.newGroupHint(taking: session))
                 }
                 .padding(16)
             }

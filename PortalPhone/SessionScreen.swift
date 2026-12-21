@@ -24,6 +24,8 @@ struct SessionScreen: View {
     // Why the terminal view has no connection, while the session still runs.
     @State private var streamProblem: String?
     @State private var showsRename = false
+    // The sheet of "New group…" of the menu "Move to".
+    @State private var showsNewGroup = false
     @State private var asksToEnd = false
     // The last state of the session. The screen keeps it after the session left the list.
     @State private var lastKnown: SessionSummary?
@@ -188,6 +190,11 @@ struct SessionScreen: View {
                 RenameSessionSheet(portal: portal, session: session)
             }
         }
+        .sheet(isPresented: $showsNewGroup) {
+            if let session {
+                NewGroupSheet(portal: portal, project: session.project, taking: session)
+            }
+        }
         .accentBelowTheAlerts()
         .alert("End \(session?.displayName ?? "this session")?", isPresented: $asksToEnd) {
             Button("Cancel", role: .cancel) {}
@@ -219,6 +226,7 @@ struct SessionScreen: View {
             switch DebugLaunch.question {
             case "end": asksToEnd = true
             case "rename", "rename-empty": showsRename = true
+            case "new-group": showsNewGroup = true
             case "link": controls.linkToConfirm = URL(string: "ssh://build.example.com")
             case "problem": portal.problem = HavenRequestError.offline.localizedDescription
             default: break
@@ -293,7 +301,8 @@ struct SessionScreen: View {
             }
             .disabled(!portal.isConnected || isEnded)
             // The projects and the groups of the same Haven, as in the drawing "Session · iPhone
-            // · Move menu". The check mark shows where the session is now.
+            // · Move menu". The check mark shows where the session is now. The groups have the
+            // order of the lists.
             if portal.knowsGroups, let session {
                 Menu {
                     Picker("Move to", selection: Binding(get: { MovePlace(session, in: portal) }, set: { portal.move(session, to: $0.project, group: $0.group) })) {
@@ -301,17 +310,29 @@ struct SessionScreen: View {
                             Label {
                                 Text(project.name)
                             } icon: {
-                                Image.icon(project.isHomeFolder ? .house : .folder, size: 19)
+                                Image.icon(project.isHomeFolder ? .house : .folder, size: 19, color: Palette.accent)
                             }
                             .tag(MovePlace(project: project.id, group: nil))
-                            ForEach(project.groups ?? []) { group in
+                            ForEach(portal.snapshot.groups(of: project.id)) { group in
                                 Label {
                                     Text(group.name)
                                 } icon: {
-                                    Image.icon(.layers, size: 19)
+                                    Image.icon(.layers, size: 19, color: Palette.secondaryLabel)
                                 }
                                 .tag(MovePlace(project: project.id, group: group.id))
                             }
+                        }
+                    }
+                    Divider()
+                    // The sheet "New group" for the project of the session. The session goes into
+                    // the new group.
+                    Button {
+                        showsNewGroup = true
+                    } label: {
+                        Label {
+                            Text("New group…")
+                        } icon: {
+                            Image.icon(.plus, size: 19, color: Palette.secondaryLabel)
                         }
                     }
                 } label: {

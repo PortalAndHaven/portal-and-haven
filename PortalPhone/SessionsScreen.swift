@@ -718,9 +718,9 @@ private struct ProjectSection: View {
 
     var body: some View {
         // A group is a row between the sessions of its project, with its sessions on its own
-        // screen (decision of 2026-12-03). The groups come first, as in the drawing "Home · iPhone".
-        let groups = project.groups ?? []
-        let sessions = portal.snapshot.listedSessions(of: project.id, group: nil)
+        // screen (decision of 2026-12-03). The rows have the one order of the project. A Haven of
+        // before the one order gives the groups first, as in the drawing "Home · iPhone".
+        let items = portal.snapshot.topLevel(of: project.id)
 
         VStack(alignment: .leading, spacing: 8) {
             Button(action: toggle) {
@@ -766,28 +766,7 @@ private struct ProjectSection: View {
 
             if !isCollapsed {
                 ListCard {
-                    ForEach(groups) { group in
-                        if group.id != groups.first?.id {
-                            RowSeparator(inset: 46)
-                        }
-                        Button {
-                            groupActions.open(GroupRoute(haven: haven, project: project.id, group: group.id))
-                        } label: {
-                            GroupRow(group: group, sessions: portal.sessions(of: group, in: project))
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            GroupMenuItems(
-                                newSession: { groupActions.newSession(project.id, group.id) },
-                                rename: { groupActions.rename(project, group) },
-                                remove: { groupActions.remove(project, group) }
-                            )
-                        }
-                    }
-                    if !groups.isEmpty, !sessions.isEmpty {
-                        RowSeparator(inset: 46)
-                    }
-                    if sessions.isEmpty, groups.isEmpty {
+                    if items.isEmpty {
                         Button(action: newSession) {
                             HStack(spacing: 12) {
                                 Icon(.plus, size: 18)
@@ -803,16 +782,33 @@ private struct ProjectSection: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    ForEach(sessions) { session in
-                        if session.id != sessions.first?.id {
+                    ForEach(items) { item in
+                        if item.id != items.first?.id {
                             RowSeparator(inset: 46)
                         }
-                        Button {
-                            open(session.id)
-                        } label: {
-                            SessionRow(session: session)
+                        switch item {
+                        case .group(let group):
+                            Button {
+                                groupActions.open(GroupRoute(haven: haven, project: project.id, group: group.id))
+                            } label: {
+                                GroupRow(group: group, sessions: portal.sessions(of: group, in: project))
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                GroupMenuItems(
+                                    newSession: { groupActions.newSession(project.id, group.id) },
+                                    rename: { groupActions.rename(project, group) },
+                                    remove: { groupActions.remove(project, group) }
+                                )
+                            }
+                        case .session(let session):
+                            Button {
+                                open(session.id)
+                            } label: {
+                                SessionRow(session: session)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }

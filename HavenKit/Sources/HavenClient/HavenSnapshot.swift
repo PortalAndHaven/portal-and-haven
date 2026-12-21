@@ -152,6 +152,12 @@ public struct HavenSnapshot: Equatable, Sendable {
         return (groups + sessions).sorted { $0.place < $1.place }.map(\.item)
     }
 
+    // The groups of a project in the one order of the lists, for a menu or a field that lists
+    // only the groups. So a group that the user moved has the same place there as in a list.
+    public func groups(of project: UUID) -> [ProjectGroup] {
+        topLevel(of: project).compactMap(\.group)
+    }
+
     // The group of a session. Nil for a session directly in its project, also when its group is gone.
     public func group(of session: SessionSummary) -> ProjectGroup? {
         project(session.project)?.group(session.group)
@@ -275,6 +281,13 @@ public enum TopLevelItem: Equatable, Sendable, Identifiable {
         case .group(let group): .group(group.id)
         case .session(let session): .session(session.id)
         }
+    }
+
+    public var group: ProjectGroup? {
+        if case .group(let group) = self {
+            return group
+        }
+        return nil
     }
 }
 

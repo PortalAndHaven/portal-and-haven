@@ -748,10 +748,56 @@ session when that session is directly in the project of the new group (`placeOfA
 field `before` of `add group`). In each other case it goes where each new group goes. The hint of
 the sheet then says that the session moves to the new group.
 
-**The iPhone and the iPad.** Their lists still show the groups of a project first. The shared
-functions already give the one order there for the search, for "Needs you" and for the session
-that shows after the end of a session. The drag of a group on the iPad and "New group…" on the
-iPhone and the iPad follow in the next step.
+**Portal for the iPhone shows the one order.** The list of a project is one card. It has a row
+for each item of the top level, in the one order (`HavenSnapshot.topLevel`). So a session can show
+above a group. A group is one row. A tap opens its sessions on a screen of their own, in the same
+order. For a Haven with no `listOrder` the groups come first, as before.
+
+- The results of a search, the block "Needs you" and the session that shows after the end of a
+  session follow the same order. They use the shared functions of the Mac.
+- A menu or a field that lists only the groups of a project shows them in the order of the lists
+  (`HavenSnapshot.groups(of:)`). These are the menu "Move to", the field "Group" of "New session"
+  and the field "Group" of a template.
+- The iPhone has no drag, because its drawings have none. The user changes the order on the Mac.
+- The iPhone has no key of a hardware keyboard for the next or the previous session.
+
+**"New group…" in the menu "Move to" of the iPhone.** The menu "Move to" on the screen of a
+session has the item "New group…" below a line, as in the drawing "Session · iPhone · Move menu".
+It opens the sheet of the drawing "Project · iPhone · New group" with the project of the session.
+The hint of the sheet then says that the session moves to the new group. It is the text of the
+Mac (`GroupQuestion.newGroupHint`). After "Add", Portal sends the two requests of the Mac
+(`PortalModel.addGroup(to:name:taking:)`). So the new group takes the place of a session that is
+directly in its project. The screen of the session stays. Its title then shows the new group.
+
+In this menu the icon of a project is purple. The icon of a group and the plus icon have the
+secondary label color, as in the drawing. A menu of iOS draws a template image in the color of
+its text. So the image has its color itself, for the light and for the dark look
+(`Image.icon(_:size:color:)` for iOS).
+
+**Portal for the iPad.** Portal for the iPad does not exist yet. The target PortalPhone is for
+the iPhone only (`TARGETED_DEVICE_FAMILY = 1`). An iPad runs it as an iPhone app and shows the
+list of the iPhone. So these parts of the drawings have no view yet:
+
+- The drag of a group of the drawing "Group · iPad · Drag to position". Tim decided on 2026-12-20
+  that the iPad gets it.
+- The three drags of a session of the drawings "Session · iPad · Drag to project", "· Drag to
+  group" and "· Drag to position".
+- "New group…" in the menu and the sheet of the drawings "Session · iPad · Move menu" and
+  "Project · iPad · New group".
+
+The sidebar of the iPad must show `HavenSnapshot.rows` and use the rules of `SidebarDrop`. Then
+the iPad and the Mac have the same rule for each drop, with the same tests. A Haven with no
+`listOrder` gets no drag of a group there.
+
+A check on 2026-12-21 ran Portal Dev in the simulator of an iPhone, with taps of a test and no
+real finger. With the sample sessions it showed the list with a session above a group and the list
+of a Haven with no `listOrder`. It also showed the menu and the sheet. Each of these had a capture
+in the light and in the dark look.
+
+A second check used the real Haven Dev. It used "New group…" for a session directly in a project
+and for a session of a group. The first group took the place of its session. The second group went
+after the last group. After the removal of the two groups, the sessions had their old places. The
+state file of Haven Dev was the same as before the check. No check used a real iPhone.
 
 A check on 2026-12-21 gave Portal Dev the calls that AppKit makes during a drag, with no mouse. It
 covered each rule above with the real Haven Dev. A second check gave Portal Dev a mouse down and

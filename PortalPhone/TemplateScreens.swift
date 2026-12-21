@@ -346,9 +346,10 @@ struct TemplateScreen: View {
         draft.template.project.flatMap { portal?.snapshot.project($0)?.name } ?? "Ask at start"
     }
 
-    // The groups of the fixed project. A template that asks for the project has no group.
+    // The groups of the fixed project, in the order of the lists. A template that asks for the
+    // project has no group.
     private var groups: [ProjectGroup] {
-        draft.template.project.flatMap { portal?.snapshot.project($0) }?.groups ?? []
+        draft.template.project.flatMap { portal?.snapshot.groups(of: $0) } ?? []
     }
 
     private var groupRow: some View {

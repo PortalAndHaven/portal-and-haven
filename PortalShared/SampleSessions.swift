@@ -13,6 +13,10 @@ import HavenWire
 //                             a new session in its place, with no Haven.
 // --sample-sessions calm      the same sessions, and no session needs the user. The ended
 //                             session cannot continue.
+// --sample-sessions one-order the sessions of the designs, with one session above the group.
+// --sample-sessions before-one-order
+//                             the sessions of the designs from a Haven of before the one order:
+//                             no project has a `listOrder`.
 //
 // A choice of "Colors and font" stays in the model. The config file of the engine is a copy of
 // the last file of a real Haven with the colors of the choice.
@@ -70,21 +74,34 @@ enum SampleSessions {
         ]),
     ]
 
+    // The one order of a project of a Haven, with the group first as in the designs. With
+    // "one-order" the first session with no group is above the group.
+    private static func listOrder(of samples: [Sample]) -> [ProjectItem] {
+        let sessions = samples.compactMap { SessionID($0.id) }.map(ProjectItem.session)
+        guard samples.contains(where: \.inTheGroup) else {
+            return sessions
+        }
+        let group = ProjectItem.group(groupOfTheDesigns.id)
+        guard kind == "one-order", let above = samples.first(where: { !$0.inTheGroup }).flatMap({ SessionID($0.id) }) else {
+            return [group] + sessions
+        }
+        return [.session(above), group] + sessions.filter { $0 != .session(above) }
+    }
+
     static func snapshot(of haven: HavenInfo = haven) -> HavenSnapshot {
         let start = Date.now.addingTimeInterval(-3600)
         var listedProjects: [Project] = []
         var sessions: [SessionSummary] = []
         for (name, samples) in projects {
             let hasTheGroup = samples.contains(where: \.inTheGroup)
-            // The one order of a Haven, with the group first as in the designs.
-            let order = samples.compactMap { SessionID($0.id) }
+            let order = listOrder(of: samples)
             let project = Project(
                 id: UUID(),
                 name: name,
                 folder: "/Users/someone/\(name)",
                 groups: hasTheGroup ? [groupOfTheDesigns] : [],
-                sessionOrder: order,
-                listOrder: (hasTheGroup ? [.group(groupOfTheDesigns.id)] : []) + order.map { .session($0) }
+                sessionOrder: order.compactMap(\.session),
+                listOrder: kind == "before-one-order" ? nil : order
             )
             listedProjects.append(project)
             for sample in samples {
