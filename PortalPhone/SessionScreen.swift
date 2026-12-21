@@ -129,6 +129,9 @@ struct SessionScreen: View {
             }
         }
         .ignoresSafeArea(.keyboard)
+        // The user can read a session for a long time with no touch. The lock screen of Portal
+        // hides the session, so the iPhone then goes to sleep as always.
+        .keepsTheScreenOn(while: runs && model.isInUse)
         .onGeometryChange(for: CGFloat.self) { screen in
             screen.size.width
         } action: { width in

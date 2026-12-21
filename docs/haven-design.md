@@ -667,6 +667,12 @@ A TERMINAL session that shows only its prompt lets the Mac sleep. The display ca
 MacBook still sleeps when the user closes the lid, unless it has power and an external display.
 The daemon checks this every 5 seconds.
 
+**The screen of the iPhone stays on.** While a session that runs shows on the screen of Portal for
+the iPhone, iOS does not dim the screen and does not lock the iPhone. Tim decided this on
+2026-12-21. The iPhone goes to sleep as always in each other case: in a list, with an ended session,
+behind the lock screen of Portal and with Portal in the background. A pairing also keeps the screen
+on. `ScreenAwake` has the reasons.
+
 ## Groups (phase 4)
 
 A group sorts the sessions of one project, for example the sessions of one ticket. It has no

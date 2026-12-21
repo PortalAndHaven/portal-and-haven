@@ -33,7 +33,7 @@ final class PhoneModel {
 
     // False while Portal is in the background or locked, and at its start until the app is in
     // front.
-    private var isInUse = false
+    private(set) var isInUse = false
     // The network connections of the iPhone, for the reason of a Haven that does not answer.
     private var networks = DeviceNetworks.current()
     // iOS reports a change of the Wi-Fi, the mobile network and most VPNs here.
@@ -55,10 +55,8 @@ final class PhoneModel {
         paired.onForget = { [weak self] haven in
             self?.collapsedHavens.remove(haven)
         }
-        // A pairing waits for the user at the Mac. A locked iPhone breaks its connection. So the
-        // screen stays on for that time.
         paired.onPairingRunsChange = { runs in
-            UIApplication.shared.isIdleTimerDisabled = runs
+            ScreenAwake.set(.pairing, runs)
         }
         // iOS asks for the notifications directly after the first Haven is paired. The user then
         // knows what the notifications are for.
