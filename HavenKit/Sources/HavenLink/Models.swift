@@ -347,9 +347,10 @@ public struct ProjectOrder: Sendable {
     }
 }
 
-// The order of the sessions in a list. A session in the order of the project comes in that
-// order. A session that is not in it comes after them, in the order of its start. Haven and Portal
-// use the same rule, so a move puts a session where the user saw the drop.
+// The order of the sessions in a list of a Portal of before the one order, which reads only
+// `sessionOrder`. A session in the order of the project comes in that order. A session that is
+// not in it comes after them, in the order of its start. Haven and Portal use `ProjectOrder` now.
+// The tests use this rule to check what such a Portal shows.
 public enum SessionOrder {
     public static func sorted<Item>(_ items: [Item], by order: [SessionID]?, id: (Item) -> SessionID, startedAt: (Item) -> Date) -> [Item] {
         var places: [SessionID: Int] = [:]

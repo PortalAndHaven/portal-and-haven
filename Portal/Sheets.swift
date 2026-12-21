@@ -1020,14 +1020,17 @@ struct EndSessionSheet: View {
 
 // MARK: - Groups
 
-// The sheet of the drawing "Project · Mac · New group".
+// The sheet of the drawing "Project · Mac · New group". "New group…" of the menu "Move to" opens it
+// for a session: that session goes into the new group.
 struct NewGroupSheet: View {
     @Environment(PortalModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    let session: SessionSummary?
     @State private var project: UUID?
     @State private var name = ""
 
-    init(project: UUID?) {
+    init(project: UUID?, session: SessionSummary? = nil) {
+        self.session = session
         _project = State(initialValue: project)
     }
 
@@ -1039,12 +1042,12 @@ struct NewGroupSheet: View {
             LabeledRow(label: "Name", labelWidth: 70) {
                 PortalTextField("Name", text: $name, takesTheKeyboard: true, showsItsTitleWhileEmpty: false)
             }
-            Hint(text: "A new group is empty. Start a session in it or move a session to it.", indent: 82)
+            Hint(text: GroupQuestion.newGroupHint(taking: session), indent: 82)
         } buttons: {
             CancelButton()
             MainButton(title: "Add", isDisabled: project == nil || name.trimmingCharacters(in: .whitespaces).isEmpty) {
                 if let project {
-                    model.addGroup(to: project, name: name)
+                    model.addGroup(to: project, name: name, taking: session)
                 }
                 dismiss()
             }

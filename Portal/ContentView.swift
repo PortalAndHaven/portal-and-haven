@@ -160,7 +160,7 @@ private struct HavenSheet: View {
         case .removeProject(let project): RemoveProjectSheet(project: project)
         case .endActiveSessions(let project, let sessions): EndActiveSessionsSheet(project: project, sessions: sessions)
         case .endSession(let session): EndSessionSheet(session: session)
-        case .newGroup(let project): NewGroupSheet(project: project)
+        case .newGroup(let project, let session): NewGroupSheet(project: project, session: session)
         case .renameGroup(let project, let group): RenameGroupSheet(project: project, group: group)
         case .removeGroup(let project, let group): RemoveGroupSheet(project: project, group: group)
         case .endActiveGroupSessions(let group, let sessions): EndActiveGroupSessionsSheet(group: group, sessions: sessions)

@@ -158,8 +158,8 @@ public struct HavenSnapshot: Equatable, Sendable {
     }
 
     // The sessions that the sidebar shows for a project: each session that runs, and each session
-    // that crashed or that Haven lost until the user closes it. The sessions of the groups come
-    // first, group by group, and then the sessions directly in the project.
+    // that crashed or that Haven lost until the user closes it. They come in the one order of the
+    // lists, from top to bottom: the sessions of a group are at the place of their group.
     public func listedSessions(of project: UUID) -> [SessionSummary] {
         inListOrder(sessions.filter { $0.project == project && $0.isInSidebar }, of: project)
     }
@@ -170,12 +170,44 @@ public struct HavenSnapshot: Equatable, Sendable {
         return listedSessions(of: project).filter { value?.group($0.group)?.id == group }
     }
 
-    // Sessions of one project in the order of the lists.
+    // Sessions of one project in the order of the lists, from top to bottom. For a Haven of
+    // before the one order, the sessions of the groups come first, group by group.
     public func inListOrder(_ items: [SessionSummary], of project: UUID) -> [SessionSummary] {
         let value = self.project(project)
-        let sorted = SessionOrder.sorted(items, by: value?.sessionOrder, id: \.id, startedAt: \.startedAt)
-        let inGroups = (value?.groups ?? []).flatMap { group in sorted.filter { $0.group == group.id } }
-        return inGroups + sorted.filter { value?.group($0.group) == nil }
+        let order = ProjectOrder(value)
+        return items
+            .map { session in
+                let own = order.place(ofSession: session.id, startedAt: session.startedAt)
+                let row = value?.group(session.group).map { order.place(ofGroup: $0.id) } ?? own
+                return (session: session, row: row, own: own)
+            }
+            .sorted { ($0.row, $0.own) < ($1.row, $1.own) }
+            .map(\.session)
+    }
+
+    // The rows that the sidebar shows below the row of a project, from top to bottom: the top
+    // level in the one order, and the sessions of each group below their group. A collapsed
+    // project shows no row, and a collapsed group shows no session. A search shows each session
+    // that it finds, also in a collapsed place, and only the groups with such a session.
+    public func rows(of project: UUID, collapsed: Set<UUID> = [], matching search: SessionSearch = SessionSearch("")) -> [ListedRow] {
+        guard !search.isEmpty || !collapsed.contains(project) else {
+            return []
+        }
+        let value = self.project(project)
+        let order = ProjectOrder(value)
+        let found = listedSessions(of: project, matching: search)
+        let groups = (value?.groups ?? [])
+            .filter { group in search.isEmpty || found.contains { $0.group == group.id } }
+            .map { (row: ListedRow.group($0), place: order.place(ofGroup: $0.id)) }
+        let sessions = found
+            .filter { value?.group($0.group) == nil }
+            .map { (row: ListedRow.session($0, group: nil), place: order.place(ofSession: $0.id, startedAt: $0.startedAt)) }
+        return (groups + sessions).sorted { $0.place < $1.place }.flatMap { item -> [ListedRow] in
+            guard case .group(let group) = item.row, !search.isEmpty || !collapsed.contains(group.id) else {
+                return [item.row]
+            }
+            return [item.row] + found.filter { $0.group == group.id }.map { .session($0, group: group.id) }
+        }
     }
 
     public func listsSession(_ id: SessionID) -> Bool {
@@ -190,13 +222,7 @@ public struct HavenSnapshot: Equatable, Sendable {
 
     // The sessions of the sidebar from top to bottom. A collapsed project or group shows no sessions.
     public func sidebarSessions(collapsed: Set<UUID> = []) -> [SessionID] {
-        projects
-            .filter { !collapsed.contains($0.id) }
-            .flatMap { project in
-                listedSessions(of: project.id)
-                    .filter { project.group($0.group).map { !collapsed.contains($0.id) } ?? true }
-                    .map(\.id)
-            }
+        projects.flatMap { rows(of: $0.id, collapsed: collapsed).compactMap(\.session?.id) }
     }
 
     // Haven does not tell since when a session waits for the user. So the order is that of the
@@ -249,6 +275,35 @@ public enum TopLevelItem: Equatable, Sendable, Identifiable {
         case .group(let group): .group(group.id)
         case .session(let session): .session(session.id)
         }
+    }
+}
+
+// One row below the row of a project in a list: a group, or a session. A session below the row of
+// its group has the id of that group.
+public enum ListedRow: Equatable, Sendable, Identifiable {
+    case group(ProjectGroup)
+    case session(SessionSummary, group: UUID?)
+
+    public var id: ProjectItem {
+        switch self {
+        case .group(let group): .group(group.id)
+        case .session(let session, _): .session(session.id)
+        }
+    }
+
+    public var session: SessionSummary? {
+        if case .session(let session, _) = self {
+            return session
+        }
+        return nil
+    }
+
+    // The group or the session with no group that this row belongs to.
+    public var topLevelItem: ProjectItem {
+        if case .session(_, let group?) = self {
+            return .group(group)
+        }
+        return id
     }
 }
 

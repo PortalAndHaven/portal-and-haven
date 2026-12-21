@@ -692,9 +692,73 @@ sessions with no group.
   reads the file: the groups in the order of `groups` and then the sessions in the order of
   `sessionOrder`. So nothing moves for the user at the update.
 
-On 2026-12-21 only Haven and the client model have the one order (`HavenState`,
-`HavenSnapshot.topLevel`). The views of Portal still show the groups first and send no new
-request. They follow in the next steps.
+**Portal for the Mac shows the one order.** The sidebar shows the top level of each project in the
+one order, with the sessions of a group below their group. `HavenSnapshot.rows` gives these rows.
+Each place that walks the sessions in the order of the sidebar follows the same order: the keys
+for the next and the previous session, the Overview, the results of a search and the menu bar
+panels of Portal and of Haven (`inListOrder`, `sidebarSessions`). For a Haven with no `listOrder`
+the groups come first, as before.
+
+**The drag of a session in Portal for the Mac.** The three rules of before the one order stay, as
+in the drawings "Session · Mac · Drag to project", "· Drag to group" and "· Drag to position":
+
+- The row of a project takes the session into the project, at its end. The row gets a frame.
+- The row of a group takes the session into the group, at its end. The row gets a frame.
+- The row of a session takes the session above that session, in the same place. A line with a
+  dot shows above the row.
+
+With the one order a session can also go above or below a group, directly in the project:
+
+- The top third of the row of a group puts the session above the group.
+- The bottom half of the last session row of an open group puts the session below the group. So a
+  drop directly below the last session of an open group takes the session out of the group. The
+  end of a group is still a drop on the row of the group.
+- A group that shows no session row is a collapsed group or a group with no session. The bottom
+  third of its row puts the session below the group.
+
+The line of these three places starts at the left place of the top level. So the user sees if
+the session goes into the group or below it. A Haven with no `listOrder` keeps only the three
+old rules, because it ignores `beforeGroup`.
+
+**The drag of a group in Portal for the Mac.** A drag moves a group with its sessions, as in the
+drawing "Group · Mac · Drag to position". Tim decided this on 2026-12-20.
+
+- The group goes between two items of the top level of its own project, or to an end of that
+  project. An item is a session with no group, or a group with the rows of its sessions.
+- The top half of an item puts the group above that item. The bottom half puts it below. The
+  line with its dot shows between the two items.
+- The rows of the dragged group, the row of a project and each row of a different project or a
+  different Haven take no group.
+- The drop sends `move group`. A Haven with no `listOrder` gets no drag of a group.
+
+During a drag the dragged row is half as clear. For a group, the rows of its sessions are half as
+clear too. The image at the pointer is the icon and the name of the dragged row. `SidebarDrop`
+has the rules of the two drags, with a test for each rule.
+
+Portal keeps the dragged row in its model from the start of the drag (`MacModel.drag`). SwiftUI
+does not tell when a drag ends outside the rows. So Portal looks at the mouse button: the drag
+continues while the button is down. A drop on a row comes with the release of the button, so the
+model keeps the drag for half a second after it.
+
+**"New group…" in the menu "Move to".** The menu "Move to" of a session has the item "New group…"
+below a line, as in the drawing "Session · Mac · Move menu". Tim decided this on 2026-12-20. It
+opens the sheet "New group" with the project of the session. After "Add", Portal sends
+`add group` and then `move session` into the new group. The new group takes the place of the
+session when that session is directly in the project of the new group (`placeOfANewGroup`, the
+field `before` of `add group`). In each other case it goes where each new group goes. The hint of
+the sheet then says that the session moves to the new group.
+
+**The iPhone and the iPad.** Their lists still show the groups of a project first. The shared
+functions already give the one order there for the search, for "Needs you" and for the session
+that shows after the end of a session. The drag of a group on the iPad and "New group…" on the
+iPhone and the iPad follow in the next step.
+
+A check on 2026-12-21 gave Portal Dev the calls that AppKit makes during a drag, with no mouse. It
+covered each rule above with the real Haven Dev. A second check gave Portal Dev a mouse down and
+moves with the button down, as events of the app. The drag started on a session row and on a
+group row, and the model had no drag anymore after it. A click and a long press started no drag.
+No check used a real mouse. So a real drag must still show the image at the pointer, the line
+below a real pointer and a drop from it.
 
 **The messages.** Five requests. Each one answers `done` or `failed` with a reason.
 

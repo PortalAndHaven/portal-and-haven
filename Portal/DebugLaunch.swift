@@ -13,6 +13,14 @@ import HavenLink
 //                         shows the name of this group as a field in its row of the sidebar.
 // --rename-project-in-row <name>
 //                         shows the name of this project as a field in its row of the sidebar.
+// --drag-group <name>     shows the sidebar as during a drag of this group, with no mouse.
+// --drag-session <name>   the same for this session.
+// --drop-on <name>        with a drag: the pointer is over the row with this name. The row is
+//                         of a session, a group or a project.
+// --drop-at <height>      with --drop-on: the place of the pointer in that row, from 0 at its top
+//                         edge to 1 at its bottom edge. Without it, 0.25.
+// --drag-image-at <x,y>   with a drag: shows the drag image at this place, in points from the
+//                         top left corner of the sidebar. A real drag shows it at the pointer.
 // --project-name <name>   the project of a sheet.
 // --sheet <name>          opens one sheet: end-session, rename-session, rename-project,
 //                         remove-project, end-active-sessions, new-session, new-group, or for
@@ -155,6 +163,7 @@ enum DebugLaunch {
             try? await Task.sleep(for: .milliseconds(500))
             mac.renameInTheRow(row, in: .thisMac)
         }
+        showTheDrag(in: mac)
         // The message of this crash has the names of the chosen session and of its project. A
         // crash report must not show them.
         if let seconds = value(after: "--crash-after").flatMap(Double.init) {
@@ -177,6 +186,43 @@ enum DebugLaunch {
             return nil
         }
         return model.selectedSession.map { .session($0.id) }
+    }
+
+    static let dragImagePlace: CGPoint? = value(after: "--drag-image-at").flatMap { text in
+        let parts = text.split(separator: ",").compactMap { Double($0) }
+        return parts.count == 2 ? CGPoint(x: parts[0], y: parts[1]) : nil
+    }
+
+    // The drag of --drag-group or --drag-session, with the pointer over the row of --drop-on.
+    private static func showTheDrag(in mac: MacModel) {
+        let model = mac.local
+        let group = value(after: "--drag-group").flatMap { name in
+            model.snapshot.projects.lazy.flatMap { $0.groups ?? [] }.first { $0.name == name }
+        }
+        let session = value(after: "--drag-session").flatMap { name in
+            model.snapshot.sessions.first { $0.name == name }
+        }
+        guard let dragged = group.map({ ProjectItem.group($0.id) }) ?? session.map({ ProjectItem.session($0.id) }) else {
+            return
+        }
+        mac.showADrag(of: dragged, in: .thisMac)
+        guard let name = value(after: "--drop-on") else {
+            return
+        }
+        let height = value(after: "--drop-at").flatMap(Double.init) ?? 0.25
+        for project in model.snapshot.projects {
+            let rows = model.snapshot.rows(of: project.id, collapsed: model.collapsedProjects)
+            let listed = rows.lazy.compactMap { row -> SidebarDrop.Row? in
+                switch row {
+                case .group(let group): group.name == name ? .group(group.id) : nil
+                case .session(let session, _): session.name == name ? .session(session.id) : nil
+                }
+            }.first
+            if let row = project.name == name ? .project(project.id) : listed {
+                mac.dragIsOver(row, at: height, of: project.id, rows: rows, in: .thisMac)
+                return
+            }
+        }
     }
 
     // A paired Haven for a check of the look, at an address of the documentation range where no

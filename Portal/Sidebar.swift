@@ -115,6 +115,11 @@ struct Sidebar: View {
             .padding(.horizontal, 10)
         }
         .padding(.bottom, 8)
+        #if DEBUG
+        .overlay(alignment: .topLeading) {
+            DragImageOfACheck()
+        }
+        #endif
     }
 
     // With a search, only the Havens that have a session that it finds.
@@ -165,18 +170,23 @@ private struct ProjectList: View {
         mac.search.isEmpty && model.collapsedProjects.contains(id)
     }
 
-    // A search shows only the groups with a session that it finds. Without a search, each group.
-    private func groups(of project: Project, with sessions: [SessionSummary]) -> [ProjectGroup] {
-        let groups = project.groups ?? []
-        guard !mac.search.isEmpty else {
-            return groups
-        }
-        return groups.filter { group in sessions.contains { $0.group == group.id } }
+    // The drawing "Home · Mac" moves the sessions of a group 18 points to the right, and the
+    // drawings with more Havens 14 points.
+    private var groupIndent: CGFloat {
+        indent == 0 ? 18 : 14
+    }
+
+    // The dot of a drop line starts 1 point before the icon of the row below it, as in the
+    // drawings "Session · Mac · Drag to position" and "Group · Mac · Drag to position".
+    private var lines: DropLineStart {
+        DropLineStart(topLevel: 25 + indent, inAGroup: 25 + indent + groupIndent)
     }
 
     var body: some View {
         ForEach(projects) { project in
-            let sessions = model.snapshot.listedSessions(of: project.id, matching: mac.search)
+            // The groups and the sessions with no group share one order, with the sessions of a
+            // group below their group.
+            let rows = model.snapshot.rows(of: project.id, collapsed: model.collapsedProjects, matching: mac.search)
 
             ProjectRow(project: project, isCollapsed: isCollapsed(project.id), indent: indent, isRenamed: mac.isRenamedInTheRow(.project(project.id), in: slot)) {
                 model.collapsedProjects.formSymmetricDifference([project.id])
@@ -196,10 +206,11 @@ private struct ProjectList: View {
                     Button("Remove…", role: .destructive) { model.sheet = .removeProject(project) }
                 }
             }
-            .sessionDrop(on: SessionDropPlace(project: project.id, group: nil), mark: .frame, slot: slot)
+            .sidebarDrop(on: .project(project.id), of: project.id, rows: rows, in: slot, lines: lines)
 
-            if !isCollapsed(project.id) {
-                ForEach(groups(of: project, with: sessions)) { group in
+            ForEach(rows) { row in
+                switch row {
+                case .group(let group):
                     GroupRow(group: group, isCollapsed: isCollapsed(group.id), indent: indent, isRenamed: mac.isRenamedInTheRow(.group(group.id), in: slot)) {
                         model.collapsedProjects.formSymmetricDifference([group.id])
                     } rename: {
@@ -213,36 +224,35 @@ private struct ProjectList: View {
                         Divider()
                         Button("Remove…", role: .destructive) { model.askToRemove(group, of: project) }
                     }
-                    .sessionDrop(on: SessionDropPlace(project: project.id, group: group.id), mark: .frame, slot: slot)
-
-                    if !isCollapsed(group.id) {
-                        // The drawing "Home · Mac" moves the sessions of a group 18 points to the
-                        // right, and the drawings with more Havens 14 points.
-                        ForEach(sessions.filter { $0.group == group.id }) { session in
-                            row(of: session, in: project, group: group.id, indent: indent + (indent == 0 ? 18 : 14))
-                        }
+                    // A Haven of before the one order cannot move a group.
+                    .sidebarDrag(of: .group(group.id), in: slot, isOn: model.keepsOneOrder) {
+                        GroupDragImage(group: group)
                     }
-                }
-                ForEach(sessions.filter { project.group($0.group) == nil }) { session in
-                    row(of: session, in: project, group: nil, indent: indent)
+                    .dimmedWhileDragged(row, in: slot)
+                    .sidebarDrop(on: .group(group.id), of: project.id, rows: rows, in: slot, lines: lines)
+                case .session(let session, let group):
+                    SessionRow(
+                        session: session,
+                        isSelected: mac.isSelected(session.id, in: slot),
+                        indent: group == nil ? indent : indent + groupIndent,
+                        isRenamed: mac.isRenamedInTheRow(.session(session.id), in: slot)
+                    )
+                    .onTapGesture { mac.select(session.id, in: slot) }
+                    // The first click of a double click chooses the session at once. A tap gesture
+                    // with a count of 2 in place of this one would make each single click wait.
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { mac.renameInTheRow(.session(session.id), in: slot) })
+                    // VoiceOver chooses a row with this action. A tap gesture gives it none.
+                    .accessibilityAction { mac.select(session.id, in: slot) }
+                    .menuTargetRing()
+                    .contextMenu { SessionMenuItems(session: session) }
+                    .sidebarDrag(of: .session(session.id), in: slot) {
+                        SessionDragImage(session: session)
+                    }
+                    .dimmedWhileDragged(row, in: slot)
+                    .sidebarDrop(on: .session(session.id), of: project.id, rows: rows, in: slot, lines: lines)
                 }
             }
         }
-    }
-
-    // A drop on a session puts the dropped session above it, in the same place.
-    private func row(of session: SessionSummary, in project: Project, group: UUID?, indent: CGFloat) -> some View {
-        SessionRow(session: session, isSelected: mac.isSelected(session.id, in: slot), indent: indent, isRenamed: mac.isRenamedInTheRow(.session(session.id), in: slot))
-            .onTapGesture { mac.select(session.id, in: slot) }
-            // The first click of a double click chooses the session at once. A tap gesture with a
-            // count of 2 in place of this one would make each single click wait.
-            .simultaneousGesture(TapGesture(count: 2).onEnded { mac.renameInTheRow(.session(session.id), in: slot) })
-            // VoiceOver chooses a row with this action. A tap gesture gives it none.
-            .accessibilityAction { mac.select(session.id, in: slot) }
-            .menuTargetRing()
-            .contextMenu { SessionMenuItems(session: session) }
-            .sessionDrag(session, slot: slot)
-            .sessionDrop(on: SessionDropPlace(project: project.id, group: group, before: session.id), mark: .line(indent: 19 + indent), slot: slot)
     }
 }
 
@@ -623,6 +633,20 @@ struct SessionMenuItems: View {
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
+                Divider()
+                // The sheet "New group" for the project of the session. The session goes into
+                // the new group.
+                Button {
+                    model.sheet = .newGroup(project: session.project, taking: session)
+                } label: {
+                    Label {
+                        Text("New group…")
+                    } icon: {
+                        Image.icon(.plus, size: 13, color: Palette.secondaryLabel)
+                    }
+                    // A button in a menu of macOS shows only its title without this.
+                    .labelStyle(.titleAndIcon)
+                }
             }
         }
         // The text size is the size of the terminal in the window. So only the session that the

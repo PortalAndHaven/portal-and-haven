@@ -76,7 +76,16 @@ enum SampleSessions {
         var sessions: [SessionSummary] = []
         for (name, samples) in projects {
             let hasTheGroup = samples.contains(where: \.inTheGroup)
-            let project = Project(id: UUID(), name: name, folder: "/Users/someone/\(name)", groups: hasTheGroup ? [groupOfTheDesigns] : [], sessionOrder: [])
+            // The one order of a Haven, with the group first as in the designs.
+            let order = samples.compactMap { SessionID($0.id) }
+            let project = Project(
+                id: UUID(),
+                name: name,
+                folder: "/Users/someone/\(name)",
+                groups: hasTheGroup ? [groupOfTheDesigns] : [],
+                sessionOrder: order,
+                listOrder: (hasTheGroup ? [.group(groupOfTheDesigns.id)] : []) + order.map { .session($0) }
+            )
             listedProjects.append(project)
             for sample in samples {
                 guard let id = SessionID(sample.id) else {

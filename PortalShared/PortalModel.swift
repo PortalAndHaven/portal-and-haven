@@ -16,7 +16,8 @@ enum PortalSheet: Identifiable {
     // The second question, when sessions of the project are active.
     case endActiveSessions(Project, [SessionSummary])
     case endSession(SessionSummary)
-    case newGroup(project: UUID?)
+    // With a session, from "New group…" of the menu "Move to": that session goes into the group.
+    case newGroup(project: UUID?, taking: SessionSummary? = nil)
     case renameGroup(Project, ProjectGroup)
     case removeGroup(Project, ProjectGroup)
     // The second question, when the user ends the sessions of the group and some are active.

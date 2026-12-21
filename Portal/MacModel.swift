@@ -104,6 +104,9 @@ final class MacModel {
     var templatesHaven = HavenSlot.thisMac
     // The row that shows its name as a field. One row at a time.
     private(set) var renamedRow: RenamedRow?
+    // The session or the group that the user drags in the sidebar.
+    private(set) var drag: SidebarDrag?
+    @ObservationIgnored private var dragWatch: Task<Void, Never>?
     let lock = MacLock(settings: .shared)
     // The rule for the screen "Connect Portal to your Mac". The fact that the Haven on this Mac
     // answered one time stays for each later start.
@@ -394,6 +397,94 @@ final class MacModel {
     func stopTheRenameInTheRow() {
         renamedRow = nil
     }
+
+    // MARK: - The drag of a row
+
+    // The start of a drag of a session row or a group row.
+    func dragStarted(_ item: ProjectItem, in slot: HavenSlot) {
+        drag = SidebarDrag(slot: slot, item: item)
+        dragWatch?.cancel()
+        // SwiftUI does not tell when a drag ends outside the rows. The drag continues while the
+        // mouse button is down. A drop on a row comes with the release of the button, so the
+        // drag stays for a moment after it.
+        dragWatch = Task { [weak self] in
+            while !Task.isCancelled, NSEvent.pressedMouseButtons & 1 != 0 {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else {
+                return
+            }
+            self?.drag = nil
+        }
+    }
+
+    // The pointer is over a row at `height`: 0 is the top edge of the row and 1 is its bottom
+    // edge. True when the row takes the drop there.
+    @discardableResult
+    func dragIsOver(_ row: SidebarDrop.Row, at height: Double, of project: UUID, rows: [ListedRow], in slot: HavenSlot) -> Bool {
+        guard drag != nil else {
+            return false
+        }
+        let target = SidebarDrag.Target(slot: slot, row: row, drop: placeOfADrop(on: row, at: height, of: project, rows: rows, in: slot))
+        // The pointer reports each small move. A view must draw again only for a new place.
+        if drag?.target != target {
+            drag?.target = target
+        }
+        return target.drop != nil
+    }
+
+    func dragLeft(_ row: SidebarDrop.Row, in slot: HavenSlot) {
+        if drag?.target?.slot == slot, drag?.target?.row == row {
+            drag?.target = nil
+        }
+    }
+
+    // True when the drop sent a request to Haven.
+    func drop(on row: SidebarDrop.Row, at height: Double, of project: UUID, rows: [ListedRow], in slot: HavenSlot) -> Bool {
+        let drop = placeOfADrop(on: row, at: height, of: project, rows: rows, in: slot)
+        dragWatch?.cancel()
+        drag = nil
+        guard let drop, let portal = portal(slot) else {
+            return false
+        }
+        portal.perform(drop.move)
+        return true
+    }
+
+    private func placeOfADrop(on row: SidebarDrop.Row, at height: Double, of project: UUID, rows: [ListedRow], in slot: HavenSlot) -> SidebarDrop? {
+        guard let drag, drag.slot == slot, let portal = portal(slot) else {
+            return nil
+        }
+        return portal.snapshot.drop(of: drag.item, on: row, at: height, of: project, rows: rows)
+    }
+
+    // The mark that this row shows for the place of a drop. The line of a dragged group can be at
+    // a different row than the row below the pointer.
+    func dropMark(on row: SidebarDrop.Row, in slot: HavenSlot) -> SidebarDrop.Mark? {
+        guard let target = drag?.target, target.slot == slot, let mark = target.drop?.mark else {
+            return nil
+        }
+        switch mark {
+        case .frame(let marked), .line(let marked, _, _):
+            return marked == row ? mark : nil
+        }
+    }
+
+    // True for the dragged row, and for the rows of the sessions of a dragged group.
+    func isDragged(_ row: ListedRow, in slot: HavenSlot) -> Bool {
+        guard let drag, drag.slot == slot else {
+            return false
+        }
+        return drag.item == row.id || drag.item == row.topLevelItem
+    }
+
+    #if DEBUG
+    // A drag with no mouse, for a check of the look and of a drop.
+    func showADrag(of item: ProjectItem, in slot: HavenSlot) {
+        drag = SidebarDrag(slot: slot, item: item)
+    }
+    #endif
 
     // The arrow keys go through the rows of each Haven, as the sidebar shows them.
     func showSession(_ step: SidebarStep) {

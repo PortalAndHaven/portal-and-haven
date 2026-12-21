@@ -31,13 +31,33 @@ extension PortalModel {
         snapshot.keepsOneOrder
     }
 
-    // With `before`, the new group goes before that group or that session with no group. A Haven
-    // of before the one order puts it after the groups.
-    func addGroup(to project: UUID, name: String, before: ProjectItem? = nil) {
+    // With a session, this is "New group…" of the menu "Move to": the session goes into the new
+    // group. The group then takes the place of a session that is directly in that project, see
+    // `placeOfANewGroup`. A Haven of before the one order puts the group after the groups.
+    func addGroup(to project: UUID, name: String, taking session: SessionSummary? = nil) {
         groupRequest { [self] in
-            if let group = try await connection.addGroup(to: project, name: name, before: before) {
-                collapsedProjects.remove(project)
-                collapsedProjects.remove(group)
+            let before = session.flatMap { snapshot.placeOfANewGroup(for: $0.id, in: project) }
+            guard let group = try await connection.addGroup(to: project, name: name, before: before) else {
+                return
+            }
+            collapsedProjects.remove(project)
+            collapsedProjects.remove(group)
+            if let session {
+                try await connection.moveSession(session.id, to: project, group: group)
+            }
+        }
+    }
+
+    // The request of a drop in the sidebar of Portal for the Mac.
+    func perform(_ move: SidebarDrop.Move) {
+        switch move {
+        case .session(let id, let project, let group, let before, let beforeGroup):
+            if let session = snapshot.session(id) {
+                self.move(session, to: project, group: group, before: before, beforeGroup: beforeGroup)
+            }
+        case .group(let id, let before):
+            if let group = snapshot.group(id) {
+                self.move(group, before: before)
             }
         }
     }
@@ -163,6 +183,15 @@ enum GroupQuestion {
     }
 
     static let endChoice = "End the sessions"
+
+    // The hint of the sheet "New group". From "New group…" of the menu "Move to", the group is
+    // not empty: it gets that session.
+    static func newGroupHint(taking session: SessionSummary?) -> String {
+        guard let session else {
+            return "A new group is empty. Start a session in it or move a session to it."
+        }
+        return "\(session.displayName) moves to the new group."
+    }
 
     // The row of a group on the iPhone: "2 sessions · 1 working".
     static func summary(of sessions: [SessionSummary]) -> String {
