@@ -621,7 +621,7 @@ struct SessionMenuItems: View {
                             Image.icon(project.isHomeFolder ? .house : .folder, size: 13, color: Palette.accent)
                         }
                         .tag(MovePlace(project: project.id, group: nil))
-                        ForEach(project.groups ?? []) { group in
+                        ForEach(model.snapshot.groups(of: project.id)) { group in
                             Label {
                                 Text(group.name)
                             } icon: {

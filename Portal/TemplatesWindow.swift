@@ -86,7 +86,7 @@ struct TemplatesWindow: View {
                 }
 
                 if let draft {
-                    TemplateForm(template: binding(to: draft), projects: model.snapshot.projects, isNew: chosenIsNotOnHaven, delete: askToDelete)
+                    TemplateForm(template: binding(to: draft), projects: model.snapshot.projects, groupsInOrder: model.snapshot.groups(of:), isNew: chosenIsNotOnHaven, delete: askToDelete)
                         .id(draft.id)
                 } else {
                     NoTemplates()
@@ -533,6 +533,8 @@ private struct TemplateForm: View {
 
     @Binding var template: Template
     let projects: [Project]
+    // The groups of a project in the order of the lists.
+    let groupsInOrder: (UUID) -> [ProjectGroup]
     // True for a new template that Haven does not have. Its first field is the name.
     let isNew: Bool
     let delete: () -> Void
@@ -542,7 +544,7 @@ private struct TemplateForm: View {
 
     // The groups of the fixed project. A template with no fixed project has no group.
     private var groups: [ProjectGroup] {
-        projects.first { $0.id == template.project }?.groups ?? []
+        template.project.map(groupsInOrder) ?? []
     }
 
     var body: some View {

@@ -757,7 +757,8 @@ order. For a Haven with no `listOrder` the groups come first, as before.
   session follow the same order. They use the shared functions of the Mac.
 - A menu or a field that lists only the groups of a project shows them in the order of the lists
   (`HavenSnapshot.groups(of:)`). These are the menu "Move to", the field "Group" of "New session"
-  and the field "Group" of a template.
+  and the field "Group" of a template. Portal for the Mac does the same in its menu "Move to", in
+  its sheet "New session" and in its window "Templates".
 - The iPhone has no drag, because its drawings have none. The user changes the order on the Mac.
 - The iPhone has no key of a hardware keyboard for the next or the previous session.
 

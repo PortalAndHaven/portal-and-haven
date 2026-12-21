@@ -191,7 +191,7 @@ struct NewSessionSheet: View {
     }
 
     private var groups: [ProjectGroup] {
-        project.flatMap(model.snapshot.project)?.groups ?? []
+        project.map(model.snapshot.groups(of:)) ?? []
     }
 
     private var model: PortalModel {
