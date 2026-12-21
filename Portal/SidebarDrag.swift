@@ -23,6 +23,8 @@ struct SidebarDrag: Equatable {
 
     let slot: HavenSlot
     let item: ProjectItem
+    // The drag session of SwiftUI. Nil for a drag with no mouse, in a check.
+    var session: DragSession.ID?
     var target: Target?
 }
 
@@ -62,8 +64,9 @@ private struct DragSource<DragImage: View>: ViewModifier {
     func body(content: Content) -> some View {
         if isOn {
             content.onDrag {
-                mac.dragStarted(item, in: slot)
-                // The model has the dragged row. The data only gives the drag its type.
+                // The model has the dragged row. The data only gives the drag its type. SwiftUI
+                // can use the same data for each later drag of a row, so this function does not
+                // tell when a drag starts. The drag session below tells it for each drag.
                 let provider = NSItemProvider()
                 provider.registerDataRepresentation(forTypeIdentifier: UTType.portalSession.identifier, visibility: .all) { [item] done in
                     done(try? JSONEncoder().encode(item), nil)
@@ -72,6 +75,13 @@ private struct DragSource<DragImage: View>: ViewModifier {
                 return provider
             } preview: {
                 image
+            }
+            .onDragSessionUpdated { session in
+                switch session.phase {
+                case .initial: mac.dragStarted(item, in: slot, session: session.id)
+                case .ended: mac.dragEnded(session.id)
+                default: break
+                }
             }
         } else {
             content

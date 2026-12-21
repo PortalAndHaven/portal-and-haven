@@ -4,6 +4,7 @@ import HavenCore
 import HavenLink
 import HavenWire
 import Observation
+import SwiftUI
 
 // One Haven in Portal for the Mac: the Haven on this Mac, or a Haven on a different Mac that this
 // Mac is paired with.
@@ -106,7 +107,6 @@ final class MacModel {
     private(set) var renamedRow: RenamedRow?
     // The session or the group that the user drags in the sidebar.
     private(set) var drag: SidebarDrag?
-    @ObservationIgnored private var dragWatch: Task<Void, Never>?
     let lock = MacLock(settings: .shared)
     // The rule for the screen "Connect Portal to your Mac". The fact that the Haven on this Mac
     // answered one time stays for each later start.
@@ -401,21 +401,15 @@ final class MacModel {
     // MARK: - The drag of a row
 
     // The start of a drag of a session row or a group row.
-    func dragStarted(_ item: ProjectItem, in slot: HavenSlot) {
-        drag = SidebarDrag(slot: slot, item: item)
-        dragWatch?.cancel()
-        // SwiftUI does not tell when a drag ends outside the rows. The drag continues while the
-        // mouse button is down. A drop on a row comes with the release of the button, so the
-        // drag stays for a moment after it.
-        dragWatch = Task { [weak self] in
-            while !Task.isCancelled, NSEvent.pressedMouseButtons & 1 != 0 {
-                try? await Task.sleep(for: .milliseconds(100))
-            }
-            try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled else {
-                return
-            }
-            self?.drag = nil
+    func dragStarted(_ item: ProjectItem, in slot: HavenSlot, session: DragSession.ID) {
+        drag = SidebarDrag(slot: slot, item: item, session: session)
+    }
+
+    // The end of a drag, also with no drop or outside the rows. After a drag with no drop, the end
+    // comes when the image is back at its row. A new drag can start before that and stays.
+    func dragEnded(_ session: DragSession.ID) {
+        if drag?.session == session {
+            drag = nil
         }
     }
 
@@ -443,7 +437,6 @@ final class MacModel {
     // True when the drop sent a request to Haven.
     func drop(on row: SidebarDrop.Row, at height: Double, of project: UUID, rows: [ListedRow], in slot: HavenSlot) -> Bool {
         let drop = placeOfADrop(on: row, at: height, of: project, rows: rows, in: slot)
-        dragWatch?.cancel()
         drag = nil
         guard let drop, let portal = portal(slot) else {
             return false

@@ -739,10 +739,10 @@ During a drag the dragged row is half as clear. For a group, the rows of its ses
 clear too. The image at the pointer is the icon and the name of the dragged row. `SidebarDrop`
 has the rules of the two drags, with a test for each rule.
 
-Portal keeps the dragged row in its model from the start of the drag (`MacModel.drag`). SwiftUI
-does not tell when a drag ends outside the rows. So Portal looks at the mouse button: the drag
-continues while the button is down. A drop on a row comes with the release of the button, so the
-model keeps the drag for half a second after it.
+Portal keeps the dragged row in its model from the start of the drag to its end (`MacModel.drag`).
+The drag session of SwiftUI tells the start and the end of each drag (`onDragSessionUpdated`). The
+function that gives the data (`onDrag`) does not tell the start, because SwiftUI can use the same
+data again for a later drag of the same row.
 
 **"New group…" in the menu "Move to".** The menu "Move to" of a session has the item "New group…"
 below a line, as in the drawing "Session · Mac · Move menu". Tim decided this on 2026-12-20. It
