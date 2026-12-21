@@ -489,7 +489,8 @@ These keys of the engine stay, because they work on the terminal itself:
   the start and the end of the line, for the removal of the line and for one word back or forward.
 - Cmd+Z and Shift+Cmd+Z. The engine does nothing with them. Without their bindings the Edit menu
   gets these keys for the undo of the window. That undo is not for a terminal.
-- Esc. Its binding ends a search of the engine. No key can start a search now.
+- Esc. Its binding ends a search of the engine. Without a search, the key goes to the program in
+  the terminal.
 
 A binding has the character of its key or the name of the place of its key on the keyboard. The
 two are different bindings for the engine: `super+,` is the character and `super+comma` is the
@@ -503,7 +504,29 @@ A check in Portal Dev on 2026-12-20 gave 74 keys to the terminal view, with the 
 and with the new one. The engine had a binding for each of the 38 keys that this change removes.
 It has none of them now. The 22 keys that stay still have their binding.
 
-The search with Cmd+F is a later part of Portal. It gets a drawing first.
+**The search with Cmd+F.** Portal for the Mac searches the text of the shown session, as in the
+drawings "Session · Mac · Find", "· Nothing typed" and "· No results". Tim approved them on
+2026-12-21. The terminal engine does the search and marks each match. Portal has the box, the count
+and the keys.
+
+- The menu Edit has "Find" with three items: "Find in Session…" (Cmd+F), "Find Older Match" (Cmd+G)
+  and "Find Newer Match" (Shift+Cmd+G). In the field of the box, Return goes to the older match and
+  Shift+Return to the newer one.
+- The search starts at the newest match, which has number 1. After the oldest match comes the newest
+  one again. Upper case and lower case are the same.
+- Cmd+F with an open box selects the text of the field. Esc closes the box, in the field and in the
+  terminal. The terminal then has the keyboard again.
+- The engine searches the text that it keeps: the screen and the output above it. For a program on
+  the alternate screen, this is only the text on the screen.
+- New output changes the count at the next step to a match, and not at once.
+- The engine puts a match that is out of view on the top line, and the box can cover the end of
+  that line. So Portal scrolls some lines more (`ScrollBelowTheFindBox`). The first lines of all
+  the output cannot move down. The box can cover a match at the right end of these lines.
+- A search belongs to one session. It closes when the window shows something else. It continues
+  after a lost connection, when the session gets a new terminal view.
+- `FindInSession` has the rules of the count, and `FindInSessionTests` checks them.
+
+Portal for the iPhone has no search in a session.
 
 **Keys of Portal with no menu item of their own** (`ExtraKeys`, `ExtraKeyMonitor`). Portal for the
 Mac takes these keys before a window gets them. So they work in each window of Portal, as the key

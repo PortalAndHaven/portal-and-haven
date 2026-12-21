@@ -72,6 +72,7 @@ struct SessionDetail: View {
                         configFile: model.engineConfig,
                         textSize: model.textSize,
                         textSizeRequest: model.textSizeRequest,
+                        find: mac.find,
                         onSize: { model.lastTerminalSize = $0 },
                         onTextSize: { model.terminalReported($0) },
                         onEnd: ended
@@ -88,6 +89,12 @@ struct SessionDetail: View {
                     StreamProblem(reason: streamProblem) {
                         openAgain()
                     }
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if mac.find.session == session.id {
+                    FindBox(find: mac.find)
+                        .padding(FindBox.margin)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -109,6 +116,7 @@ struct SessionDetail: View {
             }
         }
         .navigationTitle(session.displayName)
+        .onDisappear { mac.find.sessionLeft(session.id) }
     }
 
     // A Haven that refuses Portal gives its reason, for example after the user removed Portal on

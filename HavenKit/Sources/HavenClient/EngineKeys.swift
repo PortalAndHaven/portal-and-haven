@@ -8,7 +8,8 @@ import Foundation
 // `digit_1` means the key at that place of the keyboard. That is a different binding for the
 // engine. So a line with the wrong one of the two removes nothing.
 public enum EngineKeys {
-    // Ghostty binds these keys to actions of its own app. Portal has none of them.
+    // Ghostty binds these keys to actions of its own app. Portal has none of these actions, or it
+    // has a menu item of its own for the key, such as Cmd+F.
     public static let ofTheGhosttyApp: [String] = app + tabs + splits + search + other
 
     // The keys of Portal for the next and the previous session. Ghostty binds them to a jump to

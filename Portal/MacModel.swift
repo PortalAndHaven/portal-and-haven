@@ -107,6 +107,8 @@ final class MacModel {
     private(set) var renamedRow: RenamedRow?
     // The session or the group that the user drags in the sidebar.
     private(set) var drag: SidebarDrag?
+    // The search in the shown session.
+    let find = SessionFind()
     let lock = MacLock(settings: .shared)
     // The rule for the screen "Connect Portal to your Mac". The fact that the Haven on this Mac
     // answered one time stays for each later start.
@@ -272,6 +274,13 @@ final class MacModel {
         // The window shows the new session when Haven started it.
         showTheSessionsOf(place.haven)
         portal.startSession(in: place.project, group: place.group, program: .terminal)
+    }
+
+    // Cmd+F. A sheet or a question is about something else, so the key does nothing then.
+    func findInTheSession() {
+        if !lock.isLocked, sheet == nil {
+            find.open()
+        }
     }
 
     // With a Haven, only a place on that Haven.

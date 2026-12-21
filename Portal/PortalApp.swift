@@ -80,6 +80,18 @@ struct PortalApp: App {
                 }
                 .keyboardShortcut("w")
             }
+            // The search in the shown session. The items are always on, because SwiftUI can
+            // change the off state of an item late. Without a session they do nothing.
+            CommandGroup(replacing: .textEditing) {
+                Menu("Find") {
+                    Button("Find in Session…") { mac.findInTheSession() }
+                        .keyboardShortcut("f")
+                    Button("Find Older Match") { mac.find.go(.older) }
+                        .keyboardShortcut("g")
+                    Button("Find Newer Match") { mac.find.go(.newer) }
+                        .keyboardShortcut("g", modifiers: [.command, .shift])
+                }
+            }
             // The sessions are a list from top to bottom. So the arrow keys go through them, as
             // the keys for the next and the previous tab do in a terminal app.
             CommandGroup(before: .windowArrangement) {

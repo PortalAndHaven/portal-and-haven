@@ -16,6 +16,7 @@ struct TerminalPane: NSViewRepresentable {
     let textSize: TerminalTextSize
     // The last change of the text size that the menu of the session or the settings asked for.
     let textSizeRequest: TextSizeRequest?
+    let find: SessionFind
     let onSize: (TerminalSize) -> Void
     let onTextSize: (TerminalTextSize) -> Void
     let onEnd: @MainActor (SessionStream.End) -> Void
@@ -24,6 +25,7 @@ struct TerminalPane: NSViewRepresentable {
         let host = TerminalHost(session: session, route: route, configFile: configFile, textSize: textSize, onSize: onSize, onTextSize: onTextSize, onEnd: onEnd)
         // A request of before this terminal is not for this terminal.
         host.lastTextSizeRequest = textSizeRequest?.number
+        host.find = find
         return host
     }
 
@@ -38,6 +40,7 @@ struct TerminalPane: NSViewRepresentable {
 
 final class TerminalHost: NSView {
     private let terminalView = PortalTerminalView(frame: .zero)
+    let session: SessionID
     private let stream: SessionStream
     private let terminalSession: InMemoryTerminalSession
     private let controller: TerminalController
@@ -50,6 +53,10 @@ final class TerminalHost: NSView {
     // The engine reports the text size of a new terminal first. That size is no change by the user.
     private var startSizeIsReported = false
     private var frontObserver: (any NSObjectProtocol)?
+    weak var find: SessionFind?
+    private var scrollPosition: ScrollBelowTheFindBox.Position?
+    private var scrollBelowTheFindBox = ScrollBelowTheFindBox()
+    private var cellHeight: CGFloat = 0
     // Shows a session that is wider than this window in smaller text, until the user uses the
     // session here.
     private let fitter = TerminalFitter()
@@ -67,6 +74,7 @@ final class TerminalHost: NSView {
         onEnd: @escaping @MainActor (SessionStream.End) -> Void
     ) {
         let stream = SessionStream(session: session, route: route)
+        self.session = session
         self.stream = stream
         self.onSize = onSize
         self.onTextSize = onTextSize
@@ -219,7 +227,11 @@ final class TerminalHost: NSView {
         guard let window else {
             return
         }
-        window.makeFirstResponder(terminalView)
+        // The field of an open search keeps the keyboard when the terminal connects again.
+        if find?.isOpen != true {
+            window.makeFirstResponder(terminalView)
+        }
+        find?.terminal = self
         frontObserver = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.theWindowIsInFront()
@@ -259,7 +271,21 @@ final class TerminalHost: NSView {
             NotificationCenter.default.removeObserver(frontObserver)
         }
         frontObserver = nil
+        if find?.terminal === self {
+            find?.terminal = nil
+        }
         stream.leave()
+    }
+
+    // MARK: - The search
+
+    func perform(findAction action: String) {
+        scrollBelowTheFindBox.asked(at: scrollPosition, time: ProcessInfo.processInfo.systemUptime)
+        terminalView.performBindingAction(action)
+    }
+
+    func takeTheKeyboard() {
+        window?.makeFirstResponder(terminalView)
     }
 
     var lastTextSizeRequest: Int?
@@ -311,6 +337,50 @@ final class TerminalHost: NSView {
     }
 }
 
+// The engine can report inside a call of Portal, and it then holds its lock. So each report waits
+// one turn of the main queue. The reports keep their order.
+extension TerminalHost: TerminalSurfaceSearchDelegate, TerminalSurfaceScrollbarDelegate {
+    func terminalDidUpdateScrollbar(_ scrollbar: TerminalScrollbar) {
+        let position = ScrollBelowTheFindBox.Position(offset: Int(scrollbar.offset), visible: Int(scrollbar.len), total: Int(scrollbar.total))
+        DispatchQueue.main.async { [weak self] in
+            self?.scrolled(to: position)
+        }
+    }
+
+    private func scrolled(to position: ScrollBelowTheFindBox.Position) {
+        scrollPosition = position
+        let lines = cellHeight > 0 ? Int((FindBox.coveredHeight / cellHeight).rounded(.up)) + 1 : 0
+        if let action = scrollBelowTheFindBox.reported(position, time: ProcessInfo.processInfo.systemUptime, linesBelowTheTop: lines) {
+            terminalView.performBindingAction(action)
+        }
+    }
+
+    // Portal opens its search itself.
+    func terminalDidStartSearch(needle: String?) {}
+
+    // Esc in the terminal ends the search of the engine.
+    func terminalDidEndSearch() {
+        report { $0.close() }
+    }
+
+    func terminalDidUpdateSearchTotal(_ total: Int?) {
+        report { $0.reported(total: total) }
+    }
+
+    func terminalDidUpdateSearchSelected(_ selected: Int?) {
+        report { $0.reported(chosen: selected) }
+    }
+
+    private func report(_ change: @escaping @MainActor (SessionFind) -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            // A terminal that left the window has no search anymore.
+            if let self, let find, find.terminal === self {
+                change(find)
+            }
+        }
+    }
+}
+
 extension TerminalHost: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenURLHandlingDelegate, TerminalSurfaceFontSizeDelegate, TerminalSurfaceFocusDelegate {
     // The engine also reports the focus for the terminal of a window in the background, because
     // that terminal is the first responder of its window. The user is not at such a window.
@@ -319,6 +389,7 @@ extension TerminalHost: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenUR
     }
 
     func terminalDidResize(_ size: TerminalGridMetrics) {
+        cellHeight = CGFloat(size.cellHeightPixels) / max(window?.backingScaleFactor ?? 2, 1)
         let terminalSize = TerminalSize(
             columns: size.columns,
             rows: size.rows,

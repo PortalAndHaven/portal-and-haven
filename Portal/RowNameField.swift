@@ -111,7 +111,7 @@ final class RowNameTextField: NSTextField {
     private var monitor: Any?
 
     override class var cellClass: AnyClass? {
-        get { RowNameCell.self }
+        get { AccentFieldCell.self }
         set {}
     }
 
@@ -162,9 +162,10 @@ enum RowNameBox {
     static let gap: CGFloat = 8 - textInset
 }
 
-// The cell of the field has its own editor, for the selection color of the drawing. The window
-// has one editor for each other field, and a change of that one would show in those fields too.
-private final class RowNameCell: NSTextFieldCell {
+// The cell of a field with the selection color and the cursor color of the drawings. It has its own
+// editor for that. The window has one editor for each other field, and a change of that one would
+// show in those fields too.
+final class AccentFieldCell: NSTextFieldCell {
     private lazy var editor: NSTextView = {
         let editor = NSTextView()
         editor.isFieldEditor = true

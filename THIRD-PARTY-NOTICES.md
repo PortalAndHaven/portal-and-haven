@@ -277,8 +277,8 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 Some icons of Lucide come from the project [Feather](https://github.com/feathericons/feather). Of the
 icons in `AppShared/Icons.xcassets`, these are `check`, `chevron-down`, `chevron-left`,
-`chevron-right`, `info`, `minus`, `monitor`, `plus`, `server`, `smartphone`, `tablet`, `terminal` and
-`x`. The file `LICENSE` of Lucide has the full list. These icons have this license:
+`chevron-right`, `chevron-up`, `info`, `minus`, `monitor`, `plus`, `server`, `smartphone`, `tablet`,
+`terminal` and `x`. The file `LICENSE` of Lucide has the full list. These icons have this license:
 
 ```
 The MIT License (MIT)
