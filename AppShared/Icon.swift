@@ -44,11 +44,18 @@ extension Image {
         let color = NSColor(color)
         let sized = NSImage(size: NSSize(width: size, height: size), flipped: false) { box in
             NSImage(resource: image).draw(in: box)
-            color.set()
+            (colorOfTheMenuRow ?? color).set()
             box.fill(using: .sourceAtop)
             return true
         }
         return Image(nsImage: sized)
+    }
+
+    // A menu draws the icon of a row in an image view. On the highlighted row and on a row that
+    // is off, it gives that view the color of the text of the row. macOS gives this color to a
+    // template image only. So an image that has its color itself takes it here.
+    private static var colorOfTheMenuRow: NSColor? {
+        (NSView.focusView as? NSImageView)?.contentTintColor
     }
 }
 #else

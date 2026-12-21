@@ -847,7 +847,35 @@ is gray, as in the drawing "Session · Mac · Move menu". The image has its colo
 gives the tint to a symbol of the system only, and it draws each other template image black. That
 was the report of Tim of 2026-12-20: the icons were almost black in the dark look. A check opened
 the menu in Portal Dev with the old images and with the new ones. No other menu of Portal or
-Haven for the Mac has an icon in its items.
+Haven for the Mac has an icon in its items. The plus icon before "New group…" is gray, as the icon
+of a group.
+
+**The icon on the highlighted row of a menu.** On the highlighted row the icon is white, as the
+text of that row. On each other row it keeps the color of the drawing. Tim decided this on
+2026-12-20, for the light look and the dark look. macOS makes only a template image white on that
+row. The image of Portal has its color itself. So the image reads the color of its row while it
+draws (`colorOfTheMenuRow` in `AppShared/Icon.swift`).
+
+**How the image reads the color of its row.** A menu draws the icon of a row in an image view.
+`NSView.focusView` is that view during the draw. On the highlighted row macOS gives that view the
+color of the text of the row (`contentTintColor`). On a row that is off, the view gets the gray of
+that text. The image takes the color of the view. When the view has no color, the image has its
+own color.
+
+**The ways that gave no white icon.** A sample menu showed four other ways that keep a real menu
+of macOS. None of them gives the colors of the drawing and a white icon on the highlighted row:
+
+- A symbol image in the asset catalog, made from the Lucide icon. It gets the tint of the window
+  and keeps that tint on the highlighted row.
+- An `NSImage` of a symbol with a symbol configuration for its color. It keeps its color on the
+  highlighted row. In a window with a tint it gets the tint.
+- A tint on the label of one row. The symbol gets that color and keeps it on the highlighted row.
+- A menu with no tint. A template image is then white on the highlighted row. On each other row it
+  has the color of the text, not the color of the drawing.
+
+If a later macOS draws a menu in a different way, the image gets no color from a view. Each icon
+then keeps its own color on each row. A check opened the three menus in Portal Dev in the two
+looks, with the old image and with the new one.
 
 **An older Portal and an older Haven.** No new message goes from Haven to a client, so the version
 of the messages stays the same. An older Portal does not read the new fields: it shows each session
