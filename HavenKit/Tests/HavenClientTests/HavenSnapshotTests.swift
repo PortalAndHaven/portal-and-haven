@@ -42,6 +42,17 @@ struct HavenSnapshotTests {
         return snapshot
     }
 
+    @Test func aSessionThatStopsIsNotInTheListsUntilItEnded() {
+        let stops = SessionID("aaaaaaaa")!
+        let running = snapshot(of: [session("aaaaaaaa", in: home, startedAt: -60), session("bbbbbbbb", in: home, startedAt: -50)])
+        let ended = snapshot(of: [session("aaaaaaaa", in: home, startedAt: -60, endedAt: -1, exitCode: 129), session("bbbbbbbb", in: home, startedAt: -50)])
+
+        #expect(running.without(sessionsThatStop: []) == running)
+        #expect(running.without(sessionsThatStop: [stops]).sessions.map(\.id.rawValue) == ["bbbbbbbb"])
+        #expect(running.without(sessionsThatStop: [stops]).neighbor(of: stops, in: running)?.rawValue == "bbbbbbbb")
+        #expect(ended.without(sessionsThatStop: [stops]) == ended)
+    }
+
     // A crash report must not hold these names. See `CrashReports`.
     @Test func thePrivateNamesAreTheNamesOfTheProjectsTheGroupsTheSessionsAndTheDevices() {
         var project = shop

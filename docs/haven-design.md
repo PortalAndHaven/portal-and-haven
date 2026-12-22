@@ -282,6 +282,12 @@ with `program check`. The daemon looks for a process that the shell started, as 
 macOS does. When it cannot see the processes, the answer is yes. A crashed or lost session closes.
 Without a chosen session, Cmd+W closes the window.
 
+A session that the user ends leaves that Portal at once, and the next session shows. The program then
+still runs for a moment: Haven asks it to stop and stops it by force after 3 seconds. Claude Code
+needs 0.4 to 3 seconds. `PortalModel` keeps such a session out of its lists until Haven reports the
+end. When Haven did not get the request, the session comes back with the reason. It also comes back when
+it still runs after 10 seconds. The other Portals show the session until its end.
+
 **The next session.** When the chosen session leaves the sidebar, Portal shows the next session
 below it. Without one, it shows the nearest session above it. Without any session, it shows
 "Choose a session, or start a new one."

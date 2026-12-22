@@ -216,6 +216,17 @@ public struct HavenSnapshot: Equatable, Sendable {
         }
     }
 
+    // The user ended these sessions, and their programs still stop. Claude Code needs up to 3 seconds
+    // for that. The lists do not wait for it. A session that ended is not one of them anymore.
+    public func without(sessionsThatStop stopping: Set<SessionID>) -> HavenSnapshot {
+        guard !stopping.isEmpty else {
+            return self
+        }
+        var result = self
+        result.sessions.removeAll { stopping.contains($0.id) && !$0.isEnded }
+        return result
+    }
+
     public func listsSession(_ id: SessionID) -> Bool {
         session(id)?.isInSidebar ?? false
     }

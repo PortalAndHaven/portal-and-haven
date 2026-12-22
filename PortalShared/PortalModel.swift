@@ -82,7 +82,10 @@ final class PortalModel {
     private var loadsBeforeThisConnection = 0
 
     private(set) var status = HavenConnection.Status.connecting
+    // Without the sessions that the user ended and whose programs still stop.
     private(set) var snapshot = HavenSnapshot()
+    @ObservationIgnored private var lastFromHaven = HavenSnapshot()
+    @ObservationIgnored private var sessionsThatStop: Set<SessionID> = []
     private(set) var havenName = "Haven"
     // The config file for the engine. Haven sends the lines. The last file stays for a start
     // without Haven.
@@ -176,6 +179,7 @@ final class PortalModel {
         if SampleSessions.isOn {
             status = .connected(SampleSessions.haven)
             snapshot = SampleSessions.snapshot()
+            lastFromHaven = snapshot
             havenName = SampleSessions.haven.name
             // The lines of the last file of a real Haven, in a file of the look check. The file of
             // Portal Dev stays as it is.
@@ -333,6 +337,7 @@ final class PortalModel {
         }
         let haven = HavenInfo(id: UUID(), name: name)
         snapshot = SampleSessions.snapshot(of: haven)
+        lastFromHaven = snapshot
         havenName = name
         status = offline ? .offline("No Mac answers at the sample address.") : .connected(haven)
     }
@@ -355,7 +360,7 @@ final class PortalModel {
 
     // A session that left the sidebar also leaves the right side. The next session of the sidebar
     // takes its place, as the next tab does in a terminal app.
-    private func changed(_ newSnapshot: HavenSnapshot) {
+    private func changed(_ snapshotOfHaven: HavenSnapshot) {
         guard !isClosed else {
             return
         }
@@ -364,6 +369,9 @@ final class PortalModel {
             return
         }
         #endif
+        lastFromHaven = snapshotOfHaven
+        sessionsThatStop = sessionsThatStop.filter { snapshotOfHaven.session($0)?.isEnded == false }
+        let newSnapshot = snapshotOfHaven.without(sessionsThatStop: sessionsThatStop)
         let earlier = snapshot
         snapshot = newSnapshot
         havenName = newSnapshot.haven?.name ?? havenName
@@ -372,7 +380,7 @@ final class PortalModel {
         if takesTheReportsOfHaven {
             onSnapshot?(newSnapshot)
             // A crash report must not hold these names. Each Haven gives its own list.
-            CrashReports.remember(names: newSnapshot.privateNames, from: stored.selectionKey)
+            CrashReports.remember(names: snapshotOfHaven.privateNames, from: stored.selectionKey)
         }
         if newSnapshot.colorsAndFont != writtenColors {
             writeTheEngineConfig()
@@ -685,9 +693,29 @@ final class PortalModel {
         }
     }
 
+    // Haven asks the program to stop and stops it by force after 3 seconds. The session leaves this
+    // Portal at once, and the program stops in the background. The session comes back when Haven did
+    // not get the request, and when it still runs after a time in which each program is gone.
     func end(_ session: SessionSummary) {
+        sessionsThatStop.insert(session.id)
+        changed(lastFromHaven)
         run { [self] in
-            try await connection.endSession(session.id)
+            do {
+                try await connection.endSession(session.id)
+            } catch {
+                showAgain(session.id)
+                throw error
+            }
+            try? await Task.sleep(for: Self.longestStop)
+            showAgain(session.id)
+        }
+    }
+
+    private static let longestStop = Duration.seconds(10)
+
+    private func showAgain(_ session: SessionID) {
+        if sessionsThatStop.remove(session) != nil {
+            changed(lastFromHaven)
         }
     }
 
@@ -752,7 +780,7 @@ final class PortalModel {
             if programRuns {
                 sheet = .endSession(session)
             } else {
-                closeOnce(session) { [self] in try await connection.endSession(session.id) }
+                end(session)
             }
         }
         return true
