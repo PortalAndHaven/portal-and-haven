@@ -1,8 +1,9 @@
 import SwiftUI
 
 // The note of the drawings "Session · Mac · Sending an image" and "Session · iPhone · Sending an
-// image", at the bottom of the terminal while Portal sends a file to the Haven of the session. A
-// click on it goes to the terminal.
+// image", at the bottom of the terminal while Portal sends a file to the Haven of the session. The
+// drawing "Session · iPhone · Opening a file" has the same note for the way back. A click on it goes
+// to the terminal.
 struct SendingNote: View {
     let text: String
 

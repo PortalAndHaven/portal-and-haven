@@ -279,9 +279,9 @@ Some icons of Lucide come from the project [Feather](https://github.com/featheri
 icons in `AppShared/Icons.xcassets`, these are `check`, `chevron-down`, `chevron-left`,
 `chevron-right`, `chevron-up`, `chevrons-down`, `chevrons-up`, `circle-minus`, `circle-plus`,
 `circle-x`, `clipboard`, `corner-down-left`, `database`, `ellipsis`, `info`, `link`, `lock`, `minus`,
-`monitor`, `octagon-x`, `plus`, `search`, `server`, `smartphone`, `square`, `tablet`, `terminal`,
-`trash-2`, `triangle-alert` and `x`. The file `LICENSE` of Lucide has the full list. It has the older
-name of some icons, such as `minus-circle` for `circle-minus`. These icons have this license:
+`monitor`, `octagon-x`, `plus`, `search`, `server`, `share`, `smartphone`, `square`, `tablet`,
+`terminal`, `trash-2`, `triangle-alert` and `x`. The file `LICENSE` of Lucide has the full list. It has
+the older name of some icons, such as `minus-circle` for `circle-minus`. These icons have this license:
 
 ```
 The MIT License (MIT)

@@ -21,6 +21,8 @@ public struct HavenSnapshot: Equatable, Sendable {
     // False until the first connection, and for a Haven of before the files. Such a Haven closes
     // the connection at the message for a file.
     public private(set) var takesFiles = false
+    // The same for the message that asks for a file.
+    public private(set) var givesFiles = false
     public private(set) var projects: [Project] = []
     public private(set) var sessions: [SessionSummary] = []
     public private(set) var devices: [Device] = []
@@ -70,6 +72,7 @@ public struct HavenSnapshot: Equatable, Sendable {
             colorsAndFont = welcome.colorsAndFont
             havenBuild = welcome.build
             takesFiles = welcome.takesFiles == true
+            givesFiles = welcome.givesFiles == true
             addresses = welcome.addresses
             port = welcome.port
             ownDevice = welcome.device

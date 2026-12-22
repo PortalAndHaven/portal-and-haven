@@ -25,6 +25,7 @@ struct TerminalPane: NSViewRepresentable {
     let onEnd: @MainActor (SessionStream.End) -> Void
     // Nil for a session on this Mac, which needs no send.
     let sendFiles: SendFiles?
+    let openFile: (FileLink) -> Void
 
     func makeNSView(context: Context) -> TerminalHost {
         let host = TerminalHost(session: session, route: route, configFile: configFile, textSize: textSize, onSize: onSize, onTextSize: onTextSize, onEnd: onEnd)
@@ -32,6 +33,7 @@ struct TerminalPane: NSViewRepresentable {
         host.lastTextSizeRequest = textSizeRequest?.number
         host.find = find
         host.sendFiles(with: sendFiles)
+        host.openFile = openFile
         return host
     }
 
@@ -63,6 +65,7 @@ final class TerminalHost: NSView {
     private var scrollPosition: ScrollBelowTheFindBox.Position?
     private var scrollBelowTheFindBox = ScrollBelowTheFindBox()
     private var cellHeight: CGFloat = 0
+    private var columns = 0
     // Shows a session that is wider than this window in smaller text, until the user uses the
     // session here.
     private let fitter = TerminalFitter()
@@ -108,6 +111,11 @@ final class TerminalHost: NSView {
             self?.theUserWorksInTheTerminal()
         }
         terminalView.onClearKey = { stream.clearScreen() }
+        terminalView.onClickWithoutALink = { [weak self] in
+            if let self, let file = pathAtTheClick() {
+                openFile(file)
+            }
+        }
         terminalView.configuration = TerminalSurfaceOptions(backend: .inMemory(terminalSession), fontSize: textSize.chosen)
         terminalView.controller = controller
         terminalView.translatesAutoresizingMaskIntoConstraints = false
@@ -296,6 +304,37 @@ final class TerminalHost: NSView {
         }
     }
 
+    // The user clicked with Cmd on a path or on a link to a file.
+    var openFile: (FileLink) -> Void = { _ in }
+
+    private func open(_ link: String) {
+        if let file = file(of: link) {
+            openFile(file)
+        } else {
+            LinkOpener.open(link, in: window)
+        }
+    }
+
+    // The engine also gives a path as a link. It stops at the end of a row that a program broke, and
+    // after a path with a space it can take too much. So the text at the click comes first.
+    private func file(of link: String) -> FileLink? {
+        if !link.contains("://"), let file = pathAtTheClick() {
+            return file
+        }
+        // The link of an editor names a file of the Mac with the session.
+        let isOnThisMac = terminalView.onFiles == nil
+        return FileLink(link: link, takesLinksOfEditors: !isOnThisMac)
+    }
+
+    // On the Mac, the engine does not tell on which rows the terminal broke a line itself.
+    private func pathAtTheClick() -> FileLink? {
+        guard let cell = terminalView.clickedPoint.flatMap(terminalView.viewportCell), let text = terminalSession.readViewportText() else {
+            return nil
+        }
+        let rows = text.components(separatedBy: "\n").map { TerminalRow(text: $0) }
+        return PathInTerminal.find(in: rows, row: cell.row, column: cell.column, columns: columns)
+    }
+
     // MARK: - The search
 
     func perform(findAction action: String) {
@@ -409,6 +448,7 @@ extension TerminalHost: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenUR
 
     func terminalDidResize(_ size: TerminalGridMetrics) {
         cellHeight = CGFloat(size.cellHeightPixels) / max(window?.backingScaleFactor ?? 2, 1)
+        columns = Int(size.columns)
         let terminalSize = TerminalSize(
             columns: size.columns,
             rows: size.rows,
@@ -431,8 +471,9 @@ extension TerminalHost: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenUR
         case .text, .html:
             return false
         case .osc8, .unknown:
+            terminalView.theClickHasALink = true
             DispatchQueue.main.async { [weak self] in
-                LinkOpener.open(url, in: self?.window)
+                self?.open(url)
             }
             return true
         }

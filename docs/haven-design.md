@@ -575,15 +575,16 @@ device and gives it to each terminal. After Cmd+0, the size of the config applie
 A click with Cmd on a link opens it. A web link and a mail link open at once. For each other kind
 of link, Portal asks first. The question shows the full link and the app that opens it. The user
 can permit that kind of link for the next time. The program in the session chooses the text and the
-target of a link. The text can hide the target. A file link does not open, because it can start a
-program.
+target of a link. The text can hide the target. A path and a link to a file open in the app of the
+file: see "A file in the text of a session" below.
 
 On the iPhone, a tap on a web link or a mail link opens it in the default app of iOS. A row of the
 terminal is about 13 points high, so Portal also looks one row above and one row below the tap. A
-long press on a link of each kind gives "Open Link" and "Copy Link". The two also work while the
-program in the session takes the mouse, as Claude Code does in its full screen mode. The program
-then gets no click for that tap. A double tap still selects a word, and a tap still ends a
-selection. The code is `PortalPhone/TerminalLinks.swift`.
+long press on a link gives "Open Link" and "Copy Link", and on a path or a link to a file "Open File"
+and "Copy Path". The tap and the long press also work while the program in the session takes the
+mouse, as Claude Code does in its full screen mode. The program then gets no click for that tap. A
+double tap still selects a word, and a tap still ends a selection. The code is
+`PortalPhone/TerminalLinks.swift`.
 
 Cmd+V pastes the text of the clipboard. When the clipboard has an image and no text, Portal writes
 the image to a file and pastes the path of that file. A program such as Claude Code then reads the
@@ -634,6 +635,85 @@ with much work showed that text for a session that had no problem.
 
 A terminal reads the config of the engine at its start. When Haven sends lines that differ from
 the last ones, each open terminal opens its session again.
+
+### A file in the text of a session
+
+This is built on 2026-12-22 and not released. A program such as Claude Code shows the path of each
+file that it reads or changes. Portal opens such a file. The message, the way to the file and the
+limits are in "A file of a session" in `docs/connection-design.md`.
+
+**What counts as a file.** `FileLink` reads a link and `PathInTerminal` reads the text of the terminal:
+
+- "/...", "~/...", "./...", "../..." and a path from the folder of the session, such as
+  "app/Services/PaymentService.php". A name with no folder counts only for a known kind, such as
+  "README.md" and ".env".
+- "file://..." with its percent codes, and the link of an editor with a file in it, such as
+  "txmt://open?url=file:///...&line=12".
+- A line at the end: ":12", ":12:3", ":12-20", "(12,3)" and "#L12". Brackets, quotes, "@" and the
+  punctuation of a sentence are no part of the path.
+- A path with spaces counts inside a step of Claude Code ("Read(docs/My notes.md)"), in quotes, with a
+  "\" before each space, and when it is the only text on its line. In each other text nobody can tell
+  where it ends. On the iPhone the user can then select the complete path with the handles.
+- A path that takes two rows. The terminal engine follows only a row that the terminal itself broke.
+  Claude Code breaks its rows itself, so Portal puts the two parts together.
+- "…" in a path means that the program left out a part. Such a path does not count.
+
+**The iPhone.** The drawings are "Session · iPhone · File menu", "Opening a file", "File · Image" and
+"File · Text".
+
+- A tap never opens a file, because Claude Code shows many paths. A long press gives "Open File" and
+  "Copy Path" before the other items. "Copy Path" gives the path without the line. A web link keeps
+  "Open Link" and "Copy Link". A press beside a file, such as on the empty row above it, selects no
+  word. The menu is then for the closest file, at most one row away. A press on a different word is for
+  that word.
+- After 0.4 seconds the note "Opening file…" shows. A second file takes the place of a first one that
+  is still on its way.
+- The viewer covers the screen. It has the name, the size, a close button and the share sheet of iOS.
+  The keyboard comes back after it, when it was open before.
+- The bytes decide what the viewer shows, and not the extension (`FileContent`). A text shows with a
+  monospaced font, and a path with a line opens with that line at the top. That line has a soft
+  background color, also when it takes more rows. An image fits the screen, and
+  two fingers or a double tap make it larger. An SVG shows as a drawing and not as a text. Quick Look of
+  iOS shows each other file that it knows, such as a PDF, a video, a GIF that moves and an Office
+  document. For the rest, the viewer says "Portal can't show this kind of file, but you can still share
+  it."
+- An image with more than 48 million pixels is read at a smaller size, because it does not fit in the
+  memory.
+- A line of more than 4000 characters, as in a file that a tool made small, breaks on the screen at each
+  4000 characters. A copy of the text has no such break. VoiceOver does not read a text of more than
+  500,000 characters, because iOS then needs minutes and Portal stands still.
+- The file is a copy in the temporary folder of Portal. It goes away when the viewer closes. Portal
+  removes older ones at its start. The lock screen of Portal also covers the viewer.
+
+**The Mac.** Portal for the Mac has no viewer. Tim decided this on 2026-12-22. A click with Cmd on a
+path or on a link to a file opens the file as a double click in Finder does (`FileInItsApp`). The
+engine underlines only a path with a "/" and no space. A click with Cmd also opens the other paths of
+the list above, such as "README.md" in a step of Claude Code. A program that takes the mouse gets such a
+click itself.
+
+- A session on this Mac opens the file itself and never a copy. Portal asks Haven for the complete path
+  of a relative path. Each other path also opens with a Haven that is too old for that request. A
+  folder opens in Finder.
+- A session on a different Mac opens a copy with the same name. The copy is read-only, because a change
+  in it would be lost. The note "Opening file…" shows after 0.4 seconds. A copy goes away after 24 hours:
+  Portal looks at its start and at each new file. The link of an editor points to a file of the other
+  Mac, so it counts as a link to that file. In a session on this Mac it stays a link to the editor.
+- For TextMate, a path with a line opens at that line, with a `txmt://` link. Each other app only gets
+  the file.
+- **Nothing runs.** The program in the session chooses the link, and the text can hide the target. A
+  double click in Finder can start an app, run a script and open an installer. `FileOnAMac` has the
+  rule:
+
+| The file | What Portal does |
+| --- | --- |
+| A text | It opens in its default app. |
+| A text that would run: a script with the permission to run, a `.command` file, a file with a place in it such as `.webloc`, a file whose default app is a terminal app | It opens in the default app for plain text. |
+| An app, an installer, a disk image, a program and an alias | Finder shows it. Nothing opens. |
+| Each other file | It opens in its default app. Without a default app, Finder shows it. |
+
+**Tests.** `FileLinkTests` and `PathInTerminalTests` have the forms of a path and of a link.
+`FileContentTests` and `FileImageTests` have the kinds of files, the encodings and the place of a line.
+`FileOnAMacTests` has the rule for a file that would run.
 
 ### The themes of Portal (phase 4)
 

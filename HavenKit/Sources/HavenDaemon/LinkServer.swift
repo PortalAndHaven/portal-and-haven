@@ -43,6 +43,7 @@ final class LinkServer {
         case deviceListener(Int32)
         case client(LinkClient)
         case keeper(LinkClient, Endpoint)
+        case fileReader
     }
 
     // A new device that used the code of the pairing and waits for the user at the Mac.
@@ -59,6 +60,7 @@ final class LinkServer {
     private let appearance: GhosttyAppearance
     private let access: DeviceAccess
     private let files: ReceivedFiles
+    private let fileReader: FileReader
     private let log: (String) -> Void
     // The client on the Mac that started the pairing. It gets each change of the pairing. When it
     // closes, the pairing ends.
@@ -95,6 +97,7 @@ final class LinkServer {
         self.access = access
         self.log = log
         files = ReceivedFiles(folder: paths.files, log: log)
+        fileReader = try FileReader()
         // A session that needs the user at the start of Haven gives no note. Only a change does.
         notes = NoteDesk(
             isOn: engine.state.settings.sendsNotifications,
@@ -164,8 +167,8 @@ final class LinkServer {
 
     // The entries for poll. The loop gives the same entries back to `handle` after poll.
     func pollEntries() -> [pollfd] {
-        polled = [.listener]
-        var entries = [pollfd(fd: listener, events: Int16(POLLIN), revents: 0)]
+        polled = [.listener, .fileReader]
+        var entries = [listener, fileReader.descriptor].map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
 
         for descriptor in access.descriptors {
             polled.append(.deviceListener(descriptor))
@@ -201,6 +204,9 @@ final class LinkServer {
                 continue
             case .keeper(_, let keeper) where keeper.isClosed:
                 continue
+            // The answers go below, because an answer can also come from a time that is over.
+            case .fileReader:
+                continue
             case .client(let client):
                 if writable {
                     client.endpoint.flush()
@@ -218,6 +224,9 @@ final class LinkServer {
             }
         }
 
+        for answer in fileReader.answers(now: now) {
+            clients.first { ObjectIdentifier($0) == answer.client }?.send(answer.frame)
+        }
         for id in limiter.due(now: now) {
             reportSession(id)
         }
@@ -231,7 +240,7 @@ final class LinkServer {
     // The next moment when the loop must call `handle`, also when no socket is ready.
     var nextDeadline: ContinuousClock.Instant? {
         let closing = clients.flatMap { [$0.endpoint.closingDeadline, $0.keeper?.closingDeadline, $0.network?.greetingDeadline] }
-        return ([limiter.nextDeadline, notes.nextDeadline] + closing).compactMap { $0 }.min()
+        return ([limiter.nextDeadline, notes.nextDeadline, fileReader.nextDeadline] + closing).compactMap { $0 }.min()
     }
 
     // A socket with nothing to read or to write now is left out of poll. A side that may not read
@@ -274,6 +283,7 @@ final class LinkServer {
     // devices.
     private func forget(_ client: LinkClient, now: ContinuousClock.Instant) {
         files.forget(ObjectIdentifier(client))
+        fileReader.forget(ObjectIdentifier(client))
         // A refusal of a paired device is no failed try. An example is a refusal for its version.
         if let network = client.network, !network.hasProvedItsKey {
             access.countFailure(of: network.peer, now: now)
@@ -641,6 +651,12 @@ final class LinkServer {
             answer(client, request.request) {
                 LinkDone(request: request.request, path: try files.take(request, from: ObjectIdentifier(client)))
             }
+        case (.control, .readFile(let request)):
+            do {
+                try fileReader.read(request, of: givenFile(request), for: ObjectIdentifier(client), now: now)
+            } catch {
+                client.send(.failed(LinkFailure(request: request.request, reason: "\(error)")))
+            }
         case (.control, .endSession(let request)):
             answer(client, request.request) {
                 try engine.endSession(request.session)
@@ -771,7 +787,7 @@ final class LinkServer {
             client.writesNotes = hello.client == .havenApp && hello.writesNotes == true
             client.name = "\(hello.client.rawValue) \"\(hello.name)\""
             client.stage = .control
-            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, build: ProgramBuild.ofThisProgram, takesFiles: true)))
+            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, build: ProgramBuild.ofThisProgram, takesFiles: true, givesFiles: true)))
             reportLocalPortal()
         case .device(let id):
             welcome(client, asDevice: id)
@@ -795,7 +811,7 @@ final class LinkServer {
         let wasConnected = isConnected(id)
         client.origin = .device(id)
         client.stage = .control
-        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, port: access.port, device: id, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, takesFiles: true)))
+        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, port: access.port, device: id, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, takesFiles: true, givesFiles: true)))
         if !wasConnected {
             reportDevice(id)
         }
@@ -1072,6 +1088,20 @@ final class LinkServer {
             .map(\.lastPathComponent)
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         return .folders(LinkFolders(request: request.request, path: path, home: home, folders: names))
+    }
+
+    // An ended session has no program anymore. The user can still read its last screen.
+    private func givenFile(_ request: ReadFile) throws -> GivenFile {
+        let running = engine.session(request.session)
+        guard let session = running?.stored ?? engine.endedSessions().first(where: { $0.id == request.session }) else {
+            throw StateError.sessionNotFound
+        }
+        return GivenFile(
+            path: request.path,
+            program: running?.live?.programProcess,
+            folderOfTheSession: session.folder,
+            home: engine.state.homeFolderProject.folder
+        )
     }
 
     private func memory() -> [SessionMemory] {

@@ -121,7 +121,7 @@ struct SentFileTests {
         #expect(try test.haven.wait { test.haven.text(in: result) == "the text of the file" })
     }
 
-    @Test func aHavenTellsEachClientThatItTakesFiles() throws {
+    @Test func aHavenTellsEachClientThatItTakesAndGivesFiles() throws {
         let test = try DeviceTestHaven()
         defer { test.cleanUp() }
 
@@ -129,6 +129,8 @@ struct SentFileTests {
 
         #expect(paired.client.connection.welcome.takesFiles == true)
         #expect(test.app.connection.welcome.takesFiles == true)
+        #expect(paired.client.connection.welcome.givesFiles == true)
+        #expect(test.app.connection.welcome.givesFiles == true)
     }
 
     @Test func anOlderHavenGetsNoMessageForAFileAndKeepsItsConnection() async throws {
@@ -150,8 +152,17 @@ struct SentFileTests {
             try await connection.send(OutgoingFile(name: "image.png", isImage: true) { Data("image".utf8) })
         }
 
+        await #expect(throws: FileOpenError.havenGivesNoFiles) {
+            try await connection.open("/etc/hosts", of: SessionID.random(), into: OpenedFiles(folder: haven.paths.files))
+        }
+
+        await #expect(throws: FileOpenError.havenGivesNoFiles) {
+            try await connection.fullPath(of: "a.txt", in: SessionID.random())
+        }
+
         #expect(snapshots.last?.isLoaded == true)
         #expect(snapshots.last?.takesFiles == false)
+        #expect(snapshots.last?.givesFiles == false)
         #expect(haven.requests == [])
         #expect(statuses.all.contains { if case .offline = $0 { true } else { false } } == false)
     }

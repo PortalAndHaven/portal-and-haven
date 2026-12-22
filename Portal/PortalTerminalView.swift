@@ -26,10 +26,38 @@ final class PortalTerminalView: TerminalView {
     // Takes the files that the user pasted or dropped, for a session on a different Mac. Nil for
     // a session on this Mac.
     var onFiles: (([OutgoingFile]) -> Void)?
+    // The place of the last click. The engine tells the link of a click, and not its place.
+    private(set) var clickedPoint: NSPoint?
+    // The user clicked with Cmd, and the engine has no link there. It knows no path such as
+    // "README.md" or "docs/My notes.md".
+    var onClickWithoutALink: () -> Void = {}
+    // The engine tells its link during the click.
+    var theClickHasALink = false
 
     override func mouseDown(with event: NSEvent) {
         onUserAction()
+        clickedPoint = convert(event.locationInWindow, from: nil)
         super.mouseDown(with: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        theClickHasALink = false
+        super.mouseUp(with: event)
+        // A program that takes the mouse got this click.
+        guard isAClickWithCommand(event), !theClickHasALink, !isMouseCaptured else {
+            return
+        }
+        onClickWithoutALink()
+    }
+
+    // False at the end of a drag, which selects a text.
+    private func isAClickWithCommand(_ event: NSEvent) -> Bool {
+        let keys = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        let point = convert(event.locationInWindow, from: nil)
+        guard keys == .command, let clickedPoint else {
+            return false
+        }
+        return abs(point.x - clickedPoint.x) < 4 && abs(point.y - clickedPoint.y) < 4
     }
 
     override func rightMouseDown(with event: NSEvent) {

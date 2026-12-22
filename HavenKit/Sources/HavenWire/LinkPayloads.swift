@@ -80,6 +80,8 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
     // True from a Haven that knows the message `store file`. Nil from a Haven of before it, which
     // closes the connection at that message type.
     public var takesFiles: Bool?
+    // True from a Haven that knows the message `read file`, for the same reason as `takesFiles`.
+    public var givesFiles: Bool?
 
     public init(
         haven: HavenInfo,
@@ -91,6 +93,7 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         colorsAndFont: ColorsAndFont? = nil,
         build: String? = nil,
         takesFiles: Bool? = nil,
+        givesFiles: Bool? = nil,
         version: UInt16 = LinkProtocol.version
     ) {
         self.version = version
@@ -103,6 +106,7 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         self.colorsAndFont = colorsAndFont
         self.build = build
         self.takesFiles = takesFiles
+        self.givesFiles = givesFiles
     }
 }
 
@@ -633,6 +637,67 @@ public struct StoreFile: Codable, Equatable, Sendable {
         self.bytes = bytes
         self.isLast = isLast
         self.isStopped = isStopped
+    }
+}
+
+// Asks for one piece of a file on the Mac with Haven. The user chose a path in the terminal of a
+// session. The answer is `file piece`.
+//
+// A client asks for the next piece after the piece before it. So other requests go between the
+// pieces. Haven keeps nothing of a file between two requests, so a client can stop at each moment.
+public struct ReadFile: Codable, Equatable, Sendable {
+    // The largest number of bytes in one piece.
+    public static let largestPiece = 256 * 1024
+    // 50 MB as macOS counts it, for example in Finder.
+    public static let largestFile = 50_000_000
+
+    public var request: Int
+    // A path with no "/" at its start is of the folder that the program in this session uses.
+    public var session: SessionID
+    // The path as it is in the terminal: "/...", "~/..." or a path from the folder of the session.
+    public var path: String
+    // The number of bytes before the piece.
+    public var offset: Int
+    // The version that the first piece gave. Nil for the first piece. Haven refuses the rest of a
+    // file that changed, so the pieces of one file are never of two versions.
+    public var version: String?
+    // True when the client only needs the place of the file: Portal on the Mac with Haven opens the
+    // file itself. The answer then has no bytes. It also comes for a folder and for a file of each
+    // size.
+    public var onlyPath: Bool?
+
+    public init(request: Int, session: SessionID, path: String, offset: Int = 0, version: String? = nil, onlyPath: Bool? = nil) {
+        self.request = request
+        self.session = session
+        self.path = path
+        self.offset = offset
+        self.version = version
+        self.onlyPath = onlyPath
+    }
+}
+
+public struct LinkFilePiece: Codable, Equatable, Sendable {
+    public var request: Int
+    // The last part of the path, such as "User.php".
+    public var name: String
+    // The number of bytes of the complete file.
+    public var size: Int
+    // The client gives this text back with the next request and does not read it.
+    public var version: String
+    public var bytes: Data
+    // An empty file has one empty piece.
+    public var isLast: Bool
+    // The complete path on the Mac with Haven. Only the first piece has it.
+    public var path: String?
+
+    public init(request: Int, name: String, size: Int, version: String, bytes: Data, isLast: Bool, path: String? = nil) {
+        self.request = request
+        self.name = name
+        self.size = size
+        self.version = version
+        self.bytes = bytes
+        self.isLast = isLast
+        self.path = path
     }
 }
 

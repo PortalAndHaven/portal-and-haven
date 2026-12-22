@@ -53,6 +53,8 @@ public enum LinkMessage: Equatable, Sendable {
     case moveGroup(MoveGroup)
     // Only to a Haven whose `welcome` says that it takes files.
     case storeFile(StoreFile)
+    // Only to a Haven whose `welcome` says that it gives files.
+    case readFile(ReadFile)
 
     // From the daemon.
     case welcome(LinkWelcome)
@@ -82,6 +84,8 @@ public enum LinkMessage: Equatable, Sendable {
     case noteRequest(NoteRequest)
     // Only for a client whose `hello` said that it follows the setting "Colors and font".
     case colorsAndFontChanged(ColorsAndFontChange)
+    // Only as the answer to `read file`.
+    case filePiece(LinkFilePiece)
 }
 
 public enum LinkProtocol {
@@ -129,6 +133,7 @@ enum LinkType: UInt8 {
     case changeColorsAndFont = 163
     case moveGroup = 164
     case storeFile = 165
+    case readFile = 166
 
     case welcome = 192
     case refused = 193
@@ -154,6 +159,7 @@ enum LinkType: UInt8 {
     case templatesChanged = 213
     case noteRequest = 214
     case colorsAndFontChanged = 215
+    case filePiece = 216
 }
 
 public enum LinkFrame {
@@ -197,6 +203,7 @@ public enum LinkFrame {
         case .changeColorsAndFont(let request): frame(.changeColorsAndFont, request)
         case .moveGroup(let request): frame(.moveGroup, request)
         case .storeFile(let request): frame(.storeFile, request)
+        case .readFile(let request): frame(.readFile, request)
         case .welcome(let welcome): frame(.welcome, welcome)
         case .refused(let refusal): frame(.refused, refusal)
         case .state(let state): frame(.state, state)
@@ -221,6 +228,7 @@ public enum LinkFrame {
         case .templatesChanged(let templates): frame(.templatesChanged, templates)
         case .noteRequest(let request): frame(.noteRequest, request)
         case .colorsAndFontChanged(let change): frame(.colorsAndFontChanged, change)
+        case .filePiece(let piece): frame(.filePiece, piece)
         }
     }
 
@@ -268,6 +276,7 @@ public enum LinkFrame {
         case .changeColorsAndFont: return .changeColorsAndFont(try WireFrame.value(type, payload))
         case .moveGroup: return .moveGroup(try WireFrame.value(type, payload))
         case .storeFile: return .storeFile(try WireFrame.value(type, payload))
+        case .readFile: return .readFile(try WireFrame.value(type, payload))
         case .welcome: return .welcome(try WireFrame.value(type, payload))
         case .refused: return .refused(try WireFrame.value(type, payload))
         case .state: return .state(try WireFrame.value(type, payload))
@@ -292,6 +301,7 @@ public enum LinkFrame {
         case .templatesChanged: return .templatesChanged(try WireFrame.value(type, payload))
         case .noteRequest: return .noteRequest(try WireFrame.value(type, payload))
         case .colorsAndFontChanged: return .colorsAndFontChanged(try WireFrame.value(type, payload))
+        case .filePiece: return .filePiece(try WireFrame.value(type, payload))
         }
     }
 

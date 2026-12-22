@@ -1,4 +1,5 @@
 import HavenClient
+import HavenCore
 import HavenLink
 import SwiftUI
 
@@ -16,6 +17,8 @@ struct SessionDetail: View {
     @State private var streamProblem: String?
     // The files on their way to a Haven on a different Mac.
     @State private var sender = FileSender()
+    // A file on its way from a Haven on a different Mac.
+    @State private var opener = FileOpener()
 
     init(session: SessionSummary) {
         self.session = session
@@ -78,7 +81,8 @@ struct SessionDetail: View {
                         onSize: { model.lastTerminalSize = $0 },
                         onTextSize: { model.terminalReported($0) },
                         onEnd: ended,
-                        sendFiles: sendFiles
+                        sendFiles: sendFiles,
+                        openFile: open
                     )
                     .id(paneNumber)
                     .padding(.horizontal, 16)
@@ -101,7 +105,7 @@ struct SessionDetail: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if let note = sender.note {
+                if let note = sender.note ?? opener.note {
                     SendingNote(text: note)
                         .padding(.bottom, 16)
                 }
@@ -128,6 +132,31 @@ struct SessionDetail: View {
         .onDisappear {
             mac.find.sessionLeft(session.id)
             sender.stop()
+            opener.stop()
+        }
+    }
+
+    // A file of this Mac opens itself, and never as a copy: the user can change it. A different Mac
+    // gives a copy. A change there would be lost, so the copy is read-only.
+    private func open(_ link: FileLink) {
+        guard model.route.leadsToADifferentMac else {
+            model.run { [model, session] in
+                let path = if let path = link.fullPath(home: NSHomeDirectory()) {
+                    path
+                } else {
+                    try await model.connection.fullPath(of: link.path, in: session.id)
+                }
+                try FileInItsApp.open(path, line: link.line)
+            }
+            return
+        }
+        opener.open(link.path, of: session.id, in: model) { [model] file in
+            file.makeReadOnly()
+            do {
+                try FileInItsApp.open(file.url.path(percentEncoded: false), line: link.line)
+            } catch {
+                model.problem = error.localizedDescription
+            }
         }
     }
 

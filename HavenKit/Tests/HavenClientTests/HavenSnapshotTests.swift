@@ -170,6 +170,20 @@ struct HavenSnapshotTests {
         #expect(!snapshot.havenMakesNotes)
     }
 
+    @Test func onlyAHavenThatSaysSoGivesFiles() {
+        var snapshot = HavenSnapshot()
+        let haven = HavenInfo(id: UUID(), name: "MacBook")
+        let atTheStart = snapshot.givesFiles
+
+        snapshot.apply(.welcome(LinkWelcome(haven: haven, givesFiles: true)))
+        let ofThisBuild = snapshot.givesFiles
+        snapshot.apply(.welcome(LinkWelcome(haven: haven, takesFiles: true)))
+
+        #expect(!atTheStart)
+        #expect(ofThisBuild)
+        #expect(!snapshot.givesFiles)
+    }
+
     @Test func onlyAHavenThatSaysSoTakesFiles() {
         var snapshot = HavenSnapshot()
         let haven = HavenInfo(id: UUID(), name: "MacBook")

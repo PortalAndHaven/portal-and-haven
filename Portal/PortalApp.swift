@@ -22,6 +22,7 @@ struct PortalApp: App {
     init() {
         // The crash reports come first, so a crash of the start has a report.
         CrashReports.apply(app: .portalForMac, process: "app", isOn: CrashReports.isOn(for: .portalForMac))
+        OpenedFiles.ofPortal.removeOld()
         // Portal on the Mac with Haven uses the local socket. It needs no pairing. A Haven on a
         // different Mac is paired, and Portal reaches it over the network.
         let local = PortalModel(connection: HavenConnection(socket: Self.localSocket, client: .portal, name: "Portal on this Mac"), route: .standard)

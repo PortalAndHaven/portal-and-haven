@@ -345,6 +345,8 @@ public final class HavenConnection: @unchecked Sendable {
                 (answered, result) = (access.request, .success(message))
             case .pairing(let pairing):
                 (answered, result) = (pairing.request, .success(message))
+            case .filePiece(let piece):
+                (answered, result) = (piece.request, .success(message))
             case .failed(let failure):
                 (answered, result) = (failure.request, .failure(.failed(failure.reason)))
             case .pairingChanged(let change):
@@ -578,7 +580,7 @@ extension HavenConnection {
         try file.check()
         // A photo can come from iCloud first. The connection can change during that time.
         var pieces = try await FilePieces(file)
-        let connection = try await connectionThatTakesFiles()
+        let connection = try await connection(with: \.takesFiles, orElse: FileSendError.havenTakesNoFiles)
         let id = UUID()
         do {
             while true {
@@ -606,19 +608,102 @@ extension HavenConnection {
         }
     }
 
-    // A Haven of before the files closes the connection at the message for a file. After a lost
-    // connection, a new one starts with no part of the file. The next piece would then start a
-    // file that misses its first bytes. So the caller gives the number of this connection with
-    // each piece.
-    private func connectionThatTakesFiles() async throws -> Int {
+    // Gets a file of the Mac with Haven into a new folder of `files`. The path is as the user sees
+    // it in the terminal of the session. A task that is canceled stops at once, also while Haven
+    // waits for a slow disk, and leaves no file.
+    public func open(_ path: String, of session: SessionID, into files: OpenedFiles) async throws -> OpenedFile {
+        let connection = try await connection(with: \.givesFiles, orElse: FileOpenError.havenGivesNoFiles)
+        var part: OpenedFiles.Part?
+        do {
+            while true {
+                let (offset, version) = (part?.byteCount ?? 0, part?.version)
+                let piece = try await piece(on: connection) {
+                    .readFile(ReadFile(request: $0, session: session, path: path, offset: offset, version: version))
+                }
+                if part == nil {
+                    part = try files.start(piece)
+                }
+                try part?.add(piece)
+                if piece.isLast, let part {
+                    return try part.finish()
+                }
+            }
+        } catch {
+            part?.remove()
+            throw error
+        }
+    }
+
+    // The complete path of a file or a folder, for Portal on the Mac with Haven. Only Haven knows the
+    // folder that the program in the session uses.
+    public func fullPath(of path: String, in session: SessionID) async throws -> String {
+        let connection = try await connection(with: \.givesFiles, orElse: FileOpenError.havenGivesNoFiles)
+        let piece = try await piece(on: connection) {
+            .readFile(ReadFile(request: $0, session: session, path: path, onlyPath: true))
+        }
+        guard let path = piece.path else {
+            throw HavenRequestError.failed("Haven gave an unexpected answer.")
+        }
+        return path
+    }
+
+    private func piece(on connection: Int, _ request: @escaping @Sendable (Int) -> LinkMessage) async throws -> LinkFilePiece {
+        guard case .filePiece(let piece) = try await performUntilCanceled(on: connection, request) else {
+            throw HavenRequestError.failed("Haven gave an unexpected answer.")
+        }
+        return piece
+    }
+
+    // Only the queue uses this.
+    private final class CancelableRequest: @unchecked Sendable {
+        var number: Int?
+        var isCanceled = false
+    }
+
+    // The error of a canceled task comes at once and not with the answer of Haven. Haven can wait
+    // a minute for a slow disk.
+    private func performUntilCanceled(on connection: Int, _ request: @escaping @Sendable (Int) -> LinkMessage) async throws -> LinkMessage {
+        let canceled = CancelableRequest()
+        let cancel: @Sendable () -> Void = { [self] in
+            queue.async { [self] in
+                canceled.isCanceled = true
+                if let number = canceled.number {
+                    waiting.removeValue(forKey: number)?(.failure(.offline))
+                }
+            }
+        }
+        do {
+            return try await withTaskCancellationHandler {
+                try await perform(on: connection) { number in
+                    canceled.number = number
+                    // The task was canceled before the request had its number.
+                    if canceled.isCanceled {
+                        cancel()
+                    }
+                    return request(number)
+                }
+            } onCancel: {
+                cancel()
+            }
+        } catch {
+            try Task.checkCancellation()
+            throw error
+        }
+    }
+
+    // A Haven of before these messages closes the connection when it gets one of them. After a lost
+    // connection, a new one starts with no part of a file that Portal sends. The next piece would
+    // then start a file that misses its first bytes. So the caller gives the number of this
+    // connection with each piece.
+    private func connection(with ability: @escaping @Sendable (LinkWelcome) -> Bool?, orElse error: any Error) async throws -> Int {
         try await withCheckedThrowingContinuation { continuation in
             queue.async { [self] in
                 guard let connection else {
                     continuation.resume(throwing: HavenRequestError.offline)
                     return
                 }
-                guard connection.welcome.takesFiles == true else {
-                    continuation.resume(throwing: FileSendError.havenTakesNoFiles)
+                guard ability(connection.welcome) == true else {
+                    continuation.resume(throwing: error)
                     return
                 }
                 continuation.resume(returning: connectionNumber)

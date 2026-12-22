@@ -6,7 +6,8 @@ same Mac keeps the local socket of phase 1.
 The section "A Mac that pairs with a code of 6 numbers" is of phase 4. It is a proposal of
 2026-12-14.
 The section "The rule for versions" is of phase 6. Tim approved it on 2026-12-19.
-The last section, "A file for a session", is built on 2026-12-22 and not released.
+The last two sections, "A file for a session" and "A file of a session", are built on 2026-12-22 and
+not released.
 
 ## The job
 
@@ -732,3 +733,125 @@ No version number changes.
 
 - Two real Macs with a slow connection between them.
 - The camera and a drop on a real iPhone. The simulator has no camera.
+
+## A file of a session
+
+Status: built on 2026-12-22, not released. Portal for the iPhone and Portal for the Mac use it. The
+screens and the rules for the user are in "A file in the text of a session" in `docs/haven-design.md`.
+
+### Why it is necessary
+
+A program in a session shows the path of a file, such as "Update(app/Services/PaymentService.php)".
+The user wants to see that file. On a different device the path means nothing. So Portal asks Haven
+for the bytes. A path with no "/" at its start is of the folder that the program uses. Only the Mac
+with Haven knows that folder, so Portal on the same Mac also asks Haven for the complete path.
+
+### The messages
+
+No version number changes.
+
+- `welcome` has the new optional field `givesFiles`. It is true from a Haven that knows the message
+  `read file`. A Haven of before it closes the connection at that message type. So Portal asks only a
+  Haven with this field. For an older Haven, Portal shows "This Haven can't open files yet. Update
+  Haven on the Mac where this session runs."
+- The new request `read file` has the type 166. It asks for one piece of a file:
+
+| Field | What it is |
+| --- | --- |
+| `request` | The number of the request, as in each other request |
+| `session` | The session with the path |
+| `path` | The path as the terminal shows it: "/...", "~/..." or a path from the folder of the session |
+| `offset` | The number of bytes before the piece |
+| `version` | Optional. The version that the first piece gave. The request for the first piece has none. |
+| `onlyPath` | Optional. True from Portal on the Mac with Haven, which opens the file itself. The answer then has no bytes. It also comes for a folder and for a file of each size. |
+
+- The new answer `file piece` has the type 216:
+
+| Field | What it is |
+| --- | --- |
+| `request` | The number of the request |
+| `name` | The last part of the path |
+| `size` | The number of bytes of the complete file |
+| `version` | A text that changes with each change of the file. Portal gives it back and does not read it. |
+| `bytes` | The bytes of the piece, as base64 text. A maximum of 256 KB before the base64. |
+| `isLast` | True for the last piece. An empty file has one empty piece. |
+| `path` | Only in the first piece: the complete path on the Mac with Haven |
+
+- A problem gives `failed` with a text for the user.
+- Portal asks for the next piece after the piece before it. So other requests go between the pieces.
+- Haven keeps nothing of a file between two requests. It opens the file again for each piece. So
+  Portal can stop at each moment, and Haven has nothing to clean up when a client goes away.
+- **A file that changes.** The version is the number of the file on its disk, its size and the time of
+  its last change. Haven compares the version before and after each read. When it is different, the
+  user gets "This file changed while it was opening. Try again." So Portal never shows a mix of two
+  versions. A large log that gets a new line all the time can give this text each time.
+
+### How Haven finds the file
+
+- "~/" is the home folder of the user on the Mac with Haven.
+- For a path from a folder, Haven tries three folders and takes the first one that has the file:
+  1. the folder of the program that reads the keyboard now, such as Claude Code in a shell,
+  2. the folder of the program of the session, such as the shell after `cd`,
+  3. the folder in which the session started.
+- An ended session has only the third one.
+- Haven follows a link on the disk to its file. After that, it gives only a regular file: no folder,
+  no pipe and no device. The check comes before the open and again after it.
+
+### The read does not stop Haven
+
+- A read can wait for a long time: on a network disk, for a file that is only in iCloud, or while
+  macOS asks the user for a permission. So each read runs on a thread of its own (`FileReader`). The
+  loop of Haven only gets the answer.
+- After 60 seconds, Portal gets "This file takes too long to open. Try again in a moment." The read
+  continues, so iCloud can still get the file for the next try.
+- One client can have 4 reads at the same time and the complete Haven 16. macOS cannot stop a read of
+  a disk that does not answer. Such a read keeps its place until the disk answers.
+- The answer for a client that is gone goes nowhere.
+
+### The limits
+
+- A file has a maximum of 50 MB: 50,000,000 bytes. Haven checks this for each piece, and Portal checks
+  the pieces too. There is no limit for `onlyPath`.
+
+### Safety
+
+- Only a client that can start a session can ask: a paired device, or an app of the same user on the
+  Mac with Haven. Such a client can already read each file with a command in a session. So the request
+  gives no new access.
+- The log of Haven gets no name, no path and no byte of a file.
+- Portal makes a safe name for its copy: a "/" and a control character go away.
+
+### The privacy question of macOS
+
+- macOS protects some folders, such as Desktop, Documents, Downloads, iCloud Drive and an external
+  disk. A program needs the permission of the user for each of them. Haven has all of them when the
+  user turned on "Open all files on this Mac" (Full Disk Access) in the setup of Haven.
+- Without that, macOS shows its question on the Mac with Haven at the first read in such a folder, and
+  not on the device with Portal. The read waits for the answer. After 60 seconds Portal shows that the
+  file takes too long. When the user clicked "Allow" on the Mac, the next try works.
+- After "Don't Allow", macOS does not ask again. Portal then shows "Haven isn't allowed to open this
+  file." The user can change this in System Settings on the Mac.
+- A program in a session has the same rule, because it runs below Haven.
+
+### The code
+
+- `HavenWire`: `ReadFile` and `LinkFilePiece`, and the new field of `LinkWelcome`.
+- `HavenDaemon`: `GivenFile` finds the file and reads one piece. `ProgramFolder` tells the folder of a
+  program. `FileReader` has the threads, the limits and the time.
+- `HavenClient`: `HavenConnection.open` gets a file and `HavenConnection.fullPath` gets a path.
+  `OpenedFiles` has the folder of the copies.
+
+### Tests
+
+- `GivenFileTests`: each form of a path, the kinds of files, the pieces, a file that changes, and the
+  complete way through the real `havend`, also over the encrypted connection of a device.
+- `FileReaderTests`: a slow read, the time, the limits and a client that is gone.
+- `OpenedFilesTests`: the pieces that do not fit, the names and the removal.
+- `StoredMessageTests`: the bytes of the request and of its answer, and a `welcome` with no
+  `givesFiles`. `SentFileTests`: an older Haven gets no request.
+
+### Not verified
+
+- A file that is only in iCloud, a file on a network disk, and the question of macOS for a protected
+  folder. The tests use a read that waits in their place.
+- Two real Macs with a slow connection between them.

@@ -36,7 +36,9 @@ final class TerminalControls {
     @ObservationIgnored var sendFiles: (_ files: [OutgoingFile], _ paste: @escaping (String) -> Void) -> Void = { _, _ in }
     // The user turned the camera off for Portal. iOS then shows a black picture.
     @ObservationIgnored var onRefusedCamera: () -> Void = {}
-    @ObservationIgnored private var opensTheKeyboardAfterThePicker = false
+    // Opens a file of the Mac with Haven. The screen of the session shows it.
+    @ObservationIgnored var openFile: (FileLink) -> Void = { _ in }
+    @ObservationIgnored private var opensTheKeyboardAgain = false
 
     // On an iPhone on its side, the title bar hides while the keyboard is open. The terminal
     // then shows about 9 lines in place of 6.
@@ -61,17 +63,35 @@ final class TerminalControls {
             onRefusedCamera()
             return
         }
-        opensTheKeyboardAfterThePicker = keyboardIsOpen
+        opensTheKeyboardAgain = keyboardIsOpen
         imageSource = source
     }
 
     func pickerClosed() {
         imageSource = nil
-        if opensTheKeyboardAfterThePicker {
-            opensTheKeyboardAfterThePicker = false
+        openTheKeyboardAgain()
+    }
+
+    private func openTheKeyboardAgain() {
+        if opensTheKeyboardAgain {
+            opensTheKeyboardAgain = false
             openKeyboard()
         }
     }
+
+    // MARK: - The viewer of a file
+
+    // The viewer covers the terminal, and the keyboard must not stay above it.
+    func viewerOpens() {
+        opensTheKeyboardAgain = keyboardIsOpen
+        closeKeyboard()
+    }
+
+    func viewerClosed() {
+        openTheKeyboardAgain()
+    }
+
+    // MARK: - An image or a file for the terminal
 
     // The paste goes to the terminal that shows now. When it is gone, the paths go nowhere.
     func add(_ files: [OutgoingFile]) {
@@ -132,6 +152,8 @@ final class PhoneTerminalView: TerminalView {
     var onFiles: ([OutgoingFile]) -> Void = { _ in }
     // The user tapped a web link, or chose "Open Link" for a link of each kind.
     var onLink: (String) -> Void = { _ in }
+    // The user chose "Open File" for a path or for a link to a file.
+    var onFile: (FileLink) -> Void = { _ in }
     private(set) lazy var links = TerminalLinks(in: self)
     // The presses of the keys that Portal took. The engine did not get their start, so it must not
     // get their end.
@@ -220,22 +242,39 @@ final class PhoneTerminalView: TerminalView {
     // MARK: - The menu after a long press
 
     override func touchMenuItems(for context: TerminalTouchMenuContext) -> [UIMenuElement] {
-        linkItems(at: context.sourcePoint) + withThePasteOfPortal(super.touchMenuItems(for: context))
+        linkItems(at: context.sourcePoint, selectedText: nil) + withThePasteOfPortal(super.touchMenuItems(for: context))
     }
 
     override func touchSelectionMenuItems(for context: TerminalTouchSelectionMenuContext) -> [UIMenuElement] {
-        linkItems(at: context.sourcePoint) + withThePasteOfPortal(super.touchSelectionMenuItems(for: context))
+        linkItems(at: context.sourcePoint, selectedText: context.selectedText) + withThePasteOfPortal(super.touchSelectionMenuItems(for: context))
     }
 
-    private func linkItems(at point: CGPoint) -> [UIMenuElement] {
-        guard let link = links.link(near: point) else {
+    // The file is on the Mac with Haven, so "Open Link" cannot do something with it. A tap never opens
+    // a file: Claude Code shows many paths.
+    private func linkItems(at point: CGPoint, selectedText: String?) -> [UIMenuElement] {
+        let target = links.target(near: point, selectedText: selectedText)
+        #if DEBUG
+        DebugLog.write("menu at \(Int(point.x)),\(Int(point.y)) selected \(selectedText ?? "nothing") target \(target.map { "\($0)" } ?? "none")")
+        #endif
+        switch target {
+        case .link(let link):
+            return items(for: link)
+        case .file(let file):
+            let open = UIAction(title: "Open File") { [weak self] _ in
+                self?.onFile(file)
+            }
+            let copy = UIAction(title: "Copy Path") { _ in
+                UIPasteboard.general.string = file.path
+            }
+            return [open, copy]
+        case nil:
             return []
         }
+    }
+
+    private func items(for link: String) -> [UIMenuElement] {
         let copy = UIAction(title: "Copy Link") { _ in
             UIPasteboard.general.string = link
-        }
-        guard TerminalLink(link, permittedSchemes: []) != nil else {
-            return [copy]
         }
         let open = UIAction(title: "Open Link") { [weak self] _ in
             self?.onLink(link)
@@ -539,6 +578,12 @@ final class PhoneTerminalController: UIViewController {
         terminalView.onLink = { [weak self] link in
             self?.open(link)
         }
+        terminalView.onFile = { [weak self] file in
+            #if DEBUG
+            DebugLog.write("file \(file.path) line \(file.line.map(String.init) ?? "none")")
+            #endif
+            self?.controls.openFile(file)
+        }
         terminalView.takeTheTapsOnLinks()
         terminalView.setStickyModifierChangeHandler { [weak self] in
             self?.showStickyKeys()
@@ -772,10 +817,13 @@ final class PhoneTerminalController: UIViewController {
         #endif
         // iOS stops Portal in the background. A connection that stays open then keeps a window
         // of the session in Haven that nobody looks at. A new terminal view opens the session
-        // again when the user comes back.
-        backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.stream.leave()
+        // again when the user comes back. This also counts while the viewer of a file covers the
+        // terminal.
+        if backgroundObserver == nil {
+            backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.stream.leave()
+                }
             }
         }
         // The session takes the size of the device that the user uses. The user is at this
@@ -791,15 +839,18 @@ final class PhoneTerminalController: UIViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        for observer in [backgroundObserver, activeObserver].compactMap({ $0 }) {
-            NotificationCenter.default.removeObserver(observer)
+        if let activeObserver {
+            NotificationCenter.default.removeObserver(activeObserver)
         }
-        backgroundObserver = nil
         activeObserver = nil
     }
 
     func leave() {
         stream.leave()
+        if let backgroundObserver {
+            NotificationCenter.default.removeObserver(backgroundObserver)
+        }
+        backgroundObserver = nil
         keyboardObservers.forEach(NotificationCenter.default.removeObserver)
         keyboardObservers = []
         if controls.terminal === self {

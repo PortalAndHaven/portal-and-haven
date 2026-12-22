@@ -643,6 +643,20 @@ final class PortalModel {
         return try await connection.send(files)
     }
 
+    // False without a first connection, and for a Haven of before the message for a file.
+    var givesFiles: Bool {
+        snapshot.givesFiles
+    }
+
+    // Gets a copy of a file of the Mac with Haven. A Haven of before the message gets no request, and
+    // the user gets the reason.
+    func open(_ path: String, of session: SessionID, into files: OpenedFiles) async throws -> OpenedFile {
+        guard isConnected else {
+            throw HavenRequestError.offline
+        }
+        return try await connection.open(path, of: session, into: files)
+    }
+
     // MARK: - Templates
 
     // The templates of the user. Nil from a Haven of before the templates. Portal then shows

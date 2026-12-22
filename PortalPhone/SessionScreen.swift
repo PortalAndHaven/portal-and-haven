@@ -18,6 +18,8 @@ struct SessionScreen: View {
     @State private var controls = TerminalControls()
     // The images and the files on their way to the Haven of the session.
     @State private var sender = FileSender()
+    @State private var opener = FileOpener()
+    @State private var shownFile: ShownFile?
     // A session that ended before this screen opened has no screen. Haven does not keep the text
     // of a terminal.
     @State private var hasScreen: Bool
@@ -118,7 +120,7 @@ struct SessionScreen: View {
             }
 
             .overlay(alignment: .bottom) {
-                if let note = sender.note {
+                if let note = sender.note ?? opener.note {
                     SendingNote(text: note)
                         .padding(.bottom, controls.coveredByTheKeyboard + Self.roomBelowTheNote)
                         .ignoresSafeArea(.container, edges: .bottom)
@@ -209,9 +211,19 @@ struct SessionScreen: View {
             controls.onRefusedCamera = {
                 portal.problem = "Camera access is off for Portal. To allow it, turn on Camera for Portal in Settings."
             }
+            controls.openFile = { link in
+                opener.open(link.path, of: id, in: portal) { file in
+                    controls.viewerOpens()
+                    shownFile = ShownFile(file: file, line: link.line)
+                }
+            }
         }
         .onDisappear {
             sender.stop()
+            opener.stop()
+        }
+        .fullScreenCover(item: $shownFile, onDismiss: controls.viewerClosed) { shown in
+            FileViewer(shown: shown)
         }
         .sheet(item: picker(for: [.photoLibrary, .file])) { source in
             Group {

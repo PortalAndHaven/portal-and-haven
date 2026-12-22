@@ -258,6 +258,30 @@ struct StoredMessageTests {
         #expect(LinkFrame.encode(.done(LinkDone(request: 7))) == WireFrame.frame(type: 198, Array("{\"request\":7}".utf8)))
     }
 
+    @Test func aWelcomeOfAHavenOfBeforeTheViewerDoesNotSayThatItGivesFiles() throws {
+        var decoder = LinkDecoder()
+        decoder.append(WireFrame.frame(type: 192, Array("{\"addresses\":[],\"haven\":\(Self.havenJSON),\"takesFiles\":true,\"version\":4}".utf8)))
+
+        guard case .welcome(let welcome) = try decoder.next() else {
+            Issue.record("The message is no welcome.")
+            return
+        }
+
+        #expect(welcome.takesFiles == true)
+        #expect(welcome.givesFiles == nil)
+        #expect(!String(decoding: LinkFrame.encode(.welcome(LinkWelcome(haven: Self.haven))), as: UTF8.self).contains("givesFiles"))
+    }
+
+    @Test func theRequestForAFileAndItsAnswerHaveTheseBytes() {
+        let first = "{\"offset\":0,\"path\":\"app\\/User.php\",\"request\":7,\"session\":\"abcdefgh\"}"
+        let second = "{\"offset\":4,\"path\":\"app\\/User.php\",\"request\":8,\"session\":\"abcdefgh\",\"version\":\"1.2\"}"
+        let answer = "{\"bytes\":\"\\/\\/\\/\\/AA==\",\"isLast\":true,\"name\":\"User.php\",\"path\":\"\\/shop\\/User.php\",\"request\":7,\"size\":4,\"version\":\"1.2\"}"
+
+        #expect(LinkFrame.encode(.readFile(ReadFile(request: 7, session: Self.session, path: "app/User.php"))) == WireFrame.frame(type: 166, Array(first.utf8)))
+        #expect(LinkFrame.encode(.readFile(ReadFile(request: 8, session: Self.session, path: "app/User.php", offset: 4, version: "1.2"))) == WireFrame.frame(type: 166, Array(second.utf8)))
+        #expect(LinkFrame.encode(.filePiece(LinkFilePiece(request: 7, name: "User.php", size: 4, version: "1.2", bytes: Data([255, 255, 255, 0]), isLast: true, path: "/shop/User.php"))) == WireFrame.frame(type: 216, Array(answer.utf8)))
+    }
+
     @Test func aWelcomeTellsTheBuildOnlyWhenItHasOne() throws {
         let build = "21A1CA82-0410-3D9A-B227-2E48FB108268"
         let with = LinkWelcome(haven: Self.haven, build: build)
