@@ -612,7 +612,8 @@ This part has no code yet.
 - `havend` reads its build from its own code in memory, not from its file. An update can replace the file while the program still runs.
 - The Haven app reads the build of the `havend` file in its own bundle. A file for more than one kind of processor has one build for each kind, and each of them fits.
 - The app starts `havend` again through launchd when the build that runs is not in that list, or when `havend` tells no build. It does this one time for each run of the app, so no loop is possible.
-- Each session continues, because a session lives in its keeper.
+- macOS reads the settings of the launchd job, such as its priority, only at the registration. A plain new start of `havend` keeps the old settings until the next login. So when the file of the job in the bundle differs from the file that the app registered last, the app registers the job again in place of the plain new start (Tim, 2026-12-22). The app keeps the registered file in its settings. macOS can then show its notification about items that run in the background.
+- Each session continues, because a session lives in its keeper. A session of before the new registration keeps its old priority until its end.
 - A known effect: a second copy of the Haven app with a different build starts the `havend` of the first copy again one time. The sessions continue.
 
 ### Tests

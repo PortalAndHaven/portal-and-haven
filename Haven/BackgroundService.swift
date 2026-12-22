@@ -72,6 +72,9 @@ final class BackgroundService {
         do {
             if on {
                 try service.register()
+                if let launchJobFile {
+                    UserDefaults.standard.set(launchJobFile, forKey: Self.registeredFileKey)
+                }
             } else {
                 try service.unregister()
             }
@@ -107,8 +110,48 @@ final class BackgroundService {
         guard let label else {
             return
         }
+        if needsANewRegistration, await registerAgain() {
+            return
+        }
         let job = "gui/\(getuid())/\(label)"
         _ = await Task.detached { Self.launchctl(["kickstart", "-k", job]) }.value
+    }
+
+    // MARK: - A new file of the launchd job
+
+    private static let registeredFileKey = "registeredLaunchJob"
+    private static let mostTriesToRegister = 5
+
+    // The settings of the job of havend, such as its priority.
+    private var launchJobFile: Data? {
+        label.flatMap { try? Data(contentsOf: Bundle.main.bundleURL.appending(path: "Contents/Library/LaunchAgents/\($0).plist")) }
+    }
+
+    // macOS reads this file only at the registration. After an update with a different file, a plain
+    // new start of havend keeps the old settings until the next login.
+    var needsANewRegistration: Bool {
+        guard isEnabled, let launchJobFile else {
+            return false
+        }
+        return launchJobFile != UserDefaults.standard.data(forKey: Self.registeredFileKey)
+    }
+
+    // Without a registration havend does not run at all. macOS can refuse the new one for a moment,
+    // while it still removes the old one. False when the old registration is still there.
+    private func registerAgain() async -> Bool {
+        do {
+            try await service.unregister()
+        } catch {
+            return false
+        }
+        for _ in 0..<Self.mostTriesToRegister {
+            setOn(true)
+            guard !isOn else {
+                break
+            }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        return true
     }
 
     private nonisolated static func launchctl(_ arguments: [String]) -> String? {

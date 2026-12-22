@@ -828,6 +828,9 @@ final class HavenModel {
 
         switch newStatus {
         case .connected:
+            if daemon.needsANewRegistration {
+                startTheDaemonOfThisAppAgain(after: "Its launchd job has a new file.")
+            }
             Task {
                 await loadSettings()
                 if let settings, settings.sendsCrashReports != sendsCrashReports {
