@@ -145,11 +145,11 @@ final class TestHaven {
 
     // Types in the session as a window does, and closes the window again. A keeper can drop what
     // a client sent just before its close. So the window asks for the data of the session, and
-    // the answer shows that the keeper read the text.
+    // the answer shows that the keeper read the text. The two go in one write: the text can end the
+    // session, and the keeper is then gone before a second write.
     func type(_ text: String, in id: SessionID) throws {
         let window = try KeeperConnection.open(socket: paths.socket(for: id), hello: Hello(kind: .terminal, size: size))
-        try window.send(.input(Array(text.utf8)))
-        try window.send(.infoRequest)
+        try window.send([.input(Array(text.utf8)), .infoRequest])
 
         while true {
             if case .info = try window.nextMessage(timeout: 2000) {
