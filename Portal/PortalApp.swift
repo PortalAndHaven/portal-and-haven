@@ -133,6 +133,9 @@ struct PortalApp: App {
         // A link to a session is for the main window.
         .handlesExternalEvents(matching: [])
         .commands {
+            CommandGroup(after: .appInfo) {
+                CheckForUpdatesButton()
+            }
             CommandGroup(replacing: .appSettings) {
                 OpenSettingsButton()
             }

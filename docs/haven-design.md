@@ -1245,6 +1245,8 @@ from TestFlight or the App Store, and has none of this.
   and "Install updates automatically", a hint, the button "Check now" and the name of the app with
   its version. The drawings are "Settings · Updates" (page Haven) and "Settings · Mac · Updates"
   (page Portal).
+- The app menu of each app has "Check for Updates…" below "About". It does the same as "Check now".
+  Haven has no Dock icon, so its app menu shows only while a window of Haven is in front.
 - `AppShared/UpdateReadyQuestion.swift` is the question after a download, see "The automatic
   install".
 - The menu bar icon of Haven gets a mark and its menu bar panel gets a box while an update waits
@@ -1257,7 +1259,7 @@ from TestFlight or the App Store, and has none of this.
 ### An app with no update check
 
 Sparkle does not start in three cases. The tab then shows its switches and its button off, with
-no extra text.
+no extra text. The item "Check for Updates…" is off too.
 
 | Case | Reason |
 | --- | --- |

@@ -16,8 +16,16 @@ import SwiftUI
 final class AppUpdater {
     static let shared = AppUpdater()
 
-    // Why this app has no update check. Nil in a release with the public key of the updates.
-    let obstacle: AppUpdates.Obstacle?
+    // Why this app has no update check. Nil in a release with the public key of the updates. A
+    // view can read it before Sparkle starts.
+    static let obstacle = AppUpdates.obstacle(isDebugBuild: isDebugBuild, info: Bundle.main.infoDictionary ?? [:])
+
+    #if DEBUG
+    private static let isDebugBuild = true
+    #else
+    private static let isDebugBuild = false
+    #endif
+
     // "Haven 1.0.0", for the tab "Updates".
     let versionText: String
 
@@ -72,19 +80,16 @@ final class AppUpdater {
         self.reminder = reminder
 
         #if DEBUG
-        let isDebugBuild = true
         // `--sample-updates` shows the tab "Updates" as a release shows it, for a check of the
         // look. The button "Check now" then does nothing.
         showsASample = CommandLine.arguments.contains("--sample-updates")
         #else
-        let isDebugBuild = false
         showsASample = false
         #endif
 
-        obstacle = AppUpdates.obstacle(isDebugBuild: isDebugBuild, info: info)
         versionText = AppUpdates.versionText(appName: appName, info: info)
 
-        guard obstacle == nil else {
+        guard Self.obstacle == nil else {
             controller = nil
             checksAutomatically = AppUpdates.checksAutomaticallyAtFirst(info: info)
             installsAutomatically = AppUpdates.installsAutomaticallyAtFirst(info: info)
@@ -153,6 +158,19 @@ final class AppUpdater {
             }
         }
         #endif
+    }
+}
+
+// The item below "About" in the app menu of the two Mac apps. It does the same as "Check now" in the
+// tab "Updates". SwiftUI makes the menu before the app delegate starts Sparkle. So the item reads
+// nothing of `AppUpdater.shared`, which would start Sparkle too early. During a check, Sparkle
+// brings the window of that check to the front.
+struct CheckForUpdatesButton: View {
+    var body: some View {
+        Button("Check for Updates…") {
+            AppUpdater.shared.check()
+        }
+        .disabled(AppUpdater.obstacle != nil)
     }
 }
 

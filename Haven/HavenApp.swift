@@ -92,6 +92,9 @@ struct HavenApp: App {
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(Self.opensSettingsAtLaunch ? .presented : .suppressed)
         .commands {
+            CommandGroup(after: .appInfo) {
+                CheckForUpdatesButton()
+            }
             CommandGroup(replacing: .appSettings) {
                 OpenSettingsButton()
             }
