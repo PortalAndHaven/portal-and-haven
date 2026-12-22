@@ -62,8 +62,11 @@ struct InputSplitterTests {
         "\u{1B}[92:124;5u",
         "\u{1B}[27;5;92~",
     ])
-    func controlBackslashIsTheDetachKey(text: String) {
+    func controlBackslashIsTheDetachKeyOnlyForAClientThatTakesIt(text: String) {
+        var splitterOfPortal = InputSplitter(takesTheDetachKey: false)
+
         #expect(events(text) == [.detach])
+        #expect(splitterOfPortal.feed(bytes("a\(text)b")) == [.input(bytes("a\(text)b"))])
     }
 
     @Test(arguments: [

@@ -18,10 +18,15 @@ package struct InputSplitter {
     private static let pasteEnd = Array("\u{1B}[201~".utf8)
     private static let longestPending = 1024 * 1024
 
+    // Ctrl+\ leaves the session in `haven attach`. Portal has other ways to leave a session, so
+    // there the key goes to the program.
+    private let takesTheDetachKey: Bool
     private var pending: [UInt8] = []
     private var isInPaste = false
 
-    package init() {}
+    package init(takesTheDetachKey: Bool = true) {
+        self.takesTheDetachKey = takesTheDetachKey
+    }
 
     // How long the caller waits for the rest of an unfinished sequence, in milliseconds. A single
     // Escape byte is probably the Escape key, so that wait is short.
@@ -45,13 +50,13 @@ package struct InputSplitter {
             }
 
             let byte = buffer[index]
-            if byte == Self.detachKey {
+            if isTheDetachKey(byte) {
                 events.append(.detach)
                 index += 1
                 continue
             }
             if byte != Self.escape {
-                let end = buffer[index...].firstIndex { $0 == Self.escape || $0 == Self.detachKey } ?? buffer.count
+                let end = buffer[index...].firstIndex { $0 == Self.escape || isTheDetachKey($0) } ?? buffer.count
                 append(.input(Array(buffer[index..<end])), to: &events)
                 index = end
                 continue
@@ -68,7 +73,8 @@ package struct InputSplitter {
             case .input: append(.input(bytes), to: &events)
             case .reply: append(.reply(bytes), to: &events)
             case .focus(let focused): events.append(.focus(focused))
-            case .detach: events.append(.detach)
+            case .detach where takesTheDetachKey: events.append(.detach)
+            case .detach: append(.input(bytes), to: &events)
             case .pasteStart:
                 append(.input(bytes), to: &events)
                 isInPaste = true
@@ -79,6 +85,10 @@ package struct InputSplitter {
             events += flush()
         }
         return events
+    }
+
+    private func isTheDetachKey(_ byte: UInt8) -> Bool {
+        takesTheDetachKey && byte == Self.detachKey
     }
 
     // The rest of the sequence did not arrive in time. The bytes that wait are input.

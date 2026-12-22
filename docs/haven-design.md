@@ -811,8 +811,9 @@ Escape, Space, Backspace, Delete, the arrows, Home, End, Page up, Page down and 
 - The keyboard of iOS makes a curly quote of a straight one. The key gets the straight one.
 - The arrows, Backspace and Delete repeat while the user holds the key.
 - Ctrl and alt of the row apply to an own key too, for one key. The engine does this.
-- Control and \ does not reach the program. Portal closes its view of the session for that key, as
-  it does for a hardware keyboard. In the old mode of a terminal, Control and 4 is the same byte.
+- Control and \ goes to the program, as each other key does. This also applies to a hardware
+  keyboard and to Portal for the Mac. Only `haven attach` takes this key, to leave the session. Before
+  2026-12-22 it closed the view of Portal with a text that named a wrong cause.
 
 **What an own key shows.** Its combination ("⌃A"), a word of 1 to 6 characters or an icon of the
 grid (`KeyIcon`). A text that is too wide for its key gets smaller. A key is at least 35 points wide.

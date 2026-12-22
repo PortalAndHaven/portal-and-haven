@@ -304,6 +304,34 @@ struct PortalClientTests {
         stream.leave()
     }
 
+    // In `haven attach` this key leaves the session.
+    @Test func controlBackslashInPortalGoesToTheProgram() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let id = try haven.launchKeeper(in: haven.userHome)
+        _ = try haven.wait { (try? KeeperConnection.open(session: id, throughDaemon: haven.paths.daemonSocket, hello: Hello(kind: .control))) != nil }
+        let stream = SessionStream(session: id, socket: haven.paths.daemonSocket)
+        let output = Recorder<Data>()
+        let ends = Recorder<SessionStream.End>()
+        stream.onOutput = { output.add($0) }
+        stream.onEnd = { ends.add($0) }
+        let text = { String(decoding: output.all.reduce(Data(), +), as: UTF8.self) }
+        stream.layoutChanged(to: haven.size)
+        stream.engineChanged(columns: haven.size.columns, rows: haven.size.rows)
+        stream.typed(Data("sh -c 'stty -isig; echo ready-$((4 + 4)); cat -v'\r".utf8))
+        let isReady = try haven.wait { text().contains("ready-8") }
+
+        stream.typed(Data("a\u{1C}b\r".utf8))
+        let arrived = try haven.wait { text().contains("a^\\b") }
+
+        #expect(isReady)
+        #expect(arrived)
+        #expect(ends.all.isEmpty)
+        stream.leave()
+    }
+
     // A Mac with much work can need some seconds for the answer of a keeper.
     @Test func aStreamWaitsForAKeeperThatIsSlow() throws {
         let haven = try TestHaven()

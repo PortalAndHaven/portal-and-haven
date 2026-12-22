@@ -45,7 +45,7 @@ public final class SessionStream: @unchecked Sendable {
     private let queue = DispatchQueue(label: "haven.session-stream")
     private var connection: KeeperConnection?
     private var readSource: DispatchSourceRead?
-    private var splitter = InputSplitter()
+    private var splitter = InputSplitter(takesTheDetachKey: false)
     private var pendingFlush: DispatchWorkItem?
     private var isClosed = false
     // True from the call of `leave`, at once on the thread of the caller.
