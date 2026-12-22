@@ -37,7 +37,7 @@ struct SettingsScreen: View {
                         RowSeparator()
                         SwitchRow(label: "Hide the title bar in landscape", isOn: $settings.hidesTitleBarInLandscape)
                         RowSeparator()
-                        row("Keys above the keyboard", value: "\(settings.keys.count) \(settings.keys.count == 1 ? "key" : "keys")", opens: .keys)
+                        row("Keys above the keyboard", value: numberOfKeys, opens: .keys)
                         RowSeparator()
                         SwitchRow(label: "Lock with \(ownerCheck.name)", isOn: locksPortal)
                             .disabled(ownerCheck == .notPossible)
@@ -83,6 +83,11 @@ struct SettingsScreen: View {
             }
             #endif
         }
+    }
+
+    private var numberOfKeys: String {
+        let count = settings.keys.inTheRow.count
+        return "\(count) \(count == 1 ? "key" : "keys")"
     }
 
     // The group "Appearance" of the drawing "Settings · iPhone", or "Colors and font" with a row
@@ -313,19 +318,20 @@ struct KeyRowSettingsScreen: View {
     @Environment(\.sideSafeArea) private var sideSafeArea
     // The row above the keyboard is as wide as the screen. Nil until the screen knows its width.
     @State private var widthOfTheScreen: CGFloat?
+    @State private var ownKey: OwnKeyRequest?
 
     private var rowScrolls: Bool {
         guard let widthOfTheScreen else {
             return false
         }
-        return !KeyRow.fits(settings.keys.count, in: widthOfTheScreen, sidePadding: SideLayout.keyRowPadding(for: sideSafeArea))
+        return !KeyRow.fits(settings.keys.inTheRow.count, in: widthOfTheScreen, sidePadding: SideLayout.keyRowPadding(for: sideSafeArea))
     }
 
     // The screen is a list of iOS, because only a list has the drag control of iOS for the order
     // of the keys. Each row draws its own part of a card of the design.
     var body: some View {
-        let keys = settings.keys
-        let more = settings.keysNotInTheRow
+        let keys = settings.keys.inTheRow
+        let more = settings.keys.more
 
         List {
             Group {
@@ -350,20 +356,23 @@ struct KeyRowSettingsScreen: View {
             .rowOutsideACard()
 
             ForEach(keys) { key in
-                KeyLine(key: key) {
-                    Button {
-                        withAnimation {
-                            settings.keys.removeAll { $0 == key }
+                HStack(spacing: KeyList.gap) {
+                    KeyLine(key: key) {
+                        Button {
+                            withAnimation {
+                                settings.keys.remove(key)
+                            }
+                        } label: {
+                            KeyLineControl(icon: .circleMinus, color: Palette.red)
                         }
-                    } label: {
-                        KeyLineControl(icon: .circleMinus, color: Palette.red)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Remove \(key.spokenName)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Remove \(key.name)")
+                    pencil(for: key)
                 }
                 .rowOfACard(isFirst: key == keys.first, isLast: key == keys.last)
             }
-            .onMove { settings.keys.move(fromOffsets: $0, toOffset: $1) }
+            .onMove { settings.keys.inTheRow.move(fromOffsets: $0, toOffset: $1) }
 
             GroupHint(
                 text: rowScrolls
@@ -379,17 +388,20 @@ struct KeyRowSettingsScreen: View {
                     .rowOutsideACard()
 
                 ForEach(more) { key in
-                    Button {
-                        withAnimation {
-                            settings.keys.append(key)
+                    HStack(spacing: KeyList.gap) {
+                        Button {
+                            withAnimation {
+                                settings.keys.add(key)
+                            }
+                        } label: {
+                            KeyLine(key: key) {
+                                KeyLineControl(icon: .circlePlus, color: Palette.green)
+                            }
                         }
-                    } label: {
-                        KeyLine(key: key) {
-                            KeyLineControl(icon: .circlePlus, color: Palette.green)
-                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Add \(key.spokenName)")
+                        pencil(for: key)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Add \(key.name)")
                     .rowOfACard(isFirst: key == more.first, isLast: key == more.last)
                 }
             }
@@ -415,6 +427,33 @@ struct KeyRowSettingsScreen: View {
         .navigationTitle("Keys above the keyboard")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    ownKey = .new
+                } label: {
+                    Label("New key", icon: .plus, size: 22)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Palette.primaryButton)
+            }
+        }
+        .sheet(item: $ownKey) { request in
+            OwnKeySheet(request: request)
+        }
+    }
+
+    // Only a key that the user made has one.
+    @ViewBuilder private func pencil(for key: RowKey) -> some View {
+        if let own = key.ownKey {
+            Button {
+                ownKey = .edit(own)
+            } label: {
+                KeyLineControl(icon: .pencil, size: 18, color: Palette.accent)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Edit \(key.spokenName)")
+        }
     }
 
     private static let gap: CGFloat = 14
@@ -423,6 +462,7 @@ struct KeyRowSettingsScreen: View {
 // The parts of the screen "Keys above the keyboard" in its list of iOS.
 private enum KeyList {
     static let sidePadding: CGFloat = 16
+    static let gap: CGFloat = 12
     static let rowHeight: CGFloat = 46
     static let cardRadius: CGFloat = 16
 }
@@ -459,19 +499,20 @@ extension View {
     }
 }
 
-// The icon at the left of a key: the minus that removes it or the plus that adds it.
+// An icon that the user can tap in the row of a key: the minus, the plus or the pencil.
 private struct KeyLineControl: View {
     let icon: ImageResource
+    var size: CGFloat = 20
     let color: Color
 
     var body: some View {
-        Icon(icon, size: 20)
+        Icon(icon, size: size)
             .foregroundStyle(color)
-            // A finger needs more room than the 20 points of the icon.
-            .frame(width: 20, height: KeyList.rowHeight)
-            .padding(.horizontal, 12)
+            // A finger needs more room than the points of the icon.
+            .frame(width: size, height: KeyList.rowHeight)
+            .padding(.horizontal, KeyList.gap)
             .contentShape(Rectangle())
-            .padding(.horizontal, -12)
+            .padding(.horizontal, -KeyList.gap)
     }
 }
 
@@ -480,15 +521,17 @@ private struct KeyLine<Control: View>: View {
     @ViewBuilder let control: Control
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: KeyList.gap) {
             control
-            KeyLabel(key: key)
-                .frame(width: 54, height: 30)
-                .background(Palette.keyBackground, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.controlBorder))
+            KeyPicture(height: 30) {
+                KeyLabel(key: key)
+            }
             Text(key.name)
                 .font(.system(size: 16))
-            Spacer()
+                // The name of a long combination, such as "Control, Alt, Shift and Page down".
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
         }
         // The row is in a list of iOS. So it names its text color itself.
         .foregroundStyle(Palette.label)

@@ -320,7 +320,7 @@ final class PhoneTerminalView: TerminalView {
 // The keys that stay on for the next key. The row shows them in the accent color.
 @Observable
 private final class StickyKeys {
-    var active: Set<RowKey> = []
+    var active: Set<ReadyKey> = []
 }
 
 // The row of keys as the view above the keyboard. With this type, a key makes the click sound
@@ -900,9 +900,17 @@ final class PhoneTerminalController: UIViewController {
     private func press(_ key: RowKey) {
         hideTheTitleBarOfASwipe()
         switch key {
+        case .ready(let key): press(key)
+        case .own(let key): press(key.combination)
+        }
+    }
+
+    private func press(_ key: ReadyKey) {
+        switch key {
         case .escape: terminalView.sendKey(.escape)
         case .tab: terminalView.sendKey(.tab)
         case .shiftTab: terminalView.sendKey(.tab, modifiers: .shift)
+        case .shiftEnter: terminalView.sendKey(.enter, modifiers: .shift)
         case .left: terminalView.sendKey(.arrowLeft)
         case .up: terminalView.sendKey(.arrowUp)
         case .down: terminalView.sendKey(.arrowDown)
@@ -919,8 +927,22 @@ final class PhoneTerminalController: UIViewController {
         }
     }
 
+    // When ctrl or alt of the row is on, the engine adds it to the key or to the text.
+    private func press(_ combination: KeyCombination) {
+        switch combination.action {
+        case .text(let text):
+            terminalView.insertText(text)
+        case .key(let key, let held):
+            terminalView.sendKey(TerminalKey(key), modifiers: TerminalInputModifiers(held))
+        case .character(let character, let held):
+            if let press = TerminalKeyPress(typing: character, modifiers: TerminalInputModifiers(held)) {
+                terminalView.sendKey(press)
+            }
+        }
+    }
+
     private func showStickyKeys() {
-        var active: Set<RowKey> = []
+        var active: Set<ReadyKey> = []
         if terminalView.stickyActivation(for: .ctrl) != .inactive {
             active.insert(.control)
         }
@@ -942,7 +964,7 @@ private struct PhoneKeyRow: View {
     var body: some View {
         // Without a connection, only the key that hides the keyboard has a use.
         KeyRow(
-            keys: settings.keys,
+            keys: settings.keys.inTheRow,
             active: stickyKeys.active,
             isDim: !controls.hasConnection,
             sidePadding: SideLayout.keyRowPadding(for: controls.sideSafeArea),
@@ -950,6 +972,52 @@ private struct PhoneKeyRow: View {
             addImage: controls.chooseImage,
             hide: hide
         )
+    }
+}
+
+extension TerminalInputModifiers {
+    fileprivate init(_ held: Set<HeldKey>) {
+        self = []
+        for key in held {
+            switch key {
+            case .control: insert(.ctrl)
+            case .alt: insert(.alt)
+            case .shift: insert(.shift)
+            }
+        }
+    }
+}
+
+extension TerminalKey {
+    fileprivate init(_ key: NamedKey) {
+        self = switch key {
+        case .enter: .enter
+        case .tab: .tab
+        case .escape: .escape
+        case .space: .space
+        case .backspace: .backspace
+        case .delete: .delete
+        case .left: .arrowLeft
+        case .up: .arrowUp
+        case .down: .arrowDown
+        case .right: .arrowRight
+        case .home: .home
+        case .end: .end
+        case .pageUp: .pageUp
+        case .pageDown: .pageDown
+        case .f1: .f1
+        case .f2: .f2
+        case .f3: .f3
+        case .f4: .f4
+        case .f5: .f5
+        case .f6: .f6
+        case .f7: .f7
+        case .f8: .f8
+        case .f9: .f9
+        case .f10: .f10
+        case .f11: .f11
+        case .f12: .f12
+        }
     }
 }
 

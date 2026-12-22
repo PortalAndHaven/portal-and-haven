@@ -396,21 +396,9 @@ struct TemplateScreen: View {
                             }
                     }
                     RowSeparator()
-                    Button {
+                    IconRow(image: TemplateIcon(of: draft.template).image, name: TemplateIcon(of: draft.template).name) {
                         part = .icon
-                    } label: {
-                        ValueRow(label: "Icon", gap: 12) {
-                            Icon(TemplateIcon(of: draft.template).image, size: 16)
-                                .foregroundStyle(Palette.accent)
-                                .frame(width: 30, height: 30)
-                                .background(Palette.selectedRow, in: RoundedRectangle(cornerRadius: 8))
-                            Icon(.chevronRight, size: 15)
-                                .foregroundStyle(Palette.tertiaryLabel)
-                        }
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityValue(TemplateIcon(of: draft.template).name)
                     RowSeparator()
                     ValueRow(label: "Program", gap: 12) {
                         PhoneSegments(
@@ -494,18 +482,9 @@ struct TemplateScreen: View {
                 }
 
                 if draft.isOnHaven {
-                    Button {
+                    DeleteButton(title: "Delete template") {
                         asksToDelete = true
-                    } label: {
-                        Text("Delete template")
-                            .font(.system(size: 16))
-                            .foregroundStyle(Palette.red)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 46)
-                            .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 14))
-                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 16)
@@ -615,44 +594,14 @@ struct TemplateScreen: View {
     }
 }
 
-// The icons that a template can have. The chosen icon has the purple box. A tap chooses an
-// icon and goes back to the template.
+// The icons that a template can have.
 struct TemplateIconScreen: View {
-    private static let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 4)
-
-    @Environment(\.dismiss) private var dismiss
     @Bindable var draft: TemplateDraft
 
     var body: some View {
-        ScrollView {
-            LazyVGrid(columns: Self.columns, spacing: 8) {
-                ForEach(TemplateIcon.allCases) { option in
-                    let isChosen = option == TemplateIcon(of: draft.template)
-                    Button {
-                        draft.template.icon = option.rawValue
-                        dismiss()
-                    } label: {
-                        Icon(option.image, size: 24)
-                            .foregroundStyle(isChosen ? Palette.accent : Palette.secondaryLabel)
-                            .frame(width: 56, height: 56)
-                            .background(isChosen ? Palette.selectedRow : .clear, in: RoundedRectangle(cornerRadius: 14))
-                            .frame(maxWidth: .infinity)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(option.name)
-                    .accessibilityAddTraits(isChosen ? .isSelected : [])
-                }
-            }
-            .padding(12)
-            .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 14))
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
+        IconScreen(options: TemplateIcon.allCases, chosen: TemplateIcon(of: draft.template), image: \.image, name: \.name) { icon in
+            draft.template.icon = icon.rawValue
         }
-        .background(Palette.listBackground)
-        .navigationTitle("Icon")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

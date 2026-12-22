@@ -49,7 +49,7 @@ import HavenLink
 // --no-keyboard           opens a session without the keyboard.
 // --no-projects           shows the list of sessions as for a Haven without a project.
 // --type <text>           types the text in the session after 3 seconds. "\n" is Return.
-// --press <keys>          presses keys of the row after the text, for example escape,up,up.
+// --press <keys>          presses ready keys of the row after the text, for example escape,up,up.
 // --then-type <text>      types this text after the keys, for example c after control.
 // --start <template>      with --screen new-session: starts a session at once. The template is
 //                         terminal or claude.
@@ -145,7 +145,7 @@ enum DebugLaunch {
     static let opensNoKeyboard = CommandLine.arguments.contains("--no-keyboard")
     static let showsNoProjects = CommandLine.arguments.contains("--no-projects")
     static let textToType = value(after: "--type")?.replacingOccurrences(of: "\\n", with: "\n")
-    static let keysToPress = (value(after: "--press") ?? "").split(separator: ",").compactMap { RowKey(rawValue: String($0)) }
+    static let keysToPress = (value(after: "--press") ?? "").split(separator: ",").compactMap { ReadyKey(rawValue: String($0)).map(RowKey.ready) }
 
     static let pairingStep: PairingStep? = {
         let haven = "MacBook Pro"

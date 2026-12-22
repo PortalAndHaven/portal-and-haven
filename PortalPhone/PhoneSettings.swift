@@ -1,78 +1,7 @@
 import Foundation
+import HavenClient
 import HavenCrashReports
 import Observation
-
-enum RowKey: String, CaseIterable, Identifiable {
-    case escape
-    case tab
-    case control
-    case alt
-    case left
-    case up
-    case down
-    case right
-    case shiftTab = "shift_tab"
-    case pipe
-    case tilde
-    case slash
-    case hyphen
-    case textSize = "text_size"
-    case addImage = "add_image"
-
-    // The keys of a new install, in the order of the approved design.
-    static let standard: [RowKey] = [.escape, .tab, .control, .left, .up, .down, .right, .shiftTab]
-
-    var id: String { rawValue }
-
-    // The text on the key. Nil for a key that shows an icon.
-    var label: String? {
-        switch self {
-        case .escape: "esc"
-        case .tab: "tab"
-        case .control: "ctrl"
-        case .alt: "alt"
-        case .left: "←"
-        case .up: "↑"
-        case .down: "↓"
-        case .right: "→"
-        case .shiftTab: "⇧tab"
-        case .pipe: "|"
-        case .tilde: "~"
-        case .slash: "/"
-        case .hyphen: "-"
-        case .textSize, .addImage: nil
-        }
-    }
-
-    // The name in the settings.
-    var name: String {
-        switch self {
-        case .escape: "Escape"
-        case .tab: "Tab"
-        case .control: "Control"
-        case .alt: "Alt"
-        case .left: "Left arrow"
-        case .up: "Up arrow"
-        case .down: "Down arrow"
-        case .right: "Right arrow"
-        case .shiftTab: "Shift and Tab"
-        case .pipe: "Pipe"
-        case .tilde: "Tilde"
-        case .slash: "Slash"
-        case .hyphen: "Hyphen"
-        case .textSize: "Reset text size"
-        case .addImage: "Add image"
-        }
-    }
-
-    // A key that the user holds sends itself again and again, as on a keyboard.
-    var repeats: Bool {
-        switch self {
-        case .left, .up, .down, .right: true
-        default: false
-        }
-    }
-}
 
 // The setting "Screen orientation": the iPhone turns the screen, or Portal keeps one orientation.
 enum ScreenOrientation: String, CaseIterable, Identifiable {
@@ -96,7 +25,9 @@ enum ScreenOrientation: String, CaseIterable, Identifiable {
 final class PhoneSettings {
     private static let textSizeKey = "phoneTextSize"
     private static let pinchedSizeKey = "phonePinchedTextSize"
+    // An older Portal reads the first of these two lists too. See `RowKeys`.
     private static let keysKey = "phoneRowKeys"
+    private static let ownKeysKey = "phoneOwnKeys"
     private static let orientationKey = "phoneScreenOrientation"
     private static let hidesTitleBarKey = "phoneHidesTitleBarInLandscape"
     private static let locksPortalKey = "phoneLocksPortal"
@@ -123,11 +54,12 @@ final class PhoneSettings {
         }
     }
 
-    // The keys of the row above the keyboard. The key that hides the keyboard is always the last
-    // key and is not in this list.
-    var keys: [RowKey] {
+    // The keys of the row above the keyboard and the keys that the user made. The key that hides
+    // the keyboard is always the last key and is not in this list.
+    var keys: RowKeys {
         didSet {
-            UserDefaults.standard.set(keys.map(\.rawValue), forKey: Self.keysKey)
+            UserDefaults.standard.set(keys.storedRow, forKey: Self.keysKey)
+            UserDefaults.standard.set(keys.storedOwnKeys, forKey: Self.ownKeysKey)
         }
     }
 
@@ -170,7 +102,7 @@ final class PhoneSettings {
         let storedSize = defaults.object(forKey: Self.textSizeKey) as? Int
         textSize = storedSize.map { min(max($0, Self.textSizes.lowerBound), Self.textSizes.upperBound) } ?? Self.standardTextSize
         pinchedEngineSize = defaults.object(forKey: Self.pinchedSizeKey) as? Float
-        keys = defaults.stringArray(forKey: Self.keysKey)?.compactMap(RowKey.init) ?? RowKey.standard
+        keys = RowKeys(storedRow: defaults.object(forKey: Self.keysKey), storedOwnKeys: defaults.object(forKey: Self.ownKeysKey))
         screenOrientation = Self.storedScreenOrientation
         hidesTitleBarInLandscape = defaults.object(forKey: Self.hidesTitleBarKey) as? Bool ?? true
         locksPortal = defaults.object(forKey: Self.locksPortalKey) as? Bool ?? true
@@ -205,9 +137,5 @@ final class PhoneSettings {
         if pinched != pinchedEngineSize {
             pinchedEngineSize = pinched
         }
-    }
-
-    var keysNotInTheRow: [RowKey] {
-        RowKey.allCases.filter { !keys.contains($0) }
     }
 }

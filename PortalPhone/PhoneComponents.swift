@@ -350,6 +350,95 @@ struct PhoneSegments: View {
     }
 }
 
+// The grid of icons for a template and for a key of the user. The chosen icon has the purple box.
+// A tap chooses an icon and goes back.
+struct IconScreen<Option: Hashable>: View {
+    private static var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 0), count: 4)
+    }
+
+    @Environment(\.dismiss) private var dismiss
+    let options: [Option]
+    let chosen: Option
+    let image: (Option) -> ImageResource
+    let name: (Option) -> String
+    let choose: (Option) -> Void
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: Self.columns, spacing: 8) {
+                ForEach(options, id: \.self) { option in
+                    let isChosen = option == chosen
+                    Button {
+                        choose(option)
+                        dismiss()
+                    } label: {
+                        Icon(image(option), size: 24)
+                            .foregroundStyle(isChosen ? Palette.accent : Palette.secondaryLabel)
+                            .frame(width: 56, height: 56)
+                            .background(isChosen ? Palette.selectedRow : .clear, in: RoundedRectangle(cornerRadius: 14))
+                            .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(name(option))
+                    .accessibilityAddTraits(isChosen ? .isSelected : [])
+                }
+            }
+            .padding(12)
+            .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 14))
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .background(Palette.listBackground)
+        .navigationTitle("Icon")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// The row "Icon" of a template and of a key of the user. It opens the grid of icons.
+struct IconRow: View {
+    let image: ImageResource
+    let name: String
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            ValueRow(label: "Icon", gap: 12) {
+                Icon(image, size: 16)
+                    .foregroundStyle(Palette.accent)
+                    .frame(width: 30, height: 30)
+                    .background(Palette.selectedRow, in: RoundedRectangle(cornerRadius: 8))
+                Icon(.chevronRight, size: 15)
+                    .foregroundStyle(Palette.tertiaryLabel)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(name)
+    }
+}
+
+// The red button at the end of a screen that deletes what the screen shows.
+struct DeleteButton: View {
+    let title: String
+    let delete: () -> Void
+
+    var body: some View {
+        Button(action: delete) {
+            Text(title)
+                .font(.system(size: 16))
+                .foregroundStyle(Palette.red)
+                .frame(maxWidth: .infinity)
+                .frame(height: 46)
+                .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 14))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 // A row with a switch, as in the designs of the settings.
 struct SwitchRow: View {
     let label: String

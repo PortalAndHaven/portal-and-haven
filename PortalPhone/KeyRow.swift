@@ -1,3 +1,4 @@
+import HavenClient
 import SwiftUI
 import UIKit
 
@@ -11,7 +12,7 @@ struct KeyRow: View {
 
     let keys: [RowKey]
     // The keys that stay on for the next key, such as ctrl.
-    var active: Set<RowKey> = []
+    var active: Set<ReadyKey> = []
     // The row is dim while the session has no connection. Its keys then do nothing. Only the
     // key that hides the keyboard still works.
     var isDim = false
@@ -73,7 +74,7 @@ struct KeyRow: View {
     private func caps(width: CGFloat) -> some View {
         ForEach(keys) { key in
             Group {
-                if key == .addImage {
+                if key == .ready(.addImage) {
                     Menu {
                         AddImageItems(choose: addImage)
                     } label: {
@@ -82,20 +83,66 @@ struct KeyRow: View {
                     }
                     .buttonStyle(.plain)
                 } else {
-                    KeyCap(isActive: active.contains(key), repeats: key.repeats, action: { press(key) }) {
+                    KeyCap(isActive: isActive(key), repeats: key.repeats, action: { press(key) }) {
                         KeyLabel(key: key)
+                            // The narrowest key keeps the full size of "⇧tab".
+                            .padding(.horizontal, 1)
                     }
                 }
             }
             .frame(width: width)
-            .accessibilityLabel(key.name)
+            .accessibilityLabel(key.spokenName)
         }
         .allowsHitTesting(!isDim)
     }
+
+    private func isActive(_ key: RowKey) -> Bool {
+        guard case .ready(let ready) = key else {
+            return false
+        }
+        return active.contains(ready)
+    }
 }
 
-extension RowKey {
-    var icon: ImageResource? {
+// The text or the icon of a key. The settings show the same label in their list.
+struct KeyLabel: View {
+    private let text: String?
+    private let icon: ImageResource?
+
+    init(key: RowKey) {
+        switch key {
+        case .ready(let ready): self.init(text: ready.label, icon: ready.icon)
+        case .own(let own): self.init(face: own.face)
+        }
+    }
+
+    init(face: KeyFace) {
+        switch face {
+        case .text(let text): self.init(text: text, icon: nil)
+        case .icon(let icon): self.init(text: nil, icon: icon.image)
+        }
+    }
+
+    private init(text: String?, icon: ImageResource?) {
+        self.text = text
+        self.icon = icon
+    }
+
+    var body: some View {
+        if let text {
+            Text(text)
+                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                .lineLimit(1)
+                // A long combination or a word of the user can be wider than its key.
+                .minimumScaleFactor(0.4)
+        } else if let icon {
+            Icon(icon, size: 17)
+        }
+    }
+}
+
+extension ReadyKey {
+    fileprivate var icon: ImageResource? {
         switch self {
         case .textSize: .aLargeSmall
         case .addImage: .imagePlus
@@ -104,26 +151,59 @@ extension RowKey {
     }
 }
 
-// The text or the icon of a key. The settings show the same label in their list.
-struct KeyLabel: View {
-    let key: RowKey
-
-    var body: some View {
-        if let label = key.label {
-            Text(label)
-                .font(.system(size: 13, weight: .medium, design: .monospaced))
-                .lineLimit(1)
-        } else if let icon = key.icon {
-            Icon(icon, size: 17)
+extension KeyIcon {
+    var image: ImageResource {
+        switch self {
+        case .arrowLeftToLine: .arrowLeftToLine
+        case .arrowRightToLine: .arrowRightToLine
+        case .cornerDownLeft: .cornerDownLeft
+        case .delete: .delete
+        case .square: .square
+        case .octagonX: .octagonX
+        case .play: .play
+        case .pause: .pause
+        case .undo: .undo2
+        case .redo: .redo2
+        case .copy: .copy
+        case .clipboard: .clipboard
+        case .eraser: .eraser
+        case .trash: .trash2
+        case .check: .check
+        case .x: .x
+        case .chevronsUp: .chevronsUp
+        case .chevronsDown: .chevronsDown
+        case .search: .search
+        case .history: .history
+        case .zap: .zap
+        case .star: .star
+        case .list: .list
+        case .sparkles: .sparkles
         }
     }
 }
 
+// A key in the settings, which shows only its look.
+struct KeyPicture<Label: View>: View {
+    var height: CGFloat = 38
+    var isActive = false
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        // The stack gives a key without a label a look too.
+        ZStack {
+            label
+        }
+        .padding(.horizontal, 4)
+        .keyLook(isActive: isActive, height: height)
+        .frame(width: 54)
+    }
+}
+
 extension View {
-    fileprivate func keyLook(isActive: Bool = false) -> some View {
+    fileprivate func keyLook(isActive: Bool = false, height: CGFloat = 38) -> some View {
         foregroundStyle(isActive ? Color.white : Palette.label)
             .frame(maxWidth: .infinity)
-            .frame(height: 38)
+            .frame(height: height)
             .background(isActive ? Palette.primaryButton : Palette.keyBackground, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.controlBorder))
             .contentShape(Rectangle())

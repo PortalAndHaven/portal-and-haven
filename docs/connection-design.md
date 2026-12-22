@@ -231,6 +231,8 @@ reach Haven on the home Wi-Fi. The text of that question is part of the design o
   the app. The Haven screen marks the address that the connection uses now.
 - The row of keys above the keyboard is a view of Portal. Each key goes through the engine, as a
   key of a keyboard does. The setting "Keys above the keyboard" chooses the keys and their order.
+  The user can make keys too. See "The keys above the keyboard of the iPhone" in
+  `docs/haven-design.md`.
 - The setting "Text size" is in points. The engine draws a size one third larger. So Portal gives
   the engine three quarters of the setting. A pinch changes the size until the user sets it back.
 - For a Haven that does not answer, Portal names the most probable reason. It reads the network

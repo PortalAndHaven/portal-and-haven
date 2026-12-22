@@ -709,6 +709,56 @@ for ever, with the same call stack as in the report. With the new code the quest
 "Open", "Cancel" and "Always open" worked. No package test covers the link, because it needs the
 engine and a window. The tests of `TerminalFitter` cover the rule for a new grid.
 
+## The keys above the keyboard of the iPhone
+
+The setting "Keys above the keyboard" has two kinds of keys. A ready key comes with Portal
+(`ReadyKey`). The user makes an own key (`OwnKey`). Built on 2026-12-22 and not released. The
+drawings are "Settings · iPhone · Key row", "· New key" and "· Edit key" with their variants.
+
+The ready key "Shift and Enter" (`shift_enter`) sends the same bytes as a hardware keyboard: `CSI 27
+; 2 ; 13 ~`, or `CSI 13 ; 2 u` for a program that asked for the kitty protocol. In Claude Code it
+gives a new line in the prompt.
+
+**What an own key presses** (`KeyCombination`). The user holds ctrl, alt and shift in each
+combination, or none of them. The user presses one character or one key of the list: Enter, Tab,
+Escape, Space, Backspace, Delete, the arrows, Home, End, Page up, Page down and F1 to F12.
+
+- A character without a held key goes as text, as the keyboard of iOS types it.
+- A character with a held key goes as a key of an American keyboard. A letter has no shift of its
+  own: "A" with ctrl is Control and A. A symbol such as "$" brings the shift that it needs.
+- The engine has no key for a character that is not on an American keyboard, such as "é". Such a
+  character works only without a held key. The sheet says so, and "Add" is off.
+- The keyboard of iOS makes a curly quote of a straight one. The key gets the straight one.
+- The arrows, Backspace and Delete repeat while the user holds the key.
+- Ctrl and alt of the row apply to an own key too, for one key. The engine does this.
+- Control and \ does not reach the program. Portal closes its view of the session for that key, as
+  it does for a hardware keyboard. In the old mode of a terminal, Control and 4 is the same byte.
+
+**What an own key shows.** Its combination ("⌃A"), a word of 1 to 6 characters or an icon of the
+grid (`KeyIcon`). A text that is too wide for its key gets smaller. A key is at least 35 points wide.
+The first icon of the grid is the choice until the user takes a different one. VoiceOver says the word
+and the combination, for example "stop, Control and C".
+
+**The two sheets.** `OwnKeyDraft` has the state of "New key" and "Edit key". "Add" puts the key at the
+end of the row. "Done" keeps its place. The red minus moves an own key to "More keys", with its
+pencil. Only "Delete key" removes it, without a question.
+
+**Where the iPhone keeps them** (`RowKeys`). No Haven stores these keys. The settings of the app have
+two lists of texts:
+
+- `phoneRowKeys` is the row. An entry is the raw value of a ready key, or `own:` with the id of an own
+  key. A Portal of before the own keys reads the same list and passes over the entries that it does
+  not know. When the user changes the row there, the own keys go to "More keys".
+- `phoneOwnKeys` has one JSON text for each own key, also for a key that is not in the row.
+
+A damaged text loses only its own key. An own key with an unknown icon shows its combination. An own
+key that would press something different from what the user chose is not there at all. A row with
+entries but without one key that Portal can read gives the standard keys. An empty list stays empty,
+because the user can take each key out of the row.
+
+The package has the rules and their tests. It does not know the engine, so `PhoneTerminal.swift` maps
+each key to a key of the engine.
+
 ## The Haven app
 
 `Haven.app` is a client of the daemon, as Portal is. It shows what the daemon reports. It lives in
