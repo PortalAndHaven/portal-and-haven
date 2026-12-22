@@ -63,6 +63,8 @@ public final class HavenConnection: @unchecked Sendable {
     private let notAcceptedDelay: TimeInterval
     private let queue = DispatchQueue(label: "haven.connection")
     private var connection: DaemonConnection?
+    // One more for each new connection. The pieces of one file must all go through the same one.
+    private var connectionNumber = 0
     private var readSource: DispatchSourceRead?
     private var snapshot = HavenSnapshot()
     private var lastRequest = 0
@@ -181,9 +183,14 @@ public final class HavenConnection: @unchecked Sendable {
     // Sends a request with a new number. The answer is the message of the daemon with that number.
     // A `failed` answer throws its reason.
     public func perform(_ request: @escaping @Sendable (Int) -> LinkMessage) async throws -> LinkMessage {
+        try await perform(on: nil, request)
+    }
+
+    // With a number, the request goes only through that connection.
+    private func perform(on wantedConnection: Int?, _ request: @escaping @Sendable (Int) -> LinkMessage) async throws -> LinkMessage {
         try await withCheckedThrowingContinuation { continuation in
             queue.async { [self] in
-                guard let connection else {
+                guard let connection, wantedConnection == nil || wantedConnection == connectionNumber else {
                     continuation.resume(throwing: HavenRequestError.offline)
                     return
                 }
@@ -245,6 +252,7 @@ public final class HavenConnection: @unchecked Sendable {
             let opened = try answer.get()
             try opened.send(.watch)
             connection = opened
+            connectionNumber += 1
 
             let source = DispatchSource.makeReadSource(fileDescriptor: opened.descriptor, queue: queue)
             source.setEventHandler { [self] in
@@ -550,8 +558,76 @@ extension HavenConnection {
         _ = try await done { .checkNetworks(CheckNetworks(request: $0)) }
     }
 
-    private func done(_ request: @escaping @Sendable (Int) -> LinkMessage) async throws -> LinkDone {
-        guard case .done(let done) = try await perform(request) else {
+    // MARK: Files
+
+    // Sends the files to the Mac with Haven and gives the path of each one there. It sends
+    // nothing when one of them is a folder or is too large. A task that is canceled stops after
+    // the piece that is on its way.
+    public func send(_ files: [OutgoingFile]) async throws -> [String] {
+        for file in files {
+            try file.check()
+        }
+        var paths: [String] = []
+        for file in files {
+            paths.append(try await send(file))
+        }
+        return paths
+    }
+
+    public func send(_ file: OutgoingFile) async throws -> String {
+        try file.check()
+        // A photo can come from iCloud first. The connection can change during that time.
+        var pieces = try await FilePieces(file)
+        let connection = try await connectionThatTakesFiles()
+        let id = UUID()
+        do {
+            while true {
+                let piece = try pieces.next()
+                try Task.checkCancellation()
+                let done = try await done(on: connection) {
+                    .storeFile(StoreFile(request: $0, file: id, name: file.name, bytes: piece.bytes, isLast: piece.isLast))
+                }
+                guard piece.isLast else {
+                    continue
+                }
+                guard let path = done.path else {
+                    throw HavenRequestError.failed("Haven gave an unexpected answer.")
+                }
+                return path
+            }
+        } catch let error as HavenRequestError {
+            // Haven has nothing of the file anymore.
+            throw error
+        } catch {
+            _ = try? await done(on: connection) {
+                .storeFile(StoreFile(request: $0, file: id, name: file.name, bytes: Data(), isLast: true, isStopped: true))
+            }
+            throw error
+        }
+    }
+
+    // A Haven of before the files closes the connection at the message for a file. After a lost
+    // connection, a new one starts with no part of the file. The next piece would then start a
+    // file that misses its first bytes. So the caller gives the number of this connection with
+    // each piece.
+    private func connectionThatTakesFiles() async throws -> Int {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.async { [self] in
+                guard let connection else {
+                    continuation.resume(throwing: HavenRequestError.offline)
+                    return
+                }
+                guard connection.welcome.takesFiles == true else {
+                    continuation.resume(throwing: FileSendError.havenTakesNoFiles)
+                    return
+                }
+                continuation.resume(returning: connectionNumber)
+            }
+        }
+    }
+
+    private func done(on connection: Int? = nil, _ request: @escaping @Sendable (Int) -> LinkMessage) async throws -> LinkDone {
+        guard case .done(let done) = try await perform(on: connection, request) else {
             throw HavenRequestError.failed("Haven gave an unexpected answer.")
         }
         return done

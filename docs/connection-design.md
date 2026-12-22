@@ -5,7 +5,8 @@ Scope: phase 2. Portal on an iPhone reaches Haven on the Mac over a private netw
 same Mac keeps the local socket of phase 1.
 The section "A Mac that pairs with a code of 6 numbers" is of phase 4. It is a proposal of
 2026-12-14.
-The last section, "The rule for versions", is of phase 6. Tim approved it on 2026-12-19.
+The section "The rule for versions" is of phase 6. Tim approved it on 2026-12-19.
+The last section, "A file for a session", is built on 2026-12-22 and not released.
 
 ## The job
 
@@ -628,3 +629,104 @@ This part has no code yet.
 
 - That a session continues through an update by the update check of the release. Step 4 of the plan of phase 6 tests it.
 - That an older Portal from the App Store works with a newer Haven. This needs two real releases.
+
+## A file for a session
+
+Status: built on 2026-12-22, not released. Portal for the Mac and Portal for the iPhone use it.
+
+### Why it is necessary
+
+The user pastes an image or drops a file in a session. A program such as Claude Code gets the path
+of the file and reads it. For a session of a Haven on a different Mac, the path on the device with
+Portal means nothing. So Portal sends the file to that Haven. Haven writes it to a folder on its Mac
+and gives the path there. Portal pastes that path. For the Haven on the same Mac nothing changes:
+the path of the local file is correct there.
+
+### The messages
+
+No version number changes.
+
+- `welcome` has the new optional field `takesFiles`. It is true from a Haven that knows the message
+  `store file`. A Haven of before it closes the connection at that message type. So Portal sends a
+  file only to a Haven with this field. For an older Haven, Portal shows "This Haven can't take
+  images or files yet. Update Haven on the Mac where this session runs."
+- The new request `store file` has the type 165. It carries one piece of a file:
+
+| Field | What it is |
+| --- | --- |
+| `request` | The number of the request, as in each other request |
+| `file` | The id of the file, a UUID. It is the same for each piece of one file. |
+| `name` | The name of the file on the device with Portal |
+| `bytes` | The bytes of the piece, as base64 text. A maximum of 256 KB before the base64. |
+| `isLast` | True for the last piece. An empty file has one empty piece. |
+| `isStopped` | Optional. True when Portal stops before the last piece. Haven then removes what it has of the file. |
+
+- Haven answers each piece with `done`. The `done` of the last piece has the new optional field
+  `path`: the path of the file on the Mac with Haven.
+- Portal sends the next piece after the `done` of the piece before it. So other requests go between
+  the pieces, and a slow connection does not fill up.
+- After `failed`, Haven has nothing of the file anymore. Portal sends no more pieces of it.
+- Each piece of one file goes through the same connection. When that connection is lost, the send
+  stops. The rest of the file must not start a new file on the next connection.
+
+### The folder on the Mac with Haven
+
+- The folder is `haven-files` in the temporary folder of the user. Haven Dev uses `haven-dev-files`.
+  A Haven with a home of its own, as in a test, uses the folder `files` in that home.
+- The folder has the permissions 0700 and each file has 0600. So only the user can open them.
+- The name of a file is the last part of the given name with 8 random characters before the
+  extension, such as `image-1a2b3c4d.png`. Haven removes each "/" with the text before it, the dots
+  at the start, the control characters and the characters that change the direction of a text. It
+  cuts a long name after 100 bytes. A name with nothing left becomes `file`.
+- A file that is not complete has a hidden name that ends with `.part`. It gets its real name with
+  the last piece. The part goes away after an error, after a piece with `isStopped` and when the
+  connection closes. Haven also removes each part at its start.
+- Haven removes each file that arrived more than 24 hours ago. It does this at its start and at each
+  new file. It cannot know when a program in the session is done with a file.
+
+### The limits
+
+- A file has a maximum of 50 MB: 50,000,000 bytes, as macOS counts them. Portal checks this before
+  the first piece, and Haven counts the bytes too.
+- One connection can have 4 files on their way at the same time. Portal sends one file at a time for
+  a terminal.
+- There is no limit for all files together. Haven tells the user when the disk is full.
+
+### Safety
+
+- Only a client that can start a session can send a file: a paired device, or an app of the same
+  user on the Mac with Haven. The request comes after `hello`, as each other request of Portal.
+- A device cannot choose the folder and cannot replace a file. It can fill the disk. A paired device
+  can already do that with a command in a session.
+- The log of Haven gets no name, no path and no byte of a file. For a file that was not stored, it
+  gets only the reason of macOS, such as "No space left on device".
+
+### The code
+
+- `HavenWire`: `StoreFile`, and the new fields of `LinkWelcome` and `LinkDone`.
+- `HavenDaemon`: `ReceivedFiles` has the folder and its rules, and `ReceivedFileName` makes the
+  names.
+- `HavenClient`: `HavenConnection.send` sends files from memory or from the disk. `OutgoingFile` has
+  the checks and the texts, and `ShellWord` makes the escape of a path for the shell.
+- `HavenClient`, for the iPhone: `ProvidedFile` chooses what goes of an item that iOS gives, and
+  `ImageFormat` makes a JPEG of a photo that a program cannot read, such as HEIC.
+- `PortalShared`: `FileSender` sends the files for one session and tells the text of the note.
+  `SendingNote` is that note.
+- `PortalPhone`: `AddImage.swift` has the menu, the three pickers of iOS and the load of an item.
+
+### Tests
+
+- `ReceivedFilesTests`: the names, the permissions, the parts, the limits, the removal after 24
+  hours and the log.
+- `SentFileTests`: the complete way through the real `havend`, also over the encrypted connection of
+  a device. A program in a session opens the file by the path. An older Haven gets no message.
+- `OutgoingFileTests` and `ShellWordTests`: the pieces, the checks, the texts and the escape.
+- `ProvidedFileTests` and `ImageFormatTests`: the choice of the type, the names and the JPEG of a
+  HEIC photo.
+- `StoredMessageTests`: the bytes of a piece and of its answer, and a `welcome` with no
+  `takesFiles`.
+
+### Not verified
+
+- Two real Macs with a slow connection between them.
+- The camera and a drop on a real iPhone. The simulator has no camera.

@@ -133,9 +133,13 @@ struct FindBox: View {
         .padding(.leading, 11)
         .padding(.trailing, 7)
         .frame(width: 320, height: Self.height)
-        .background(Palette.controlBackground, in: .rect(cornerRadius: 10))
+        // The shadow is of the shape only. On the whole view, the text also has a shadow on the fill.
+        .background {
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Palette.controlBackground)
+                .shadow(color: .black.opacity(0.35), radius: 9, y: 6)
+        }
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.controlBorder))
-        .shadow(color: .black.opacity(0.35), radius: 9, y: 6)
         // A click between two buttons must not go to the terminal below the box.
         .contentShape(.rect(cornerRadius: 10))
         .onTapGesture {}

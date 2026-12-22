@@ -94,7 +94,7 @@ struct PairingSheet: View {
                 iconColor: Palette.secondaryLabel,
                 fill: Palette.neutralFill,
                 title: "Camera access is off for Portal",
-                text: "Portal only uses the camera to scan the QR code. To allow it, turn on Camera for Portal in Settings.",
+                text: "Portal uses the camera to scan the QR code and to take photos for a session. To allow it, turn on Camera for Portal in Settings.",
                 button: "Open Settings"
             ) {
                 if let settings = URL(string: UIApplication.openSettingsURLString) {

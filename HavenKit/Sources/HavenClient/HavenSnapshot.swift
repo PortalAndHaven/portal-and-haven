@@ -18,6 +18,9 @@ public struct HavenSnapshot: Equatable, Sendable {
     // The build of the background program of the Haven. Nil until the first connection, for a
     // client on a different device and for a Haven of before this value.
     public private(set) var havenBuild: String?
+    // False until the first connection, and for a Haven of before the files. Such a Haven closes
+    // the connection at the message for a file.
+    public private(set) var takesFiles = false
     public private(set) var projects: [Project] = []
     public private(set) var sessions: [SessionSummary] = []
     public private(set) var devices: [Device] = []
@@ -66,6 +69,7 @@ public struct HavenSnapshot: Equatable, Sendable {
             havenMakesNotes = welcome.makesNotes == true
             colorsAndFont = welcome.colorsAndFont
             havenBuild = welcome.build
+            takesFiles = welcome.takesFiles == true
             addresses = welcome.addresses
             port = welcome.port
             ownDevice = welcome.device

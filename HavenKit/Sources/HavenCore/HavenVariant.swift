@@ -72,6 +72,15 @@ public enum HavenVariant: Sendable {
         havenName
     }
 
+    // The folder of the files that Portal on a different device sent, in the temporary folder of
+    // the user.
+    public var filesFolderName: String {
+        switch self {
+        case .release: "haven-files"
+        case .dev: "haven-dev-files"
+        }
+    }
+
     // The port on which Haven listens for the devices. The numbers spell "haven" on the keys of a
     // phone. Haven Dev has its own port, because the two can run on one Mac.
     public var devicePort: UInt16 {

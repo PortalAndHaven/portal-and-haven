@@ -77,6 +77,9 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
     // The build of the background program of this Haven: see `ProgramBuild`. Only a client on
     // the Mac with Haven gets it. Nil from a Haven of before this field.
     public var build: String?
+    // True from a Haven that knows the message `store file`. Nil from a Haven of before it, which
+    // closes the connection at that message type.
+    public var takesFiles: Bool?
 
     public init(
         haven: HavenInfo,
@@ -87,6 +90,7 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         makesNotes: Bool? = nil,
         colorsAndFont: ColorsAndFont? = nil,
         build: String? = nil,
+        takesFiles: Bool? = nil,
         version: UInt16 = LinkProtocol.version
     ) {
         self.version = version
@@ -98,6 +102,7 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         self.makesNotes = makesNotes
         self.colorsAndFont = colorsAndFont
         self.build = build
+        self.takesFiles = takesFiles
     }
 }
 
@@ -154,20 +159,23 @@ public struct LinkRemoval: Codable, Equatable, Sendable {
     }
 }
 
-// The answer to a request that worked. A new project, group, session or device gives its id.
+// The answer to a request that worked. A new project, group, session or device gives its id. The
+// last piece of a file gives the path of the file on the Mac with Haven.
 public struct LinkDone: Codable, Equatable, Sendable {
     public var request: Int
     public var project: UUID?
     public var session: SessionID?
     public var device: UUID?
     public var group: UUID?
+    public var path: String?
 
-    public init(request: Int, project: UUID? = nil, session: SessionID? = nil, device: UUID? = nil, group: UUID? = nil) {
+    public init(request: Int, project: UUID? = nil, session: SessionID? = nil, device: UUID? = nil, group: UUID? = nil, path: String? = nil) {
         self.request = request
         self.project = project
         self.session = session
         self.device = device
         self.group = group
+        self.path = path
     }
 }
 
@@ -592,6 +600,39 @@ public struct LinkAccess: Codable, Equatable, Sendable {
     public init(request: Int, canOpenAllFiles: Bool) {
         self.request = request
         self.canOpenAllFiles = canOpenAllFiles
+    }
+}
+
+// One piece of a file that the user pastes or drops in a session of a Haven on a different Mac.
+// Haven writes the file to a folder of its own, and `done` of the last piece gives its path there.
+//
+// A client sends the next piece of a file after the `done` of the piece before it. So other
+// requests go between the pieces, and a slow connection does not fill up. After `failed`, Haven
+// has nothing of the file anymore, and the client sends no more pieces of it.
+public struct StoreFile: Codable, Equatable, Sendable {
+    // The largest number of bytes in one piece.
+    public static let largestPiece = 256 * 1024
+    // 50 MB as macOS counts it, for example in Finder.
+    public static let largestFile = 50_000_000
+
+    public var request: Int
+    // The same for each piece of one file.
+    public var file: UUID
+    // The name of the file, such as "image.png". Haven makes a safe and new name from it.
+    public var name: String
+    public var bytes: Data
+    public var isLast: Bool
+    // True when the client stops before the last piece, for example because the user left the
+    // session. Haven then removes what it has of the file.
+    public var isStopped: Bool?
+
+    public init(request: Int, file: UUID, name: String, bytes: Data, isLast: Bool, isStopped: Bool? = nil) {
+        self.request = request
+        self.file = file
+        self.name = name
+        self.bytes = bytes
+        self.isLast = isLast
+        self.isStopped = isStopped
     }
 }
 

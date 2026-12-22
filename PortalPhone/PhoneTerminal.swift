@@ -30,6 +30,13 @@ final class TerminalControls {
     // the window of the keyboard and cannot read it from the screen of the session.
     fileprivate(set) var sideSafeArea: CGFloat = 0
     @ObservationIgnored fileprivate weak var terminal: PhoneTerminalController?
+    // The picker that the user chose in the menu "Add image". The screen of the session shows it.
+    private(set) var imageSource: ImageSource?
+    // Sends files to the Haven of the session. The closure pastes their paths when they are there.
+    @ObservationIgnored var sendFiles: (_ files: [OutgoingFile], _ paste: @escaping (String) -> Void) -> Void = { _, _ in }
+    // The user turned the camera off for Portal. iOS then shows a black picture.
+    @ObservationIgnored var onRefusedCamera: () -> Void = {}
+    @ObservationIgnored private var opensTheKeyboardAfterThePicker = false
 
     // On an iPhone on its side, the title bar hides while the keyboard is open. The terminal
     // then shows about 9 lines in place of 6.
@@ -43,6 +50,37 @@ final class TerminalControls {
 
     func closeKeyboard() {
         terminal?.closeKeyboard()
+    }
+
+    // MARK: - An image or a file for the session
+
+    // A picker takes the keyboard away. The user often types a question after an image, so the
+    // keyboard comes back.
+    func chooseImage(from source: ImageSource) {
+        guard source != .camera || CameraAccess.current != .refused else {
+            onRefusedCamera()
+            return
+        }
+        opensTheKeyboardAfterThePicker = keyboardIsOpen
+        imageSource = source
+    }
+
+    func pickerClosed() {
+        imageSource = nil
+        if opensTheKeyboardAfterThePicker {
+            opensTheKeyboardAfterThePicker = false
+            openKeyboard()
+        }
+    }
+
+    // The paste goes to the terminal that shows now. When it is gone, the paths go nowhere.
+    func add(_ files: [OutgoingFile]) {
+        guard !files.isEmpty, let terminal else {
+            return
+        }
+        sendFiles(files) { [weak terminal] paths in
+            terminal?.paste(paths)
+        }
     }
 
     func useTextSizeOfTheSetting() {
@@ -89,8 +127,11 @@ final class PhoneTerminalView: TerminalView {
     // opens later shows it again. So Portal asks Haven for the clear. False when Haven cannot
     // do it. The key then goes to the engine, which clears this terminal as before.
     var onClearKey: () -> Bool = { false }
-    // The presses of the clear key that Portal took. The engine did not get their start, so it
-    // must not get their end.
+    // Takes the images and the files of the clipboard. The engine would give the program a path on
+    // this iPhone, and the program runs on the Mac with Haven.
+    var onFiles: ([OutgoingFile]) -> Void = { _ in }
+    // The presses of the keys that Portal took. The engine did not get their start, so it must not
+    // get their end.
     private var takenPresses: Set<UIPress> = []
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -120,6 +161,12 @@ final class PhoneTerminalView: TerminalView {
             onTyping()
             return
         }
+        let pasteKeys = presses.filter(Self.isPasteKey)
+        if !pasteKeys.isEmpty, pasteFiles() {
+            takenPresses.formUnion(pasteKeys)
+            onTyping()
+            return
+        }
         super.pressesBegan(presses, with: event)
         onTyping()
     }
@@ -145,16 +192,58 @@ final class PhoneTerminalView: TerminalView {
     }
 
     private static func isClearKey(_ press: UIPress) -> Bool {
+        isKey("k", withOnlyCommand: press)
+    }
+
+    private static func isPasteKey(_ press: UIPress) -> Bool {
+        isKey("v", withOnlyCommand: press)
+    }
+
+    private static func isKey(_ letter: String, withOnlyCommand press: UIPress) -> Bool {
         guard let key = press.key else {
             return false
         }
         let modifiers = key.modifierFlags.intersection([.command, .control, .alternate, .shift])
-        return modifiers == .command && key.charactersIgnoringModifiers.lowercased() == "k"
+        return modifiers == .command && key.charactersIgnoringModifiers.lowercased() == letter
     }
 
     override func paste(_ sender: Any?) {
-        super.paste(sender)
+        if !pasteFiles() {
+            super.paste(sender)
+        }
         onTyping()
+    }
+
+    // The item "Paste" in the menu of the engine does not go through `paste`.
+    override func touchMenuItems(for context: TerminalTouchMenuContext) -> [UIMenuElement] {
+        super.touchMenuItems(for: context).map(withThePasteOfPortal)
+    }
+
+    override func touchSelectionMenuItems(for context: TerminalTouchSelectionMenuContext) -> [UIMenuElement] {
+        super.touchSelectionMenuItems(for: context).map(withThePasteOfPortal)
+    }
+
+    private func withThePasteOfPortal(_ item: UIMenuElement) -> UIMenuElement {
+        guard let action = item as? UIAction, action.identifier.rawValue == "terminal.paste" else {
+            return item
+        }
+        return UIAction(title: action.title, image: action.image, identifier: action.identifier) { [weak self] _ in
+            self?.paste(nil)
+        }
+    }
+
+    // False for a clipboard that the engine pastes itself: a text or a link.
+    private func pasteFiles() -> Bool {
+        let clipboard = UIPasteboard.general
+        if clipboard.hasStrings, let text = clipboard.string, !WebLink.isOnly(text) {
+            return false
+        }
+        let files = clipboard.itemProviders.compactMap(OutgoingFile.init(from:))
+        guard !files.isEmpty else {
+            return false
+        }
+        onFiles(files)
+        return true
     }
 
     @discardableResult
@@ -391,6 +480,10 @@ final class PhoneTerminalController: UIViewController {
         terminalView.onClearKey = { [weak self] in
             self?.stream.clearScreen() ?? false
         }
+        terminalView.onFiles = { [weak self] files in
+            self?.controls.add(files)
+        }
+        takeTheDrops()
         terminalView.setStickyModifierChangeHandler { [weak self] in
             self?.showStickyKeys()
         }
@@ -658,6 +751,21 @@ final class PhoneTerminalController: UIViewController {
         }
     }
 
+    // MARK: - Files
+
+    func paste(_ paths: String) {
+        terminalView.pasteWithProtection(text: paths)
+    }
+
+    // The engine takes a drop with an interaction of its own, which cannot be changed. This
+    // controller takes its place and gives the engine each drop of a text and of a link.
+    private func takeTheDrops() {
+        for interaction in terminalView.interactions where interaction is UIDropInteraction {
+            terminalView.removeInteraction(interaction)
+        }
+        terminalView.addInteraction(UIDropInteraction(delegate: self))
+    }
+
     func openKeyboard() {
         terminalView.becomeFirstResponder()
     }
@@ -750,6 +858,8 @@ final class PhoneTerminalController: UIViewController {
         case .slash: terminalView.insertText("/")
         case .hyphen: terminalView.insertText("-")
         case .textSize: useTextSizeOfTheSetting()
+        // The row shows a menu for this key.
+        case .addImage: break
         }
     }
 
@@ -781,8 +891,28 @@ private struct PhoneKeyRow: View {
             isDim: !controls.hasConnection,
             sidePadding: SideLayout.keyRowPadding(for: controls.sideSafeArea),
             press: press,
+            addImage: controls.chooseImage,
             hide: hide
         )
+    }
+}
+
+extension PhoneTerminalController: UIDropInteractionDelegate {
+    func dropInteraction(_ interaction: UIDropInteraction, canHandle session: any UIDropSession) -> Bool {
+        terminalView.dropInteraction(interaction, canHandle: session)
+    }
+
+    func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: any UIDropSession) -> UIDropProposal {
+        terminalView.dropInteraction(interaction, sessionDidUpdate: session)
+    }
+
+    func dropInteraction(_ interaction: UIDropInteraction, performDrop session: any UIDropSession) {
+        let files = session.items.map(\.itemProvider).compactMap(OutgoingFile.init(from:))
+        guard !files.isEmpty else {
+            terminalView.dropInteraction(interaction, performDrop: session)
+            return
+        }
+        controls.add(files)
     }
 }
 

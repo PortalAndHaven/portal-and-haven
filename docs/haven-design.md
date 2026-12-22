@@ -569,8 +569,42 @@ the image to a file and pastes the path of that file. A program such as Claude C
 file. The engine does the same for an image that the user drops on the terminal. A text that is
 only a web link does not count as text here, because a browser can add the address of an image that
 it copies. The file is in the temporary folder of the user on the Mac with Portal. The engine
-removes it after 24 hours. Portal on a different device needs a way to send the file to the Mac
-with Haven. That is for phase 2.
+removes it after 24 hours.
+
+A session of a Haven on a different Mac cannot open that file. So Portal for the Mac sends the file
+to that Haven first and pastes the path there. This is built on 2026-12-22 and not released. It
+applies to four actions: the paste of an image, the paste of files that the user copied in Finder,
+the drop of an image and the drop of files. The rules:
+
+- More than one file gives one paste, with a space between the paths. Portal pastes when each file
+  arrived.
+- A text and a web link go as text, as before. For a session on the same Mac nothing changes.
+- The paste goes to the terminal that the user used. When that terminal is gone, for example because
+  the user chose a different session, Portal stops the send and pastes nothing.
+- A second paste during a send waits for the first one. A key that the user holds down sends the
+  files one time.
+- After 0.4 seconds a note shows at the bottom of the terminal: "Sending image…", "Sending 3
+  images…", "Sending file…" or "Sending 2 files…". It names images only when each file is an image.
+  A click on it goes to the terminal. The drawing is "Session · Mac · Sending an image".
+- A problem shows in the question "That didn't work". A Haven of before this message cannot take a
+  file. A folder and a file of more than 50 MB cannot go. Portal looks at each file first and sends
+  nothing when one of them has a problem.
+
+The message, the folder on the Mac with Haven and its rules are in the section "A file for a
+session" of `docs/connection-design.md`.
+
+Portal for the iPhone sends each file this way, because its sessions always run on a Mac. A session
+has the button "Add image" in its title bar, left of the button "…". Its menu has "Photo library",
+"Take photo" and "Choose file". The key "Add image" in the setting "Keys above the keyboard" opens
+the same menu. It helps on an iPhone on its side, where the title bar hides while the keyboard is
+open. A paste and a drop of an image or a file go the same way. The rules:
+
+- The button is off for an ended session and without a connection.
+- The user can choose 10 photos at one time. Their paths come in the order of the choice.
+- A HEIC photo becomes a JPEG, because Claude Code reads only PNG, JPEG, GIF and WebP.
+- An image wins from a web link next to it on the clipboard. Each other text goes as text.
+- The keyboard comes back after a picker, when it was open before.
+- The drawings are "Session · iPhone · Image menu" and "Session · iPhone · Sending an image".
 
 A window of a session waits 10 seconds for the first answer of the keeper. When there is no answer, or
 when the connection fails, it tries 2 more times. Only then Portal shows "The connection to this

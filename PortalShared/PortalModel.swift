@@ -608,6 +608,25 @@ final class PortalModel {
         }
     }
 
+    // MARK: - Files
+
+    // False without a first connection, and for a Haven of before the files.
+    var takesFiles: Bool {
+        snapshot.takesFiles
+    }
+
+    // Sends the files to the Mac with Haven and gives their paths there. A Haven of before the
+    // files gets nothing, and the user gets the reason before Portal reads a file.
+    func send(_ files: [OutgoingFile]) async throws -> [String] {
+        guard isConnected else {
+            throw HavenRequestError.offline
+        }
+        guard takesFiles else {
+            throw FileSendError.havenTakesNoFiles
+        }
+        return try await connection.send(files)
+    }
+
     // MARK: - Templates
 
     // The templates of the user. Nil from a Haven of before the templates. Portal then shows

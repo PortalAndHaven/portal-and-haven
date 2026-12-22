@@ -8,6 +8,9 @@ import SwiftUI
 // The terminal of one session. The engine of Ghostty draws it. The bytes go through Haven to the
 // keeper of the session.
 struct TerminalPane: NSViewRepresentable {
+    // Sends files to the Haven of the session. The closure pastes their paths when they are there.
+    typealias SendFiles = (_ files: [OutgoingFile], _ paste: @escaping (String) -> Void) -> Void
+
     let session: SessionID
     // The local socket for the Haven on this Mac, the network for a paired Haven.
     let route: HavenRoute
@@ -20,12 +23,15 @@ struct TerminalPane: NSViewRepresentable {
     let onSize: (TerminalSize) -> Void
     let onTextSize: (TerminalTextSize) -> Void
     let onEnd: @MainActor (SessionStream.End) -> Void
+    // Nil for a session on this Mac, which needs no send.
+    let sendFiles: SendFiles?
 
     func makeNSView(context: Context) -> TerminalHost {
         let host = TerminalHost(session: session, route: route, configFile: configFile, textSize: textSize, onSize: onSize, onTextSize: onTextSize, onEnd: onEnd)
         // A request of before this terminal is not for this terminal.
         host.lastTextSizeRequest = textSizeRequest?.number
         host.find = find
+        host.sendFiles(with: sendFiles)
         return host
     }
 
@@ -275,6 +281,19 @@ final class TerminalHost: NSView {
             find?.terminal = nil
         }
         stream.leave()
+    }
+
+    // MARK: - Files
+
+    // The paste goes to this terminal. When it is gone, the paths go nowhere.
+    func sendFiles(with send: TerminalPane.SendFiles?) {
+        terminalView.onFiles = send.map { send in
+            { [weak self] files in
+                send(files) { paths in
+                    self?.terminalView.pasteWithProtection(text: paths)
+                }
+            }
+        }
     }
 
     // MARK: - The search

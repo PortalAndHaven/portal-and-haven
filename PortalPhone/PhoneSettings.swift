@@ -17,6 +17,7 @@ enum RowKey: String, CaseIterable, Identifiable {
     case slash
     case hyphen
     case textSize = "text_size"
+    case addImage = "add_image"
 
     // The keys of a new install, in the order of the approved design.
     static let standard: [RowKey] = [.escape, .tab, .control, .left, .up, .down, .right, .shiftTab]
@@ -39,7 +40,7 @@ enum RowKey: String, CaseIterable, Identifiable {
         case .tilde: "~"
         case .slash: "/"
         case .hyphen: "-"
-        case .textSize: nil
+        case .textSize, .addImage: nil
         }
     }
 
@@ -60,6 +61,7 @@ enum RowKey: String, CaseIterable, Identifiable {
         case .slash: "Slash"
         case .hyphen: "Hyphen"
         case .textSize: "Reset text size"
+        case .addImage: "Add image"
         }
     }
 

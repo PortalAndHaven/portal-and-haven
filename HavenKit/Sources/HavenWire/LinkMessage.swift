@@ -51,6 +51,8 @@ public enum LinkMessage: Equatable, Sendable {
     case moveSession(MoveSession)
     case changeColorsAndFont(ChangeColorsAndFont)
     case moveGroup(MoveGroup)
+    // Only to a Haven whose `welcome` says that it takes files.
+    case storeFile(StoreFile)
 
     // From the daemon.
     case welcome(LinkWelcome)
@@ -126,6 +128,7 @@ enum LinkType: UInt8 {
     case moveSession = 162
     case changeColorsAndFont = 163
     case moveGroup = 164
+    case storeFile = 165
 
     case welcome = 192
     case refused = 193
@@ -193,6 +196,7 @@ public enum LinkFrame {
         case .moveSession(let request): frame(.moveSession, request)
         case .changeColorsAndFont(let request): frame(.changeColorsAndFont, request)
         case .moveGroup(let request): frame(.moveGroup, request)
+        case .storeFile(let request): frame(.storeFile, request)
         case .welcome(let welcome): frame(.welcome, welcome)
         case .refused(let refusal): frame(.refused, refusal)
         case .state(let state): frame(.state, state)
@@ -263,6 +267,7 @@ public enum LinkFrame {
         case .moveSession: return .moveSession(try WireFrame.value(type, payload))
         case .changeColorsAndFont: return .changeColorsAndFont(try WireFrame.value(type, payload))
         case .moveGroup: return .moveGroup(try WireFrame.value(type, payload))
+        case .storeFile: return .storeFile(try WireFrame.value(type, payload))
         case .welcome: return .welcome(try WireFrame.value(type, payload))
         case .refused: return .refused(try WireFrame.value(type, payload))
         case .state: return .state(try WireFrame.value(type, payload))

@@ -139,6 +139,11 @@ struct LinkFrameTests {
         .noteAnswer(NoteAnswer(request: 3, result: .deleted)),
         .noteAnswer(NoteAnswer(request: 2, result: .failed, reason: "The network is off.")),
         .noteAnswer(NoteAnswer(request: 4, result: .noAccount)),
+        .welcome(LinkWelcome(haven: HavenInfo(id: UUID(), name: "MacBook"), takesFiles: true)),
+        .storeFile(StoreFile(request: 34, file: UUID(), name: "image.png", bytes: Data([0, 127, 128, 255]), isLast: false)),
+        .storeFile(StoreFile(request: 35, file: UUID(), name: "", bytes: Data(), isLast: true, isStopped: true)),
+        .storeFile(StoreFile(request: 36, file: UUID(), name: "large.bin", bytes: Data(count: StoreFile.largestPiece), isLast: true)),
+        .done(LinkDone(request: 36, path: "/var/folders/ab/T/haven-files/large-1a2b3c4d.bin")),
     ]
 
     private static let note = SessionNote(

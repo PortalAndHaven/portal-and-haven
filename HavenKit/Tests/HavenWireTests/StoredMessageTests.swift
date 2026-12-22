@@ -234,6 +234,30 @@ struct StoredMessageTests {
         #expect(welcome.haven == Self.haven)
     }
 
+    @Test func aWelcomeOfAHavenOfBeforeTheFilesDoesNotSayThatItTakesThem() throws {
+        var decoder = LinkDecoder()
+        decoder.append(WireFrame.frame(type: 192, Array("{\"addresses\":[],\"haven\":\(Self.havenJSON),\"version\":4}".utf8)))
+
+        guard case .welcome(let welcome) = try decoder.next() else {
+            Issue.record("The message is no welcome.")
+            return
+        }
+
+        #expect(welcome.takesFiles == nil)
+        #expect(!String(decoding: LinkFrame.encode(.welcome(LinkWelcome(haven: Self.haven))), as: UTF8.self).contains("takesFiles"))
+    }
+
+    // The bytes of a piece are base64 text in the JSON. The encoder writes "/" as "\/".
+    @Test func aPieceOfAFileAndItsAnswerHaveTheseBytes() throws {
+        let piece = StoreFile(request: 7, file: Self.device, name: "image.png", bytes: Data([255, 255, 255, 0]), isLast: true)
+        let stored = "{\"bytes\":\"\\/\\/\\/\\/AA==\",\"file\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"isLast\":true,\"name\":\"image.png\",\"request\":7}"
+        let answer = "{\"path\":\"\\/tmp\\/image-1a2b3c4d.png\",\"request\":7}"
+
+        #expect(LinkFrame.encode(.storeFile(piece)) == WireFrame.frame(type: 165, Array(stored.utf8)))
+        #expect(LinkFrame.encode(.done(LinkDone(request: 7, path: "/tmp/image-1a2b3c4d.png"))) == WireFrame.frame(type: 198, Array(answer.utf8)))
+        #expect(LinkFrame.encode(.done(LinkDone(request: 7))) == WireFrame.frame(type: 198, Array("{\"request\":7}".utf8)))
+    }
+
     @Test func aWelcomeTellsTheBuildOnlyWhenItHasOne() throws {
         let build = "21A1CA82-0410-3D9A-B227-2E48FB108268"
         let with = LinkWelcome(haven: Self.haven, build: build)

@@ -14,6 +14,8 @@ struct SessionDetail: View {
     @State private var paneNumber = 0
     // Why the terminal view has no connection, while the session still runs.
     @State private var streamProblem: String?
+    // The files on their way to a Haven on a different Mac.
+    @State private var sender = FileSender()
 
     init(session: SessionSummary) {
         self.session = session
@@ -75,7 +77,8 @@ struct SessionDetail: View {
                         find: mac.find,
                         onSize: { model.lastTerminalSize = $0 },
                         onTextSize: { model.terminalReported($0) },
-                        onEnd: ended
+                        onEnd: ended,
+                        sendFiles: sendFiles
                     )
                     .id(paneNumber)
                     .padding(.horizontal, 16)
@@ -97,6 +100,12 @@ struct SessionDetail: View {
                         .padding(FindBox.margin)
                 }
             }
+            .overlay(alignment: .bottom) {
+                if let note = sender.note {
+                    SendingNote(text: note)
+                        .padding(.bottom, 16)
+                }
+            }
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .padding(.top, session.isEnded ? 8 : 0)
             // After a lost connection to Haven, and with a new config for the engine, the view
@@ -116,7 +125,20 @@ struct SessionDetail: View {
             }
         }
         .navigationTitle(session.displayName)
-        .onDisappear { mac.find.sessionLeft(session.id) }
+        .onDisappear {
+            mac.find.sessionLeft(session.id)
+            sender.stop()
+        }
+    }
+
+    // Nil for the Haven on this Mac: a program there opens a file of this Mac by its own path.
+    private var sendFiles: TerminalPane.SendFiles? {
+        guard model.route.leadsToADifferentMac else {
+            return nil
+        }
+        return { files, paste in
+            sender.send(files, to: model, paste: paste)
+        }
     }
 
     // A Haven that refuses Portal gives its reason, for example after the user removed Portal on
@@ -143,6 +165,8 @@ struct SessionDetail: View {
             return
         }
         streamProblem = nil
+        // The files are for the terminal that goes away now.
+        sender.stop()
         paneNumber += 1
     }
 

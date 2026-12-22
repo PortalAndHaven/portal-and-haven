@@ -22,6 +22,8 @@ struct KeyRow: View {
     // when that row scrolls, not when its own keys are too narrow. Nil for the row itself.
     var scrolls: Bool?
     var press: (RowKey) -> Void = { _ in }
+    // The key "Add image" opens a menu. The other keys work at once.
+    var addImage: (ImageSource) -> Void = { _ in }
     var hide: () -> Void = {}
 
     // The width of each key when the keys and the key that hides the keyboard share the row.
@@ -70,8 +72,20 @@ struct KeyRow: View {
 
     private func caps(width: CGFloat) -> some View {
         ForEach(keys) { key in
-            KeyCap(isActive: active.contains(key), repeats: key.repeats, action: { press(key) }) {
-                KeyLabel(key: key)
+            Group {
+                if key == .addImage {
+                    Menu {
+                        AddImageItems(choose: addImage)
+                    } label: {
+                        KeyLabel(key: key)
+                            .keyLook()
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    KeyCap(isActive: active.contains(key), repeats: key.repeats, action: { press(key) }) {
+                        KeyLabel(key: key)
+                    }
+                }
             }
             .frame(width: width)
             .accessibilityLabel(key.name)
@@ -82,7 +96,11 @@ struct KeyRow: View {
 
 extension RowKey {
     var icon: ImageResource? {
-        self == .textSize ? .aLargeSmall : nil
+        switch self {
+        case .textSize: .aLargeSmall
+        case .addImage: .imagePlus
+        default: nil
+        }
     }
 }
 
@@ -101,6 +119,17 @@ struct KeyLabel: View {
     }
 }
 
+extension View {
+    fileprivate func keyLook(isActive: Bool = false) -> some View {
+        foregroundStyle(isActive ? Color.white : Palette.label)
+            .frame(maxWidth: .infinity)
+            .frame(height: 38)
+            .background(isActive ? Palette.primaryButton : Palette.keyBackground, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.controlBorder))
+            .contentShape(Rectangle())
+    }
+}
+
 // One key. It works at the moment that the finger comes down, as a key of the keyboard does.
 private struct KeyCap<Label: View>: View {
     private static var firstRepeat: Duration { .milliseconds(400) }
@@ -116,13 +145,8 @@ private struct KeyCap<Label: View>: View {
 
     var body: some View {
         label
-            .foregroundStyle(isActive ? Color.white : Palette.label)
-            .frame(maxWidth: .infinity)
-            .frame(height: 38)
-            .background(isActive ? Palette.primaryButton : Palette.keyBackground, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.controlBorder))
+            .keyLook(isActive: isActive)
             .opacity(isPressed ? 0.5 : 1)
-            .contentShape(Rectangle())
             .onLongPressGesture(minimumDuration: .infinity, maximumDistance: 30, perform: {}, onPressingChanged: pressing)
             .onDisappear {
                 repeating?.cancel()

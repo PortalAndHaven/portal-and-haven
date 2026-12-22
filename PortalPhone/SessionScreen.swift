@@ -16,6 +16,8 @@ struct SessionScreen: View {
     let showContinued: (SessionID) -> Void
 
     @State private var controls = TerminalControls()
+    // The images and the files on their way to the Haven of the session.
+    @State private var sender = FileSender()
     // A session that ended before this screen opened has no screen. Haven does not keep the text
     // of a terminal.
     @State private var hasScreen: Bool
@@ -115,6 +117,14 @@ struct SessionScreen: View {
                 }
             }
 
+            .overlay(alignment: .bottom) {
+                if let note = sender.note {
+                    SendingNote(text: note)
+                        .padding(.bottom, controls.coveredByTheKeyboard + Self.roomBelowTheNote)
+                        .ignoresSafeArea(.container, edges: .bottom)
+                }
+            }
+
             if let session, session.isEnded {
                 // Haven then takes the session out of the list. That closes this screen.
                 EndedPanel(session: session, hasScreen: hasScreen) {
@@ -143,6 +153,10 @@ struct SessionScreen: View {
             ToolbarItem(placement: .principal) {
                 title
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                imageMenu
+            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) {
                 menu
             }
@@ -187,6 +201,31 @@ struct SessionScreen: View {
             } else if !runs {
                 controls.closeKeyboard()
             }
+        }
+        .onAppear {
+            controls.sendFiles = { files, paste in
+                sender.send(files, to: portal, paste: paste)
+            }
+            controls.onRefusedCamera = {
+                portal.problem = "Camera access is off for Portal. To allow it, turn on Camera for Portal in Settings."
+            }
+        }
+        .onDisappear {
+            sender.stop()
+        }
+        .sheet(item: picker(for: [.photoLibrary, .file])) { source in
+            Group {
+                if source == .file {
+                    FilePicker(onEnd: picked)
+                } else {
+                    PhotoPicker(onEnd: picked)
+                }
+            }
+            .ignoresSafeArea()
+        }
+        .fullScreenCover(item: picker(for: [.camera])) { _ in
+            CameraPicker(onEnd: picked)
+                .ignoresSafeArea()
         }
         .sheet(isPresented: $showsRename) {
             if let session {
@@ -246,6 +285,18 @@ struct SessionScreen: View {
         Binding(get: { portal.problem != nil }, set: { if !$0 { portal.problem = nil } })
     }
 
+    private func picker(for sources: [ImageSource]) -> Binding<ImageSource?> {
+        Binding(
+            get: { controls.imageSource.flatMap { sources.contains($0) ? $0 : nil } },
+            set: { if $0 == nil { controls.pickerClosed() } }
+        )
+    }
+
+    private func picked(_ files: [OutgoingFile]) {
+        controls.pickerClosed()
+        controls.add(files)
+    }
+
     // The bar of iOS draws this view. So the two texts name their colors themselves. On an
     // iPhone on its side, the design has the name and the state in one row.
     private var title: some View {
@@ -275,9 +326,11 @@ struct SessionScreen: View {
         .fixedSize(horizontal: isOnItsSide, vertical: false)
     }
 
-    // The design has 644 points for the title on a screen of 852 points, where the safe areas
+    // The design has 602 points for the title on a screen of 852 points, where the safe areas
     // leave 734.
-    private static let roomOfTheBarButtons: CGFloat = 90
+    private static let roomOfTheBarButtons: CGFloat = 132
+    // Between the note "Sending image…" and the row of keys, or the home indicator.
+    private static let roomBelowTheNote: CGFloat = 14
 
     // With more than one Haven the line starts with the name of the Haven, as in the design.
     // The icon in front of the line then shows the state.
@@ -291,6 +344,19 @@ struct SessionScreen: View {
         }
         let state = portal.isOffline ? "Offline" : session.stateLabel
         return project.isEmpty ? state : "\(project) · \(state)"
+    }
+
+    private var imageMenu: some View {
+        Menu {
+            AddImageItems(choose: controls.chooseImage)
+        } label: {
+            // See the menu "More" of the list of sessions for the reason of these two colors.
+            Label("Add image", icon: .imagePlus, size: 18)
+                .foregroundStyle(Color.primary)
+        }
+        .tint(.primary)
+        .disabled(!portal.isConnected || !runs)
+        .accessibilityLabel("Add image")
     }
 
     // Without a connection the button stays at full strength. Only the items that need Haven
@@ -393,6 +459,8 @@ struct SessionScreen: View {
         }
         streamProblem = nil
         hasScreen = true
+        // The files are for the terminal that goes away now.
+        sender.stop()
         paneNumber += 1
     }
 

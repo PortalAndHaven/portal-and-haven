@@ -70,6 +70,15 @@ public enum HavenRoute: Sendable {
     }
     #endif
 
+    // True when the sessions of the Haven run on a different Mac. A program in such a session
+    // cannot open a file of this device by its path.
+    public var leadsToADifferentMac: Bool {
+        switch self {
+        case .local: false
+        case .device: true
+        }
+    }
+
     // A socket that carries the messages of the daemon. For a device, the encryption is below it.
     package func open() throws -> Int32 {
         try reach().descriptor

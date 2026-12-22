@@ -26,10 +26,18 @@ struct HavenPathsTests {
         #expect(paths.support.path(percentEncoded: false) == FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/\(folder)").path(percentEncoded: false) + "/")
     }
 
+    @Test(arguments: [(HavenVariant.release, "haven-files"), (HavenVariant.dev, "haven-dev-files")])
+    func theFolderOfTheReceivedFilesIsInTheTemporaryFolderOfTheUser(variant: HavenVariant, folder: String) {
+        let paths = HavenPaths.standard(environment: [:], variant: variant)
+
+        #expect(paths.files.path(percentEncoded: false) == FileManager.default.temporaryDirectory.appending(path: folder).path(percentEncoded: false) + "/")
+    }
+
     @Test func theVariableGivesAStateFolderInsideTheOtherHome() {
         let paths = HavenPaths.standard(environment: [HavenVariable.home: "/tmp/other"])
 
         #expect(paths.support.path(percentEncoded: false) == "/tmp/other/support/")
+        #expect(paths.files.path(percentEncoded: false) == "/tmp/other/files/")
         #expect(paths == HavenPaths(home: URL(filePath: "/tmp/other", directoryHint: .isDirectory)))
     }
 

@@ -3,11 +3,15 @@ import GhosttyTerminal
 import HavenClient
 import UniformTypeIdentifiers
 
-// The terminal view of Portal. It adds two things to the view of the engine.
+// The terminal view of Portal. It adds three things to the view of the engine.
 //
 // Cmd+V with an image on the clipboard: the engine pastes only text. Portal writes the image to a
 // file and pastes the path of the file, as the engine does for an image that the user drops on the
 // terminal. A program such as Claude Code then reads the file.
+//
+// A session of a Haven on a different Mac: a program there cannot open a file of this Mac. So each
+// file and each image that the user pastes or drops goes to that Haven first, and Portal pastes
+// the path there.
 //
 // Cmd+K, the clear key: the engine clears only its own terminal. Haven keeps the output of the
 // session, and each window that opens later shows it again. So Portal asks Haven for the clear.
@@ -19,6 +23,9 @@ final class PortalTerminalView: TerminalView {
     // The user pressed the clear key. False when Haven cannot do the clear. The key then goes to
     // the engine, which clears this terminal as before.
     var onClearKey: () -> Bool = { false }
+    // Takes the files that the user pasted or dropped, for a session on a different Mac. Nil for
+    // a session on this Mac.
+    var onFiles: (([OutgoingFile]) -> Void)?
 
     override func mouseDown(with event: NSEvent) {
         onUserAction()
@@ -41,7 +48,7 @@ final class PortalTerminalView: TerminalView {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if Self.isPasteKey(event), window?.firstResponder === self, pasteImage(from: .general) {
+        if Self.isPasteKey(event), window?.firstResponder === self, pasteFiles(from: .general, isRepeat: event.isARepeat) {
             return true
         }
         if Self.isClearKey(event), window?.firstResponder === self, onClearKey() {
@@ -58,13 +65,55 @@ final class PortalTerminalView: TerminalView {
 
     // The item Paste of the Edit menu.
     @IBAction override func paste(_ sender: Any?) {
-        if !pasteImage(from: .general) {
+        if !pasteFiles(from: .general) {
             super.paste(sender)
         }
     }
 
+    // False for a clipboard that the engine pastes itself: a text, or a file for a session on this
+    // Mac.
+    func pasteFiles(from pasteboard: NSPasteboard, isRepeat: Bool = false) -> Bool {
+        guard let onFiles else {
+            return pasteImage(from: pasteboard)
+        }
+        var files = Self.files(on: pasteboard)
+        if files.isEmpty, let image = PastedImage(on: pasteboard) {
+            files = [image.outgoingFile]
+        }
+        guard !files.isEmpty else {
+            return false
+        }
+        // A key that the user holds down sends the files one time.
+        if !isRepeat {
+            onFiles(files)
+        }
+        return true
+    }
+
+    // The engine takes a drop of a text and of a web link. It decides what the pointer shows
+    // during the drag, and it takes the same images.
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard let onFiles else {
+            return super.performDragOperation(sender)
+        }
+        var files = Self.files(on: sender.draggingPasteboard)
+        if files.isEmpty, let image = PastedImage(droppedOn: sender.draggingPasteboard) {
+            files = [image.outgoingFile]
+        }
+        guard !files.isEmpty else {
+            return super.performDragOperation(sender)
+        }
+        onFiles(files)
+        return true
+    }
+
+    private static func files(on pasteboard: NSPasteboard) -> [OutgoingFile] {
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        return (urls ?? []).map(OutgoingFile.init(at:))
+    }
+
     // False for a clipboard that the engine pastes itself: text or a file.
-    func pasteImage(from pasteboard: NSPasteboard) -> Bool {
+    private func pasteImage(from pasteboard: NSPasteboard) -> Bool {
         guard let image = PastedImage(on: pasteboard) else {
             return false
         }
@@ -82,7 +131,7 @@ final class PortalTerminalView: TerminalView {
             guard let file else {
                 return
             }
-            if !pasteWithProtection(text: PastedImage.shellWord(for: file)) {
+            if !pasteWithProtection(text: ShellWord.word(for: file.path(percentEncoded: false))) {
                 try? FileManager.default.removeItem(at: file)
             }
         }
@@ -108,13 +157,9 @@ final class PortalTerminalView: TerminalView {
 // The image of a clipboard that Portal pastes as a file. It is not bound to the main thread,
 // because the write of the file runs in the background.
 nonisolated struct PastedImage: Sendable {
-    // These formats go to the file as they are, as in the engine for a dropped image. Each other
-    // format becomes a PNG.
-    private static let keptTypes: [UTType] = [.png, .jpeg, .gif, .webP]
-    private static let charactersWithoutEscape = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "/._-+:@%,="))
-
     private let data: Data
-    // Nil for data that must become a PNG first.
+    // One of the readable formats, which go to the file as they are. Nil for data that must become
+    // a PNG first.
     private let keptType: UTType?
 
     // Nil for a clipboard without an image. Also nil when the clipboard has a file or a text,
@@ -122,35 +167,64 @@ nonisolated struct PastedImage: Sendable {
     // is only a web link is no reason: a browser can add the address of an image that it copies.
     init?(on pasteboard: NSPasteboard) {
         let text = (pasteboard.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard pasteboard.string(forType: .fileURL) == nil, text.isEmpty || Self.isWebLink(text) else {
+        guard pasteboard.string(forType: .fileURL) == nil, text.isEmpty || WebLink.isOnly(text) else {
             return nil
         }
 
-        for type in Self.keptTypes {
-            if let data = pasteboard.data(forType: NSPasteboard.PasteboardType(type.identifier)) {
-                self.data = data
-                keptType = type
-                return
-            }
+        if let image = PastedImage(droppedOn: pasteboard) {
+            self = image
+            return
         }
-        guard let tiff = pasteboard.data(forType: .tiff) ?? NSImage(pasteboard: pasteboard)?.tiffRepresentation else {
+        guard let tiff = NSImage(pasteboard: pasteboard)?.tiffRepresentation else {
             return nil
         }
         data = tiff
         keptType = nil
     }
 
+    // An image that the user drags, for example out of a browser. The image wins from the address
+    // and the text that come with it, as in the engine.
+    init?(droppedOn pasteboard: NSPasteboard) {
+        for type in ImageFormat.readable {
+            if let data = pasteboard.data(forType: NSPasteboard.PasteboardType(type.identifier)) {
+                self.data = data
+                keptType = type
+                return
+            }
+        }
+        guard let tiff = pasteboard.data(forType: .tiff) else {
+            return nil
+        }
+        data = tiff
+        keptType = nil
+    }
+
+    // For a Haven on a different Mac. A PNG of a large image takes time, so it is made when the
+    // file goes.
+    var outgoingFile: OutgoingFile {
+        OutgoingFile(name: "image.\(fileExtension)", isImage: true) { bytes }
+    }
+
+    private var fileExtension: String {
+        (keptType ?? .png).preferredFilenameExtension ?? "png"
+    }
+
+    // Nil when the data is no image.
+    private var bytes: Data? {
+        keptType == nil ? NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) : data
+    }
+
     // The new file, or nil when the image cannot be written. The file is in the folder of the
     // engine for dropped files, with the same permissions. The engine removes a file there after
     // 24 hours.
     func store(in folder: URL) -> URL? {
-        guard let bytes = keptType == nil ? NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) : data else {
+        guard let bytes else {
             return nil
         }
         let name = "pasted-image-\(UUID().uuidString.prefix(8).lowercased())"
         let file = folder
             .appending(path: name, directoryHint: .notDirectory)
-            .appendingPathExtension((keptType ?? .png).preferredFilenameExtension ?? "png")
+            .appendingPathExtension(fileExtension)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
             try bytes.write(to: file, options: .atomic)
@@ -159,23 +233,5 @@ nonisolated struct PastedImage: Sendable {
             return nil
         }
         return file
-    }
-
-    static func shellWord(for file: URL) -> String {
-        var result = String.UnicodeScalarView()
-        for scalar in file.path(percentEncoded: false).unicodeScalars {
-            if !charactersWithoutEscape.contains(scalar) {
-                result.append("\\")
-            }
-            result.append(scalar)
-        }
-        return String(result)
-    }
-
-    private static func isWebLink(_ text: String) -> Bool {
-        guard !text.contains(where: \.isWhitespace), let scheme = URL(string: text)?.scheme?.lowercased() else {
-            return false
-        }
-        return scheme == "http" || scheme == "https"
     }
 }

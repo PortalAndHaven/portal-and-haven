@@ -58,6 +58,7 @@ final class LinkServer {
     private let check: ClientCheck
     private let appearance: GhosttyAppearance
     private let access: DeviceAccess
+    private let files: ReceivedFiles
     private let log: (String) -> Void
     // The client on the Mac that started the pairing. It gets each change of the pairing. When it
     // closes, the pairing ends.
@@ -93,6 +94,7 @@ final class LinkServer {
         self.appearance = appearance
         self.access = access
         self.log = log
+        files = ReceivedFiles(folder: paths.files, log: log)
         // A session that needs the user at the start of Haven gives no note. Only a change does.
         notes = NoteDesk(
             isOn: engine.state.settings.sendsNotifications,
@@ -102,6 +104,7 @@ final class LinkServer {
         // macOS refuses a connection when more connections wait than the backlog permits.
         listener = try UnixSocket.listen(at: paths.daemonSocket, backlog: Int32(Limits.clients))
         socketFile = Self.fileNumber(of: paths.daemonSocket)
+        files.cleanUpAtTheStart()
         reportedLocalPortal.isBlocked = engine.state.blocksLocalPortal
 
         engine.onChange = { [unowned self] change in
@@ -146,6 +149,7 @@ final class LinkServer {
             client.keeper?.close()
         }
         clients.removeAll()
+        files.dropEachPart()
     }
 
     private static func fileNumber(of url: URL) -> ino_t? {
@@ -266,8 +270,10 @@ final class LinkServer {
         }
     }
 
-    // What the end of a connection changes for the pairing and for the list of devices.
+    // What the end of a connection changes for its files, for the pairing and for the list of
+    // devices.
     private func forget(_ client: LinkClient, now: ContinuousClock.Instant) {
+        files.forget(ObjectIdentifier(client))
         // A refusal of a paired device is no failed try. An example is a refusal for its version.
         if let network = client.network, !network.hasProvedItsKey {
             access.countFailure(of: network.peer, now: now)
@@ -631,6 +637,10 @@ final class LinkServer {
                 try engine.orderTemplates(request.order, first: request.templates)
                 return LinkDone(request: request.request)
             }
+        case (.control, .storeFile(let request)):
+            answer(client, request.request) {
+                LinkDone(request: request.request, path: try files.take(request, from: ObjectIdentifier(client)))
+            }
         case (.control, .endSession(let request)):
             answer(client, request.request) {
                 try engine.endSession(request.session)
@@ -761,7 +771,7 @@ final class LinkServer {
             client.writesNotes = hello.client == .havenApp && hello.writesNotes == true
             client.name = "\(hello.client.rawValue) \"\(hello.name)\""
             client.stage = .control
-            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, build: ProgramBuild.ofThisProgram)))
+            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, build: ProgramBuild.ofThisProgram, takesFiles: true)))
             reportLocalPortal()
         case .device(let id):
             welcome(client, asDevice: id)
@@ -785,7 +795,7 @@ final class LinkServer {
         let wasConnected = isConnected(id)
         client.origin = .device(id)
         client.stage = .control
-        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, port: access.port, device: id, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont)))
+        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, port: access.port, device: id, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, takesFiles: true)))
         if !wasConnected {
             reportDevice(id)
         }
