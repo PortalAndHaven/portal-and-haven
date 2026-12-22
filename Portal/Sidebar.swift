@@ -646,6 +646,10 @@ struct SessionMenuItems: View {
                     .disabled(model.textSize.chosen == nil)
             }
         }
+        // The files of a session on a different Mac are not on this Mac.
+        if let folder = session.filesFolder, !model.route.leadsToADifferentMac {
+            Button("Show files in Finder") { show(folder) }
+        }
         if session.isEnded {
             Button("Close") { model.close(session) }
                 .disabled(!model.isConnected)
@@ -658,6 +662,14 @@ struct SessionMenuItems: View {
 
     private var isShown: Bool {
         mac.slot(of: model).map { mac.isShown(session.id, in: $0) } ?? false
+    }
+
+    // The user can remove the folder in Finder, and Haven tells its clients only at the next
+    // change of the session.
+    private func show(_ folder: String) {
+        if !NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folder) {
+            model.problem = "The files of this session are no longer on this Mac."
+        }
     }
 }
 

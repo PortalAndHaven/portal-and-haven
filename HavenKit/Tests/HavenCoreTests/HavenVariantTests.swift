@@ -39,7 +39,6 @@ struct HavenVariantTests {
         #expect(release.homeFolderName == ".haven")
         #expect(release.supportFolderName == "Haven")
         #expect(release.portalLinkScheme == "portal")
-        #expect(release.filesFolderName == "haven-files")
     }
 
     @Test func theDevAppsHaveNamesOfTheirOwn() {
@@ -52,6 +51,5 @@ struct HavenVariantTests {
         #expect(dev.homeFolderName == ".haven-dev")
         #expect(dev.supportFolderName == "Haven Dev")
         #expect(dev.portalLinkScheme == "portal-dev")
-        #expect(dev.filesFolderName == "haven-dev-files")
     }
 }

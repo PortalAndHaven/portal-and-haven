@@ -199,6 +199,18 @@ private struct GeneralSettings: View {
                     SettingsWarning("Couldn't reach iCloud, so your devices may have missed a notification.")
                 }
             }
+
+            SettingsField(label: "Remove files", labelOffset: 5) {
+                MenuField(
+                    name: "Remove files",
+                    options: FileRemoval.allCases,
+                    title: \.title,
+                    selection: Binding(get: { model.settings?.removesFiles ?? .afterSevenDays }, set: { model.setRemovesFiles($0) })
+                )
+                .frame(width: 220)
+                .disabled(model.settings == nil || !model.isConnected)
+                FieldHint("Images and files you send from Portal stay while their session runs. Choose when Haven removes them after it ends.")
+            }
         }
         .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -602,6 +614,24 @@ private struct RemoveDeviceSheet: View {
         .frame(width: 440)
         .background(Palette.windowBackground)
         .designTextColors()
+    }
+}
+
+private extension FileRemoval {
+    var title: String {
+        switch self {
+        case .rightAway: "Right away"
+        case .afterOneHour: "After 1 hour"
+        case .afterFourHours: "After 4 hours"
+        case .afterEightHours: "After 8 hours"
+        case .afterTwelveHours: "After 12 hours"
+        case .afterOneDay: "After 1 day"
+        case .afterThreeDays: "After 3 days"
+        case .afterSevenDays: "After 7 days"
+        case .afterFourteenDays: "After 14 days"
+        case .afterThirtyDays: "After 30 days"
+        case .never: "Never"
+        }
     }
 }
 

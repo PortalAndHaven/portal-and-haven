@@ -288,6 +288,10 @@ final class HavenModel {
         setSwitch(\.sendsNotifications, to: on)
     }
 
+    func setRemovesFiles(_ removal: FileRemoval) {
+        changeSettings { $0.removesFiles = removal }
+    }
+
     private func setSwitch(_ setting: WritableKeyPath<HavenSettings, Bool> & Sendable, to on: Bool) {
         changeSettings { $0[keyPath: setting] = on }
     }

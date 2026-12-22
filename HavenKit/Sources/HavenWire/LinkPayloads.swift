@@ -607,8 +607,9 @@ public struct LinkAccess: Codable, Equatable, Sendable {
     }
 }
 
-// One piece of a file that the user pastes or drops in a session of a Haven on a different Mac.
-// Haven writes the file to a folder of its own, and `done` of the last piece gives its path there.
+// One piece of a file that the user pastes or drops in a session, when the program in the session
+// cannot open it by a path: a file of a different device, or an image of the clipboard. Haven
+// writes the file to the folder of the session, and `done` of the last piece gives its path there.
 //
 // A client sends the next piece of a file after the `done` of the piece before it. So other
 // requests go between the pieces, and a slow connection does not fill up. After `failed`, Haven
@@ -629,14 +630,18 @@ public struct StoreFile: Codable, Equatable, Sendable {
     // True when the client stops before the last piece, for example because the user left the
     // session. Haven then removes what it has of the file.
     public var isStopped: Bool?
+    // The session that gets the file. The file stays while that session runs. Nil from Portal
+    // 0.0.9 and older. Haven reads it from the first piece of a file.
+    public var session: SessionID?
 
-    public init(request: Int, file: UUID, name: String, bytes: Data, isLast: Bool, isStopped: Bool? = nil) {
+    public init(request: Int, file: UUID, name: String, bytes: Data, isLast: Bool, isStopped: Bool? = nil, session: SessionID? = nil) {
         self.request = request
         self.file = file
         self.name = name
         self.bytes = bytes
         self.isLast = isLast
         self.isStopped = isStopped
+        self.session = session
     }
 }
 

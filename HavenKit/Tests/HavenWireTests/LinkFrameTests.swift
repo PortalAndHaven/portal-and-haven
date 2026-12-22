@@ -47,6 +47,7 @@ struct LinkFrameTests {
         .renameHaven(RenameHaven(request: 14, name: "Mac in the office")),
         .settingsRequest(SettingsRequest(request: 15)),
         .changeSettings(ChangeSettings(request: 16, settings: HavenSettings(keepsMacAwake: false))),
+        .changeSettings(ChangeSettings(request: 16, settings: SentSettings(removesFiles: .afterOneHour))),
         .accessRequest(AccessRequest(request: 17)),
         .addGroup(AddGroup(request: 18, project: project.id, name: "PR Reviews")),
         .renameGroup(RenameGroup(request: 19, group: groupID, name: "Reviews")),
@@ -148,8 +149,9 @@ struct LinkFrameTests {
         .filePiece(LinkFilePiece(request: 38, name: "large.bin", size: ReadFile.largestFile, version: "1.2.3", bytes: Data(count: ReadFile.largestPiece), isLast: false)),
         .storeFile(StoreFile(request: 34, file: UUID(), name: "image.png", bytes: Data([0, 127, 128, 255]), isLast: false)),
         .storeFile(StoreFile(request: 35, file: UUID(), name: "", bytes: Data(), isLast: true, isStopped: true)),
+        .storeFile(StoreFile(request: 37, file: UUID(), name: "image.png", bytes: Data([1]), isLast: true, session: id)),
         .storeFile(StoreFile(request: 36, file: UUID(), name: "large.bin", bytes: Data(count: StoreFile.largestPiece), isLast: true)),
-        .done(LinkDone(request: 36, path: "/var/folders/ab/T/haven-files/large-1a2b3c4d.bin")),
+        .done(LinkDone(request: 36, path: "/Users/someone/.haven/files/abcdefgh/large-1a2b3c4d.bin")),
     ]
 
     private static let note = SessionNote(
@@ -207,7 +209,8 @@ struct LinkFrameTests {
         windows: 1,
         tool: "claude-code",
         activity: .needsInput,
-        activityText: "Run the tests?"
+        activityText: "Run the tests?",
+        filesFolder: "/Users/someone/.haven/files/abcdefgh"
     )
 
     private static let networks = [
@@ -540,11 +543,11 @@ struct LinkFrameTests {
     }
 
     @Test func aChangeOfSettingsHasEachSettingOfTheHaven() throws {
-        let settings = HavenSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false, sendsCrashReports: false)
+        let settings = HavenSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false, sendsCrashReports: false, removesFiles: .never)
 
         let sent = ChangeSettings(request: 1, settings: settings).settings
 
-        #expect(sent == SentSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false, sendsCrashReports: false))
+        #expect(sent == SentSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false, sendsCrashReports: false, removesFiles: .never))
         #expect(HavenSettings().changed(by: sent) == settings)
     }
 }

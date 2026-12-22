@@ -107,7 +107,7 @@ final class LinkServer {
         // macOS refuses a connection when more connections wait than the backlog permits.
         listener = try UnixSocket.listen(at: paths.daemonSocket, backlog: Int32(Limits.clients))
         socketFile = Self.fileNumber(of: paths.daemonSocket)
-        files.cleanUpAtTheStart()
+        files.removePartsOfTheRunBefore()
         reportedLocalPortal.isBlocked = engine.state.blocksLocalPortal
 
         engine.onChange = { [unowned self] change in
@@ -132,6 +132,19 @@ final class LinkServer {
             for client in clients where client.isLocal && client.isWatching && client.endpoint.isOpen {
                 client.send(.networksChanged(access.networks))
             }
+        }
+    }
+
+    // Follows the setting "Remove files". The loop of the daemon calls this each few seconds.
+    func removeOldFiles(now: Date = .now) {
+        let running = Set(engine.state.sessions.map(\.sessionOfTheFiles))
+        let removed = files.removeOld(after: engine.state.settings.removesFiles, running: running, now: now)
+        guard !removed.isEmpty else {
+            return
+        }
+        // The menu of an ended session that a client still shows must lose "Show files in Finder".
+        for session in engine.endedSessions() where removed.contains(session.sessionOfTheFiles) {
+            broadcast(.sessionChanged(summary(session)))
         }
     }
 
@@ -649,7 +662,11 @@ final class LinkServer {
             }
         case (.control, .storeFile(let request)):
             answer(client, request.request) {
-                LinkDone(request: request.request, path: try files.take(request, from: ObjectIdentifier(client)))
+                let path = try files.take(request, for: try sessionOfTheFiles(request.session), from: ObjectIdentifier(client))
+                if path != nil, let session = request.session {
+                    report(.sessionChanged(session), now: now)
+                }
+                return LinkDone(request: request.request, path: path)
             }
         case (.control, .readFile(let request)):
             do {
@@ -706,6 +723,7 @@ final class LinkServer {
                 onSettingsChange()
                 listenForDevices()
                 notes.setSwitch(engine.state.settings.sendsNotifications)
+                removeOldFiles()
                 return LinkDone(request: request.request)
             }
         case (.control, .accessRequest(let request)):
@@ -917,9 +935,9 @@ final class LinkServer {
         }
     }
 
-    // The user chooses at the Mac on which networks Haven listens, and if Haven sends
-    // notifications and crash reports. A device cannot change that. Haven keeps its own value
-    // for each setting that a request has no value for.
+    // The user chooses at the Mac on which networks Haven listens, if Haven sends notifications
+    // and crash reports, and when it removes files. A device cannot change that. Haven keeps its
+    // own value for each setting that a request has no value for.
     private func settings(_ sent: SentSettings, from client: LinkClient) -> HavenSettings {
         var allowed = sent
         if !client.isLocal {
@@ -927,6 +945,7 @@ final class LinkServer {
             allowed.listensOnVPN = nil
             allowed.sendsNotifications = nil
             allowed.sendsCrashReports = nil
+            allowed.removesFiles = nil
         }
         return engine.state.settings.changed(by: allowed)
     }
@@ -1058,8 +1077,8 @@ final class LinkServer {
     // MARK: - What the clients get
 
     private func state(for client: LinkClient) -> LinkState {
-        let running = engine.sessions().map(SessionSummary.init)
-        let ended = engine.endedSessions().map(endedSummary)
+        let running = engine.sessions().map { summary($0) }
+        let ended = engine.endedSessions().map { summary($0) }
         return LinkState(
             projects: engine.state.projects,
             sessions: running + ended,
@@ -1136,7 +1155,7 @@ final class LinkServer {
             }
         case .sessionEnded(let session):
             limiter.forget(session.id)
-            broadcast(.sessionChanged(endedSummary(session)))
+            broadcast(.sessionChanged(summary(session)))
         case .sessionsRemoved(let ids):
             for id in ids {
                 limiter.forget(id)
@@ -1157,15 +1176,35 @@ final class LinkServer {
         }
     }
 
-    private func endedSummary(_ session: StoredSession) -> SessionSummary {
-        SessionSummary(session, live: nil, canContinue: engine.canContinue(session))
+    private func summary(_ session: EngineSession) -> SessionSummary {
+        var summary = SessionSummary(session)
+        summary.filesFolder = files.folderWithFiles(of: session.stored.sessionOfTheFiles)
+        return summary
+    }
+
+    // A session of the history.
+    private func summary(_ ended: StoredSession) -> SessionSummary {
+        var summary = SessionSummary(ended, live: nil, canContinue: engine.canContinue(ended))
+        summary.filesFolder = files.folderWithFiles(of: ended.sessionOfTheFiles)
+        return summary
+    }
+
+    // Nil for a file of a Portal that does not tell the session.
+    private func sessionOfTheFiles(_ id: SessionID?) throws -> SessionID? {
+        guard let id else {
+            return nil
+        }
+        guard let session = engine.session(id) else {
+            throw StateError.sessionNotFound
+        }
+        return session.stored.sessionOfTheFiles
     }
 
     private func reportSession(_ id: SessionID) {
         guard let session = engine.session(id) else {
             return
         }
-        broadcast(.sessionChanged(SessionSummary(session)))
+        broadcast(.sessionChanged(summary(session)))
     }
 
     private func broadcast(_ message: LinkMessage, to takes: (LinkClient) -> Bool = { _ in true }) {

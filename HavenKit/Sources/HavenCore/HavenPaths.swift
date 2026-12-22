@@ -5,14 +5,10 @@ package struct HavenPaths: Sendable, Equatable {
     // The folder of the state of the daemon. Without a folder of its own, it is inside the home.
     // So a test with its own home also has its own state.
     package let support: URL
-    // The folder of the files that Portal on a different device sent. A path in it goes into a
-    // program of a session.
-    package let files: URL
 
-    package init(home: URL, support: URL? = nil, files: URL? = nil) {
+    package init(home: URL, support: URL? = nil) {
         self.home = home
         self.support = support ?? home.appending(path: "support", directoryHint: .isDirectory)
-        self.files = files ?? home.appending(path: "files", directoryHint: .isDirectory)
     }
 
     // An iPhone or an iPad has no Haven of its own. So it has no standard folders.
@@ -28,8 +24,7 @@ package struct HavenPaths: Sendable, Equatable {
         let user = FileManager.default.homeDirectoryForCurrentUser
         return HavenPaths(
             home: user.appending(path: variant.homeFolderName, directoryHint: .isDirectory),
-            support: user.appending(path: "Library/Application Support/\(variant.supportFolderName)", directoryHint: .isDirectory),
-            files: FileManager.default.temporaryDirectory.appending(path: variant.filesFolderName, directoryHint: .isDirectory)
+            support: user.appending(path: "Library/Application Support/\(variant.supportFolderName)", directoryHint: .isDirectory)
         )
     }
     #endif
@@ -37,6 +32,11 @@ package struct HavenPaths: Sendable, Equatable {
     package var run: URL { home.appending(path: "run", directoryHint: .isDirectory) }
 
     package var logs: URL { home.appending(path: "log", directoryHint: .isDirectory) }
+
+    // The files that Portal sends, with a folder for each session. A program in a session gets
+    // the path of such a file. The folder is not in the temporary folder of the user, because
+    // macOS empties that folder at a restart of the Mac.
+    package var files: URL { home.appending(path: "files", directoryHint: .isDirectory) }
 
     // The socket of the daemon for each client: Portal, the Haven app and the haven tool.
     package var daemonSocket: URL { home.appending(path: "havend.sock", directoryHint: .notDirectory) }

@@ -5,13 +5,12 @@ import UniformTypeIdentifiers
 
 // The terminal view of Portal. It adds three things to the view of the engine.
 //
-// Cmd+V with an image on the clipboard: the engine pastes only text. Portal writes the image to a
-// file and pastes the path of the file, as the engine does for an image that the user drops on the
-// terminal. A program such as Claude Code then reads the file.
+// An image that the user pastes or drops: it has no path, and the engine pastes only text. So the
+// image goes to the Haven of the session, which keeps it as a file, and Portal pastes the path of
+// that file. A program such as Claude Code then reads the file.
 //
-// A session of a Haven on a different Mac: a program there cannot open a file of this Mac. So each
-// file and each image that the user pastes or drops goes to that Haven first, and Portal pastes
-// the path there.
+// A file for a session of a Haven on a different Mac: a program there cannot open a file of this
+// Mac. So the file goes to that Haven in the same way.
 //
 // Cmd+K, the clear key: the engine clears only its own terminal. Haven keeps the output of the
 // session, and each window that opens later shows it again. So Portal asks Haven for the clear.
@@ -23,9 +22,11 @@ final class PortalTerminalView: TerminalView {
     // The user pressed the clear key. False when Haven cannot do the clear. The key then goes to
     // the engine, which clears this terminal as before.
     var onClearKey: () -> Bool = { false }
-    // Takes the files that the user pasted or dropped, for a session on a different Mac. Nil for
-    // a session on this Mac.
+    // Takes the files that must go to the Haven of the session. Nil for a Haven on this Mac that
+    // takes no files. Portal and the engine then write an image to a file themselves.
     var onFiles: (([OutgoingFile]) -> Void)?
+    // A program in such a session opens a file of this Mac by its own path.
+    var sessionIsOnThisMac = false
     // The place of the last click. The engine tells the link of a click, and not its place.
     private(set) var clickedPoint: NSPoint?
     // The user clicked with Cmd, and the engine has no link there. It knows no path such as
@@ -104,10 +105,7 @@ final class PortalTerminalView: TerminalView {
         guard let onFiles else {
             return pasteImage(from: pasteboard)
         }
-        var files = Self.files(on: pasteboard)
-        if files.isEmpty, let image = PastedImage(on: pasteboard) {
-            files = [image.outgoingFile]
-        }
+        let files = filesForHaven(on: pasteboard, image: PastedImage(on: pasteboard))
         guard !files.isEmpty else {
             return false
         }
@@ -124,10 +122,7 @@ final class PortalTerminalView: TerminalView {
         guard let onFiles else {
             return super.performDragOperation(sender)
         }
-        var files = Self.files(on: sender.draggingPasteboard)
-        if files.isEmpty, let image = PastedImage(droppedOn: sender.draggingPasteboard) {
-            files = [image.outgoingFile]
-        }
+        let files = filesForHaven(on: sender.draggingPasteboard, image: PastedImage(droppedOn: sender.draggingPasteboard))
         guard !files.isEmpty else {
             return super.performDragOperation(sender)
         }
@@ -135,12 +130,22 @@ final class PortalTerminalView: TerminalView {
         return true
     }
 
+    // Empty when the engine must take the clipboard or the drop itself.
+    private func filesForHaven(on pasteboard: NSPasteboard, image: @autoclosure () -> PastedImage?) -> [OutgoingFile] {
+        let files = Self.files(on: pasteboard)
+        guard files.isEmpty else {
+            return sessionIsOnThisMac ? [] : files
+        }
+        return image().map { [$0.outgoingFile] } ?? []
+    }
+
     private static func files(on pasteboard: NSPasteboard) -> [OutgoingFile] {
         let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
         return (urls ?? []).map(OutgoingFile.init(at:))
     }
 
-    // False for a clipboard that the engine pastes itself: text or a file.
+    // For a Haven on this Mac that takes no files. False for a clipboard that the engine pastes
+    // itself: text or a file.
     private func pasteImage(from pasteboard: NSPasteboard) -> Bool {
         guard let image = PastedImage(on: pasteboard) else {
             return false
@@ -227,8 +232,7 @@ nonisolated struct PastedImage: Sendable {
         keptType = nil
     }
 
-    // For a Haven on a different Mac. A PNG of a large image takes time, so it is made when the
-    // file goes.
+    // A PNG of a large image takes time, so it is made when the file goes.
     var outgoingFile: OutgoingFile {
         OutgoingFile(name: "image.\(fileExtension)", isImage: true) { bytes }
     }

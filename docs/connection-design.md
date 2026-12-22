@@ -636,15 +636,19 @@ This part has no code yet.
 
 ## A file for a session
 
-Status: built on 2026-12-22, not released. Portal for the Mac and Portal for the iPhone use it.
+Status: released in 0.0.9. The folder for each session and the setting "Remove files" are built on
+2026-12-22 and not released. Portal for the Mac and Portal for the iPhone use it.
 
 ### Why it is necessary
 
 The user pastes an image or drops a file in a session. A program such as Claude Code gets the path
 of the file and reads it. For a session of a Haven on a different Mac, the path on the device with
 Portal means nothing. So Portal sends the file to that Haven. Haven writes it to a folder on its Mac
-and gives the path there. Portal pastes that path. For the Haven on the same Mac nothing changes:
-the path of the local file is correct there.
+and gives the path there. Portal pastes that path.
+
+For a session on the same Mac, the path of a file is correct, and Portal pastes it. An image of the
+clipboard has no path. So Portal also sends such an image to the Haven on the same Mac. Then each
+image of a session is in the folder of that session.
 
 ### The messages
 
@@ -664,20 +668,33 @@ No version number changes.
 | `bytes` | The bytes of the piece, as base64 text. A maximum of 256 KB before the base64. |
 | `isLast` | True for the last piece. An empty file has one empty piece. |
 | `isStopped` | Optional. True when Portal stops before the last piece. Haven then removes what it has of the file. |
+| `session` | Optional, new after 0.0.9. The session that gets the file. Haven reads it from the first piece. |
 
 - Haven answers each piece with `done`. The `done` of the last piece has the new optional field
   `path`: the path of the file on the Mac with Haven.
 - Portal sends the next piece after the `done` of the piece before it. So other requests go between
   the pieces, and a slow connection does not fill up.
+- Haven refuses a file for a session that does not run: "This session no longer exists."
 - After `failed`, Haven has nothing of the file anymore. Portal sends no more pieces of it.
 - Each piece of one file goes through the same connection. When that connection is lost, the send
   stops. The rest of the file must not start a new file on the next connection.
+- A session has the new optional field `filesFolder`: the path of its folder on the Mac with Haven.
+  The field is there only while the folder has a file. Portal for the Mac shows "Show files in
+  Finder" in the menu of such a session on the same Mac.
+- The settings of Haven have the new optional field `removesFiles`, see "When the files go". Only an
+  app on the Mac with Haven can change it. An older app sends no value, and Haven keeps its own.
 
 ### The folder on the Mac with Haven
 
-- The folder is `haven-files` in the temporary folder of the user. Haven Dev uses `haven-dev-files`.
-  A Haven with a home of its own, as in a test, uses the folder `files` in that home.
-- The folder has the permissions 0700 and each file has 0600. So only the user can open them.
+- Each session has a folder of its own: `~/.haven/files/<session id>/`. Haven Dev uses
+  `~/.haven-dev/files`. A Haven with a home of its own, as in a test, uses `files` in that home.
+  Before, all files were in the temporary folder of the user. macOS empties that folder at a restart
+  of the Mac.
+- A session that continues an ended session uses the folder of the first session, because the
+  conversation has the paths of the files in its text. The stored session has the id of that first
+  session in the field `firstSession`.
+- Portal 0.0.9 and older do not tell the session of a file. Such a file goes to `files/other`.
+- The folders have the permissions 0700 and each file has 0600. So only the user can open them.
 - The name of a file is the last part of the given name with 8 random characters before the
   extension, such as `image-1a2b3c4d.png`. Haven removes each "/" with the text before it, the dots
   at the start, the control characters and the characters that change the direction of a text. It
@@ -685,8 +702,26 @@ No version number changes.
 - A file that is not complete has a hidden name that ends with `.part`. It gets its real name with
   the last piece. The part goes away after an error, after a piece with `isStopped` and when the
   connection closes. Haven also removes each part at its start.
-- Haven removes each file that arrived more than 24 hours ago. It does this at its start and at each
-  new file. It cannot know when a program in the session is done with a file.
+- Haven removes only what it made: the folders with the id of a session, and `other`. It leaves each
+  other file, folder or link in `files` as it is.
+
+### When the files go
+
+- The files of a session stay while the session runs. Haven cannot know when a program in the
+  session is done with a file.
+- After the end of the session, they stay for the time of the setting "Remove files" of Haven: right
+  away, after 1, 4, 8 or 12 hours, after 1, 3, 7, 14 or 30 days, or never. The standard is 7 days
+  (Tim, 2026-12-22). Haven then removes the complete folder.
+- Haven forgets most sessions at their end. So the folder itself has the time of the end: the date of
+  the hidden file `.ended`. Haven writes it when it finds a folder of a session that does not run. It
+  removes the file when the session runs again, for example after "Continue session".
+- `havend` looks at the folders at its start, each 10 seconds and after a change of the settings. It
+  never removes a folder at the same look that writes `.ended`. So "Right away" takes between 10 and
+  20 seconds, and a session that Haven loses for a moment keeps its files.
+- A new choice also applies to the folders of the sessions that ended before it.
+- For a file in `other`, the time starts at its arrival. It stays for 24 hours or longer, also with
+  "Right away", because its session can still run.
+- A value of `removesFiles` that Haven does not know counts as "never".
 
 ### The limits
 
@@ -720,8 +755,10 @@ No version number changes.
 
 ### Tests
 
-- `ReceivedFilesTests`: the names, the permissions, the parts, the limits, the removal after 24
-  hours and the log.
+- `ReceivedFilesTests`: the names, the permissions, the parts, the limits, the folder of each session,
+  each time of the setting and the log.
+- `SessionFilesTests`: the folder in the messages to the clients, the removal after the end of a real
+  session and at a new start of `havend`, and who can change the setting.
 - `SentFileTests`: the complete way through the real `havend`, also over the encrypted connection of
   a device. A program in a session opens the file by the path. An older Haven gets no message.
 - `OutgoingFileTests` and `ShellWordTests`: the pieces, the checks, the texts and the escape.
@@ -734,10 +771,11 @@ No version number changes.
 
 - Two real Macs with a slow connection between them.
 - The camera and a drop on a real iPhone. The simulator has no camera.
+- The drop of an image on a session on the same Mac. It uses the same code as the paste.
 
 ## A file of a session
 
-Status: built on 2026-12-22, not released. Portal for the iPhone and Portal for the Mac use it. The
+Status: released in 0.0.9. Portal for the iPhone and Portal for the Mac use it. The
 screens and the rules for the user are in "A file in the text of a session" in `docs/haven-design.md`.
 
 ### Why it is necessary

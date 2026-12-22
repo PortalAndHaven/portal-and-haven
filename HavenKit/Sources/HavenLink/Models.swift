@@ -29,24 +29,28 @@ public struct HavenSettings: Codable, Equatable, Sendable {
     // On: the background program of Haven sends a report of its crash. The Haven app keeps the
     // switch "Send crash reports" and gives its value to the background program.
     public var sendsCrashReports: Bool
+    // When Haven removes the files that Portal sent for a session, after the end of the session.
+    public var removesFiles: FileRemoval
 
     public init(
         keepsMacAwake: Bool = true,
         listensOnHomeNetwork: Bool = false,
         listensOnVPN: Bool = false,
         sendsNotifications: Bool = true,
-        sendsCrashReports: Bool = true
+        sendsCrashReports: Bool = true,
+        removesFiles: FileRemoval = .afterSevenDays
     ) {
         self.keepsMacAwake = keepsMacAwake
         self.listensOnHomeNetwork = listensOnHomeNetwork
         self.listensOnVPN = listensOnVPN
         self.sendsNotifications = sendsNotifications
         self.sendsCrashReports = sendsCrashReports
+        self.removesFiles = removesFiles
     }
 
     // A state file of an older version has no settings for the addresses. Haven then listens on
-    // no network until the user chooses one. A file of before the notifications or of before the
-    // crash reports has no switch for them. The switch is then on, as for a new Haven.
+    // no network until the user chooses one. A file of before a later setting has no value for
+    // it. The setting then has the value of a new Haven.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         keepsMacAwake = try values.decode(Bool.self, forKey: .keepsMacAwake)
@@ -54,6 +58,7 @@ public struct HavenSettings: Codable, Equatable, Sendable {
         listensOnVPN = try values.decodeIfPresent(Bool.self, forKey: .listensOnVPN) ?? false
         sendsNotifications = try values.decodeIfPresent(Bool.self, forKey: .sendsNotifications) ?? true
         sendsCrashReports = try values.decodeIfPresent(Bool.self, forKey: .sendsCrashReports) ?? true
+        removesFiles = try values.decodeIfPresent(FileRemoval.self, forKey: .removesFiles) ?? .afterSevenDays
     }
 
     // These settings with each value that the request of a client has.
@@ -63,8 +68,50 @@ public struct HavenSettings: Codable, Equatable, Sendable {
             listensOnHomeNetwork: sent.listensOnHomeNetwork ?? listensOnHomeNetwork,
             listensOnVPN: sent.listensOnVPN ?? listensOnVPN,
             sendsNotifications: sent.sendsNotifications ?? sendsNotifications,
-            sendsCrashReports: sent.sendsCrashReports ?? sendsCrashReports
+            sendsCrashReports: sent.sendsCrashReports ?? sendsCrashReports,
+            removesFiles: sent.removesFiles ?? removesFiles
         )
+    }
+}
+
+// The setting "Remove files" of the Haven app, in the order of its menu. The time starts at the
+// end of the session.
+public enum FileRemoval: String, Codable, Sendable, CaseIterable {
+    case rightAway = "right_away"
+    case afterOneHour = "after_1_hour"
+    case afterFourHours = "after_4_hours"
+    case afterEightHours = "after_8_hours"
+    case afterTwelveHours = "after_12_hours"
+    case afterOneDay = "after_1_day"
+    case afterThreeDays = "after_3_days"
+    case afterSevenDays = "after_7_days"
+    case afterFourteenDays = "after_14_days"
+    case afterThirtyDays = "after_30_days"
+    case never
+
+    // A choice of a newer version is unknown here. The files then stay, so nothing is lost.
+    public init(from decoder: Decoder) throws {
+        let value = try decoder.singleValueContainer().decode(String.self)
+        self = FileRemoval(rawValue: value) ?? .never
+    }
+
+    // Nil when the files stay.
+    public var time: TimeInterval? {
+        let hour: TimeInterval = 60 * 60
+        let day = 24 * hour
+        return switch self {
+        case .rightAway: 0
+        case .afterOneHour: hour
+        case .afterFourHours: 4 * hour
+        case .afterEightHours: 8 * hour
+        case .afterTwelveHours: 12 * hour
+        case .afterOneDay: day
+        case .afterThreeDays: 3 * day
+        case .afterSevenDays: 7 * day
+        case .afterFourteenDays: 14 * day
+        case .afterThirtyDays: 30 * day
+        case .never: nil
+        }
     }
 }
 
@@ -77,19 +124,22 @@ public struct SentSettings: Codable, Equatable, Sendable {
     public var listensOnVPN: Bool?
     public var sendsNotifications: Bool?
     public var sendsCrashReports: Bool?
+    public var removesFiles: FileRemoval?
 
     public init(
         keepsMacAwake: Bool? = nil,
         listensOnHomeNetwork: Bool? = nil,
         listensOnVPN: Bool? = nil,
         sendsNotifications: Bool? = nil,
-        sendsCrashReports: Bool? = nil
+        sendsCrashReports: Bool? = nil,
+        removesFiles: FileRemoval? = nil
     ) {
         self.keepsMacAwake = keepsMacAwake
         self.listensOnHomeNetwork = listensOnHomeNetwork
         self.listensOnVPN = listensOnVPN
         self.sendsNotifications = sendsNotifications
         self.sendsCrashReports = sendsCrashReports
+        self.removesFiles = removesFiles
     }
 
     public init(_ settings: HavenSettings) {
@@ -98,7 +148,8 @@ public struct SentSettings: Codable, Equatable, Sendable {
             listensOnHomeNetwork: settings.listensOnHomeNetwork,
             listensOnVPN: settings.listensOnVPN,
             sendsNotifications: settings.sendsNotifications,
-            sendsCrashReports: settings.sendsCrashReports
+            sendsCrashReports: settings.sendsCrashReports,
+            removesFiles: settings.removesFiles
         )
     }
 }
@@ -445,6 +496,9 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
     // The ended session whose conversation this session opened again. Haven removed that session.
     // A client that showed it shows this session in its place.
     public var continues: SessionID?
+    // The folder on the Mac with Haven that has the files that Portal sent for the session. Nil
+    // when it has no files, and from a Haven of before this field.
+    public var filesFolder: String?
 
     public init(
         id: SessionID,
@@ -468,7 +522,8 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         activityText: String? = nil,
         canContinue: Bool? = nil,
         continues: SessionID? = nil,
-        group: UUID? = nil
+        group: UUID? = nil,
+        filesFolder: String? = nil
     ) {
         self.id = id
         self.project = project
@@ -492,6 +547,7 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         self.activityText = activityText
         self.canContinue = canContinue
         self.continues = continues
+        self.filesFolder = filesFolder
     }
 
     public var isEnded: Bool {

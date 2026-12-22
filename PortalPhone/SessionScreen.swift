@@ -206,7 +206,7 @@ struct SessionScreen: View {
         }
         .onAppear {
             controls.sendFiles = { files, paste in
-                sender.send(files, to: portal, paste: paste)
+                sender.send(files, for: id, to: portal, paste: paste)
             }
             controls.onRefusedCamera = {
                 portal.problem = "Camera access is off for Portal. To allow it, turn on Camera for Portal in Settings."

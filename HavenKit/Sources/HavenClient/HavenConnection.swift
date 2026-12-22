@@ -562,21 +562,21 @@ extension HavenConnection {
 
     // MARK: Files
 
-    // Sends the files to the Mac with Haven and gives the path of each one there. It sends
-    // nothing when one of them is a folder or is too large. A task that is canceled stops after
-    // the piece that is on its way.
-    public func send(_ files: [OutgoingFile]) async throws -> [String] {
+    // Sends the files for a session to the Mac with Haven and gives the path of each one there. It
+    // sends nothing when one of them is a folder or is too large. A task that is canceled stops
+    // after the piece that is on its way.
+    public func send(_ files: [OutgoingFile], for session: SessionID) async throws -> [String] {
         for file in files {
             try file.check()
         }
         var paths: [String] = []
         for file in files {
-            paths.append(try await send(file))
+            paths.append(try await send(file, for: session))
         }
         return paths
     }
 
-    public func send(_ file: OutgoingFile) async throws -> String {
+    public func send(_ file: OutgoingFile, for session: SessionID) async throws -> String {
         try file.check()
         // A photo can come from iCloud first. The connection can change during that time.
         var pieces = try await FilePieces(file)
@@ -587,7 +587,7 @@ extension HavenConnection {
                 let piece = try pieces.next()
                 try Task.checkCancellation()
                 let done = try await done(on: connection) {
-                    .storeFile(StoreFile(request: $0, file: id, name: file.name, bytes: piece.bytes, isLast: piece.isLast))
+                    .storeFile(StoreFile(request: $0, file: id, name: file.name, bytes: piece.bytes, isLast: piece.isLast, session: session))
                 }
                 guard piece.isLast else {
                     continue

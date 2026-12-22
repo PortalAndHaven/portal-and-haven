@@ -78,6 +78,7 @@ understand.
 | The log of the daemon | `~/Library/Application Support/Haven/logs` | As in Nexus. The log never holds bytes from a session. |
 | The sockets of the keepers | `~/.haven/run` | As in phase 0. The path of a socket must be short. |
 | The socket of the daemon for each client | `~/.haven/havend.sock` | Same reason. |
+| The images and files that Portal sends | `~/.haven/files/<session id>` | One folder for each session is easy to find. A restart of the Mac does not empty it. |
 
 ## What Haven stores
 
@@ -586,21 +587,21 @@ mouse, as Claude Code does in its full screen mode. The program then gets no cli
 double tap still selects a word, and a tap still ends a selection. The code is
 `PortalPhone/TerminalLinks.swift`.
 
-Cmd+V pastes the text of the clipboard. When the clipboard has an image and no text, Portal writes
-the image to a file and pastes the path of that file. A program such as Claude Code then reads the
-file. The engine does the same for an image that the user drops on the terminal. A text that is
-only a web link does not count as text here, because a browser can add the address of an image that
-it copies. The file is in the temporary folder of the user on the Mac with Portal. The engine
-removes it after 24 hours.
+Cmd+V pastes the text of the clipboard. When the clipboard has an image and no text, Portal sends
+the image to the Haven of the session. Haven keeps it as a file in the folder of the session, and
+Portal pastes the path of that file. A program such as Claude Code then reads the file. The same
+occurs with an image that the user drops on the terminal. A text that is only a web link does not
+count as text here, because a browser can add the address of an image that it copies. A Haven on the
+same Mac that is older than 0.0.9 takes no files. Portal then writes the image to the temporary
+folder of the engine, which removes it after 24 hours.
 
-A session of a Haven on a different Mac cannot open that file. So Portal for the Mac sends the file
-to that Haven first and pastes the path there. This is built on 2026-12-22 and not released. It
-applies to four actions: the paste of an image, the paste of files that the user copied in Finder,
-the drop of an image and the drop of files. The rules:
+A session of a Haven on a different Mac cannot open a file of this Mac. So Portal for the Mac also
+sends the files that the user copied in Finder or drops on the terminal. For a session on the same
+Mac, Portal pastes the path of such a file. The rules:
 
 - More than one file gives one paste, with a space between the paths. Portal pastes when each file
   arrived.
-- A text and a web link go as text, as before. For a session on the same Mac nothing changes.
+- A text and a web link go as text.
 - The paste goes to the terminal that the user used. When that terminal is gone, for example because
   the user chose a different session, Portal stops the send and pastes nothing.
 - A second paste during a send waits for the first one. A key that the user holds down sends the
@@ -611,6 +612,11 @@ the drop of an image and the drop of files. The rules:
 - A problem shows in the question "That didn't work". A Haven of before this message cannot take a
   file. A folder and a file of more than 50 MB cannot go. Portal looks at each file first and sends
   nothing when one of them has a problem.
+
+The files of a session stay while it runs. The setting "Remove files" of Haven, in the tab "General",
+says when they go after its end. The standard is 7 days. The drawings are "Settings · General" and
+"Settings · General · Remove files menu". The menu of a session on this Mac that has files has the
+item "Show files in Finder". The drawing is "Session · Mac · Menu · Files".
 
 The message, the folder on the Mac with Haven and its rules are in the section "A file for a
 session" of `docs/connection-design.md`.
@@ -638,7 +644,7 @@ the last ones, each open terminal opens its session again.
 
 ### A file in the text of a session
 
-This is built on 2026-12-22 and not released. A program such as Claude Code shows the path of each
+This is released in 0.0.9. A program such as Claude Code shows the path of each
 file that it reads or changes. Portal opens such a file. The message, the way to the file and the
 limits are in "A file of a session" in `docs/connection-design.md`.
 
@@ -792,7 +798,7 @@ engine and a window. The tests of `TerminalFitter` cover the rule for a new grid
 ## The keys above the keyboard of the iPhone
 
 The setting "Keys above the keyboard" has two kinds of keys. A ready key comes with Portal
-(`ReadyKey`). The user makes an own key (`OwnKey`). Built on 2026-12-22 and not released. The
+(`ReadyKey`). The user makes an own key (`OwnKey`). Released in 0.0.9. The
 drawings are "Settings · iPhone · Key row", "· New key" and "· Edit key" with their variants.
 
 The ready key "Shift and Enter" (`shift_enter`) sends the same bytes as a hardware keyboard: `CSI 27

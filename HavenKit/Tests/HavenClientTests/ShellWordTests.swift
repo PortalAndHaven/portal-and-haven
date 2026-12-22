@@ -3,7 +3,7 @@ import Testing
 
 struct ShellWordTests {
     @Test(arguments: [
-        ("/var/folders/ab/T/haven-files/image-1a2b3c4d.png", "/var/folders/ab/T/haven-files/image-1a2b3c4d.png"),
+        ("/Users/someone/.haven/files/abcdefgh/image-1a2b3c4d.png", "/Users/someone/.haven/files/abcdefgh/image-1a2b3c4d.png"),
         ("/tmp/My notes (2).txt", "/tmp/My\\ notes\\ \\(2\\).txt"),
         ("/tmp/$HOME `ls`; rm.txt", "/tmp/\\$HOME\\ \\`ls\\`\\;\\ rm.txt"),
         ("/tmp/it's \"here\".txt", "/tmp/it\\'s\\ \\\"here\\\".txt"),

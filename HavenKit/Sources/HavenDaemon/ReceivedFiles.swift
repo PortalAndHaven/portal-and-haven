@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import HavenCore
+import HavenLink
 import HavenWire
 
 // The texts go to the user of Portal. They name no file and no path.
@@ -20,15 +21,25 @@ enum ReceivedFileError: Error, Equatable, CustomStringConvertible {
     }
 }
 
-// The files that Portal on a different device sends for a session of this Haven. Haven writes each
-// one to a folder that only the user can open. The program in the session gets the path, and
-// nothing here can know when it is done with the file. So a file stays for 24 hours.
+// The files that Portal sends for the sessions of this Haven. Each session has a folder of its
+// own that only the user can open. The program in the session gets the path of a file, and
+// nothing here can know when it is done with the file. So a file stays while its session runs.
+// After the end of the session it stays for the time of the setting "Remove files".
+//
+// Haven forgets most sessions at their end. So the folder itself keeps the time of the end: it
+// is the date of a hidden file in the folder.
 //
 // The log gets no name, no path and no byte of a file.
 final class ReceivedFiles {
     // For one connection. Portal sends one file at a time for each terminal.
     static let mostAtTheSameTime = 4
-    static let lifetime: TimeInterval = 24 * 60 * 60
+    // Portal 0.0.9 and older do not tell the session of a file. Nothing here can know when that
+    // session ends. So the time of the setting counts from the arrival of such a file, and the
+    // file stays for a day or longer.
+    static let shortestTimeWithoutASession: TimeInterval = 24 * 60 * 60
+    // No session has this id: an id has 8 characters.
+    static let folderWithoutASession = "other"
+    static let markOfTheEnd = ".ended"
     private static let nameTries = 5
 
     private struct ID: Hashable {
@@ -39,11 +50,13 @@ final class ReceivedFiles {
     // A file that did not get its last piece yet.
     private struct Part {
         let descriptor: Int32
+        let folder: URL
         let fileName: String
         let name: ReceivedFileName
         var byteCount = 0
     }
 
+    // The folder with the folders of the sessions.
     private let folder: URL
     private let log: (String) -> Void
     private var parts: [ID: Part] = [:]
@@ -58,8 +71,8 @@ final class ReceivedFiles {
     }
 
     // Takes the next piece of a file. It gives the path of the file after the last piece. After an
-    // error, nothing of the file is left.
-    func take(_ piece: StoreFile, from client: ObjectIdentifier, now: Date = .now) throws -> String? {
+    // error, nothing of the file is left. Only the first piece needs the session.
+    func take(_ piece: StoreFile, for session: @autoclosure () throws -> SessionID?, from client: ObjectIdentifier) throws -> String? {
         let id = ID(client: client, file: piece.file)
         guard piece.isStopped != true else {
             drop(id)
@@ -67,7 +80,7 @@ final class ReceivedFiles {
         }
         do {
             if parts[id] == nil {
-                try start(id, name: piece.name, now: now)
+                try start(id, name: piece.name, in: folder(of: try session()))
             }
             try write(piece.bytes, to: id)
             return piece.isLast ? try finish(id) : nil
@@ -94,27 +107,21 @@ final class ReceivedFiles {
         }
     }
 
-    // For the start of Haven. No client sends a file at that moment. So each part in the folder is
-    // of a Haven that stopped in the middle of a file.
-    func cleanUpAtTheStart(now: Date = .now) {
-        removeFiles(now: now) { ReceivedFileName.isOfAPart($0) }
-    }
-
     // MARK: - One file
 
-    private func start(_ id: ID, name: String, now: Date) throws {
-        removeFiles(now: now)
+    private func start(_ id: ID, name: String, in folder: URL) throws {
         guard parts.keys.count(where: { $0.client == id.client }) < Self.mostAtTheSameTime else {
             throw ReceivedFileError.tooManyAtTheSameTime
         }
-        try prepareTheFolder()
+        try prepare(self.folder)
+        try prepare(folder)
 
         let fileName = ReceivedFileName.ofAPart()
-        let descriptor = open(path(of: fileName), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        let descriptor = open(Self.path(of: fileName, in: folder), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else {
             throw SystemError("open")
         }
-        parts[id] = Part(descriptor: descriptor, fileName: fileName, name: ReceivedFileName(name))
+        parts[id] = Part(descriptor: descriptor, folder: folder, fileName: fileName, name: ReceivedFileName(name))
     }
 
     private func write(_ bytes: Data, to id: ID) throws {
@@ -134,8 +141,8 @@ final class ReceivedFiles {
             throw ReceivedFileError.notStored
         }
         for _ in 0..<Self.nameTries {
-            let final = path(of: part.name.withRandomCharacters())
-            guard renamex_np(path(of: part.fileName), final, UInt32(RENAME_EXCL)) != 0 else {
+            let final = Self.path(of: part.name.withRandomCharacters(), in: part.folder)
+            guard renamex_np(Self.path(of: part.fileName, in: part.folder), final, UInt32(RENAME_EXCL)) != 0 else {
                 Descriptor.close(part.descriptor)
                 parts[id] = nil
                 return final
@@ -152,15 +159,98 @@ final class ReceivedFiles {
             return
         }
         Descriptor.close(part.descriptor)
-        unlink(path(of: part.fileName))
+        unlink(Self.path(of: part.fileName, in: part.folder))
+        Self.removeIfEmpty(part.folder)
     }
 
-    // MARK: - The folder
+    // MARK: - The folders
 
-    // macOS can remove a folder in the temporary folder of the user. So each new file makes sure
-    // that it is there.
-    private func prepareTheFolder() throws {
-        let path = folder.path(percentEncoded: false)
+    // The path of the folder of a session. Nil when no file is in it. A hidden file does not
+    // count, such as a file on its way or a file that Finder makes.
+    func folderWithFiles(of session: SessionID) -> String? {
+        let path = Self.path(of: session.rawValue, in: folder)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []
+        return names.contains { !$0.hasPrefix(".") } ? path : nil
+    }
+
+    // For the start of Haven. No client sends a file at that moment. So each part in a folder is
+    // of a Haven that stopped in the middle of a file.
+    func removePartsOfTheRunBefore() {
+        for folder in folders() {
+            for file in Self.files(in: folder) where ReceivedFileName.isOfAPart(file.lastPathComponent) {
+                try? FileManager.default.removeItem(at: file)
+            }
+            Self.removeIfEmpty(folder)
+        }
+    }
+
+    // Removes the folder of each session that ended long enough ago, and gives those sessions.
+    // `running` has the sessions whose folder is in use. The daemon calls this each few seconds.
+    //
+    // The first call after the end of a session only writes the time of the end. A next call
+    // removes the folder. So a session that Haven loses for a moment keeps its files.
+    func removeOld(after removal: FileRemoval, running: Set<SessionID>, now: Date = .now) -> Set<SessionID> {
+        var removed: Set<SessionID> = []
+        for folder in folders() {
+            guard let session = SessionID(folder.lastPathComponent) else {
+                removeOldFilesWithoutASession(in: folder, after: removal, now: now)
+                continue
+            }
+            let mark = Self.path(of: Self.markOfTheEnd, in: folder)
+            guard !running.contains(session) else {
+                unlink(mark)
+                continue
+            }
+            guard let end = Self.date(of: mark) else {
+                FileManager.default.createFile(atPath: mark, contents: nil, attributes: [.posixPermissions: 0o600, .modificationDate: now])
+                continue
+            }
+            guard let time = removal.time, now.timeIntervalSince(end) >= time else {
+                continue
+            }
+            if (try? FileManager.default.removeItem(at: folder)) != nil {
+                removed.insert(session)
+            }
+        }
+        return removed
+    }
+
+    private func removeOldFilesWithoutASession(in folder: URL, after removal: FileRemoval, now: Date) {
+        guard let time = removal.time else {
+            return
+        }
+        let longest = max(time, Self.shortestTimeWithoutASession)
+        for file in Self.files(in: folder) {
+            if let arrival = Self.date(of: file.path(percentEncoded: false)), now.timeIntervalSince(arrival) >= longest {
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
+        Self.removeIfEmpty(folder)
+    }
+
+    private func folder(of session: SessionID?) -> URL {
+        folder.appending(path: session?.rawValue ?? Self.folderWithoutASession, directoryHint: .isDirectory)
+    }
+
+    // Only the folders that Haven made. A person can put a different folder or a link next to them.
+    private func folders() -> [URL] {
+        let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        return items.filter { item in
+            let name = item.lastPathComponent
+            guard name == Self.folderWithoutASession || SessionID(name) != nil else {
+                return false
+            }
+            return (try? item.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        }
+    }
+
+    private static func files(in folder: URL) -> [URL] {
+        let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey])) ?? []
+        return items.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true }
+    }
+
+    // The user can remove a folder at each moment. So each new file makes sure that it is there.
+    private func prepare(_ folder: URL) throws {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         } catch CocoaError.fileWriteOutOfSpace {
@@ -169,26 +259,21 @@ final class ReceivedFiles {
             // The text of this error has the path of the folder.
             throw SystemError("mkdir", code: EIO)
         }
-        guard chmod(path, 0o700) == 0 else {
+        guard chmod(folder.path(percentEncoded: false), 0o700) == 0 else {
             throw SystemError("chmod")
         }
     }
 
-    private func removeFiles(now: Date, or isDead: (String) -> Bool = { _ in false }) {
-        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isRegularFileKey]
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))) ?? []
-        for file in files {
-            guard let values = try? file.resourceValues(forKeys: keys), values.isRegularFile == true else {
-                continue
-            }
-            let isOld = values.contentModificationDate.map { now.timeIntervalSince($0) > Self.lifetime } ?? false
-            if isOld || isDead(file.lastPathComponent) {
-                try? FileManager.default.removeItem(at: file)
-            }
-        }
+    // macOS removes a folder this way only when nothing is in it.
+    private static func removeIfEmpty(_ folder: URL) {
+        rmdir(folder.path(percentEncoded: false))
     }
 
-    private func path(of fileName: String) -> String {
+    private static func date(of path: String) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+    }
+
+    private static func path(of fileName: String, in folder: URL) -> String {
         folder.appending(path: fileName, directoryHint: .notDirectory).path(percentEncoded: false)
     }
 }

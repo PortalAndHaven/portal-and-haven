@@ -59,7 +59,8 @@ public enum HavenVariant: Sendable {
         }
     }
 
-    // The folder of the sockets in the home folder of the user. The path of a socket must be short.
+    // The folder of the sockets and of the files of the sessions, in the home folder of the user.
+    // The path of a socket must be short.
     public var homeFolderName: String {
         switch self {
         case .release: ".haven"
@@ -70,15 +71,6 @@ public enum HavenVariant: Sendable {
     // The folder of the state and of the logs of the daemon, in Application Support.
     public var supportFolderName: String {
         havenName
-    }
-
-    // The folder of the files that Portal on a different device sent, in the temporary folder of
-    // the user.
-    public var filesFolderName: String {
-        switch self {
-        case .release: "haven-files"
-        case .dev: "haven-dev-files"
-        }
     }
 
     // The port on which Haven listens for the devices. The numbers spell "haven" on the keys of a

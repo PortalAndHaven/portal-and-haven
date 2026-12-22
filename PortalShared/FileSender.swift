@@ -1,16 +1,18 @@
 import Foundation
 import HavenClient
+import HavenCore
 import Observation
 
 // Sends the files that the user pastes or drops in one session to the Haven of that session, and
-// gives their paths there for the paste. For a session on a different device than Portal: the
-// program in the session cannot open a file of this device.
+// gives their paths there for the paste. It is for a file that the program in the session cannot
+// open by a path: a file of a different device, or an image of the clipboard.
 //
 // The view of the session has one of these. It calls `stop` when its terminal goes away.
 @Observable
 final class FileSender {
     private struct Batch {
         let files: [OutgoingFile]
+        let session: SessionID
         let portal: PortalModel
         let paste: (String) -> Void
     }
@@ -35,11 +37,11 @@ final class FileSender {
 
     // `paste` gets the paths with an escape for the shell and a space between them. It gets
     // nothing after a problem, which shows as the problem of the model, and nothing after `stop`.
-    func send(_ files: [OutgoingFile], to portal: PortalModel, paste: @escaping (String) -> Void) {
+    func send(_ files: [OutgoingFile], for session: SessionID, to portal: PortalModel, paste: @escaping (String) -> Void) {
         guard !files.isEmpty else {
             return
         }
-        batches.append(Batch(files: files, portal: portal, paste: paste))
+        batches.append(Batch(files: files, session: session, portal: portal, paste: paste))
         guard work == nil else {
             return
         }
@@ -63,7 +65,7 @@ final class FileSender {
     private func sendEachBatch() async {
         while let batch = batches.first {
             do {
-                let paths = try await batch.portal.send(batch.files)
+                let paths = try await batch.portal.send(batch.files, for: batch.session)
                 // After a stop, the state is of a later send.
                 guard !Task.isCancelled else {
                     return

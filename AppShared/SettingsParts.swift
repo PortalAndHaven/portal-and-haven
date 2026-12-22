@@ -103,4 +103,50 @@ struct FieldHint: View {
         }
     }
 }
+
+// A field with one choice of a list. A click opens the list as a menu.
+struct MenuField<Option: Hashable>: View {
+    let name: String
+    let options: [Option]
+    let title: (Option) -> String
+    @Binding var selection: Option
+
+    var body: some View {
+        Menu {
+            Picker(name, selection: $selection) {
+                ForEach(options, id: \.self) { option in
+                    Text(title(option)).tag(option)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 6) {
+                Text(title(selection))
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.label)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Icon(.chevronsUpDown, size: 12)
+                    .foregroundStyle(Palette.secondaryLabel)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background(Palette.controlBackground, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.controlBorder))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel(name)
+        .accessibilityValue(title(selection))
+    }
+}
+
+extension MenuField where Option == String {
+    init(name: String, options: [String], selection: Binding<String>) {
+        self.init(name: name, options: options, title: { $0 }, selection: selection)
+    }
+}
 #endif

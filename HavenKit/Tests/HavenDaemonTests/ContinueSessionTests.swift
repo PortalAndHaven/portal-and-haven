@@ -413,6 +413,22 @@ struct ContinueSessionTests {
         #expect(test.engine.canContinue(crashed))
     }
 
+    // The conversation has the paths of the files. So each next session of it uses the folder of
+    // the first one, also after a new start of Haven.
+    @Test func eachSessionOfTheConversationUsesTheFolderOfTheFirstSession() throws {
+        let test = try Continuing(continueCommand: "/bin/sh -c 'kill -SEGV $$'")
+        defer { test.haven.cleanUp() }
+        let first = try test.crashedSession()
+        let second = try test.engine.continueSession(first.id, size: test.haven.size)
+        let crashed = try test.waitForTheEnd(of: second)
+
+        let third = try test.engine.continueSession(second, size: test.haven.size)
+
+        #expect(first.sessionOfTheFiles == first.id)
+        #expect(crashed.sessionOfTheFiles == first.id)
+        #expect(test.haven.storedState()?.sessions.first { $0.id == third }?.sessionOfTheFiles == first.id)
+    }
+
     // A session that "Continue session" started keeps a terminal after its tool, as a new
     // session of the tool does.
     @Test func aContinuedSessionKeepsATerminalAfterItsToolLeftWithNoError() throws {

@@ -26,11 +26,12 @@ struct HavenPathsTests {
         #expect(paths.support.path(percentEncoded: false) == FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/\(folder)").path(percentEncoded: false) + "/")
     }
 
-    @Test(arguments: [(HavenVariant.release, "haven-files"), (HavenVariant.dev, "haven-dev-files")])
-    func theFolderOfTheReceivedFilesIsInTheTemporaryFolderOfTheUser(variant: HavenVariant, folder: String) {
+    // A restart of the Mac empties the temporary folder, and not the home folder.
+    @Test(arguments: [(HavenVariant.release, ".haven/files"), (HavenVariant.dev, ".haven-dev/files")])
+    func theFolderOfTheFilesIsInTheHomeFolderOfTheUser(variant: HavenVariant, folder: String) {
         let paths = HavenPaths.standard(environment: [:], variant: variant)
 
-        #expect(paths.files.path(percentEncoded: false) == FileManager.default.temporaryDirectory.appending(path: folder).path(percentEncoded: false) + "/")
+        #expect(paths.files.path(percentEncoded: false) == FileManager.default.homeDirectoryForCurrentUser.appending(path: folder).path(percentEncoded: false) + "/")
     }
 
     @Test func theVariableGivesAStateFolderInsideTheOtherHome() {

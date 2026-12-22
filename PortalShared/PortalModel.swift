@@ -649,14 +649,14 @@ final class PortalModel {
 
     // Sends the files to the Mac with Haven and gives their paths there. A Haven of before the
     // files gets nothing, and the user gets the reason before Portal reads a file.
-    func send(_ files: [OutgoingFile]) async throws -> [String] {
+    func send(_ files: [OutgoingFile], for session: SessionID) async throws -> [String] {
         guard isConnected else {
             throw HavenRequestError.offline
         }
         guard takesFiles else {
             throw FileSendError.havenTakesNoFiles
         }
-        return try await connection.send(files)
+        return try await connection.send(files, for: session)
     }
 
     // False without a first connection, and for a Haven of before the message for a file.

@@ -53,6 +53,9 @@ struct StoredSession: Codable, Equatable, Sendable {
     // The ended session whose conversation this session opened again. That session is gone. A
     // client that showed it shows this session in its place.
     var continues: SessionID?
+    // The session with which the conversation of this session started, after one or more times
+    // "Continue session". Nil for a session that continues no other session.
+    private(set) var firstSession: SessionID?
     // The session next to which the haven tool started this session. Sessions that started next
     // to the same session keep the order of their start, see `HavenState.place`.
     var nextTo: SessionID?
@@ -88,6 +91,12 @@ struct StoredSession: Codable, Equatable, Sendable {
         endedAt != nil
     }
 
+    // The session whose folder has the files of this session. A conversation has the paths of its
+    // files in its text. So a session that continues it uses the folder of the first session.
+    var sessionOfTheFiles: SessionID {
+        firstSession ?? id
+    }
+
     // Each name that the session has or had, and its folder. A crash report must not hold them.
     var privateNames: [String] {
         [title, nameOfTheUser].compactMap { $0 } + earlierNames + [folder]
@@ -108,6 +117,7 @@ struct StoredSession: Codable, Equatable, Sendable {
         session.toolProcess = nil
         session.toolOfTheProgram = tool
         session.continues = self.id
+        session.firstSession = sessionOfTheFiles
         session.hasTheTitleOfTheEndedSession = title == nil ? nil : true
         return session
     }

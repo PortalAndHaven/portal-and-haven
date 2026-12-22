@@ -23,7 +23,7 @@ struct TerminalPane: NSViewRepresentable {
     let onSize: (TerminalSize) -> Void
     let onTextSize: (TerminalTextSize) -> Void
     let onEnd: @MainActor (SessionStream.End) -> Void
-    // Nil for a session on this Mac, which needs no send.
+    // Nil for a Haven on this Mac that takes no files.
     let sendFiles: SendFiles?
     let openFile: (FileLink) -> Void
 
@@ -39,6 +39,7 @@ struct TerminalPane: NSViewRepresentable {
 
     func updateNSView(_ host: TerminalHost, context: Context) {
         host.changeTextSize(for: textSizeRequest)
+        host.sendFiles(with: sendFiles)
     }
 
     static func dismantleNSView(_ host: TerminalHost, coordinator: ()) {
@@ -107,6 +108,7 @@ final class TerminalHost: NSView {
         }
 
         terminalView.delegate = self
+        terminalView.sessionIsOnThisMac = !route.leadsToADifferentMac
         terminalView.onUserAction = { [weak self] in
             self?.theUserWorksInTheTerminal()
         }
@@ -322,8 +324,7 @@ final class TerminalHost: NSView {
             return file
         }
         // The link of an editor names a file of the Mac with the session.
-        let isOnThisMac = terminalView.onFiles == nil
-        return FileLink(link: link, takesLinksOfEditors: !isOnThisMac)
+        return FileLink(link: link, takesLinksOfEditors: !terminalView.sessionIsOnThisMac)
     }
 
     // On the Mac, the engine does not tell on which rows the terminal broke a line itself.

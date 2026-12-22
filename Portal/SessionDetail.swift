@@ -160,13 +160,13 @@ struct SessionDetail: View {
         }
     }
 
-    // Nil for the Haven on this Mac: a program there opens a file of this Mac by its own path.
+    // Nil for a Haven on this Mac of before the files. Portal then keeps an image itself.
     private var sendFiles: TerminalPane.SendFiles? {
-        guard model.route.leadsToADifferentMac else {
+        guard model.route.leadsToADifferentMac || model.takesFiles else {
             return nil
         }
-        return { files, paste in
-            sender.send(files, to: model, paste: paste)
+        return { [session] files, paste in
+            sender.send(files, for: session.id, to: model, paste: paste)
         }
     }
 

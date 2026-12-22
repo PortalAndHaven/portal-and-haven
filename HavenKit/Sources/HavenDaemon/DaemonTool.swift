@@ -38,6 +38,8 @@ public enum DaemonTool {
     private static let cleanTime = Duration.seconds(24 * 3600)
     // macOS waits minutes before it lets the Mac sleep. So a check each few seconds is enough.
     private static let awakeCheckTime = Duration.seconds(5)
+    // With "Right away", the files of a session go in the second check after its end.
+    private static let fileCheckTime = Duration.seconds(10)
 
     public static func main(crashReports: DaemonCrashReports = .none) {
         do {
@@ -112,6 +114,7 @@ public enum DaemonTool {
         var nextRefresh = clock.now + refreshTime
         var nextClean = clock.now
         var nextAwakeCheck = clock.now
+        var nextFileCheck = clock.now
 
         while true {
             if clock.now >= nextClean {
@@ -123,6 +126,10 @@ public enum DaemonTool {
                 // An address of the Mac comes and goes, for example with a VPN.
                 server.listenForDevices()
                 nextAwakeCheck = clock.now + awakeCheckTime
+            }
+            if clock.now >= nextFileCheck {
+                server.removeOldFiles()
+                nextFileCheck = clock.now + fileCheckTime
             }
             if clock.now >= nextRefresh {
                 attempt { try engine.refresh() }

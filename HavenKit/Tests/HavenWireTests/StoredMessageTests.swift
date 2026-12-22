@@ -258,6 +258,21 @@ struct StoredMessageTests {
         #expect(LinkFrame.encode(.done(LinkDone(request: 7))) == WireFrame.frame(type: 198, Array("{\"request\":7}".utf8)))
     }
 
+    @Test func aPieceTellsItsSessionAndAPieceOfAnOlderPortalDoesNot() throws {
+        let with = StoreFile(request: 7, file: Self.device, name: "image.png", bytes: Data(), isLast: true, session: Self.session)
+        let stored = "{\"bytes\":\"\",\"file\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"isLast\":true,\"name\":\"image.png\",\"request\":7"
+        var decoder = LinkDecoder()
+
+        decoder.append(WireFrame.frame(type: 165, Array("\(stored)}".utf8)))
+
+        #expect(LinkFrame.encode(.storeFile(with)) == WireFrame.frame(type: 165, Array("\(stored),\"session\":\"abcdefgh\"}".utf8)))
+        guard case .storeFile(let older) = try decoder.next() else {
+            Issue.record("The message is no piece of a file.")
+            return
+        }
+        #expect(older.session == nil)
+    }
+
     @Test func aWelcomeOfAHavenOfBeforeTheViewerDoesNotSayThatItGivesFiles() throws {
         var decoder = LinkDecoder()
         decoder.append(WireFrame.frame(type: 192, Array("{\"addresses\":[],\"haven\":\(Self.havenJSON),\"takesFiles\":true,\"version\":4}".utf8)))
