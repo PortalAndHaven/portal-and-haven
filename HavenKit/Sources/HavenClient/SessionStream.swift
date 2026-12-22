@@ -32,6 +32,11 @@ public final class SessionStream: @unchecked Sendable {
     // The keys that can wait for the connection, in bytes.
     private static let mostWaitingBytes = 64 * 1024
     private static let hereInterval = Duration.milliseconds(500)
+    // A Mac with much work can need some seconds for an answer, and a connection can fail one time.
+    // The session still runs then, so the stream does not give up at once.
+    private static let answerTime: Int32 = 10_000
+    private static let mostTriesToOpen = 3
+    private static let waitBeforeTheNextTry = DispatchTimeInterval.seconds(1)
     // A view that does not answer must not keep the output forever. A test sets a different time.
     var longestWaitForTheView = DispatchTimeInterval.seconds(1)
 
@@ -53,6 +58,7 @@ public final class SessionStream: @unchecked Sendable {
     private var layoutSize: TerminalSize?
     private var engineGrid: (columns: UInt16, rows: UInt16)?
     private var sentSize: TerminalSize?
+    private var triesToOpen = 0
     private let clock = ContinuousClock()
     // What the window reported last about the keyboard of its terminal.
     private var hasTheFocus = false
@@ -190,9 +196,31 @@ public final class SessionStream: @unchecked Sendable {
     }
 
     private func open(with size: TerminalSize) {
+        let hello = Hello(kind: .terminal, size: size, followsTheSize: onSessionSize == nil ? nil : true)
+        do {
+            use(try KeeperConnection.open(session: session, through: route, hello: hello, timeout: Self.answerTime))
+        } catch ConnectionError.refused(let reason) {
+            close(reporting: .refused(reason))
+        } catch {
+            openAgainLater()
+        }
+    }
+
+    private func openAgainLater() {
+        triesToOpen += 1
+        guard triesToOpen < Self.mostTriesToOpen, !hasLeft.load(ordering: .sequentiallyConsistent) else {
+            close(reporting: .connectionLost)
+            return
+        }
+        // The next try uses the size of that moment.
+        sentSize = nil
+        queue.asyncAfter(deadline: .now() + Self.waitBeforeTheNextTry) { [self] in
+            sendTheSizeWhenTheEngineHasIt()
+        }
+    }
+
+    private func use(_ opened: KeeperConnection) {
         attempt {
-            let hello = Hello(kind: .terminal, size: size, followsTheSize: onSessionSize == nil ? nil : true)
-            let opened = try KeeperConnection.open(session: session, through: route, hello: hello)
             connection = opened
             keeperClearsTheScreen.store(opened.clearsTheScreen, ordering: .sequentiallyConsistent)
             handle(try opened.takeBufferedMessages())

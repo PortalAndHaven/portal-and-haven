@@ -566,6 +566,11 @@ it copies. The file is in the temporary folder of the user on the Mac with Porta
 removes it after 24 hours. Portal on a different device needs a way to send the file to the Mac
 with Haven. That is for phase 2.
 
+A window of a session waits 10 seconds for the first answer of the keeper. When there is no answer, or
+when the connection fails, it tries 2 more times. Only then Portal shows "The connection to this
+session was lost" with "Open again". Before 2026-12-22 it waited 2 seconds and tried one time, so a Mac
+with much work showed that text for a session that had no problem.
+
 A terminal reads the config of the engine at its start. When Haven sends lines that differ from
 the last ones, each open terminal opens its session again.
 

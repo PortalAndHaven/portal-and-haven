@@ -304,6 +304,38 @@ struct PortalClientTests {
         stream.leave()
     }
 
+    // A Mac with much work can need some seconds for the answer of a keeper.
+    @Test func aStreamWaitsForAKeeperThatIsSlow() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let id = try haven.launchKeeper(in: haven.userHome)
+        let keepers = Recorder<Int32>()
+        _ = try haven.wait {
+            if let opened = try? KeeperConnection.open(session: id, throughDaemon: haven.paths.daemonSocket, hello: Hello(kind: .control)) {
+                keepers.add(opened.session.keeperProcess)
+            }
+            return keepers.last != nil
+        }
+        let keeper = try #require(keepers.last)
+        let stream = SessionStream(session: id, socket: haven.paths.daemonSocket)
+        let output = Recorder<Data>()
+        let ends = Recorder<SessionStream.End>()
+        stream.onOutput = { output.add($0) }
+        stream.onEnd = { ends.add($0) }
+
+        kill(keeper, SIGSTOP)
+        stream.layoutChanged(to: haven.size)
+        stream.engineChanged(columns: haven.size.columns, rows: haven.size.rows)
+        usleep(3_000_000)
+        kill(keeper, SIGCONT)
+
+        #expect(try haven.wait { !output.all.isEmpty })
+        #expect(ends.all.isEmpty)
+        stream.leave()
+    }
+
     @Test func aStreamThatLeavesKeepsTheSessionAndReportsNoEnd() async throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }
