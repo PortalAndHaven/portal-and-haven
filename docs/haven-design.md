@@ -564,6 +564,13 @@ can permit that kind of link for the next time. The program in the session choos
 target of a link. The text can hide the target. A file link does not open, because it can start a
 program.
 
+On the iPhone, a tap on a web link or a mail link opens it in the default app of iOS. A row of the
+terminal is about 13 points high, so Portal also looks one row above and one row below the tap. A
+long press on a link of each kind gives "Open Link" and "Copy Link". The two also work while the
+program in the session takes the mouse, as Claude Code does in its full screen mode. The program
+then gets no click for that tap. A double tap still selects a word, and a tap still ends a
+selection. The code is `PortalPhone/TerminalLinks.swift`.
+
 Cmd+V pastes the text of the clipboard. When the clipboard has an image and no text, Portal writes
 the image to a file and pastes the path of that file. A program such as Claude Code then reads the
 file. The engine does the same for an image that the user drops on the terminal. A text that is

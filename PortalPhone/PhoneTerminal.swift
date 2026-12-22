@@ -130,6 +130,9 @@ final class PhoneTerminalView: TerminalView {
     // Takes the images and the files of the clipboard. The engine would give the program a path on
     // this iPhone, and the program runs on the Mac with Haven.
     var onFiles: ([OutgoingFile]) -> Void = { _ in }
+    // The user tapped a web link, or chose "Open Link" for a link of each kind.
+    var onLink: (String) -> Void = { _ in }
+    private(set) lazy var links = TerminalLinks(in: self)
     // The presses of the keys that Portal took. The engine did not get their start, so it must not
     // get their end.
     private var takenPresses: Set<UIPress> = []
@@ -214,23 +217,72 @@ final class PhoneTerminalView: TerminalView {
         onTyping()
     }
 
-    // The item "Paste" in the menu of the engine does not go through `paste`.
+    // MARK: - The menu after a long press
+
     override func touchMenuItems(for context: TerminalTouchMenuContext) -> [UIMenuElement] {
-        super.touchMenuItems(for: context).map(withThePasteOfPortal)
+        linkItems(at: context.sourcePoint) + withThePasteOfPortal(super.touchMenuItems(for: context))
     }
 
     override func touchSelectionMenuItems(for context: TerminalTouchSelectionMenuContext) -> [UIMenuElement] {
-        super.touchSelectionMenuItems(for: context).map(withThePasteOfPortal)
+        linkItems(at: context.sourcePoint) + withThePasteOfPortal(super.touchSelectionMenuItems(for: context))
     }
 
-    private func withThePasteOfPortal(_ item: UIMenuElement) -> UIMenuElement {
-        guard let action = item as? UIAction, action.identifier.rawValue == "terminal.paste" else {
-            return item
+    private func linkItems(at point: CGPoint) -> [UIMenuElement] {
+        guard let link = links.link(near: point) else {
+            return []
         }
-        return UIAction(title: action.title, image: action.image, identifier: action.identifier) { [weak self] _ in
-            self?.paste(nil)
+        let copy = UIAction(title: "Copy Link") { _ in
+            UIPasteboard.general.string = link
+        }
+        guard TerminalLink(link, permittedSchemes: []) != nil else {
+            return [copy]
+        }
+        let open = UIAction(title: "Open Link") { [weak self] _ in
+            self?.onLink(link)
+        }
+        return [open, copy]
+    }
+
+    // The item "Paste" of the engine does not go through `paste`. Its item for a link is not there
+    // while a program takes the mouse.
+    private func withThePasteOfPortal(_ items: [UIMenuElement]) -> [UIMenuElement] {
+        items.compactMap { item in
+            guard let action = item as? UIAction else {
+                return item
+            }
+            switch action.identifier.rawValue {
+            case "terminal.openLink":
+                return nil
+            case "terminal.paste":
+                return UIAction(title: action.title, image: action.image, identifier: action.identifier) { [weak self] _ in
+                    self?.paste(nil)
+                }
+            default:
+                return item
+            }
         }
     }
+
+    // MARK: - A tap on a link
+
+    func takeTheTapsOnLinks() {
+        LinkTap(target: self, action: #selector(tappedALink)) { [weak self] point in
+            // A tap ends a selection first.
+            guard let self, !canPerformAction(#selector(copy(_:)), withSender: nil) else {
+                return nil
+            }
+            return links.webLink(near: point)
+        }
+        .goBeforeTheTaps(of: self)
+    }
+
+    @objc private func tappedALink(_ tap: LinkTap) {
+        if let link = tap.link {
+            onLink(link)
+        }
+    }
+
+    // MARK: - The clipboard
 
     // False for a clipboard that the engine pastes itself: a text or a link.
     private func pasteFiles() -> Bool {
@@ -484,6 +536,10 @@ final class PhoneTerminalController: UIViewController {
             self?.controls.add(files)
         }
         takeTheDrops()
+        terminalView.onLink = { [weak self] link in
+            self?.open(link)
+        }
+        terminalView.takeTheTapsOnLinks()
         terminalView.setStickyModifierChangeHandler { [weak self] in
             self?.showStickyKeys()
         }
@@ -945,7 +1001,7 @@ extension PhoneTerminalController: UIGestureRecognizerDelegate {
     }
 }
 
-extension PhoneTerminalController: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenURLHandlingDelegate, TerminalSurfaceFontSizeDelegate, TerminalSurfaceFocusDelegate {
+extension PhoneTerminalController: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenURLHandlingDelegate, TerminalSurfaceHoverLinkDelegate, TerminalSurfaceFontSizeDelegate, TerminalSurfaceFocusDelegate {
     // The terminal has the focus while the keyboard is open.
     func terminalDidChangeFocus(_ focused: Bool) {
         stream.focusChanged(to: focused)
@@ -984,7 +1040,15 @@ extension PhoneTerminalController: TerminalSurfaceGridResizeDelegate, TerminalSu
         }
     }
 
+    // The engine holds its lock during this call too. So the view only keeps the link.
+    func terminalDidUpdateHoverLink(_ url: String?) {
+        terminalView.links.pointerIsOver(url)
+    }
+
     private func open(_ url: String) {
+        #if DEBUG
+        DebugLog.write("link \(url)")
+        #endif
         switch TerminalLink(url, permittedSchemes: []) {
         case .open(let link):
             UIApplication.shared.open(link)
