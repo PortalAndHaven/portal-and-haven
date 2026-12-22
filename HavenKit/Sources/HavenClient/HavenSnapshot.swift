@@ -231,6 +231,17 @@ public struct HavenSnapshot: Equatable, Sendable {
         return result
     }
 
+    // The snapshot with no title of a program, to compare all the other data. A title also puts
+    // the title before it in the earlier names.
+    var withoutTitles: HavenSnapshot {
+        var result = self
+        for index in result.sessions.indices {
+            result.sessions[index].name = nil
+            result.sessions[index].earlierNames = []
+        }
+        return result
+    }
+
     public func listsSession(_ id: SessionID) -> Bool {
         session(id)?.isInSidebar ?? false
     }

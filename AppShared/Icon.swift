@@ -111,12 +111,8 @@ struct Spinner: View {
     let size: CGFloat
 
     var body: some View {
-        TimelineView(.animation) { moment in
-            Icon(.loaderCircle, size: size)
-                .rotationEffect(.degrees(moment.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1) * 360))
-        }
-        .foregroundStyle(Palette.secondaryLabel)
-        .accessibilityElement()
-        .accessibilityLabel("In progress")
+        TurningMark(picture: .loader, size: size)
+            .accessibilityElement()
+            .accessibilityLabel("In progress")
     }
 }

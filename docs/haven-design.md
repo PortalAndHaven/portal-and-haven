@@ -59,6 +59,13 @@ of its own, so it is not a part of the process group of the daemon. The launchd 
 macOS to leave other processes alone when the daemon stops. A test must prove this (see "Points to
 verify").
 
+The launchd job has the process type `Interactive`. Without a process type, macOS gives `havend` a
+low priority. Each keeper and each program in a session gets the priority of `havend`. On a Mac
+where other programs used each core, the answer to a key then took 44 ms in the middle and 256 ms at
+most. With `Interactive` it took 0.5 ms in the middle and 1.1 ms at most (measured on 2026-12-22). The
+programs in a session now have the priority that they have in a terminal app. A session keeps the
+priority of its start.
+
 A new version of `havend` must work with a keeper that an older version started. So the messages
 of the keeper only get additions. They never change in a way that an older keeper does not
 understand.
@@ -250,7 +257,14 @@ the number of windows changes, and when the program ends.
 - **The memory.** The memory of a session is the sum for the keeper, the program and each process
   that the program started. The daemon measures it only while a client asks for it.
 - **The title changes often.** Some programs change the title many times in a second. The daemon
-  sends a maximum of four changes for one session in a second.
+  sends a maximum of four changes for one session in a second. Portal and the Haven app show a new
+  title a maximum of two times in a second for all sessions of a Haven together (`SnapshotPace`).
+  Each other change, such as a new state, shows at once. Each new snapshot makes the views look for
+  their changes, and the keys of the user wait for that.
+- **The mark of a session that works.** Core Animation turns the mark and the wait sign
+  (`TurningMark`), and the app does no work for a step. Do not use a `TimelineView` for a mark that
+  always moves. Each step of it made SwiftUI lay out the whole window again, for each mark, also in a
+  closed panel. With eight sessions that worked, that took a third of the time of the main thread.
 
 ## A session that ended
 

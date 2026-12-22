@@ -195,7 +195,7 @@ struct SessionDragImage: View {
 
     var body: some View {
         DragImageBox {
-            StateIcon(session: session)
+            StateIcon(session: session, isStill: true)
             Text(session.displayName)
                 .font(.system(size: 13))
                 .lineLimit(1)

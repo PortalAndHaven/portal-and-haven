@@ -199,7 +199,7 @@ final class MacModel {
     // The Haven on this Mac first, then the paired Havens in the order of their pairing. A Mac
     // that is paired with its own Haven shows that Haven one time.
     var slots: [HavenSlot] {
-        let ownID = local.snapshot.haven?.id
+        let ownID = local.haven?.id
         let others = paired.havens
             .filter { $0.id != ownID && paired.portals[$0.id] != nil }
             .map { HavenSlot.paired($0.id) }
@@ -234,7 +234,7 @@ final class MacModel {
 
     func name(of slot: HavenSlot) -> String {
         if let haven = pairedHaven(slot) {
-            return portal(slot)?.snapshot.haven?.name ?? haven.name
+            return portal(slot)?.haven?.name ?? haven.name
         }
         return local.havenName
     }
@@ -310,7 +310,7 @@ final class MacModel {
 
     // The count next to "Overview" in the sidebar.
     var sessionsThatNeedTheUser: Int {
-        slots.reduce(0) { $0 + (portal($1)?.snapshot.sessionsThatNeedTheUser.count ?? 0) }
+        slots.reduce(0) { $0 + (portal($1)?.countOfSessionsThatNeedTheUser ?? 0) }
     }
 
     // "Acme Booking API", or "Mac mini › Acme Booking API" with more Havens, as in the designs. A

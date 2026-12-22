@@ -66,7 +66,7 @@ struct PortalApp: App {
             // state of the item: the window "Templates" opens from the sheet "New session", and
             // the key must close that window while the sheet is still open.
             CommandGroup(replacing: .saveItem) {
-                Button(mac.screen != .sessions || model.selectedSession == nil || mac.lock.isLocked || TemplatesWindowKeyboard.shared.hasIt ? "Close Window" : "Close Session") {
+                Button(mac.screen != .sessions || !model.hasASelectedSession || mac.lock.isLocked || TemplatesWindowKeyboard.shared.hasIt ? "Close Window" : "Close Session") {
                     // A sheet or a question has the keyboard. The key closes nothing then, also
                     // not the session of the window below a question of the window "Templates".
                     guard let window = NSApp.keyWindow, window.sheetParent == nil else {

@@ -40,6 +40,7 @@ final class HavenModel {
     private(set) var iCloud = ICloudState.works
     private(set) var status = HavenConnection.Status.connecting
     private(set) var snapshot = HavenSnapshot()
+    @ObservationIgnored private let paced = PacedSnapshots()
     // Haven sends one `state` at the start of each connection. So a higher count in the snapshot
     // means that the state of this connection arrived.
     private var loadCountBeforeThisConnection = 0
@@ -115,6 +116,7 @@ final class HavenModel {
         // One loop does the requests for the notes in the order of Haven. A delete of a note must
         // not pass the write of that note. Each request keeps the number of its connection.
         let (noteRequests, noteAsker) = AsyncStream.makeStream(of: (request: NoteRequest, connection: Int).self)
+        paced.show = { [weak self] in self?.changed($0) }
         connection.onStatus = { reporter.yield(.status($0)) }
         connection.onChange = { reporter.yield(.snapshot($0)) }
         connection.onPairingChange = { reporter.yield(.pairing($0)) }
@@ -126,7 +128,7 @@ final class HavenModel {
                 }
                 switch report {
                 case .status(let status): changed(status)
-                case .snapshot(let snapshot): changed(snapshot)
+                case .snapshot(let snapshot): paced.take(snapshot)
                 case .pairing(let change): changed(change)
                 case .note(let request): noteAsker.yield((request, connectionCount))
                 }

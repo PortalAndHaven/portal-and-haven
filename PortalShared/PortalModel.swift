@@ -82,9 +82,19 @@ final class PortalModel {
     private var loadsBeforeThisConnection = 0
 
     private(set) var status = HavenConnection.Status.connecting
-    // Without the sessions that the user ended and whose programs still stop.
+    // Without the sessions that the user ended and whose programs still stop. A view that reads
+    // the snapshot draws again for each new title of a session. So a view that needs only one of
+    // the values below reads that value.
     private(set) var snapshot = HavenSnapshot()
+    private(set) var haven: HavenInfo?
+    private(set) var countOfSessionsThatNeedTheUser = 0
+    // One more for each new connection to Haven, when its sessions arrived. A terminal view
+    // opens its session again after a lost connection. It must know first if the session still
+    // runs.
+    private(set) var connectionCount = 0
+    private var knownSessions: Set<SessionID> = []
     @ObservationIgnored private var lastFromHaven = HavenSnapshot()
+    @ObservationIgnored private let paced = PacedSnapshots()
     @ObservationIgnored private var sessionsThatStop: Set<SessionID> = []
     private(set) var havenName = "Haven"
     // The config file for the engine. Haven sends the lines. The last file stays for a start
@@ -178,7 +188,7 @@ final class PortalModel {
         #if DEBUG
         if SampleSessions.isOn {
             status = .connected(SampleSessions.haven)
-            snapshot = SampleSessions.snapshot()
+            use(SampleSessions.snapshot())
             lastFromHaven = snapshot
             havenName = SampleSessions.haven.name
             // The lines of the last file of a real Haven, in a file of the look check. The file of
@@ -189,6 +199,7 @@ final class PortalModel {
             return
         }
         #endif
+        paced.show = { [weak self] in self?.changed($0) }
         connection.onStatus = { reports.give(.status($0)) }
         connection.onChange = { reports.give(.snapshot($0)) }
         connection.onAddress = { reports.give(.address($0)) }
@@ -199,7 +210,7 @@ final class PortalModel {
                 }
                 switch report {
                 case .status(let status): changed(status)
-                case .snapshot(let snapshot): changed(snapshot)
+                case .snapshot(let snapshot): paced.take(snapshot)
                 case .address(let address): changed(addressInUse: address)
                 }
             }
@@ -250,14 +261,7 @@ final class PortalModel {
     // snapshot then has the sessions of the connection before, or none. A count of them is not
     // true.
     var knowsTheSessions: Bool {
-        isConnected && snapshot.loadCount > loadsBeforeThisConnection
-    }
-
-    // One more for each new connection to Haven, when its sessions arrived. A terminal view
-    // opens its session again after a lost connection. It must know first if the session still
-    // runs.
-    var connectionCount: Int {
-        snapshot.loadCount
+        isConnected && connectionCount > loadsBeforeThisConnection
     }
 
     // Portal for the iPhone stops the connection while the app is in the background.
@@ -321,6 +325,18 @@ final class PortalModel {
         selection.flatMap(snapshot.session)
     }
 
+    var hasASelectedSession: Bool {
+        selection.map(knownSessions.contains) ?? false
+    }
+
+    private func use(_ newSnapshot: HavenSnapshot) {
+        snapshot = newSnapshot
+        haven = newSnapshot.haven
+        countOfSessionsThatNeedTheUser = newSnapshot.sessionsThatNeedTheUser.count
+        connectionCount = newSnapshot.loadCount
+        knownSessions = Set(newSnapshot.sessions.map(\.id))
+    }
+
     #if DEBUG
     // Two launch arguments of a debug build, for a check of the look. With --stay-connecting the
     // model keeps the status of its start: "Connecting…". With --stay-empty it takes no
@@ -336,7 +352,7 @@ final class PortalModel {
             return
         }
         let haven = HavenInfo(id: UUID(), name: name)
-        snapshot = SampleSessions.snapshot(of: haven)
+        use(SampleSessions.snapshot(of: haven))
         lastFromHaven = snapshot
         havenName = name
         status = offline ? .offline("No Mac answers at the sample address.") : .connected(haven)
@@ -373,7 +389,7 @@ final class PortalModel {
         sessionsThatStop = sessionsThatStop.filter { snapshotOfHaven.session($0)?.isEnded == false }
         let newSnapshot = snapshotOfHaven.without(sessionsThatStop: sessionsThatStop)
         let earlier = snapshot
-        snapshot = newSnapshot
+        use(newSnapshot)
         havenName = newSnapshot.haven?.name ?? havenName
         // The owner of the model stores what a Haven tells about itself. The sample sessions are
         // of no Haven.

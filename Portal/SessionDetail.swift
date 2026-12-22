@@ -302,7 +302,7 @@ struct EmptyDetail: View {
         }
         return SessionCount.line(
             sessions: model.snapshot.sidebarSessions().count,
-            needingTheUser: model.snapshot.sessionsThatNeedTheUser.count
+            needingTheUser: model.countOfSessionsThatNeedTheUser
         )
     }
 

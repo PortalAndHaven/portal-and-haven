@@ -15,7 +15,7 @@ struct MenuBarLabel: View {
             guard let portal = mac.portal(slot), portal.knowsTheSessions else {
                 return count
             }
-            return count + portal.snapshot.sessionsThatNeedTheUser.count
+            return count + portal.countOfSessionsThatNeedTheUser
         }
 
         if count > 0 {

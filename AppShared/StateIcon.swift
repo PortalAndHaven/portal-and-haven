@@ -6,17 +6,21 @@ import SwiftUI
 struct StateIcon: View {
     let state: SessionState
     let label: String
+    let isStill: Bool
 
-    init(session: SessionSummary) {
+    // `isStill` is for a picture of a row, such as the image of a drag. macOS draws that picture
+    // one time.
+    init(session: SessionSummary, isStill: Bool = false) {
         state = session.state
         label = session.stateLabel
+        self.isStill = isStill
     }
 
     var body: some View {
         ZStack {
             switch state {
             case .working:
-                WorkingMark()
+                WorkingMark(isStill: isStill)
             case .needsInput:
                 dot(Palette.warning, Mark.question)
             case .done:
@@ -51,29 +55,22 @@ struct StateIcon: View {
 // asked macOS or iOS for less motion.
 private struct WorkingMark: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let isStill: Bool
 
     var body: some View {
-        if reduceMotion {
-            rays(turnedBy: 0)
+        if isStill || reduceMotion {
+            stillRays
         } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 8)) { moment in
-                rays(turnedBy: Int(moment.date.timeIntervalSinceReferenceDate * 8) % 8)
-            }
+            TurningMark(picture: .rays, size: 20)
         }
     }
 
-    // The sizes are those of the design, in its square of 20 by 20.
-    private func rays(turnedBy steps: Int) -> some View {
+    private var stillRays: some View {
         Canvas { context, size in
-            let scale = size.width / 20
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            for ray in 0..<8 {
-                let angle = Double(ray + steps) * .pi / 4
-                var line = Path()
-                line.move(to: CGPoint(x: center.x + cos(angle) * 2.8 * scale, y: center.y + sin(angle) * 2.8 * scale))
-                line.addLine(to: CGPoint(x: center.x + cos(angle) * 6.1 * scale, y: center.y + sin(angle) * 6.1 * scale))
-                context.opacity = 1 - Double(ray) * 0.1
-                context.stroke(line, with: .foreground, style: StrokeStyle(lineWidth: 1.5 * scale, lineCap: .round))
+            let style = StrokeStyle(lineWidth: WorkingRays.lineWidth(size: size.width), lineCap: .round)
+            for ray in 0..<WorkingRays.count {
+                context.opacity = WorkingRays.opacity(of: ray)
+                context.stroke(Path(WorkingRays.path(of: ray, turnedBy: 0, size: size.width)), with: .foreground, style: style)
             }
         }
         .foregroundStyle(Palette.secondaryLabel)
