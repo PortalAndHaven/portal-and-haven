@@ -997,6 +997,66 @@ session when that session is directly in the project of the new group (`placeOfA
 field `before` of `add group`). In each other case it goes where each new group goes. The hint of
 the sheet then says that the session moves to the new group.
 
+**More selected sessions in Portal for the Mac.** The user can select more sessions in the sidebar
+and move or end them at one time, as in the four drawings "Session · Mac · More sessions selected".
+Tim asked for this on 2026-12-22 and approved the drawings on that day. The clicks are those of a
+list of macOS. `SessionSelection` has the rule, with a test for each part:
+
+- A click with Command adds or removes one session. The first one starts from the session of the
+  window. When the window shows the Overview or the Havens, it starts with the clicked session only.
+- A click with Shift selects each session from the last clicked session to this one, over groups
+  and projects, in the order of the sidebar. A second click with Shift keeps the start and changes
+  the end. The sessions that the user selected before with Command stay selected.
+- The modifier keys count at the press of the mouse button, as in a list of macOS.
+- A plain click opens the session and ends the selection. The window keeps its session while the
+  user selects, so the terminal stays open. That session can leave the selection too. It then keeps
+  its bold name and has no fill.
+- A session runs on one Mac, so a selection stays in one Haven. A click with Command or with Shift
+  in a different Haven starts a new selection.
+- Only a session that the sidebar shows is selected. A session that left the list, that is in a
+  collapsed place or that the search does not find does not count. So nothing moves or ends that the
+  user does not see. After an expand or at the end of the search it counts again, unless the user
+  clicked in the meantime.
+- The selection also goes away after a move, an end or a close of its sessions, and with each key
+  that shows a different session. The same applies to a session that opens from the menu bar panel or
+  a notification, and to a sidebar that goes away: hidden, locked or with a closed window.
+
+A click with Command or with Shift gives the keyboard to the sidebar, as in each list of macOS. So
+Return does not answer a question of Claude Code in the terminal by accident. Esc ends the
+selection. At each end of the selection the terminal gets the keyboard back. A click in the terminal
+gives it the keyboard too, and the selection stays.
+
+A right-click on one of more selected sessions opens the menu for all of them. A right-click on a
+different row opens the menu of that row and leaves the selection, as in Finder.
+
+- "Move 4 sessions to" has the places of the menu "Move to". It has a check mark only when all
+  sessions are in one place. "New group…" opens the sheet with the project of the clicked row. The
+  new group takes the place of the first selected session that is directly in its project.
+- "End 4 sessions…" shows the question with the list. A session that ends by itself during the
+  question leaves the list and the count.
+- "End" is only for the sessions that run. An ended session has "Close 1 ended session", with no
+  question, as in its own menu. When each selected session ended, the item is "Close 4 sessions".
+  `SelectedSessionsMenu` has these words.
+- The items are off for a Haven with no connection. Its rows take no drop. Since 2026-12-22 the menu
+  of one session has the same rule: before, "Move to" and "End session…" only gave a message there.
+
+A drag of a selected row moves all selected sessions. The image has the row at the pointer and the
+number. The drop has the rules of one session. A dragged session is no row to go before, so the next
+row that stays takes its place in the request. A drag of a row that is not selected moves only that
+row.
+
+Haven needs no new message. Portal sends one `move session` after the other in one task, each with
+the same row to go before. So the sessions keep the order of the sidebar. A second move waits until the
+first one is done, also when the user makes it at once. After a move that fails,
+the rest stays where it is, and the user gets one message. The requests for an end go on after one
+that fails, because an open session must not depend on a different one. All the sessions leave the
+sidebar at once, as one session does. Only a session that Haven could not end comes back. When the
+session of the window ends with the others, the window goes to the next session that stays
+(`HavenSnapshot.neighbor`).
+
+For VoiceOver each selected row is "selected", and each row has the action "Add to selection" or
+"Remove from selection".
+
 **Portal for the iPhone shows the one order.** The list of a project is one card. It has a row
 for each item of the top level, in the one order (`HavenSnapshot.topLevel`). So a session can show
 above a group. A group is one row. A tap opens its sessions on a screen of their own, in the same

@@ -10,7 +10,7 @@ extension UTType {
     nonisolated static let portalSession = UTType(exportedAs: "\(Bundle.main.bundleIdentifier ?? "nl.roodfruit.portal").session")
 }
 
-// A session or a group that the user drags in the sidebar, and the row below the pointer. A
+// The sessions or the group that the user drags in the sidebar, and the row below the pointer. A
 // session runs on one Mac and a group stays in its project, so a row of a different Haven takes
 // no drop (decision of 2026-12-05). `SidebarDrop` has the rule for each row.
 struct SidebarDrag: Equatable {
@@ -22,7 +22,10 @@ struct SidebarDrag: Equatable {
     }
 
     let slot: HavenSlot
+    // The row where the drag started. The image at the pointer shows it.
     let item: ProjectItem
+    // That row, or each selected session when the row is one of them.
+    let dragged: SidebarDrop.Dragged
     // The drag session of SwiftUI. Nil for a drag with no mouse, in a check.
     var session: DragSession.ID?
     var target: Target?
@@ -41,8 +44,9 @@ extension View {
         modifier(DragSource(item: item, slot: slot, isOn: isOn, image: image()))
     }
 
-    // The dragged row, and the sessions of a dragged group, are half as clear during the drag, as
-    // in the drawings "Session · Mac · Drag to position" and "Group · Mac · Drag to position".
+    // The dragged rows, and the sessions of a dragged group, are half as clear during the drag, as
+    // in the drawings "Session · Mac · Drag to position", "Session · Mac · More sessions selected ·
+    // Drag" and "Group · Mac · Drag to position".
     func dimmedWhileDragged(_ row: ListedRow, in slot: HavenSlot) -> some View {
         modifier(DraggedLook(row: row, slot: slot))
     }
@@ -189,9 +193,12 @@ enum SidebarRowSize {
 }
 
 // The image that follows the pointer: the icon and the name of the dragged row, as in the
-// drawings "Session · Mac · Drag to position" and "Group · Mac · Drag to position".
+// drawings "Session · Mac · Drag to position" and "Group · Mac · Drag to position". With more
+// selected sessions it also has their number, as in the drawing "Session · Mac · More sessions
+// selected · Drag".
 struct SessionDragImage: View {
     let session: SessionSummary
+    let count: Int
 
     var body: some View {
         DragImageBox {
@@ -199,6 +206,14 @@ struct SessionDragImage: View {
             Text(session.displayName)
                 .font(.system(size: 13))
                 .lineLimit(1)
+            if count > 1 {
+                Text("\(count)")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: 18, minHeight: 18)
+                    .background(Palette.primaryButton, in: Capsule())
+            }
         }
     }
 }
@@ -245,7 +260,7 @@ struct DragImageOfACheck: View {
                 switch drag.item {
                 case .session(let id):
                     if let session = snapshot.session(id) {
-                        SessionDragImage(session: session)
+                        SessionDragImage(session: session, count: mac.sessionsToDrag(from: id, in: drag.slot).count)
                     }
                 case .group(let id):
                     if let group = snapshot.group(id) {

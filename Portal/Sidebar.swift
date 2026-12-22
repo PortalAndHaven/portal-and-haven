@@ -115,6 +115,12 @@ struct Sidebar: View {
             .padding(.horizontal, 10)
         }
         .padding(.bottom, 8)
+        .background(SelectionKeyboard(mac: mac, clicks: mac.selectionClicks, hasSelection: !mac.selectedRows.isEmpty))
+        // The user hides the sidebar, closes the window or locks Portal. A selection that the user
+        // does not see must not wait for a later click.
+        .onDisappear {
+            mac.clearTheSelection()
+        }
         #if DEBUG
         .overlay(alignment: .topLeading) {
             DragImageOfACheck()
@@ -183,6 +189,9 @@ private struct ProjectList: View {
     }
 
     var body: some View {
+        let selected = mac.selectedRows
+        let selectedHere = selected.filter { $0.haven == slot }.compactMap { model.snapshot.session($0.session) }
+
         ForEach(projects) { project in
             // The groups and the sessions with no group share one order, with the sessions of a
             // group below their group.
@@ -231,22 +240,37 @@ private struct ProjectList: View {
                     .dimmedWhileDragged(row, in: slot)
                     .sidebarDrop(on: .group(group.id), of: project.id, rows: rows, in: slot, lines: lines)
                 case .session(let session, let group):
+                    let isShown = mac.isShown(session.id, in: slot)
+                    let isInTheSelection = selectedHere.contains { $0.id == session.id }
+                    // The other selected sessions go with this one in a drag, and its menu is for
+                    // each of them.
+                    let together = isInTheSelection ? selectedHere : [session]
+
                     SessionRow(
                         session: session,
-                        isSelected: mac.isSelected(session.id, in: slot),
+                        isShown: isShown,
+                        isSelected: selected.isEmpty ? isShown : isInTheSelection,
                         indent: group == nil ? indent : indent + groupIndent,
                         isRenamed: mac.isRenamedInTheRow(.session(session.id), in: slot)
                     )
-                    .onTapGesture { mac.select(session.id, in: slot) }
+                    .onTapGesture { mac.clicked(session.id, in: slot) }
                     // The first click of a double click chooses the session at once. A tap gesture
                     // with a count of 2 in place of this one would make each single click wait.
-                    .simultaneousGesture(TapGesture(count: 2).onEnded { mac.renameInTheRow(.session(session.id), in: slot) })
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { mac.doubleClicked(session.id, in: slot) })
                     // VoiceOver chooses a row with this action. A tap gesture gives it none.
                     .accessibilityAction { mac.select(session.id, in: slot) }
-                    .menuTargetRing()
-                    .contextMenu { SessionMenuItems(session: session) }
+                    .accessibilityAction(named: isInTheSelection ? "Remove from selection" : "Add to selection") { mac.addOrRemove(session.id, in: slot) }
+                    // The fill already shows the rows that a menu of more sessions is for.
+                    .menuTargetRing(isOn: together.count == 1)
+                    .contextMenu {
+                        if together.count > 1 {
+                            SelectedSessionsMenuItems(session: session, sessions: together)
+                        } else {
+                            SessionMenuItems(session: session)
+                        }
+                    }
                     .sidebarDrag(of: .session(session.id), in: slot) {
-                        SessionDragImage(session: session)
+                        SessionDragImage(session: session, count: together.count)
                     }
                     .dimmedWhileDragged(row, in: slot)
                     .sidebarDrop(on: .session(session.id), of: project.id, rows: rows, in: slot, lines: lines)
@@ -569,6 +593,9 @@ private struct ProjectRow: View {
 
 private struct SessionRow: View {
     let session: SessionSummary
+    // The window shows this session.
+    let isShown: Bool
+    // The row has the fill: the session of the window, or each session that the user selected.
     let isSelected: Bool
     let indent: CGFloat
     // The name is a field, as in the drawing "Session · Mac · Rename in the sidebar".
@@ -581,8 +608,8 @@ private struct SessionRow: View {
                 BoxedRowNameField(name: session.displayName)
             } else {
                 Text(session.displayName)
-                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? AnyShapeStyle(Palette.accent) : session.isEnded ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                    .font(.system(size: 13, weight: isShown ? .semibold : .regular))
+                    .foregroundStyle(isShown ? AnyShapeStyle(Palette.accent) : session.isEnded ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                     .lineLimit(1)
                 Spacer()
             }
@@ -598,7 +625,8 @@ private struct SessionRow: View {
     }
 }
 
-// The items of the menu of a session, in the sidebar and in the toolbar.
+// The items of the menu of a session, in the sidebar and in the toolbar. A Haven with no connection
+// takes no new name, no move and no end, so these items are off then.
 struct SessionMenuItems: View {
     @Environment(MacModel.self) private var mac
     @Environment(PortalModel.self) private var model
@@ -606,47 +634,8 @@ struct SessionMenuItems: View {
 
     var body: some View {
         Button("Rename…") { model.sheet = .renameSession(session) }
-            .disabled(session.isEnded)
-        // The projects and the groups of the same Haven, as in the drawing "Session · Mac · Move
-        // menu". The check mark shows where the session is now.
-        if model.knowsGroups {
-            Menu("Move to") {
-                Picker("Move to", selection: Binding(get: { currentPlace }, set: { model.move(session, to: $0.project, group: $0.group) })) {
-                    ForEach(model.snapshot.projects) { project in
-                        Label {
-                            Text(project.name)
-                        } icon: {
-                            Image.icon(project.isHomeFolder ? .house : .folder, size: 13, color: Palette.accent)
-                        }
-                        .tag(MovePlace(project: project.id, group: nil))
-                        ForEach(model.snapshot.groups(of: project.id)) { group in
-                            Label {
-                                Text(group.name)
-                            } icon: {
-                                Image.icon(.layers, size: 13, color: Palette.secondaryLabel)
-                            }
-                            .tag(MovePlace(project: project.id, group: group.id))
-                        }
-                    }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-                Divider()
-                // The sheet "New group" for the project of the session. The session goes into
-                // the new group.
-                Button {
-                    model.sheet = .newGroup(project: session.project, taking: session)
-                } label: {
-                    Label {
-                        Text("New group…")
-                    } icon: {
-                        Image.icon(.plus, size: 13, color: Palette.secondaryLabel)
-                    }
-                    // A button in a menu of macOS shows only its title without this.
-                    .labelStyle(.titleAndIcon)
-                }
-            }
-        }
+            .disabled(session.isEnded || !model.isConnected)
+        MoveMenu(title: "Move to", sessions: [session], projectOfANewGroup: session.project)
         // The text size is the size of the terminal in the window. So only the session that the
         // window shows has these items.
         if isShown, !session.isEnded {
@@ -659,17 +648,84 @@ struct SessionMenuItems: View {
         }
         if session.isEnded {
             Button("Close") { model.close(session) }
+                .disabled(!model.isConnected)
         } else {
             Divider()
             Button("End session…", role: .destructive) { model.sheet = .endSession(session) }
+                .disabled(!model.isConnected)
         }
     }
 
     private var isShown: Bool {
-        mac.slot(of: model).map { mac.isSelected(session.id, in: $0) } ?? false
+        mac.slot(of: model).map { mac.isShown(session.id, in: $0) } ?? false
+    }
+}
+
+// The projects and the groups of the same Haven, as in the drawings "Session · Mac · Move menu" and
+// "Session · Mac · More sessions selected · Menu". The check mark shows where the session is now.
+// More sessions have a check mark only when all of them are in one place.
+struct MoveMenu: View {
+    @Environment(MacModel.self) private var mac
+    @Environment(PortalModel.self) private var model
+    let title: String
+    let sessions: [SessionSummary]
+    let projectOfANewGroup: UUID
+
+    var body: some View {
+        if model.knowsGroups, !model.isConnected {
+            // A `Menu` that is off still opens, with each of its items off.
+            Button(title) {}
+                .disabled(true)
+        } else if model.knowsGroups {
+            Menu(title) {
+                Picker(title, selection: Binding(get: { currentPlace }, set: move)) {
+                    ForEach(model.snapshot.projects) { project in
+                        Label {
+                            Text(project.name)
+                        } icon: {
+                            Image.icon(project.isHomeFolder ? .house : .folder, size: 13, color: Palette.accent)
+                        }
+                        .tag(MovePlace?.some(MovePlace(project: project.id, group: nil)))
+                        ForEach(model.snapshot.groups(of: project.id)) { group in
+                            Label {
+                                Text(group.name)
+                            } icon: {
+                                Image.icon(.layers, size: 13, color: Palette.secondaryLabel)
+                            }
+                            .tag(MovePlace?.some(MovePlace(project: project.id, group: group.id)))
+                        }
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                Divider()
+                // The sheet "New group" for the project of the session. The sessions go into the
+                // new group.
+                Button {
+                    model.sheet = .newGroup(project: projectOfANewGroup, taking: sessions)
+                } label: {
+                    Label {
+                        Text("New group…")
+                    } icon: {
+                        Image.icon(.plus, size: 13, color: Palette.secondaryLabel)
+                    }
+                    // A button in a menu of macOS shows only its title without this.
+                    .labelStyle(.titleAndIcon)
+                }
+            }
+        }
     }
 
-    private var currentPlace: MovePlace {
-        MovePlace(session, in: model)
+    private var currentPlace: MovePlace? {
+        let places = Set(sessions.map { MovePlace($0, in: model) })
+        return places.count == 1 ? places.first : nil
+    }
+
+    private func move(to place: MovePlace?) {
+        guard let place else {
+            return
+        }
+        model.move(sessions, to: place.project, group: place.group)
+        mac.selectionWasUsed(for: sessions.map(\.id))
     }
 }

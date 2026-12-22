@@ -175,14 +175,14 @@ private struct GroupSessionRow: View {
 struct NewGroupSheet: View {
     @Environment(\.dismiss) private var dismiss
     let portal: PortalModel
-    let session: SessionSummary?
+    let sessions: [SessionSummary]
     @State private var project: UUID?
     @State private var name = ""
     @FocusState private var nameHasFocus: Bool
 
     init(portal: PortalModel, project: UUID?, taking session: SessionSummary? = nil) {
         self.portal = portal
-        self.session = session
+        sessions = session.map { [$0] } ?? []
         _project = State(initialValue: project ?? portal.snapshot.projects.first?.id)
     }
 
@@ -194,7 +194,7 @@ struct NewGroupSheet: View {
         guard canAdd, let project else {
             return
         }
-        portal.addGroup(to: project, name: name, taking: session)
+        portal.addGroup(to: project, name: name, taking: sessions)
         dismiss()
     }
 
@@ -237,7 +237,7 @@ struct NewGroupSheet: View {
                             .padding(.horizontal, 16)
                             .frame(height: 50)
                     }
-                    GroupHint(text: GroupQuestion.newGroupHint(taking: session))
+                    GroupHint(text: GroupQuestion.newGroupHint(taking: sessions))
                 }
                 .padding(16)
             }

@@ -309,6 +309,25 @@ struct HavenSnapshotTests {
         #expect(empty.neighbor(of: SessionID("aaaaaaaa")!, in: onlyOne) == nil)
     }
 
+    @Test func aSessionThatClosesTooIsNotTheNextSession() {
+        let all = snapshot(
+            of: [
+                session("aaaaaaaa", in: home, startedAt: -600),
+                session("bbbbbbbb", in: home, startedAt: -500),
+                session("cccccccc", in: home, startedAt: -400),
+                session("dddddddd", in: home, startedAt: -300),
+            ],
+            projects: [home]
+        )
+        var withoutB = all
+        withoutB.apply(.removed(LinkRemoval(sessions: [SessionID("bbbbbbbb")!])))
+        let b = SessionID("bbbbbbbb")!
+
+        #expect(withoutB.neighbor(of: b, in: all, closing: [SessionID("cccccccc")!])?.rawValue == "dddddddd")
+        #expect(withoutB.neighbor(of: b, in: all, closing: [SessionID("cccccccc")!, SessionID("dddddddd")!])?.rawValue == "aaaaaaaa")
+        #expect(withoutB.neighbor(of: b, in: all, closing: Set(all.sessions.map(\.id))) == nil)
+    }
+
     @Test func theKeysForTheNextAndThePreviousSessionGoThroughTheRowsOfTheSidebar() {
         let all = snapshot(
             of: [

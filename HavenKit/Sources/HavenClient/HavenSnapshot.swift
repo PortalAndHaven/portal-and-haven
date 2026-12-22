@@ -282,10 +282,11 @@ public struct HavenSnapshot: Equatable, Sendable {
 
     // The session to show after a session left the sidebar: the next one below it, or else the
     // nearest one above it. The session that left can be in a collapsed project, but the next one
-    // must be visible. Nil when no other session is left.
-    public func neighbor(of leaving: SessionID, in earlier: HavenSnapshot, collapsed: Set<UUID> = []) -> SessionID? {
+    // must be visible. A session of `closing` leaves too in a moment, so it is no next session. Nil
+    // when no other session is left.
+    public func neighbor(of leaving: SessionID, in earlier: HavenSnapshot, collapsed: Set<UUID> = [], closing: Set<SessionID> = []) -> SessionID? {
         let before = earlier.sidebarSessions()
-        let remaining = Set(sidebarSessions(collapsed: collapsed))
+        let remaining = Set(sidebarSessions(collapsed: collapsed)).subtracting(closing)
         guard let index = before.firstIndex(of: leaving) else {
             return nil
         }
@@ -353,7 +354,7 @@ public enum ListedRow: Equatable, Sendable, Identifiable {
 // in the order of the Havens. A step goes from the last row of a Haven to the first row of the
 // next Haven.
 public struct SidebarRows<Haven: Hashable> {
-    public struct Row: Equatable {
+    public struct Row: Hashable {
         public let haven: Haven
         public let session: SessionID
 

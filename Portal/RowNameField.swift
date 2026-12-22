@@ -85,7 +85,7 @@ struct RowNameField: NSViewRepresentable {
             save(field.stringValue)
             DispatchQueue.main.async {
                 if let window, window.firstResponder === window {
-                    Self.giveTheKeyboardToTheTerminal(of: window)
+                    window.giveTheKeyboardToTheTerminal()
                 }
             }
         }
@@ -97,12 +97,7 @@ struct RowNameField: NSViewRepresentable {
             isDone = true
             let window = control.window
             result()
-            Self.giveTheKeyboardToTheTerminal(of: window)
-        }
-
-        // After the rename the user types in the session again.
-        private static func giveTheKeyboardToTheTerminal(of window: NSWindow?) {
-            window?.makeFirstResponder(window?.contentView?.firstDescendant(of: PortalTerminalView.self))
+            window?.giveTheKeyboardToTheTerminal()
         }
     }
 }
@@ -177,6 +172,14 @@ final class AccentFieldCell: NSTextFieldCell {
 
     override func fieldEditor(for controlView: NSView) -> NSTextView? {
         editor
+    }
+}
+
+extension NSWindow {
+    // After a rename in a row, and after the selection of more sessions, the user types in the
+    // session again.
+    func giveTheKeyboardToTheTerminal() {
+        makeFirstResponder(contentView?.firstDescendant(of: PortalTerminalView.self))
     }
 }
 

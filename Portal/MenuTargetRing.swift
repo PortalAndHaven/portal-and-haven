@@ -5,20 +5,21 @@ extension View {
     // A row shows a ring while its right-click menu is open, as in the drawings "Group · Mac ·
     // Menu", "Project · Mac · Menu" and "Haven · Mac · Sidebar menu". So the user sees which row
     // the menu is for.
-    func menuTargetRing(cornerRadius: CGFloat = 6) -> some View {
-        modifier(MenuTargetRing(cornerRadius: cornerRadius))
+    func menuTargetRing(cornerRadius: CGFloat = 6, isOn: Bool = true) -> some View {
+        modifier(MenuTargetRing(cornerRadius: cornerRadius, isOn: isOn))
     }
 }
 
 private struct MenuTargetRing: ViewModifier {
     let cornerRadius: CGFloat
+    let isOn: Bool
     @State private var menuIsOpen = false
 
     func body(content: Content) -> some View {
         content
             .background(MenuOpenWatcher(menuIsOpen: $menuIsOpen))
             .overlay {
-                if menuIsOpen {
+                if menuIsOpen, isOn {
                     RoundedRectangle(cornerRadius: cornerRadius)
                         .strokeBorder(Palette.accent, lineWidth: 2)
                         .allowsHitTesting(false)

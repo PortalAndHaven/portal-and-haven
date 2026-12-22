@@ -31,30 +31,26 @@ extension PortalModel {
         snapshot.keepsOneOrder
     }
 
-    // With a session, this is "New group…" of the menu "Move to": the session goes into the new
+    // With sessions, this is "New group…" of the menu "Move to": the sessions go into the new
     // group. The group then takes the place of a session that is directly in that project, see
     // `placeOfANewGroup`. A Haven of before the one order puts the group after the groups.
-    func addGroup(to project: UUID, name: String, taking session: SessionSummary? = nil) {
+    func addGroup(to project: UUID, name: String, taking sessions: [SessionSummary] = []) {
         groupRequest { [self] in
-            let before = session.flatMap { snapshot.placeOfANewGroup(for: $0.id, in: project) }
+            let before = snapshot.placeOfANewGroup(for: sessions.map(\.id), in: project)
             guard let group = try await connection.addGroup(to: project, name: name, before: before) else {
                 return
             }
             collapsedProjects.remove(project)
             collapsedProjects.remove(group)
-            if let session {
-                try await connection.moveSession(session.id, to: project, group: group)
-            }
+            try await moveEach(sessions, to: project, group: group)
         }
     }
 
-    // The request of a drop in the sidebar of Portal for the Mac.
+    // The requests of a drop in the sidebar of Portal for the Mac.
     func perform(_ move: SidebarDrop.Move) {
         switch move {
-        case .session(let id, let project, let group, let before, let beforeGroup):
-            if let session = snapshot.session(id) {
-                self.move(session, to: project, group: group, before: before, beforeGroup: beforeGroup)
-            }
+        case .sessions(let ids, let project, let group, let before, let beforeGroup):
+            self.move(ids.compactMap(snapshot.session), to: project, group: group, before: before, beforeGroup: beforeGroup)
         case .group(let id, let before):
             if let group = snapshot.group(id) {
                 self.move(group, before: before)
@@ -115,14 +111,27 @@ extension PortalModel {
         }
     }
 
-    // Puts the session into a project of this Haven, directly or into a group of that project,
-    // before the session `before` of that place or at its end. Directly in the project it can
+    func move(_ session: SessionSummary, to project: UUID, group: UUID?) {
+        move([session], to: project, group: group)
+    }
+
+    // Puts the sessions into a project of this Haven, directly or into a group of that project,
+    // before the session `before` of that place or at its end. Directly in the project they can
     // also go before the group `beforeGroup`. A Haven of before the one order ignores that group.
-    func move(_ session: SessionSummary, to project: UUID, group: UUID?, before: SessionID? = nil, beforeGroup: UUID? = nil) {
-        guard session.id != before else {
+    func move(_ sessions: [SessionSummary], to project: UUID, group: UUID?, before: SessionID? = nil, beforeGroup: UUID? = nil) {
+        guard !sessions.isEmpty else {
             return
         }
         groupRequest { [self] in
+            try await moveEach(sessions, to: project, group: group, before: before, beforeGroup: beforeGroup)
+        }
+    }
+
+    // One request after the other: each session goes before the same row or to the end, so the
+    // sessions keep their order. After a request that failed, the rest stays where it is and the
+    // user gets one message. A session that ended and left in the meantime has no place anymore.
+    private func moveEach(_ sessions: [SessionSummary], to project: UUID, group: UUID?, before: SessionID? = nil, beforeGroup: UUID? = nil) async throws {
+        for session in sessions where snapshot.session(session.id) != nil {
             try await connection.moveSession(session.id, to: project, group: group, before: before, beforeGroup: beforeGroup)
             collapsedProjects.remove(project)
             if let group {
@@ -142,8 +151,12 @@ extension PortalModel {
         [projectName(of: session), snapshot.group(of: session)?.name].compactMap { $0 }.joined(separator: " › ")
     }
 
+    // The requests go in the order of the user. A second move of the same sessions must not pass the
+    // first one, which can still run on a slow connection.
     private func groupRequest(_ work: @escaping () async throws -> Void) {
-        run { [self] in
+        let earlier = lastGroupRequest
+        lastGroupRequest = run { [self] in
+            await earlier?.value
             guard knowsGroups else {
                 throw isConnected ? GroupProblem.havenIsTooOld : HavenRequestError.offline
             }
@@ -185,12 +198,12 @@ enum GroupQuestion {
     static let endChoice = "End the sessions"
 
     // The hint of the sheet "New group". From "New group…" of the menu "Move to", the group is
-    // not empty: it gets that session.
-    static func newGroupHint(taking session: SessionSummary?) -> String {
-        guard let session else {
+    // not empty: it gets those sessions.
+    static func newGroupHint(taking sessions: [SessionSummary]) -> String {
+        guard let session = sessions.first else {
             return "A new group is empty. Start a session in it or move a session to it."
         }
-        return "\(session.displayName) moves to the new group."
+        return sessions.count == 1 ? "\(session.displayName) moves to the new group." : "\(sessions.count) sessions move to the new group."
     }
 
     // The row of a group on the iPhone: "2 sessions · 1 working".

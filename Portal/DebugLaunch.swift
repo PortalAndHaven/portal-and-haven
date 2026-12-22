@@ -13,8 +13,11 @@ import HavenLink
 //                         shows the name of this group as a field in its row of the sidebar.
 // --rename-project-in-row <name>
 //                         shows the name of this project as a field in its row of the sidebar.
+// --select-sessions <a|b> selects these sessions in the sidebar, as after a click with Command on
+//                         each of them. The session of --session-name is selected too.
 // --drag-group <name>     shows the sidebar as during a drag of this group, with no mouse.
-// --drag-session <name>   the same for this session.
+// --drag-session <name>   the same for this session. With --select-sessions, the other selected
+//                         sessions go with a selected session.
 // --drop-on <name>        with a drag: the pointer is over the row with this name. The row is
 //                         of a session, a group or a project.
 // --drop-at <height>      with --drop-on: the place of the pointer in that row, from 0 at its top
@@ -25,7 +28,8 @@ import HavenLink
 // --sheet <name>          opens one sheet: end-session, rename-session, rename-project,
 //                         remove-project, end-active-sessions, new-session, new-group, or for
 //                         the first group of the project rename-group, remove-group or
-//                         end-active-group.
+//                         end-active-group. With --select-sessions: end-sessions, or
+//                         new-group-for-selection.
 // --template-name <name>  the template that "New session" and the window "Templates" choose.
 // --template-values <a|b> with --sheet new-session: the values of that template, in the order
 //                         of its variables.
@@ -163,6 +167,7 @@ enum DebugLaunch {
             try? await Task.sleep(for: .milliseconds(500))
             mac.renameInTheRow(row, in: .thisMac)
         }
+        selectTheSessions(in: mac)
         showTheDrag(in: mac)
         // The message of this crash has the names of the chosen session and of its project. A
         // crash report must not show them.
@@ -193,6 +198,22 @@ enum DebugLaunch {
         return parts.count == 2 ? CGPoint(x: parts[0], y: parts[1]) : nil
     }
 
+    private static func selectTheSessions(in mac: MacModel) {
+        let model = mac.local
+        guard let names = value(after: "--select-sessions")?.split(separator: "|").map(String.init) else {
+            return
+        }
+        for session in names.compactMap({ name in model.snapshot.sessions.first { $0.name == name } }) where mac.shownRow?.session != session.id {
+            mac.addOrRemove(session.id, in: .thisMac)
+        }
+        let selected = mac.selectedRows.compactMap { model.snapshot.session($0.session) }
+        switch value(after: "--sheet") {
+        case "end-sessions": model.sheet = .endSessions(selected.filter { !$0.isEnded }.map(\.id))
+        case "new-group-for-selection": model.sheet = .newGroup(project: selected.first?.project, taking: selected)
+        default: break
+        }
+    }
+
     // The drag of --drag-group or --drag-session, with the pointer over the row of --drop-on.
     private static func showTheDrag(in mac: MacModel) {
         let model = mac.local
@@ -205,7 +226,7 @@ enum DebugLaunch {
         guard let dragged = group.map({ ProjectItem.group($0.id) }) ?? session.map({ ProjectItem.session($0.id) }) else {
             return
         }
-        mac.showADrag(of: dragged, in: .thisMac)
+        mac.dragStarted(dragged, in: .thisMac, session: nil)
         guard let name = value(after: "--drop-on") else {
             return
         }

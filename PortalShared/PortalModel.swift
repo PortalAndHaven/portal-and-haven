@@ -17,8 +17,10 @@ enum PortalSheet: Identifiable {
     // The second question, when sessions of the project are active.
     case endActiveSessions(Project, [SessionSummary])
     case endSession(SessionSummary)
-    // With a session, from "New group…" of the menu "Move to": that session goes into the group.
-    case newGroup(project: UUID?, taking: SessionSummary? = nil)
+    // More selected sessions of the sidebar of Portal for the Mac.
+    case endSessions([SessionID])
+    // With sessions, from "New group…" of the menu "Move to": those sessions go into the group.
+    case newGroup(project: UUID?, taking: [SessionSummary] = [])
     case renameGroup(Project, ProjectGroup)
     case removeGroup(Project, ProjectGroup)
     // The second question, when the user ends the sessions of the group and some are active.
@@ -33,6 +35,7 @@ enum PortalSheet: Identifiable {
         case .removeProject(let project): "remove-\(project.id)"
         case .endActiveSessions(let project, _): "end-active-\(project.id)"
         case .endSession(let session): "end-\(session.id)"
+        case .endSessions: "end-sessions"
         case .newGroup: "new-group"
         case .renameGroup(_, let group): "rename-group-\(group.id)"
         case .removeGroup(_, let group): "remove-group-\(group.id)"
@@ -119,11 +122,14 @@ final class PortalModel {
     var problem: String?
     // The size of the last terminal view. A new session starts with it.
     var lastTerminalSize: TerminalSize?
-    // The sessions that Cmd+W ends or closes now. A second Cmd+W for such a session does nothing.
+    // The sessions that Cmd+W or "End 4 sessions" ends or closes now. A second Cmd+W for such a
+    // session does nothing, and the window does not go to such a session.
     private var sessionsThatClose: Set<SessionID> = []
     // The ended sessions that Haven starts again now. A second "Continue session" for such a
     // session does nothing.
     private var sessionsThatContinue: Set<SessionID> = []
+    // The last move of sessions or change of a group. The next one waits for it.
+    @ObservationIgnored var lastGroupRequest: Task<Void, Never>?
     // The session of a link that arrived before the sessions.
     private var sessionOfTheLink: SessionID?
 
@@ -414,7 +420,7 @@ final class PortalModel {
             self.selection = continued.id
             return
         }
-        self.selection = newSnapshot.neighbor(of: selection, in: earlier, collapsed: collapsedProjects)
+        self.selection = newSnapshot.neighbor(of: selection, in: earlier, collapsed: collapsedProjects, closing: sessionsThatClose)
     }
 
     // The question "End session?" and the rename sheet have no use after the end of their session.
@@ -424,9 +430,18 @@ final class PortalModel {
             if snapshot.session(session.id)?.isEnded != false {
                 sheet = nil
             }
+        case .endSessions(let sessions):
+            if runningSessions(sessions).isEmpty {
+                sheet = nil
+            }
         default:
             break
         }
+    }
+
+    // The sessions of the question "End 4 sessions?" that still run.
+    func runningSessions(_ ids: [SessionID]) -> [SessionSummary] {
+        ids.compactMap(snapshot.session).filter { !$0.isEnded }
     }
 
     private func changed(addressInUse address: NetworkAddress?) {
@@ -598,7 +613,8 @@ final class PortalModel {
     // MARK: - Actions
 
     // Runs a request. A failure shows its reason to the user.
-    func run(_ work: @escaping () async throws -> Void) {
+    @discardableResult
+    func run(_ work: @escaping () async throws -> Void) -> Task<Void, Never> {
         Task {
             do {
                 try await work()
@@ -742,25 +758,32 @@ final class PortalModel {
         }
     }
 
-    // Haven asks the program to stop and stops it by force after 3 seconds. The session leaves this
-    // Portal at once, and the program stops in the background. The session comes back when Haven did
-    // not get the request, and when it still runs after a time in which each program is gone.
     func end(_ session: SessionSummary) {
-        sessionsThatStop.insert(session.id)
+        end([session.id])
+    }
+
+    // Haven asks each program to stop and stops it by force after 3 seconds. The sessions leave this
+    // Portal at once, and their programs stop in the background. A session comes back when Haven did
+    // not get its request, and when it still runs after a time in which each program is gone. A
+    // session that ended by itself in the meantime needs no request.
+    func end(_ sessions: [SessionID]) {
+        let ids = runningSessions(sessions).map(\.id)
+        sessionsThatStop.formUnion(ids)
         changed(lastFromHaven)
         run { [self] in
-            do {
-                try await connection.endSession(session.id)
-            } catch {
-                showAgain(session.id)
-                throw error
-            }
-            try? await Task.sleep(for: Self.longestStop)
-            showAgain(session.id)
+            defer { showAgainLater(ids.filter(sessionsThatStop.contains)) }
+            try await requestEach(ids, onFailure: showAgain) { [connection] in try await connection.endSession($0) }
         }
     }
 
     private static let longestStop = Duration.seconds(10)
+
+    private func showAgainLater(_ sessions: [SessionID]) {
+        Task {
+            try? await Task.sleep(for: Self.longestStop)
+            sessions.forEach(showAgain)
+        }
+    }
 
     private func showAgain(_ session: SessionID) {
         if sessionsThatStop.remove(session) != nil {
@@ -772,6 +795,34 @@ final class PortalModel {
     func close(_ session: SessionSummary) {
         run { [self] in
             try await connection.closeSession(session.id)
+        }
+    }
+
+    // The ended sessions of the selection.
+    func close(_ sessions: [SessionSummary]) {
+        let ids = sessions.map(\.id)
+        sessionsThatClose.formUnion(ids)
+        run { [self] in
+            try await requestEach(ids.filter(snapshot.listsSession), onFailure: { sessionsThatClose.remove($0) }) { [connection] in
+                try await connection.closeSession($0)
+            }
+        }
+    }
+
+    // One session that Haven cannot end or close keeps no other one open. The user gets the first
+    // reason one time, after the last request.
+    private func requestEach(_ sessions: [SessionID], onFailure: (SessionID) -> Void, _ request: (SessionID) async throws -> Void) async throws {
+        var firstError: (any Error)?
+        for session in sessions {
+            do {
+                try await request(session)
+            } catch {
+                onFailure(session)
+                firstError = firstError ?? error
+            }
+        }
+        if let firstError {
+            throw firstError
         }
     }
 

@@ -83,8 +83,14 @@ final class MacModel {
             UserDefaults.standard.set(active.key, forKey: Self.activeKey)
         }
     }
-    // Portal opens on the Overview, as in the designs.
-    var screen = MacScreen.overview
+    // Portal opens on the Overview, as in the designs. Each click and each key that opens a screen
+    // or a session sets this value, also the same value again. The selection of more sessions
+    // goes away with it.
+    var screen = MacScreen.overview {
+        didSet {
+            clearTheSelection()
+        }
+    }
     // The text in the search field of the sidebar. The search changes only the sidebar.
     var searchText = ""
     // The Haven that the screen "Havens" shows.
@@ -105,7 +111,14 @@ final class MacModel {
     var templatesHaven = HavenSlot.thisMac
     // The row that shows its name as a field. One row at a time.
     private(set) var renamedRow: RenamedRow?
-    // The session or the group that the user drags in the sidebar.
+    // The sessions that the user selected in the sidebar with Command or Shift, see
+    // SidebarSelection.swift.
+    var selected = SessionSelection<HavenSlot>()
+    // One more for each click that selected a session. The sidebar then takes the keyboard.
+    var selectionClicks = 0
+    // The modifier keys of the last press of the mouse button.
+    @ObservationIgnored var modifiersOfTheClick: NSEvent.ModifierFlags = []
+    // The sessions or the group that the user drags in the sidebar.
     private(set) var drag: SidebarDrag?
     // The search in the shown session.
     let find = SessionFind()
@@ -358,7 +371,7 @@ final class MacModel {
     }
 
     // True for the row of the session that the window shows.
-    func isSelected(_ session: SessionID, in slot: HavenSlot) -> Bool {
+    func isShown(_ session: SessionID, in slot: HavenSlot) -> Bool {
         screen == .sessions && slot == active && portal(slot)?.selection == session
     }
 
@@ -411,9 +424,14 @@ final class MacModel {
 
     // MARK: - The drag of a row
 
-    // The start of a drag of a session row or a group row.
-    func dragStarted(_ item: ProjectItem, in slot: HavenSlot, session: DragSession.ID) {
-        drag = SidebarDrag(slot: slot, item: item, session: session)
+    // The start of a drag of a session row or a group row. The row of a selected session takes the
+    // other selected sessions with it.
+    func dragStarted(_ item: ProjectItem, in slot: HavenSlot, session: DragSession.ID?) {
+        let dragged: SidebarDrop.Dragged = switch item {
+        case .session(let id): .sessions(sessionsToDrag(from: id, in: slot))
+        case .group(let id): .group(id)
+        }
+        drag = SidebarDrag(slot: slot, item: item, dragged: dragged, session: session)
     }
 
     // The end of a drag, also with no drop or outside the rows. After a drag with no drop, the end
@@ -453,14 +471,18 @@ final class MacModel {
             return false
         }
         portal.perform(drop.move)
+        if case .sessions(let sessions, _, _, _, _) = drop.move {
+            selectionWasUsed(for: sessions)
+        }
         return true
     }
 
     private func placeOfADrop(on row: SidebarDrop.Row, at height: Double, of project: UUID, rows: [ListedRow], in slot: HavenSlot) -> SidebarDrop? {
-        guard let drag, drag.slot == slot, let portal = portal(slot) else {
+        // A Haven with no connection can move nothing.
+        guard let drag, drag.slot == slot, let portal = portal(slot), portal.isConnected else {
             return nil
         }
-        return portal.snapshot.drop(of: drag.item, on: row, at: height, of: project, rows: rows)
+        return portal.snapshot.drop(of: drag.dragged, on: row, at: height, of: project, rows: rows)
     }
 
     // The mark that this row shows for the place of a drop. The line of a dragged group can be at
@@ -475,23 +497,21 @@ final class MacModel {
         }
     }
 
-    // True for the dragged row, and for the rows of the sessions of a dragged group.
+    // True for each dragged row, and for the rows of the sessions of a dragged group.
     func isDragged(_ row: ListedRow, in slot: HavenSlot) -> Bool {
         guard let drag, drag.slot == slot else {
             return false
         }
-        return drag.item == row.id || drag.item == row.topLevelItem
+        switch drag.dragged {
+        case .sessions(let sessions): return row.session.map { sessions.contains($0.id) } ?? false
+        case .group(let group): return row.topLevelItem == .group(group)
+        }
     }
 
-    #if DEBUG
-    // A drag with no mouse, for a check of the look and of a drop.
-    func showADrag(of item: ProjectItem, in slot: HavenSlot) {
-        drag = SidebarDrag(slot: slot, item: item)
-    }
-    #endif
+    // MARK: - The rows of the sidebar
 
-    // The arrow keys go through the rows of each Haven, as the sidebar shows them.
-    func showSession(_ step: SidebarStep) {
+    // The sessions of each Haven, as the sidebar shows them.
+    var sidebarRows: SidebarRows<HavenSlot> {
         let parts = slots.compactMap { slot -> (haven: HavenSlot, sessions: [SessionID])? in
             guard let portal = portal(slot) else {
                 return nil
@@ -503,9 +523,17 @@ final class MacModel {
             let shown = hasMoreHavens && collapsedHavens.contains(slot) ? [] : portal.snapshot.sidebarSessions(collapsed: portal.collapsedProjects)
             return (slot, shown)
         }
-        let rows = SidebarRows(parts)
-        let current = screen == .sessions ? activePortal.selection.map { SidebarRows<HavenSlot>.Row(haven: active, session: $0) } : nil
-        guard let next = rows.row(step, from: current) else {
+        return SidebarRows(parts)
+    }
+
+    // The session of the window. Nil while the window shows a different screen.
+    var shownRow: SidebarRows<HavenSlot>.Row? {
+        screen == .sessions ? activePortal.selection.map { SidebarRows<HavenSlot>.Row(haven: active, session: $0) } : nil
+    }
+
+    // The arrow keys go through the rows of each Haven.
+    func showSession(_ step: SidebarStep) {
+        guard let next = sidebarRows.row(step, from: shownRow) else {
             return
         }
         select(next.session, in: next.haven)

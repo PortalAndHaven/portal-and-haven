@@ -4,15 +4,24 @@ import HavenLink
 
 // Where a drop in the sidebar of Portal for the Mac puts the dragged row, and the mark that shows
 // that place. A session goes into a project, into a group or to a position, as in the drawings
-// "Session · Mac · Drag to project", "· Drag to group" and "· Drag to position". A group goes to
-// a position of the top level of its own project, as in the drawing "Group · Mac · Drag to
-// position". The rule is here, and not in a view, so a test covers it.
+// "Session · Mac · Drag to project", "· Drag to group" and "· Drag to position". More selected
+// sessions go to the same places together, as in the drawing "Session · Mac · More sessions
+// selected · Drag". A group goes to a position of the top level of its own project, as in the
+// drawing "Group · Mac · Drag to position". The rule is here, and not in a view, so a test
+// covers it.
 public struct SidebarDrop: Equatable, Sendable {
     // A row of the sidebar that takes a drop.
     public enum Row: Hashable, Sendable {
         case project(UUID)
         case group(UUID)
         case session(SessionID)
+    }
+
+    // What the user drags: one session or more selected sessions in the order of the sidebar, or a
+    // group.
+    public enum Dragged: Equatable, Sendable {
+        case sessions([SessionID])
+        case group(UUID)
     }
 
     public enum Edge: Sendable {
@@ -28,9 +37,10 @@ public struct SidebarDrop: Equatable, Sendable {
         case line(Row, Edge, isAtTheTopLevel: Bool)
     }
 
-    // The request that the drop sends to Haven.
+    // The requests that the drop sends to Haven: one for each session, or one for a group. Each
+    // session goes before the same row, so the sessions keep their order.
     public enum Move: Equatable, Sendable {
-        case session(SessionID, project: UUID, group: UUID?, before: SessionID?, beforeGroup: UUID?)
+        case sessions([SessionID], project: UUID, group: UUID?, before: SessionID?, beforeGroup: UUID?)
         case group(UUID, before: ProjectItem?)
     }
 
@@ -47,10 +57,10 @@ extension HavenSnapshot {
     // The drop of `dragged` on a row of `project`, with the pointer at `height` of that row: 0 is
     // its top edge and 1 is its bottom edge. `rows` are the rows that the sidebar shows below the
     // row of the project. Nil when the row takes no drop of this item.
-    public func drop(of dragged: ProjectItem, on row: SidebarDrop.Row, at height: Double, of project: UUID, rows: [ListedRow]) -> SidebarDrop? {
+    public func drop(of dragged: SidebarDrop.Dragged, on row: SidebarDrop.Row, at height: Double, of project: UUID, rows: [ListedRow]) -> SidebarDrop? {
         switch dragged {
-        case .session(let session):
-            dropOfASession(session, on: row, at: height, of: project, rows: rows)
+        case .sessions(let sessions):
+            dropOfSessions(sessions, on: row, at: height, of: project, rows: rows)
         case .group(let group):
             dropOfAGroup(group, on: row, at: height, of: project, rows: rows)
         }
@@ -62,19 +72,37 @@ extension HavenSnapshot {
     // project. The top third of the row of a group puts it above the group. The bottom half of
     // the last session row of a group puts it below the group. A group that shows no session row
     // has that edge in the bottom third of its own row.
-    private func dropOfASession(_ dragged: SessionID, on row: SidebarDrop.Row, at height: Double, of project: UUID, rows: [ListedRow]) -> SidebarDrop? {
-        guard knowsGroups, session(dragged) != nil else {
+    //
+    // More sessions have the same rules. A dragged session leaves its place, so it is no row to
+    // go before: the next row that stays takes its work. A session that left the list during the
+    // drag does not count.
+    private func dropOfSessions(_ sessions: [SessionID], on row: SidebarDrop.Row, at height: Double, of project: UUID, rows: [ListedRow]) -> SidebarDrop? {
+        let dragged = sessions.filter { session($0) != nil }
+        guard knowsGroups, !dragged.isEmpty else {
             return nil
         }
         func move(group: UUID? = nil, before: SessionID? = nil, beforeGroup: UUID? = nil) -> SidebarDrop.Move {
-            .session(dragged, project: project, group: group, before: before, beforeGroup: beforeGroup)
+            .sessions(dragged, project: project, group: group, before: before, beforeGroup: beforeGroup)
         }
-        func below(_ group: UUID) -> SidebarDrop.Move {
-            switch itemOfTheTopLevel(after: .group(group), of: project, without: .session(dragged)) {
+        func move(beforeTheItem item: ProjectItem?) -> SidebarDrop.Move {
+            switch item {
             case .session(let next): move(before: next)
             case .group(let next): move(beforeGroup: next)
             case nil: move()
             }
+        }
+        func below(_ group: UUID) -> SidebarDrop.Move {
+            move(beforeTheItem: itemOfTheTopLevel(after: .group(group), of: project, without: dragged.map(ProjectItem.session)))
+        }
+        func above(_ target: SessionID, in group: UUID?) -> SidebarDrop.Move {
+            guard dragged.contains(target) else {
+                return move(group: group, before: target)
+            }
+            guard let group else {
+                return move(beforeTheItem: itemOfTheTopLevel(after: .session(target), of: project, without: dragged.map(ProjectItem.session)))
+            }
+            let next = listedSessions(of: project, group: group).map(\.id).drop { $0 != target }.first { !dragged.contains($0) }
+            return move(group: group, before: next)
         }
         switch row {
         case .project(let id):
@@ -100,7 +128,7 @@ extension HavenSnapshot {
             if keepsOneOrder, let group, height > 0.5, isLastRowOfItsItem(index, in: rows) {
                 return SidebarDrop(mark: .line(row, .below, isAtTheTopLevel: true), move: below(group))
             }
-            return SidebarDrop(mark: .line(row, .above, isAtTheTopLevel: group == nil), move: move(group: group, before: target))
+            return SidebarDrop(mark: .line(row, .above, isAtTheTopLevel: group == nil), move: above(target, in: group))
         }
     }
 
@@ -128,18 +156,14 @@ extension HavenSnapshot {
         if (Double(index - first) + height) / Double(count) < 0.5 {
             return SidebarDrop(mark: .line(Self.dropRow(of: rows[first]), .above, isAtTheTopLevel: true), move: .group(dragged, before: item))
         }
-        let next = itemOfTheTopLevel(after: item, of: project, without: .group(dragged))
+        let next = itemOfTheTopLevel(after: item, of: project, without: [.group(dragged)])
         return SidebarDrop(mark: .line(Self.dropRow(of: rows[first + count - 1]), .below, isAtTheTopLevel: true), move: .group(dragged, before: next))
     }
 
-    // The item of the top level that comes after `item` in the one order. The dragged item does
-    // not count, because it leaves its place. Nil at the end of the project.
-    private func itemOfTheTopLevel(after item: ProjectItem, of project: UUID, without dragged: ProjectItem) -> ProjectItem? {
-        let items = topLevel(of: project).map(\.id).filter { $0 != dragged }
-        guard let index = items.firstIndex(of: item), index + 1 < items.count else {
-            return nil
-        }
-        return items[index + 1]
+    // The item of the top level that comes after `item` in the one order. A dragged item does not
+    // count, because it leaves its place. Nil at the end of the project.
+    private func itemOfTheTopLevel(after item: ProjectItem, of project: UUID, without dragged: [ProjectItem]) -> ProjectItem? {
+        topLevel(of: project).map(\.id).drop { $0 != item }.dropFirst().first { !dragged.contains($0) }
     }
 
     // The rows of one item of the top level, from its first row at `index`: 1 for a session with
@@ -159,10 +183,10 @@ extension HavenSnapshot {
         }
     }
 
-    // The place of the group that "New group…" of the menu "Move to" makes for a session. The
-    // group takes the place of the session when that session is directly in the project of the
-    // new group. Nil gives the place of each other new group.
-    public func placeOfANewGroup(for session: SessionID, in project: UUID) -> ProjectItem? {
-        topLevel(of: project).map(\.id).first { $0 == .session(session) }
+    // The place of the group that "New group…" of the menu "Move to" makes for sessions. The group
+    // takes the place of the first of them that is directly in the project of the new group. Nil
+    // gives the place of each other new group.
+    public func placeOfANewGroup(for sessions: [SessionID], in project: UUID) -> ProjectItem? {
+        topLevel(of: project).map(\.id).first { $0.session.map(sessions.contains) ?? false }
     }
 }

@@ -85,11 +85,28 @@ struct SidebarDropTests {
     }
 
     private func drop(_ dragged: ProjectItem, on row: SidebarDrop.Row, at height: Double, in snapshot: HavenSnapshot, collapsed: Set<UUID> = []) -> SidebarDrop? {
-        snapshot.drop(of: dragged, on: row, at: height, of: shop, rows: snapshot.rows(of: shop, collapsed: collapsed))
+        let dragged: SidebarDrop.Dragged = switch dragged {
+        case .session(let session): .sessions([session])
+        case .group(let group): .group(group)
+        }
+        return snapshot.drop(of: dragged, on: row, at: height, of: shop, rows: snapshot.rows(of: shop, collapsed: collapsed))
+    }
+
+    // More selected sessions, by the first letters of their ids.
+    private func drop(_ letters: String, on row: SidebarDrop.Row, at height: Double, in snapshot: HavenSnapshot) -> SidebarDrop? {
+        snapshot.drop(of: .sessions(ids(letters)), on: row, at: height, of: shop, rows: snapshot.rows(of: shop))
+    }
+
+    private func ids(_ letters: String) -> [SessionID] {
+        letters.map { id(String(repeating: $0, count: 8)) }
     }
 
     private func moved(_ name: String, group: UUID? = nil, before: String? = nil, beforeGroup: UUID? = nil) -> SidebarDrop.Move {
-        .session(id(name), project: shop, group: group, before: before.map(id), beforeGroup: beforeGroup)
+        .sessions([id(name)], project: shop, group: group, before: before.map(id), beforeGroup: beforeGroup)
+    }
+
+    private func allMoved(_ letters: String, group: UUID? = nil, before: String? = nil, beforeGroup: UUID? = nil) -> SidebarDrop.Move {
+        .sessions(ids(letters), project: shop, group: group, before: before.map(id), beforeGroup: beforeGroup)
     }
 
     // MARK: - The rows
@@ -232,9 +249,40 @@ struct SidebarDropTests {
         let second = Project(id: other, name: "Admin", folder: "/admin", groups: [], sessionOrder: [id("bbbbbbbb")], listOrder: [item("bbbbbbbb")])
         let snapshot = snapshot([first, second], [session("aaaaaaaa"), session("bbbbbbbb", in: other)])
 
-        let drop = snapshot.drop(of: item("aaaaaaaa"), on: .session(id("bbbbbbbb")), at: 0.5, of: other, rows: snapshot.rows(of: other))
+        let drop = snapshot.drop(of: .sessions([id("aaaaaaaa")]), on: .session(id("bbbbbbbb")), at: 0.5, of: other, rows: snapshot.rows(of: other))
 
-        #expect(drop?.move == .session(id("aaaaaaaa"), project: other, group: nil, before: id("bbbbbbbb"), beforeGroup: nil))
+        #expect(drop?.move == .sessions([id("aaaaaaaa")], project: other, group: nil, before: id("bbbbbbbb"), beforeGroup: nil))
+    }
+
+    // MARK: - The drop of more sessions
+
+    @Test func moreSessionsHaveTheSamePlacesAsOneSession() {
+        let snapshot = sidebar()
+
+        #expect(drop("bce", on: .project(shop), at: 0.5, in: snapshot) == SidebarDrop(mark: .frame(.project(shop)), move: allMoved("bce")))
+        #expect(drop("bae", on: .group(reviews.id), at: 0.5, in: snapshot)?.move == allMoved("bae", group: reviews.id))
+        #expect(drop("ae", on: .group(reviews.id), at: 0.2, in: snapshot)?.move == allMoved("ae", beforeGroup: reviews.id))
+        #expect(drop("ce", on: .session(id("aaaaaaaa")), at: 0.5, in: snapshot)
+            == SidebarDrop(mark: .line(.session(id("aaaaaaaa")), .above, isAtTheTopLevel: true), move: allMoved("ce", before: "aaaaaaaa")))
+        #expect(drop("be", on: .session(id("dddddddd")), at: 0.7, in: snapshot)?.move == allMoved("be", before: "aaaaaaaa"))
+    }
+
+    @Test func aDraggedSessionIsNoRowToGoBefore() {
+        let snapshot = sidebar()
+
+        #expect(drop("bcd", on: .session(id("cccccccc")), at: 0.2, in: snapshot)
+            == SidebarDrop(mark: .line(.session(id("cccccccc")), .above, isAtTheTopLevel: false), move: allMoved("bcd", group: reviews.id)))
+        #expect(drop("bc", on: .session(id("cccccccc")), at: 0.2, in: snapshot)?.move == allMoved("bc", group: reviews.id, before: "dddddddd"))
+        #expect(drop("bae", on: .session(id("bbbbbbbb")), at: 0.2, in: snapshot)?.move == allMoved("bae", beforeGroup: reviews.id))
+        #expect(drop("ea", on: .session(id("aaaaaaaa")), at: 0.2, in: snapshot)?.move == allMoved("ea", beforeGroup: ticket.id))
+        #expect(drop("ba", on: .session(id("dddddddd")), at: 0.7, in: snapshot)?.move == allMoved("ba", beforeGroup: ticket.id))
+    }
+
+    @Test func aSessionThatLeftDuringTheDragDoesNotMove() {
+        let snapshot = sidebar()
+
+        #expect(drop("bzc", on: .project(shop), at: 0.5, in: snapshot)?.move == allMoved("bc"))
+        #expect(drop("z", on: .project(shop), at: 0.5, in: snapshot) == nil)
     }
 
     // MARK: - The drop of a group
@@ -312,8 +360,16 @@ struct SidebarDropTests {
         let project = Project(id: shop, name: "Shop", folder: "/", groups: [reviews, ticket], sessionOrder: order.compactMap(\.session), listOrder: order)
         let snapshot = snapshot([project, Project(id: other, name: "Admin", folder: "/admin", groups: [], sessionOrder: [], listOrder: [])], sessions)
 
-        #expect(snapshot.placeOfANewGroup(for: id("aaaaaaaa"), in: shop) == item("aaaaaaaa"))
-        #expect(snapshot.placeOfANewGroup(for: id("cccccccc"), in: shop) == nil)
-        #expect(snapshot.placeOfANewGroup(for: id("aaaaaaaa"), in: other) == nil)
+        #expect(snapshot.placeOfANewGroup(for: ids("a"), in: shop) == item("aaaaaaaa"))
+        #expect(snapshot.placeOfANewGroup(for: ids("c"), in: shop) == nil)
+        #expect(snapshot.placeOfANewGroup(for: ids("a"), in: other) == nil)
+    }
+
+    @Test func aNewGroupForMoreSessionsTakesThePlaceOfTheFirstOneDirectlyInItsProject() {
+        let snapshot = sidebar()
+
+        #expect(snapshot.placeOfANewGroup(for: ids("cab"), in: shop) == item("bbbbbbbb"))
+        #expect(snapshot.placeOfANewGroup(for: ids("ca"), in: shop) == item("aaaaaaaa"))
+        #expect(snapshot.placeOfANewGroup(for: ids("cde"), in: shop) == nil)
     }
 }

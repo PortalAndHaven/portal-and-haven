@@ -1,4 +1,5 @@
 import HavenClient
+import HavenCore
 import HavenLink
 import HavenWire
 import SwiftUI
@@ -121,6 +122,36 @@ private struct Box<Content: View>: View {
         .padding(4)
         .background(Palette.groupBackground, in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.boxBorder))
+    }
+}
+
+// The sessions of a question. A box with more sessions scrolls, so the sheet fits a small window.
+private struct SessionsBox: View {
+    private static let rowHeight: CGFloat = 30
+    private static let mostRowsInView = 8
+
+    let sessions: [SessionSummary]
+
+    var body: some View {
+        Box {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(sessions) { session in
+                        HStack(spacing: 10) {
+                            StateIcon(session: session)
+                            Text(session.displayName)
+                                .font(.system(size: 13, weight: .medium))
+                                .lineLimit(1)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: Self.rowHeight)
+                    }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: Self.rowHeight * CGFloat(min(sessions.count, Self.mostRowsInView)))
+        }
     }
 }
 
@@ -991,18 +1022,7 @@ struct EndActiveSessionsSheet: View {
             layout: .question,
             subtitle: ActiveSessionsQuestion.message(for: sessions.count)
         ) {
-            Box {
-                ForEach(sessions) { session in
-                    HStack(spacing: 10) {
-                        StateIcon(session: session)
-                        Text(session.displayName)
-                            .font(.system(size: 13, weight: .medium))
-                        Spacer()
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 30)
-                }
-            }
+            SessionsBox(sessions: sessions)
         } buttons: {
             CancelButton()
             MainButton(title: "End and remove", isDestructive: true) {
@@ -1035,19 +1055,52 @@ struct EndSessionSheet: View {
     }
 }
 
+// The question of the drawing "Session · Mac · More sessions selected · End". A session that ends
+// by itself while the question is open leaves the list and the count.
+struct EndSessionsSheet: View {
+    @Environment(MacModel.self) private var mac
+    @Environment(PortalModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let ids: [SessionID]
+    // The sessions leave the model at once. The sheet still shows them while it closes.
+    @State private var endedByTheUser: [SessionSummary]?
+
+    var body: some View {
+        let sessions = endedByTheUser ?? model.runningSessions(ids)
+
+        SheetFrame(
+            title: EndSessionsQuestion.title(for: sessions.count),
+            layout: .question,
+            subtitle: EndSessionsQuestion.message(for: sessions.count)
+        ) {
+            SessionsBox(sessions: sessions)
+        } buttons: {
+            CancelButton()
+            MainButton(title: EndSessionsQuestion.button(for: sessions.count), isDestructive: true) {
+                endedByTheUser = sessions
+                // The selection knows only the sessions that the sidebar still has.
+                mac.selectionWasUsed(for: ids)
+                model.end(ids)
+                dismiss()
+            }
+        }
+    }
+}
+
 // MARK: - Groups
 
 // The sheet of the drawing "Project · Mac · New group". "New group…" of the menu "Move to" opens it
-// for a session: that session goes into the new group.
+// for sessions: those sessions go into the new group.
 struct NewGroupSheet: View {
+    @Environment(MacModel.self) private var mac
     @Environment(PortalModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let session: SessionSummary?
+    let sessions: [SessionSummary]
     @State private var project: UUID?
     @State private var name = ""
 
-    init(project: UUID?, session: SessionSummary? = nil) {
-        self.session = session
+    init(project: UUID?, sessions: [SessionSummary] = []) {
+        self.sessions = sessions
         _project = State(initialValue: project)
     }
 
@@ -1059,12 +1112,13 @@ struct NewGroupSheet: View {
             LabeledRow(label: "Name", labelWidth: 70) {
                 PortalTextField("Name", text: $name, takesTheKeyboard: true, showsItsTitleWhileEmpty: false)
             }
-            Hint(text: GroupQuestion.newGroupHint(taking: session), indent: 82)
+            Hint(text: GroupQuestion.newGroupHint(taking: sessions), indent: 82)
         } buttons: {
             CancelButton()
             MainButton(title: "Add", isDisabled: project == nil || name.trimmingCharacters(in: .whitespaces).isEmpty) {
                 if let project {
-                    model.addGroup(to: project, name: name, taking: session)
+                    model.addGroup(to: project, name: name, taking: sessions)
+                    mac.selectionWasUsed(for: sessions.map(\.id))
                 }
                 dismiss()
             }
@@ -1173,18 +1227,7 @@ struct EndActiveGroupSessionsSheet: View {
             layout: .question,
             subtitle: ActiveSessionsQuestion.message(for: sessions.count)
         ) {
-            Box {
-                ForEach(sessions) { session in
-                    HStack(spacing: 10) {
-                        StateIcon(session: session)
-                        Text(session.displayName)
-                            .font(.system(size: 13, weight: .medium))
-                        Spacer()
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 30)
-                }
-            }
+            SessionsBox(sessions: sessions)
         } buttons: {
             CancelButton()
             MainButton(title: "End and remove", isDestructive: true) {

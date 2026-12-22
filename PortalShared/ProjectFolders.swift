@@ -77,3 +77,18 @@ enum ActiveSessionsQuestion {
             : "These sessions end right away, and any unfinished task stops. Changes the sessions already made to files stay in the folder."
     }
 }
+
+// The question of "End 4 sessions…", with the text of the question above.
+enum EndSessionsQuestion {
+    static func title(for count: Int) -> String {
+        "\(button(for: count))?"
+    }
+
+    static func button(for count: Int) -> String {
+        "End \(SelectedSessionsMenu.sessions(count))"
+    }
+
+    static func message(for count: Int) -> String {
+        ActiveSessionsQuestion.message(for: count)
+    }
+}
