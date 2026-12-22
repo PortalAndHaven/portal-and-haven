@@ -18,28 +18,31 @@ struct StateIcon: View {
             case .working:
                 WorkingMark()
             case .needsInput:
-                Circle().fill(Palette.warning).frame(width: 14, height: 14)
-                Icon(.hand, size: 9)
-                    .foregroundStyle(.white)
+                dot(Palette.warning, Mark.question)
             case .done:
-                Circle().fill(Palette.green).frame(width: 14, height: 14)
-                Mark(lines: Mark.check).stroke(.white, style: StrokeStyle(lineWidth: 1.62, lineCap: .round, lineJoin: .round))
-                    .frame(width: 14, height: 14)
+                dot(Palette.green, Mark.check)
             case .terminal:
-                Circle().fill(Palette.idle).frame(width: 14, height: 14)
-                Mark(lines: Mark.prompt).stroke(.white, style: StrokeStyle(lineWidth: 1.44, lineCap: .round, lineJoin: .round))
-                    .frame(width: 14, height: 14)
+                dot(Palette.idle, Mark.prompt)
             case .endedWithError, .lost:
-                Circle().fill(Palette.red).frame(width: 14, height: 14)
-                Mark(lines: Mark.cross).stroke(.white, style: StrokeStyle(lineWidth: 1.62, lineCap: .round))
-                    .frame(width: 14, height: 14)
+                dot(Palette.red, Mark.cross)
             case .ended:
-                Circle().strokeBorder(Palette.idle, lineWidth: 1.5).frame(width: 12, height: 12)
+                Circle().strokeBorder(Palette.idle, lineWidth: 1.5).frame(width: 14, height: 14)
             }
         }
         .frame(width: 20, height: 20)
         .accessibilityElement()
         .accessibilityLabel(label)
+    }
+
+    // A screen can have one pixel for each point. So the marks have lines of 2 points: a thinner
+    // line is not clear there.
+    private func dot(_ color: Color, _ mark: Mark) -> some View {
+        Circle()
+            .fill(color)
+            .overlay {
+                mark.stroke(.white, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            }
+            .frame(width: 16, height: 16)
     }
 }
 
@@ -80,27 +83,36 @@ private struct WorkingMark: View {
 
 // The white mark inside a state dot. The points are in the square of 16 by 16 of the design.
 private nonisolated struct Mark: Shape {
-    static let prompt: [[CGPoint]] = [
-        [CGPoint(x: 4.6, y: 5.4), CGPoint(x: 7.2, y: 8), CGPoint(x: 4.6, y: 10.6)],
-        [CGPoint(x: 8.6, y: 10.6), CGPoint(x: 11.4, y: 10.6)],
-    ]
-    static let cross: [[CGPoint]] = [
-        [CGPoint(x: 5.4, y: 5.4), CGPoint(x: 10.6, y: 10.6)],
-        [CGPoint(x: 10.6, y: 5.4), CGPoint(x: 5.4, y: 10.6)],
-    ]
-    static let check: [[CGPoint]] = [
-        [CGPoint(x: 4.6, y: 8.3), CGPoint(x: 7, y: 10.6), CGPoint(x: 11.4, y: 5.8)],
-    ]
+    static let question = Mark { path in
+        path.move(to: CGPoint(x: 5.9, y: 6.1))
+        path.addCurve(to: CGPoint(x: 10.1, y: 6.1), control1: CGPoint(x: 5.9, y: 3.5), control2: CGPoint(x: 10.1, y: 3.5))
+        path.addCurve(to: CGPoint(x: 8, y: 9.2), control1: CGPoint(x: 10.1, y: 7.7), control2: CGPoint(x: 8, y: 7.6))
+        path.move(to: CGPoint(x: 8, y: 11.75))
+        path.addLine(to: CGPoint(x: 8, y: 11.8))
+    }
+    static let prompt = Mark { path in
+        path.addLines([CGPoint(x: 4.9, y: 5.8), CGPoint(x: 7.1, y: 8), CGPoint(x: 4.9, y: 10.2)])
+        path.addLines([CGPoint(x: 8.4, y: 10.4), CGPoint(x: 11.2, y: 10.4)])
+    }
+    static let cross = Mark { path in
+        path.addLines([CGPoint(x: 5.6, y: 5.6), CGPoint(x: 10.4, y: 10.4)])
+        path.addLines([CGPoint(x: 10.4, y: 5.6), CGPoint(x: 5.6, y: 10.4)])
+    }
+    static let check = Mark { path in
+        path.addLines([CGPoint(x: 4.8, y: 8.3), CGPoint(x: 7.1, y: 10.6), CGPoint(x: 11.3, y: 5.8)])
+    }
 
-    let lines: [[CGPoint]]
+    private let drawn: Path
+
+    init(_ draw: (inout Path) -> Void) {
+        var path = Path()
+        draw(&path)
+        drawn = path
+    }
 
     func path(in rect: CGRect) -> Path {
         let scale = rect.width / 16
-        var path = Path()
-        for line in lines {
-            path.addLines(line.map { CGPoint(x: rect.minX + $0.x * scale, y: rect.minY + $0.y * scale) })
-        }
-        return path
+        return drawn.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY).scaledBy(x: scale, y: scale))
     }
 }
 
