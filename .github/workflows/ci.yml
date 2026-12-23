@@ -31,6 +31,7 @@ jobs:
       # This machine has a few cores. Tests that wait hold a thread each, and all together they leave
       # no thread for the work that they wait for.
       - name: Test HavenKit
+        timeout-minutes: 30
         run: swift test --package-path HavenKit --no-parallel
 
       - name: Build Haven

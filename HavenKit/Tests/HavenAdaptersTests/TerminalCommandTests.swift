@@ -42,6 +42,8 @@ struct TerminalCommandTests {
         }
     }
 
+    // An interactive shell reads .zshrc itself. It also takes the terminal of the tests, and then it
+    // hangs. So this shell gets the file.
     @Test func theCommandWorksInAWindowAndInALoginShell() throws {
         let home = try Home()
         defer { home.folder.remove() }
@@ -49,7 +51,7 @@ struct TerminalCommandTests {
         try home.command.turnOn()
 
         #expect(home.command.isOn)
-        #expect(try home.run("/bin/zsh", ["-i", "-c", "haven-test list"]).hasSuffix("ran list\n"))
+        #expect(try home.run("/bin/zsh", ["-c", "source ~/.zshrc; haven-test list"]) == "ran list\n")
         #expect(try home.run("/bin/zsh", ["-l", "-c", "haven-test list"]) == "ran list\n")
     }
 

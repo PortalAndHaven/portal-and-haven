@@ -64,7 +64,7 @@ final class ToolHaven {
 
     func stopDaemon() {
         daemon?.terminate()
-        daemon?.waitUntilExit()
+        daemon?.waitForItsEnd()
         daemon = nil
     }
 
@@ -195,7 +195,21 @@ final class ToolServer {
     // The server ends when its input ends.
     func close() -> Int32 {
         try? input.fileHandleForWriting.close()
-        process.waitUntilExit()
+        process.waitForItsEnd()
         return process.terminationStatus
+    }
+}
+
+private extension Process {
+    // `waitUntilExit` hears of the end only on the thread that started the process. An `async` test
+    // can go on with a different thread, and that wait then never ends.
+    func waitForItsEnd() {
+        let deadline = Date.now.addingTimeInterval(15)
+        while isRunning {
+            if Date.now > deadline {
+                kill(processIdentifier, SIGKILL)
+            }
+            usleep(10_000)
+        }
     }
 }
