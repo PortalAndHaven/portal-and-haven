@@ -30,6 +30,24 @@ public struct OpenedFile: Identifiable, Equatable, Sendable {
 
     public var name: String { url.lastPathComponent }
 
+    #if DEBUG
+    // For the launch argument that shows a file with no session.
+    public init(copyOf file: URL) throws {
+        id = UUID()
+        let folder = FileManager.default.temporaryDirectory.appending(path: id.uuidString, directoryHint: .isDirectory)
+        url = folder.appending(path: file.lastPathComponent, directoryHint: .notDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: file, to: url)
+        size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+    }
+
+    init(id: UUID, url: URL, size: Int) {
+        self.id = id
+        self.url = url
+        self.size = size
+    }
+    #endif
+
     // For the app that opens a copy on a Mac. A change in the copy would be lost.
     public func makeReadOnly() {
         try? FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: url.path(percentEncoded: false))

@@ -31,6 +31,8 @@ enum Palette {
     static let controlBorder = color(light: 0x000000, lightAlpha: 0.14, dark: 0xFFFFFF, darkAlpha: 0.12)
     static let green = color(light: 0x30C25A, dark: 0x32D35E)
     static let greenText = color(light: 0x1E8A3C, dark: 0x4ADE80)
+    // The names of types in a program text. The other colors of that text exist already.
+    static let blueText = color(light: 0x0A5FBF, dark: 0x7AB8FF)
     static let greenFill = color(light: 0x30C25A, lightAlpha: 0.12, dark: 0x32D35E, darkAlpha: 0.15)
     static let red = color(light: 0xF0443A, dark: 0xFF5A50)
     static let redText = color(light: 0xC0291F, dark: 0xFF8A80)

@@ -77,6 +77,7 @@ struct RootView: View {
     @Environment(PhoneNotifications.self) private var notifications
     #if DEBUG
     @Environment(PhoneSettings.self) private var settings
+    @State private var fileOfTheLaunchArguments: ShownFile?
     #endif
     @State private var showsPairing = false
     @State private var tab = AppTab.sessions
@@ -146,7 +147,11 @@ struct RootView: View {
             }
         }
         #if DEBUG
+        .fullScreenCover(item: $fileOfTheLaunchArguments) { FileViewer(shown: $0) }
         .task {
+            if let file = DebugLaunch.fileToShow.flatMap({ try? OpenedFile(copyOf: $0) }) {
+                fileOfTheLaunchArguments = ShownFile(file: file, line: DebugLaunch.lineOfTheFile)
+            }
             tab = DebugLaunch.tab.flatMap(AppTab.init) ?? tab
             if let link = DebugLaunch.pairLink {
                 model.pair(with: link)

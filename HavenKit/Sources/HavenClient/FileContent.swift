@@ -134,6 +134,23 @@ public enum FileText {
         find(line, in: text).start
     }
 
+    // The place of the first character of each line, for the numbers of the lines.
+    public static func lineStarts(in text: String) -> [Int] {
+        var starts = [0]
+        var place = 0
+        var isAfterAReturn = false
+        for unit in text.utf16 {
+            place += 1
+            if unit == 0x0A, isAfterAReturn {
+                starts[starts.count - 1] = place
+            } else if unit == 0x0A || unit == 0x0D {
+                starts.append(place)
+            }
+            isAfterAReturn = unit == 0x0D
+        }
+        return starts
+    }
+
     // The characters of a line without its end. Nil for a line that the text does not have.
     public static func characters(ofLine line: Int, in text: String) -> Range<Int>? {
         let found = find(line, in: text)

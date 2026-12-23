@@ -76,7 +76,13 @@ import HavenLink
 //                         account) or not-reached (iCloud does not change a switch). Portal
 //                         then asks iOS and iCloud nothing, and the switches change a list in
 //                         memory.
+// --show-file <path>      shows this file of the Mac in the viewer, with no session.
+// --file-line <number>    with --show-file: the line of the path.
+// --file-text             with --show-file: shows "Text" and not "Preview".
 enum DebugLaunch {
+    static let fileToShow = value(after: "--show-file").map { URL(filePath: $0) }
+    static let lineOfTheFile = value(after: "--file-line").flatMap(Int.init)
+    static let showsTheTextOfTheFile = CommandLine.arguments.contains("--file-text")
     static let sampleNotifications = value(after: "--sample-notifications").flatMap(SampleNotifications.init(rawValue:))
     static let textAfterTheKeys = value(after: "--then-type")?.replacingOccurrences(of: "\\n", with: "\n")
     static let templateToStart = value(after: "--start")

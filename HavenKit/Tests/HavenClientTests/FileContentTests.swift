@@ -106,10 +106,19 @@ struct FileContentTests {
         #expect(FileText.characters(ofLine: line, in: text) == characters)
     }
 
+    @Test(arguments: [
+        ("", [0]), ("a", [0]), ("a\nb\n", [0, 2, 4]), ("a\r\nb\r\n", [0, 3, 6]), ("a\rb\r", [0, 2, 4]), ("\r\r\n\n", [0, 1, 3, 4]), ("🙂\nb", [0, 3]),
+    ])
+    func eachLineHasItsStart(text: String, starts: [Int]) {
+        #expect(FileText.lineStarts(in: text) == starts)
+        #expect(starts.indices.map { FileText.start(ofLine: $0 + 1, in: text) } == starts)
+    }
+
     @Test func theMarksOfALongLineAreNoEndOfTheLine() {
         let shown = FileText.forTheScreen("a\n\(String(repeating: "b", count: 9000))\nc")
 
         #expect(FileText.characters(ofLine: 2, in: shown) == 2..<9004)
         #expect(FileText.characters(ofLine: 3, in: shown) == 9005..<9006)
+        #expect(FileText.lineStarts(in: shown) == [0, 2, 9005])
     }
 }

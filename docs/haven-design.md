@@ -664,8 +664,8 @@ limits are in "A file of a session" in `docs/connection-design.md`.
   Claude Code breaks its rows itself, so Portal puts the two parts together.
 - "…" in a path means that the program left out a part. Such a path does not count.
 
-**The iPhone.** The drawings are "Session · iPhone · File menu", "Opening a file", "File · Image" and
-"File · Text".
+**The iPhone.** The drawings are "Session · iPhone · File menu", "Opening a file", "File · Image",
+"File · Text", "File · Markdown", "File · Table" and "File · JSON".
 
 - A tap never opens a file, because Claude Code shows many paths. A long press gives "Open File" and
   "Copy Path" before the other items. "Copy Path" gives the path without the line. A web link keeps
@@ -676,10 +676,8 @@ limits are in "A file of a session" in `docs/connection-design.md`.
   is still on its way.
 - The viewer covers the screen. It has the name, the size, a close button and the share sheet of iOS.
   The keyboard comes back after it, when it was open before.
-- The bytes decide what the viewer shows, and not the extension (`FileContent`). A text shows with a
-  monospaced font, and a path with a line opens with that line at the top. That line has a soft
-  background color, also when it takes more rows. An image fits the screen, and
-  two fingers or a double tap make it larger. An SVG shows as a drawing and not as a text. Quick Look of
+- The bytes decide what kind of file it is, and not the extension (`FileContent`). An image fits the
+  screen, and two fingers or a double tap make it larger. An SVG shows as a drawing and not as a text. Quick Look of
   iOS shows each other file that it knows, such as a PDF, a video, a GIF that moves and an Office
   document. For the rest, the viewer says "Portal can't show this kind of file, but you can still share
   it."
@@ -690,6 +688,27 @@ limits are in "A file of a session" in `docs/connection-design.md`.
   500,000 characters, because iOS then needs minutes and Portal stands still.
 - The file is a copy in the temporary folder of Portal. It goes away when the viewer closes. Portal
   removes older ones at its start. The lock screen of Portal also covers the viewer.
+
+A text shows with a monospaced font and with the numbers of its lines (`FileTextView`):
+
+- A path with a line opens with that line at the top. That line has a soft background color, also when
+  it takes more rows.
+- The name of the file gives the colors for code (`CodeLanguage` and `CodeTokens`). A text of more than
+  1,000,000 characters has no colors, because they take too long.
+- The button "…" has "Find", "Wrap lines", "Text size" and "Copy all". Portal remembers "Wrap lines"
+  and the text size for the next file. The text size is not the one of the terminal.
+- With "Wrap lines" off, the text moves to the side and the numbers stay in their place.
+- A turn of the iPhone and a change in the menu keep the first line on the screen.
+
+A Markdown, CSV or JSON file opens in "Preview", with "Text" next to it (`FilePreview`). A path with a
+line opens in "Text", because a preview has no lines. "Find" goes to "Text" first. A file that is too
+large for a preview, or that has a fault in its form, shows only its text.
+
+| The file | The preview | The limit |
+| --- | --- | --- |
+| Markdown | A page. Only a link to the web or to mail works. An image shows its description, and nothing loads from the web. HTML shows only its words. | 1 MB |
+| CSV and TSV | A table. The names of the columns stay at the top. | 10 MB |
+| JSON | Rows that open and close with a tap. A file with more than 200 rows opens with only its first level. | 5 MB |
 
 **The Mac.** Portal for the Mac has no viewer. Tim decided this on 2026-12-22. A click with Cmd on a
 path or on a link to a file opens the file as a double click in Finder does (`FileInItsApp`). The
@@ -719,6 +738,7 @@ click itself.
 
 **Tests.** `FileLinkTests` and `PathInTerminalTests` have the forms of a path and of a link.
 `FileContentTests` and `FileImageTests` have the kinds of files, the encodings and the place of a line.
+`CodeTokensTests` has the colors, and `FilePreviewTests` has the previews.
 `FileOnAMacTests` has the rule for a file that would run.
 
 ### The themes of Portal (phase 4)

@@ -350,6 +350,31 @@ struct PhoneSegments: View {
     }
 }
 
+// "Text size" in the menu of a session and in the menu of a file.
+struct TextSizeMenu: View {
+    let canChange: (TextSizeStep) -> Bool
+    let change: (TextSizeStep) -> Void
+
+    var body: some View {
+        Menu {
+            item("Larger", icon: .aArrowUp, step: .larger)
+            item("Smaller", icon: .aArrowDown, step: .smaller)
+            item("Reset text size", icon: .rotateCcw, step: .reset)
+        } label: {
+            Label("Text size", icon: .aLargeSmall, size: 19)
+        }
+    }
+
+    private func item(_ title: LocalizedStringKey, icon: ImageResource, step: TextSizeStep) -> some View {
+        Button {
+            change(step)
+        } label: {
+            Label(title, icon: icon, size: 19)
+        }
+        .disabled(!canChange(step))
+    }
+}
+
 // The grid of icons for a template and for a key of the user. The chosen icon has the purple box.
 // A tap chooses an icon and goes back.
 struct IconScreen<Option: Hashable>: View {

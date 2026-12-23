@@ -31,6 +31,8 @@ final class PhoneSettings {
     private static let orientationKey = "phoneScreenOrientation"
     private static let hidesTitleBarKey = "phoneHidesTitleBarInLandscape"
     private static let locksPortalKey = "phoneLocksPortal"
+    private static let fileTextSizeKey = "phoneFileTextSize"
+    private static let wrapsFileLinesKey = "phoneWrapsFileLines"
 
     static let standardTextSize = 12
     static let textSizes = 8...24
@@ -83,6 +85,20 @@ final class PhoneSettings {
         }
     }
 
+    // The text size of the file viewer in points. The menu of a file changes it.
+    var fileTextSize: Int {
+        didSet {
+            UserDefaults.standard.set(fileTextSize, forKey: Self.fileTextSizeKey)
+        }
+    }
+
+    // On: a long line of a file goes on in the next row. Off: the user moves the file to the side.
+    var wrapsFileLines: Bool {
+        didSet {
+            UserDefaults.standard.set(wrapsFileLines, forKey: Self.wrapsFileLinesKey)
+        }
+    }
+
     // The setting "Send crash reports". The change applies at once.
     var sendsCrashReports: Bool {
         didSet {
@@ -106,6 +122,9 @@ final class PhoneSettings {
         screenOrientation = Self.storedScreenOrientation
         hidesTitleBarInLandscape = defaults.object(forKey: Self.hidesTitleBarKey) as? Bool ?? true
         locksPortal = defaults.object(forKey: Self.locksPortalKey) as? Bool ?? true
+        let storedFileSize = defaults.object(forKey: Self.fileTextSizeKey) as? Int
+        fileTextSize = storedFileSize.map { min(max($0, Self.textSizes.lowerBound), Self.textSizes.upperBound) } ?? Self.standardTextSize
+        wrapsFileLines = defaults.object(forKey: Self.wrapsFileLinesKey) as? Bool ?? true
         sendsCrashReports = CrashReports.isOn(for: .portalForIPhone, in: defaults)
     }
 
@@ -127,6 +146,25 @@ final class PhoneSettings {
         case .larger: engineTextSize < Self.pinchEngineSizes.upperBound
         case .smaller: engineTextSize > Self.pinchEngineSizes.lowerBound
         case .reset: pinchedEngineSize != nil
+        }
+    }
+
+    func canChangeFileTextSize(_ step: TextSizeStep) -> Bool {
+        switch step {
+        case .larger: fileTextSize < Self.textSizes.upperBound
+        case .smaller: fileTextSize > Self.textSizes.lowerBound
+        case .reset: fileTextSize != Self.standardTextSize
+        }
+    }
+
+    func changeFileTextSize(_ step: TextSizeStep) {
+        guard canChangeFileTextSize(step) else {
+            return
+        }
+        switch step {
+        case .larger: fileTextSize += 1
+        case .smaller: fileTextSize -= 1
+        case .reset: fileTextSize = Self.standardTextSize
         }
     }
 

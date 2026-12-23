@@ -421,29 +421,8 @@ struct SessionScreen: View {
                 }
                 .disabled(!portal.isConnected)
             }
-            Menu {
-                Button {
-                    controls.changeTextSize(.larger)
-                } label: {
-                    Label("Larger", icon: .aArrowUp, size: 19)
-                }
-                .disabled(!settings.canChangeTextSize(.larger))
-                Button {
-                    controls.changeTextSize(.smaller)
-                } label: {
-                    Label("Smaller", icon: .aArrowDown, size: 19)
-                }
-                .disabled(!settings.canChangeTextSize(.smaller))
-                Button {
-                    controls.changeTextSize(.reset)
-                } label: {
-                    Label("Reset text size", icon: .rotateCcw, size: 19)
-                }
-                .disabled(!settings.canChangeTextSize(.reset))
-            } label: {
-                Label("Text size", icon: .aLargeSmall, size: 19)
-            }
-            .disabled(isEnded)
+            TextSizeMenu(canChange: settings.canChangeTextSize, change: controls.changeTextSize)
+                .disabled(isEnded)
             Divider()
             Button(role: .destructive) {
                 asksToEnd = true
