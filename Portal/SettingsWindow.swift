@@ -132,9 +132,8 @@ private struct GeneralSettings: View {
         }
     }
 
-    // The setting changes only after macOS checked the owner. Without this, a person at the open
-    // Mac of the owner could turn the lock off. The switch shows the new position during the
-    // check. It goes back after a no.
+    // The setting changes only after macOS checked the owner. The switch shows the new position
+    // during the check. It goes back after a no.
     private var locksPortal: Binding<Bool> {
         Binding(
             get: { lockSwitchDuringTheCheck ?? (MacSettings.shared.locksPortal && ownerCheck != .notPossible) },
@@ -144,12 +143,7 @@ private struct GeneralSettings: View {
                 }
                 lockSwitchDuringTheCheck = locks
                 Task {
-                    if await MacOwnerCheck.ask(locks ? "turn on its lock" : "turn off its lock") {
-                        MacSettings.shared.locksPortal = locks
-                        if !locks {
-                            mac.lock.lockWasTurnedOff()
-                        }
-                    }
+                    _ = await mac.lock.changeTheSetting(to: locks)
                     lockSwitchDuringTheCheck = nil
                 }
             }
@@ -392,12 +386,10 @@ private struct TextSizeControl: View {
     @State private var typed = ""
     @FocusState private var hasFocus: Bool
 
-    // macOS draws a terminal with 13 points when the config has no size.
-    private static let sizeOfAnEmptyConfig: Float = 13
-    private static let sizes: ClosedRange<Float> = 6...48
+    private static let sizes = Float(SentPortalSettings.textSizes.lowerBound)...Float(SentPortalSettings.textSizes.upperBound)
 
     private var size: Float {
-        mac.textSize.chosen ?? mac.textSize.ofTheConfig ?? Self.sizeOfAnEmptyConfig
+        mac.shownTextSize
     }
 
     var body: some View {

@@ -514,7 +514,7 @@ private struct AIToolsStep: View {
                     hints(["Your sessions still work without it. You can also try again later in Haven's settings."])
                 } else if tools.isLoaded {
                     hints([
-                        "The plugin only reports what a session is doing. It never sees your login.",
+                        "The AI tools you turn on can also use Haven for you, through Haven's MCP server. For example, they can start a session. The plugin never sees your login.",
                         "It's added through the tool itself, so you can also remove it there.",
                         "Leave a tool off and its sessions still work. You'll just see less about them in Portal.",
                         "You can change this later in Haven's settings.",

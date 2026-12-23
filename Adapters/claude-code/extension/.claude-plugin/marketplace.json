@@ -6,7 +6,7 @@
     {
       "name": "{{haven}}",
       "source": "./plugin",
-      "description": "Tells Haven what Claude Code is doing in a session, so Portal can show when a session is working, needs you or is done."
+      "description": "Shows in Portal when a session is working, needs you or is done. Claude Code can also use Haven for you, for example to start a session."
     }
   ]
 }

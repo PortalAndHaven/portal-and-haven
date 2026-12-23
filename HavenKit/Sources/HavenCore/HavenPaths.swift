@@ -41,6 +41,9 @@ package struct HavenPaths: Sendable, Equatable {
     // The socket of the daemon for each client: Portal, the Haven app and the haven tool.
     package var daemonSocket: URL { home.appending(path: "havend.sock", directoryHint: .notDirectory) }
 
+    // The socket of Portal for the Mac, for the haven tool.
+    package var portalSocket: URL { home.appending(path: "portal.sock", directoryHint: .notDirectory) }
+
     package func socket(for id: SessionID) -> URL {
         run.appending(path: "\(id.rawValue).sock", directoryHint: .notDirectory)
     }

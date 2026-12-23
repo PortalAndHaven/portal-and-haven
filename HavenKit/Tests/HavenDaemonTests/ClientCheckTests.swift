@@ -1,7 +1,7 @@
 import Darwin
 import Testing
+@testable import HavenClient
 @testable import HavenCore
-@testable import HavenDaemon
 
 struct ClientCheckTests {
     private func socketPair() throws -> (Int32, Int32) {

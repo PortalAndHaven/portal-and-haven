@@ -30,6 +30,12 @@ package final class AttachSession {
         connection = try KeeperConnection.open(socket: socket, hello: Hello(kind: .terminal, size: terminal.size()))
     }
 
+    // A session of a Haven on a different Mac.
+    package init(session: SessionID, through route: HavenRoute, terminal: LocalTerminal) throws {
+        self.terminal = terminal
+        connection = try KeeperConnection.open(session: session, through: route, hello: Hello(kind: .terminal, size: terminal.size()))
+    }
+
     package func run() throws -> AttachOutcome {
         let signalPipe = try Signals.pipe()
         try Signals.watch(SIGWINCH)

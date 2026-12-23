@@ -43,8 +43,12 @@ final class KeeperClient {
     // still has the cleared output in its history.
     private var missedClear = false
 
-    init(descriptor: Int32) {
+    // No two clients of a keeper have the same number, also not after the end of one of them.
+    let number: Int
+
+    init(descriptor: Int32, number: Int = 0) {
         self.descriptor = descriptor
+        self.number = number
     }
 
     var isTerminal: Bool {

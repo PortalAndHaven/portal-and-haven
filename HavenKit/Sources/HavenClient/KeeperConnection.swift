@@ -24,6 +24,8 @@ package final class KeeperConnection {
     // False for a keeper of before the message `clear screen`. Such a keeper closes the
     // connection when it gets that message.
     package let clearsTheScreen: Bool
+    // The same for the messages `text request` and `typing`.
+    package let givesTextAndTypes: Bool
 
     private var decoder: WireDecoder
 
@@ -31,6 +33,7 @@ package final class KeeperConnection {
         self.descriptor = descriptor
         session = welcome.session
         clearsTheScreen = welcome.clearsTheScreen == true
+        givesTextAndTypes = welcome.givesTextAndTypes == true
         self.decoder = decoder
     }
 
@@ -54,7 +57,9 @@ package final class KeeperConnection {
         try open(session: id, through: .local(socket), hello: hello, timeout: timeout)
     }
 
-    package static func open(session id: SessionID, through route: HavenRoute, hello: Hello, timeout: Int32 = 2000) throws -> KeeperConnection {
+    // The messages of `then` go in the same write as the `hello`. So the keeper reads them before
+    // it does anything for the new client.
+    package static func open(session id: SessionID, through route: HavenRoute, hello: Hello, then messages: [WireMessage] = [], timeout: Int32 = 2000) throws -> KeeperConnection {
         let descriptor = try route.open()
         do {
             try Descriptor.writeAll(descriptor, LinkFrame.encode(.openSession(OpenSession(session: id))))
@@ -70,15 +75,15 @@ package final class KeeperConnection {
             default:
                 throw ConnectionError.closed
             }
-            return try greet(descriptor, hello: hello, timeout: timeout)
+            return try greet(descriptor, hello: hello, then: messages, timeout: timeout)
         } catch {
             Descriptor.close(descriptor)
             throw error
         }
     }
 
-    private static func greet(_ descriptor: Int32, hello: Hello, timeout: Int32) throws -> KeeperConnection {
-        try Descriptor.writeAll(descriptor, WireFrame.encode(.hello(hello)))
+    private static func greet(_ descriptor: Int32, hello: Hello, then messages: [WireMessage] = [], timeout: Int32) throws -> KeeperConnection {
+        try Descriptor.writeAll(descriptor, ([.hello(hello)] + messages).flatMap(WireFrame.encode))
 
         var decoder = WireDecoder()
         switch try SocketReading.nextMessage(from: descriptor, &decoder, timeout: timeout) {

@@ -61,14 +61,12 @@ public struct AdapterDefinition: Codable, Equatable, Sendable {
 
     static let fileName = "adapter.json"
     static let extensionFolderName = "extension"
-    // The mark for the name of this Haven in a file of the extension.
-    static let nameMarkInAFile = "{{haven}}"
 }
 
 // One adapter of the Haven app, with the place of its files.
 public struct Adapter: Equatable, Sendable, Identifiable {
     public let definition: AdapterDefinition
-    // The extension as the Haven app has it. Each file can have the mark for the name.
+    // The extension as the Haven app has it. Each file can have the marks of `ExtensionMarks`.
     let template: URL
 
     public var id: String { definition.id }

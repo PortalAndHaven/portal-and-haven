@@ -6,8 +6,8 @@ same Mac keeps the local socket of phase 1.
 The section "A Mac that pairs with a code of 6 numbers" is of phase 4. It is a proposal of
 2026-12-14.
 The section "The rule for versions" is of phase 6. Tim approved it on 2026-12-19.
-The last two sections, "A file for a session" and "A file of a session", are built on 2026-12-22 and
-not released.
+The sections "A file for a session" and "A file of a session" are built on 2026-12-22. The last
+section, "The haven tool and a Haven on a different Mac", is built on 2026-12-23 for version 0.3.0.
 
 ## The job
 
@@ -894,3 +894,48 @@ No version number changes.
 - A file that is only in iCloud, a file on a network disk, and the question of macOS for a protected
   folder. The tests use a read that waits in their place.
 - Two real Macs with a slow connection between them.
+
+## The haven tool and a Haven on a different Mac
+
+Built on 2026-12-23 for version 0.3.0.
+
+### Why Portal passes the connection on
+
+The keys of a paired Haven are in the keychain item of Portal, and macOS gives that item only to Portal.
+So the `haven` tool cannot open such a connection itself. A pairing of its own for the tool would be one
+more device in the list of each Haven. So Portal for the Mac opens the connection for the tool. Portal
+must be open, and it must be able to reach that Haven.
+
+### The socket of Portal
+
+Portal for the Mac listens on `~/.haven/portal.sock` while it runs (`PortalServer`). Portal Dev uses
+`~/.haven-dev/portal.sock`. Portal checks each client as the daemon does: the same macOS user and, for a
+signed build, the same developer team. Each request is a connection of its own, with no greeting. The
+messages have the frame and the types of the daemon messages.
+
+| From | Message | Content |
+| --- | --- | --- |
+| tool | `havens request` | Portal answers `havens`: the id, the name and the state of each Haven on a different Mac. |
+| tool | `open haven` | The id of a Haven. Portal answers `haven opened`, or `refused` with a reason. |
+| tool | `portal settings request` | Portal answers `portal settings`. |
+| tool | `change portal settings` | Only the settings that change. Portal answers `done`, or `failed` with a reason. |
+
+After `haven opened`, Portal passes each byte on in the two directions. So the tool uses the same
+messages as on the Mac of that Haven, for a control connection and for a session. The route is
+`HavenRoute.throughPortal`. For that Haven, the tool is a paired device: this Mac. So it can do what a
+device can do. It cannot start a pairing there.
+
+A change of the setting "Lock Portal" asks for Touch ID or the password first, as the switch in the
+settings window does. Without a yes, the tool gets a reason and nothing changes.
+
+### Tests
+
+- `PortalServerTests`: the list, the settings, the commands and the tools of the MCP server on a Haven
+  through the socket, a Haven that cannot be reached and a client that Portal refuses.
+- By hand on 2026-12-23, with Portal Dev and a second test Haven on this Mac: list, start, read, type,
+  attach and end, and the same from Claude Code.
+
+### Not verified
+
+- A real second Mac.
+- The question of macOS for a change of the lock through the tool.

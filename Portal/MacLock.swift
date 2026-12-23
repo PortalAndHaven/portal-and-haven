@@ -150,9 +150,18 @@ final class MacLock {
         NSApplication.shared.windows.contains { $0.identifier?.rawValue == PortalApp.mainWindow && $0.isVisible && !$0.isMiniaturized }
     }
 
-    // The user turned the lock off after the check of macOS. A locked Portal then opens.
-    func lockWasTurnedOff() {
-        isLocked = false
+    // The setting changes only after macOS checked the owner. Without this, a person at the open
+    // Mac of the owner could turn the lock off. A locked Portal opens when its lock turns off.
+    // False when the setting did not change.
+    func changeTheSetting(to locks: Bool) async -> Bool {
+        guard await MacOwnerCheck.ask(locks ? "turn on its lock" : "turn off its lock") else {
+            return false
+        }
+        settings.locksPortal = locks
+        if !locks {
+            isLocked = false
+        }
+        return true
     }
 }
 

@@ -62,6 +62,9 @@ public struct DeviceRoute: Sendable {
 public enum HavenRoute: Sendable {
     case local(URL)
     case device(DeviceRoute)
+    // To a Haven on a different Mac through the socket of Portal on this Mac. The haven tool uses
+    // it, because only Portal has the keys of that Haven.
+    case throughPortal(URL, haven: UUID)
 
     #if os(macOS)
     // The Haven of this build on this Mac: Haven, or Haven Dev for a debug build.
@@ -75,7 +78,7 @@ public enum HavenRoute: Sendable {
     public var leadsToADifferentMac: Bool {
         switch self {
         case .local: false
-        case .device: true
+        case .device, .throughPortal: true
         }
     }
 
@@ -93,6 +96,8 @@ public enum HavenRoute: Sendable {
         case .device(let route):
             let reached = try SecurePipe.reach(route)
             return (reached.descriptor, reached.address)
+        case .throughPortal(let socket, let haven):
+            return (try PortalSocket.open(haven, at: socket), nil)
         }
     }
 }
@@ -102,9 +107,6 @@ public enum HavenRoute: Sendable {
 enum SecurePipe {
     private static let connectTime: Int32 = 3000
     private static let answerTime: Int32 = 5000
-    // Each side stops to read while the other side has this much to take. So the memory does not grow.
-    private static let mostWaitingBytes = 1024 * 1024
-    private static let closeTime = Duration.seconds(2)
 
     // Tries each address of the route until one gives a connection to the Haven. A different Mac
     // can have the home address of the Haven on a different network. So an address that gives no
@@ -185,94 +187,24 @@ enum SecurePipe {
         return result
     }
 
-    // Runs until one side closes. Then the other side gets what still waits for it. After that,
-    // the two sockets close.
     private static func pump(network: Int32, inner: Int32, transport: NoiseTransport) {
         var transport = transport
         var frames = NoiseFrameReader()
-        var toNetwork = Outbox()
-        var toClient = Outbox()
-        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
-        var networkEnded = false
-        var clientEnded = false
-        var closeDeadline: ContinuousClock.Instant?
-        let clock = ContinuousClock()
-
-        defer {
-            Descriptor.close(network)
-            Descriptor.close(inner)
-        }
-
-        while true {
-            let ended = networkEnded || clientEnded
-            if ended {
-                // What waits for a side that is gone has no use.
-                if networkEnded { toNetwork = Outbox() }
-                if clientEnded { toClient = Outbox() }
-                let deadline = closeDeadline ?? (clock.now + closeTime)
-                closeDeadline = deadline
-                if (toNetwork.isEmpty && toClient.isEmpty) || clock.now >= deadline {
-                    return
-                }
-            }
-
-            var entries = [
-                entry(network, read: !ended && toClient.byteCount < mostWaitingBytes, write: !toNetwork.isEmpty),
-                entry(inner, read: !ended && toNetwork.byteCount < mostWaitingBytes, write: !toClient.isEmpty),
-            ]
-            let ready = poll(&entries, 2, ended ? 100 : -1)
-            if ready < 0, errno != EINTR {
-                return
-            }
-            guard ready > 0 else {
-                continue
-            }
-
-            if entries[0].revents & Int16(POLLIN | POLLHUP | POLLERR) != 0, !ended {
-                switch Descriptor.read(network, into: &buffer) {
-                case .bytes(let count):
-                    buffer.withUnsafeBytes { frames.append(UnsafeRawBufferPointer(rebasing: $0[..<count])) }
-                    while let message = frames.next() {
-                        guard let content = try? transport.open(message) else {
-                            networkEnded = true
-                            break
-                        }
-                        toClient.append(content)
+        BytePump.run(
+            network: network,
+            inner: inner,
+            opened: { bytes in
+                bytes.withUnsafeBytes { frames.append($0) }
+                var content: [[UInt8]] = []
+                while let message = frames.next() {
+                    guard let opened = try? transport.open(message) else {
+                        return (content, isBroken: true)
                     }
-                case .wouldBlock:
-                    break
-                case .closed, .failed:
-                    networkEnded = true
+                    content.append(opened)
                 }
-            }
-            if entries[1].revents & Int16(POLLIN | POLLHUP | POLLERR) != 0, !ended {
-                switch Descriptor.read(inner, into: &buffer) {
-                case .bytes(let count):
-                    if let sealed = try? transport.seal(Array(buffer[..<count])) {
-                        toNetwork.append(sealed)
-                    } else {
-                        clientEnded = true
-                    }
-                case .wouldBlock:
-                    break
-                case .closed, .failed:
-                    clientEnded = true
-                }
-            }
-
-            if !toNetwork.isEmpty, toNetwork.write(to: network) == .failed {
-                networkEnded = true
-            }
-            if !toClient.isEmpty, toClient.write(to: inner) == .failed {
-                clientEnded = true
-            }
-        }
-    }
-
-    // A socket with nothing to read or to write now is left out of poll. A closed side could
-    // otherwise wake poll again and again.
-    private static func entry(_ descriptor: Int32, read: Bool, write: Bool) -> pollfd {
-        let events = Int16(read ? POLLIN : 0) | Int16(write ? POLLOUT : 0)
-        return pollfd(fd: events == 0 ? -1 : descriptor, events: events, revents: 0)
+                return (content, isBroken: false)
+            },
+            sealed: { try? transport.seal($0) }
+        )
     }
 }

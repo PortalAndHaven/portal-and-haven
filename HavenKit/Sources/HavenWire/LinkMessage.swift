@@ -56,6 +56,12 @@ public enum LinkMessage: Equatable, Sendable {
     // Only to a Haven whose `welcome` says that it gives files.
     case readFile(ReadFile)
 
+    // From the haven tool to Portal for the Mac, on the socket of Portal. See `PortalServer`.
+    case havensRequest(HavensRequest)
+    case openHaven(OpenHaven)
+    case portalSettingsRequest(PortalSettingsRequest)
+    case changePortalSettings(ChangePortalSettings)
+
     // From the daemon.
     case welcome(LinkWelcome)
     case refused(LinkRefusal)
@@ -86,6 +92,15 @@ public enum LinkMessage: Equatable, Sendable {
     case colorsAndFontChanged(ColorsAndFontChange)
     // Only as the answer to `read file`.
     case filePiece(LinkFilePiece)
+    // Only for a client whose `hello` said that it follows the settings.
+    case settingsChanged(HavenSettings)
+    // Only for a Haven app whose `hello` said that it shows a pairing of the haven tool.
+    case pairingStarted(LinkPairing)
+
+    // From Portal for the Mac to the haven tool.
+    case havens(LinkHavens)
+    case havenOpened
+    case portalSettings(LinkPortalSettings)
 }
 
 public enum LinkProtocol {
@@ -134,6 +149,10 @@ enum LinkType: UInt8 {
     case moveGroup = 164
     case storeFile = 165
     case readFile = 166
+    case havensRequest = 167
+    case openHaven = 168
+    case portalSettingsRequest = 169
+    case changePortalSettings = 170
 
     case welcome = 192
     case refused = 193
@@ -160,6 +179,11 @@ enum LinkType: UInt8 {
     case noteRequest = 214
     case colorsAndFontChanged = 215
     case filePiece = 216
+    case settingsChanged = 217
+    case pairingStarted = 218
+    case havens = 219
+    case havenOpened = 220
+    case portalSettings = 221
 }
 
 public enum LinkFrame {
@@ -204,6 +228,10 @@ public enum LinkFrame {
         case .moveGroup(let request): frame(.moveGroup, request)
         case .storeFile(let request): frame(.storeFile, request)
         case .readFile(let request): frame(.readFile, request)
+        case .havensRequest(let request): frame(.havensRequest, request)
+        case .openHaven(let request): frame(.openHaven, request)
+        case .portalSettingsRequest(let request): frame(.portalSettingsRequest, request)
+        case .changePortalSettings(let request): frame(.changePortalSettings, request)
         case .welcome(let welcome): frame(.welcome, welcome)
         case .refused(let refusal): frame(.refused, refusal)
         case .state(let state): frame(.state, state)
@@ -229,6 +257,11 @@ public enum LinkFrame {
         case .noteRequest(let request): frame(.noteRequest, request)
         case .colorsAndFontChanged(let change): frame(.colorsAndFontChanged, change)
         case .filePiece(let piece): frame(.filePiece, piece)
+        case .settingsChanged(let settings): frame(.settingsChanged, settings)
+        case .pairingStarted(let pairing): frame(.pairingStarted, pairing)
+        case .havens(let havens): frame(.havens, havens)
+        case .havenOpened: WireFrame.frame(type: LinkType.havenOpened.rawValue, [])
+        case .portalSettings(let settings): frame(.portalSettings, settings)
         }
     }
 
@@ -277,6 +310,10 @@ public enum LinkFrame {
         case .moveGroup: return .moveGroup(try WireFrame.value(type, payload))
         case .storeFile: return .storeFile(try WireFrame.value(type, payload))
         case .readFile: return .readFile(try WireFrame.value(type, payload))
+        case .havensRequest: return .havensRequest(try WireFrame.value(type, payload))
+        case .openHaven: return .openHaven(try WireFrame.value(type, payload))
+        case .portalSettingsRequest: return .portalSettingsRequest(try WireFrame.value(type, payload))
+        case .changePortalSettings: return .changePortalSettings(try WireFrame.value(type, payload))
         case .welcome: return .welcome(try WireFrame.value(type, payload))
         case .refused: return .refused(try WireFrame.value(type, payload))
         case .state: return .state(try WireFrame.value(type, payload))
@@ -302,6 +339,11 @@ public enum LinkFrame {
         case .noteRequest: return .noteRequest(try WireFrame.value(type, payload))
         case .colorsAndFontChanged: return .colorsAndFontChanged(try WireFrame.value(type, payload))
         case .filePiece: return .filePiece(try WireFrame.value(type, payload))
+        case .settingsChanged: return .settingsChanged(try WireFrame.value(type, payload))
+        case .pairingStarted: return .pairingStarted(try WireFrame.value(type, payload))
+        case .havens: return .havens(try WireFrame.value(type, payload))
+        case .havenOpened: return .havenOpened
+        case .portalSettings: return .portalSettings(try WireFrame.value(type, payload))
         }
     }
 

@@ -127,11 +127,63 @@ package struct Welcome: Codable, Equatable, Sendable {
     // True from a keeper that knows `clear screen`. Nil from a keeper of before that message. A
     // window sends that message only when this is true.
     package var clearsTheScreen: Bool?
+    // True from a keeper that knows `text request` and `typing`. Nil from a keeper of before the
+    // two. The haven tool then reads and types as a window does.
+    package var givesTextAndTypes: Bool?
 
-    package init(session: SessionInfo, clearsTheScreen: Bool? = nil, version: UInt16 = WireProtocol.version) {
+    package init(session: SessionInfo, clearsTheScreen: Bool? = nil, givesTextAndTypes: Bool? = nil, version: UInt16 = WireProtocol.version) {
         self.version = version
         self.session = session
         self.clearsTheScreen = clearsTheScreen
+        self.givesTextAndTypes = givesTextAndTypes
+    }
+}
+
+package struct TextRequest: Codable, Equatable, Sendable {
+    // The most lines of one answer. A program such as `cat` can fill the history of a session.
+    package static let mostLines = 5000
+
+    // The number of lines, counted from the end of the text.
+    package var lines: Int
+
+    package init(lines: Int) {
+        self.lines = lines
+    }
+}
+
+// The last lines of a session as plain text, without the empty lines at the end. A long line that
+// the window wraps is one line here.
+package struct SessionText: Codable, Equatable, Sendable {
+    package var text: String
+    // True when the session has more lines before these.
+    package var hasEarlierLines: Bool
+    // True for a program that draws the whole window itself, such as an editor. The session then
+    // has no history, so the text is only what the window shows.
+    package var isOnlyTheWindow: Bool
+    // For a session that runs the shell of the user: true while a command has the keyboard, and
+    // while the start text waits. Nil for a session that runs a different program.
+    package var commandRuns: Bool?
+
+    package init(text: String, hasEarlierLines: Bool, isOnlyTheWindow: Bool, commandRuns: Bool? = nil) {
+        self.text = text
+        self.hasEarlierLines = hasEarlierLines
+        self.isOnlyTheWindow = isOnlyTheWindow
+        self.commandRuns = commandRuns
+    }
+}
+
+// What the haven tool types in a session: a text, and then these keys. The keeper types it after
+// the start text of the session. So a message with no text and no key asks when the start text is
+// done.
+package struct Typing: Codable, Equatable, Sendable {
+    package static let mostKeys = 100
+
+    package var text: String?
+    package var keys: [KeyPress]
+
+    package init(text: String? = nil, keys: [KeyPress] = []) {
+        self.text = text
+        self.keys = keys
     }
 }
 

@@ -33,7 +33,7 @@ public struct Adapters: Sendable {
     public let all: [Adapter]
 
     private let copies: URL
-    private let name: String
+    private let marks: ExtensionMarks
     private let shell: LoginShell
     private let checkTime: TimeInterval
 
@@ -43,19 +43,18 @@ public struct Adapters: Sendable {
         return Adapters(
             folder: resources.appending(path: "Adapters", directoryHint: .isDirectory),
             copies: HavenPaths.standard().support.appending(path: "Adapters", directoryHint: .isDirectory),
-            name: HavenVariant.current.extensionName,
+            marks: ExtensionMarks(
+                haven: HavenVariant.current.extensionName,
+                tool: Bundle.main.bundleURL.appending(path: "Contents/Helpers/haven", directoryHint: .notDirectory)
+            ),
             shell: LoginShell()
         )
     }
 
-    public init(folder: URL, copies: URL, name: String, shell: LoginShell) {
-        self.init(folder: folder, copies: copies, name: name, shell: shell, checkTime: Self.checkTime)
-    }
-
-    init(folder: URL, copies: URL, name: String, shell: LoginShell, checkTime: TimeInterval) {
+    init(folder: URL, copies: URL, marks: ExtensionMarks, shell: LoginShell, checkTime: TimeInterval = Self.checkTime) {
         all = Adapter.all(in: folder)
         self.copies = copies
-        self.name = name
+        self.marks = marks
         self.shell = shell
         self.checkTime = checkTime
     }
@@ -85,7 +84,7 @@ public struct Adapters: Sendable {
     // tool give no status that Haven can trust for each case.
     public func turnOn(_ adapter: Adapter) async -> AdapterState {
         do {
-            try ExtensionCopy(of: adapter, name: name).write(to: copy(of: adapter))
+            try ExtensionCopy(of: adapter, marks: marks).write(to: copy(of: adapter))
         } catch {
             Self.log.error("Haven cannot write the extension for \(adapter.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return await state(of: adapter)
@@ -116,7 +115,7 @@ public struct Adapters: Sendable {
     public func bringCopiesUpToDate() {
         for adapter in all where FileManager.default.fileExists(atPath: copy(of: adapter).path(percentEncoded: false)) {
             do {
-                try ExtensionCopy(of: adapter, name: name).write(to: copy(of: adapter))
+                try ExtensionCopy(of: adapter, marks: marks).write(to: copy(of: adapter))
             } catch {
                 Self.log.error("Haven cannot write the extension for \(adapter.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
             }
@@ -131,22 +130,52 @@ public struct Adapters: Sendable {
         // The path has no slash at its end. A tool can compare it with the path that it stored.
         let folder = copies.appending(path: adapter.id, directoryHint: .notDirectory).path(percentEncoded: false)
         return text
-            .replacingOccurrences(of: "{haven}", with: name)
+            .replacingOccurrences(of: "{haven}", with: marks.haven)
             .replacingOccurrences(of: "{extension}", with: LoginShell.quoted(folder))
     }
 }
 
-// The files of an extension with the name of this Haven in them.
+// What Haven writes in place of the marks in the files of an extension.
+struct ExtensionMarks: Sendable {
+    static let havenMark = "{{haven}}"
+    // The place of this mark is between the quotes of a JSON text.
+    static let toolMark = "{{tool}}"
+
+    // The name of this Haven in the extension.
+    let haven: String
+    // The haven tool of this Haven. An AI tool starts it as the MCP server of Haven.
+    let tool: URL
+
+    func filled(in data: Data) throws -> Data {
+        guard let text = String(data: data, encoding: .utf8) else {
+            return data
+        }
+        return Data(
+            text
+                .replacingOccurrences(of: Self.havenMark, with: haven)
+                .replacingOccurrences(of: Self.toolMark, with: try insideAJSONText(tool.path(percentEncoded: false)))
+                .utf8
+        )
+    }
+
+    private func insideAJSONText(_ text: String) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        return String(decoding: try encoder.encode(text).dropFirst().dropLast(), as: UTF8.self)
+    }
+}
+
+// The files of an extension with the values of this Haven in them.
 struct ExtensionCopy {
     // The path of each file inside the extension, with its content.
     let files: [String: Data]
 
-    init(of adapter: Adapter, name: String) throws {
+    init(of adapter: Adapter, marks: ExtensionMarks) throws {
         let template = try Self.files(in: adapter.template)
         guard !template.isEmpty else {
             throw CocoaError(.fileReadNoSuchFile)
         }
-        files = template.mapValues { Self.withTheName(name, in: $0) }
+        files = try template.mapValues { try marks.filled(in: $0) }
     }
 
     // Writes the files when the folder does not have exactly these. A tool can run a file of the
@@ -199,12 +228,5 @@ struct ExtensionCopy {
             files[String(path.dropFirst(root.count))] = try Data(contentsOf: file)
         }
         return files
-    }
-
-    private static func withTheName(_ name: String, in data: Data) -> Data {
-        guard let text = String(data: data, encoding: .utf8) else {
-            return data
-        }
-        return Data(text.replacingOccurrences(of: AdapterDefinition.nameMarkInAFile, with: name).utf8)
     }
 }

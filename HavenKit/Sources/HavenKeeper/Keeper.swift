@@ -42,6 +42,7 @@ package final class Keeper {
     private var program: ProgramTerminal?
     private var screen: ScreenCopy?
     private var clients: [KeeperClient] = []
+    private var lastClientNumber = 0
     private var activeClient: KeeperClient?
     private var sessionSize: TerminalSize
     private var programSeesFocus = true
@@ -50,6 +51,7 @@ package final class Keeper {
     private var programExit: ProgramExit?
     private var signals = SignalActivity()
     private var startText = StartText()
+    private var typing = TypingQueue()
     // The time of a clear of the output that a window asked for and that is not done yet. The
     // bytes of the clear can go into the output only between two sequences of the program.
     private var clearRequestedAt: ContinuousClock.Instant?
@@ -153,6 +155,15 @@ package final class Keeper {
         // socket goes before that message.
         removeSocket()
 
+        // A client with typing that is not done learns it from `program exit`.
+        startText.drop()
+        for dropped in typing.drop() {
+            switch dropped {
+            case .typed(let client): answerTyping(of: client, .typed)
+            case .startTextIsOver(let client): tellTheEndOfTheStartText(to: client)
+            case .notTyped: break
+            }
+        }
         if let programExit {
             for client in clients where !client.isClosed && client.stage != .leaving && client.stage != .greeting {
                 sendLeaveSequence(to: client)
@@ -260,6 +271,7 @@ package final class Keeper {
         escalateEnd()
         signals.forgetAWorkerThatIsGone(Self.groupIsGone)
         typeTheStartText()
+        typeForTheClients()
         tellWatchers()
     }
 
@@ -283,8 +295,10 @@ package final class Keeper {
         if signals.workerGroup != nil {
             deadlines.append(clock.now + Limits.workerCheck)
         }
-        if let deadline = startText.deadline(now: clock.now) {
-            deadlines.append(deadline)
+        for deadline in [startText.deadline(now: clock.now), typing.deadline(now: clock.now)] {
+            if let deadline {
+                deadlines.append(deadline)
+            }
         }
         if let clearRequestedAt {
             deadlines.append(clearRequestedAt + Limits.screenWait)
@@ -372,6 +386,13 @@ package final class Keeper {
         // program. The shell would run that text as a command.
         signals = SignalActivity()
         startText.drop()
+        for dropped in typing.drop() {
+            switch dropped {
+            case .typed(let client): answerTyping(of: client, .typed)
+            case .notTyped(let client): answerTyping(of: client, .refused("The program in this session ended before it got all of the text."))
+            case .startTextIsOver(let client): tellTheEndOfTheStartText(to: client)
+            }
+        }
         log.write("the program ended with no error, so the session goes on with the shell \(shell.executable), process \(started.processID)")
         return true
     }
@@ -548,7 +569,8 @@ package final class Keeper {
                 Descriptor.close(descriptor)
                 continue
             }
-            clients.append(KeeperClient(descriptor: descriptor))
+            lastClientNumber += 1
+            clients.append(KeeperClient(descriptor: descriptor, number: lastClientNumber))
         }
     }
 
@@ -693,7 +715,26 @@ package final class Keeper {
             if clearRequestedAt == nil {
                 clearRequestedAt = clock.now
             }
-        case .welcome, .output, .programExit, .info, .detached, .refused, .sessionSize:
+        case .textRequest(let request):
+            guard client.stage == .control, let screen else {
+                return
+            }
+            let lines = screen.lastLines(min(request.lines, TextRequest.mostLines))
+            client.send(.sessionText(SessionText(
+                text: lines.text,
+                hasEarlierLines: lines.hasEarlierLines,
+                isOnlyTheWindow: screen.isAlternateScreen,
+                commandRuns: command.isEmpty ? startText.isBusy || signalSender() != .shell : nil
+            )))
+        case .typing(let typed):
+            guard client.stage == .control else {
+                return
+            }
+            guard typing.take(typed, from: client.number) else {
+                client.send(.refused("This is too much to type in one go."))
+                return
+            }
+        case .welcome, .output, .programExit, .info, .detached, .refused, .sessionSize, .sessionText, .typed:
             client.close()
         }
     }
@@ -711,7 +752,7 @@ package final class Keeper {
         switch hello.kind {
         case .control:
             client.stage = .control
-            client.send(.welcome(Welcome(session: sessionInfo())))
+            client.send(.welcome(Welcome(session: sessionInfo(), givesTextAndTypes: true)))
         case .watcher:
             let session = sessionInfo(forAWatcher: true)
             client.stage = .watcher
@@ -921,15 +962,63 @@ package final class Keeper {
         )
         switch step {
         case .text(let text):
-            program.queueInput(StartText.typed(text, withPasteMarks: screen.isModeSet(.bracketedPaste)))
+            program.queueInput(screen.bytes(forTyping: text))
             log.write("typed the start text")
         case .enter:
             program.queueInput(StartText.enter(allKeysAsEscapeCodes: screen.kittyKeyboardFlags & Self.reportAllKeysAsEscapeCodes != 0))
+            typing.pause(from: clock.now)
         case nil:
             if waits, !startText.isWaiting {
                 log.write("the program was not ready for the start text in time, so the text is gone")
             }
         }
+    }
+
+    // MARK: - What the haven tool types
+
+    // It counts as typing of the user, as the input of a window does: a question of the program
+    // has its answer then. The size of the session and the active window stay as they are.
+    private func typeForTheClients() {
+        guard !startText.isBusy, let program, let screen else {
+            return
+        }
+        let bytes: [UInt8]
+        switch typing.next(now: clock.now, inputIsRead: !program.hasPendingInput) {
+        case .text(let text):
+            bytes = screen.bytes(forTyping: text)
+        case .key(let press):
+            bytes = screen.bytes(for: press)
+        case .done(let client):
+            answerTyping(of: client, .typed)
+            return
+        case .startTextIsOver(let client):
+            tellTheEndOfTheStartText(to: client)
+            return
+        case .notRead(let client):
+            answerTyping(of: client, .refused("The program in this session isn't reading its keyboard right now."))
+            return
+        case nil:
+            return
+        }
+        signals.userTyped(bytes, now: clock.now)
+        program.queueInput(bytes)
+        log.write("typed \(bytes.count) bytes for the haven tool")
+    }
+
+    // A session with no start text gives `typed` too.
+    private func tellTheEndOfTheStartText(to client: Int) {
+        let answer: WireMessage = switch startText.loss {
+        case nil: .typed
+        case .programWasNotReady: .refused("The program wasn't ready for the text within a minute.")
+        case .programEnded: .refused("The program ended before it got all of the text.")
+        case .textIsTooLong: .refused("The text is too long.")
+        }
+        answerTyping(of: client, answer)
+    }
+
+    // The client can be gone already.
+    private func answerTyping(of number: Int, _ answer: WireMessage) {
+        clients.first { $0.number == number && !$0.isClosed }?.send(answer)
     }
 
     // The flag of the kitty keyboard protocol with which a program gets each key as an escape

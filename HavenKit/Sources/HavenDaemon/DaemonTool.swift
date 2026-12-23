@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import HavenAdapters
+import HavenClient
 import HavenCore
 
 enum DaemonError: Error, Equatable, CustomStringConvertible {

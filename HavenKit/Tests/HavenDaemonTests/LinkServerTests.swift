@@ -461,9 +461,9 @@ struct LinkServerTests {
             line.components(separatedBy: "  ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
         #expect(table.code == 0)
-        #expect(rows.first == ["ID", "NAME", "PROJECT", "PROGRAM", "WINDOWS", "MEMORY", "STARTED", "FOLDER"])
-        #expect(rows.last?.prefix(5) == [id.rawValue, "ticket-9", "Shop", "sh", "0"])
-        #expect(rows.last?[5].hasSuffix("B") == true)
+        #expect(rows.first == ["ID", "NAME", "STATE", "PROJECT", "PROGRAM", "WINDOWS", "MEMORY", "STARTED", "FOLDER"])
+        #expect(rows.last?.prefix(6) == [id.rawValue, "ticket-9", "-", "Shop", "sh", "0"])
+        #expect(rows.last?[6].hasSuffix("B") == true)
         let listed = try #require(try JSONSerialization.jsonObject(with: Data(json.output.utf8)) as? [[String: Any]])
         #expect(listed.first?["project"] as? String == "Shop")
         #expect((listed.first?["memory"] as? Int ?? 0) > 0)

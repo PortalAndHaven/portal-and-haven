@@ -71,6 +71,8 @@ final class HavenModel {
     @ObservationIgnored private var pairingAnnouncer: PairingAnnouncer?
     // True between a click on "Confirm" and the answer of the daemon.
     private(set) var isConfirmingPairing = false
+    // One more for each pairing that the haven tool started. The window "Add a device" then opens.
+    private(set) var pairingsOfTheTool = 0
     var problem: String?
 
     private static let codesWithoutAClick = 3
@@ -104,6 +106,8 @@ final class HavenModel {
     private enum ConnectionReport: Sendable {
         case status(HavenConnection.Status)
         case snapshot(HavenSnapshot)
+        case settings(HavenSettings)
+        case pairingOfTheTool(LinkPairing)
         case pairing(PairingChange)
         case note(NoteRequest)
     }
@@ -119,6 +123,8 @@ final class HavenModel {
         paced.show = { [weak self] in self?.changed($0) }
         connection.onStatus = { reporter.yield(.status($0)) }
         connection.onChange = { reporter.yield(.snapshot($0)) }
+        connection.onSettingsChange = { reporter.yield(.settings($0)) }
+        connection.onPairingStart = { reporter.yield(.pairingOfTheTool($0)) }
         connection.onPairingChange = { reporter.yield(.pairing($0)) }
         connection.onNoteRequest = { reporter.yield(.note($0)) }
         Task { @MainActor [weak self] in
@@ -129,6 +135,8 @@ final class HavenModel {
                 switch report {
                 case .status(let status): changed(status)
                 case .snapshot(let snapshot): paced.take(snapshot)
+                case .settings(let changed): settings = changed
+                case .pairingOfTheTool(let started): show(started)
                 case .pairing(let change): changed(change)
                 case .note(let request): noteAsker.yield((request, connectionCount))
                 }
@@ -290,6 +298,10 @@ final class HavenModel {
 
     func setRemovesFiles(_ removal: FileRemoval) {
         changeSettings { $0.removesFiles = removal }
+    }
+
+    func setMCPAccess(_ access: MCPAccess) {
+        changeSettings { $0.mcpAccess = access }
     }
 
     private func setSwitch(_ setting: WritableKeyPath<HavenSettings, Bool> & Sendable, to on: Bool) {
@@ -667,19 +679,32 @@ final class HavenModel {
                 guard round == pairingRound else {
                     return
                 }
-                let link = answer.invitation.link()
-                #if DEBUG
-                if let file = DebugLaunch.pairingLinkFile {
-                    try? Data(link.absoluteString.utf8).write(to: file, options: .atomic)
-                }
-                #endif
-                pairing = .code(PairingCode(link: link, expiresAt: answer.expiresAt, macCode: answer.macCode, port: answer.invitation.port))
+                pairing = .code(Self.code(of: answer))
             } catch {
                 if round == pairingRound {
                     pairing = .failed(Self.text(of: error))
                 }
             }
         }
+    }
+
+    // The haven tool started a pairing. The window shows its code, as if the user opened the window
+    // here. The code of before does not work anymore: the daemon has one pairing at a time.
+    private func show(_ started: LinkPairing) {
+        codesShown = 1
+        pairingRound += 1
+        pairing = .code(Self.code(of: started))
+        pairingsOfTheTool += 1
+    }
+
+    private static func code(of pairing: LinkPairing) -> PairingCode {
+        let link = pairing.invitation.link()
+        #if DEBUG
+        if let file = DebugLaunch.pairingLinkFile {
+            try? Data(link.absoluteString.utf8).write(to: file, options: .atomic)
+        }
+        #endif
+        return PairingCode(link: link, expiresAt: pairing.expiresAt, macCode: pairing.macCode, port: pairing.invitation.port)
     }
 
     #if DEBUG

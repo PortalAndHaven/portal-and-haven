@@ -261,8 +261,9 @@ private struct GeneralSettings: View {
     }
 }
 
-// The tab "AI tools": one switch for each AI tool on this Mac that Haven has a plugin for. A
-// change of a switch adds or removes the plugin at once.
+// The tab "AI tools": one switch for each AI tool on this Mac that Haven has a plugin for, and what
+// these tools can do through the MCP server of Haven. A change of a switch adds or removes the
+// plugin at once.
 private struct AIToolSettings: View {
     @Environment(HavenModel.self) private var model
 
@@ -270,7 +271,12 @@ private struct AIToolSettings: View {
         let tools = model.aiTools
 
         VStack(alignment: .leading, spacing: 16) {
-            SettingsField(label: "Session status") {
+            // The app adds a plugin by itself. Only the background program keeps the MCP access.
+            if model.isOffline {
+                NoticeBox(kind: .warning, text: "Haven isn't running right now, so some of these settings can't be changed.")
+            }
+
+            SettingsField(label: "Use Haven with") {
                 if tools.isLoaded, tools.tools.isEmpty, tools.couldNotLook {
                     SettingsWarning("Couldn't check this Mac for AI tools.")
                     Button("Try again") {
@@ -295,16 +301,40 @@ private struct AIToolSettings: View {
                         .buttonStyle(HavenButtonStyle())
                         .disabled(!tools.takesAChange)
                     } else {
-                        FieldHint("Portal can tell you when a session is working, needs you or is done. This adds a small plugin to the tool.")
-                        FieldHint("The plugin only reports what a session is doing. It never sees your login.")
+                        FieldHint("Portal can tell you when a session is working, needs you or is done. This adds a small plugin to each tool you turn on.")
+                        FieldHint("The plugin never sees your login.")
                     }
                 }
+            }
+
+            if tools.isLoaded, !tools.tools.isEmpty {
+                accessField(isUsed: tools.tools.contains(where: \.isOn))
             }
         }
         .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))
         .frame(maxWidth: .infinity, alignment: .leading)
         .task {
+            await model.loadSettings()
+        }
+        .task {
             await tools.look()
+        }
+    }
+
+    // Without a tool that is on, the choice stays and has no effect.
+    private func accessField(isUsed: Bool) -> some View {
+        let access = model.settings?.mcpAccess ?? .lookAndChange
+
+        return SettingsField(label: "MCP access", labelOffset: 5, labelIsDimmed: !isUsed) {
+            MenuField(
+                name: "MCP access",
+                options: MCPAccess.allCases,
+                title: \.title,
+                selection: Binding(get: { access }, set: { model.setMCPAccess($0) })
+            )
+            .frame(width: 220)
+            .disabled(!isUsed || model.settings == nil || !model.isConnected)
+            FieldHint(isUsed ? access.hint : "Turn on an AI tool above to let it use Haven's MCP server.")
         }
     }
 
@@ -631,6 +661,16 @@ private extension FileRemoval {
         case .afterFourteenDays: "After 14 days"
         case .afterThirtyDays: "After 30 days"
         case .never: "Never"
+        }
+    }
+}
+
+private extension MCPAccess {
+    var hint: String {
+        switch self {
+        case .onlyLook: "Through Haven's MCP server, the AI tools you turn on can see your sessions, templates, devices and settings, and read what's in a session. They can't change anything."
+        case .lookAndChange: "Through Haven's MCP server, the AI tools you turn on can read your sessions, start new ones, type in them, and change templates and settings. They can't end a session or remove anything."
+        case .lookChangeAndRemove: "Through Haven's MCP server, the AI tools you turn on can do what you can do in Haven, including ending a session or removing a device. Only you can allow a new device."
         }
     }
 }

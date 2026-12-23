@@ -64,3 +64,7 @@ enum Repository {
         return adapter
     }
 }
+
+extension ExtensionMarks {
+    static let test = ExtensionMarks(haven: "haven-test", tool: URL(filePath: "/Applications/Haven Test.app/Contents/Helpers/haven", directoryHint: .notDirectory))
+}

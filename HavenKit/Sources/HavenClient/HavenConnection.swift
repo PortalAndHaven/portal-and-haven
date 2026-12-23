@@ -47,6 +47,10 @@ public final class HavenConnection: @unchecked Sendable {
     // What Haven asks the Haven app to do with a note in iCloud. Only a connection that was made
     // with `writesNotes` gets this. The app gives its answer with `answer`.
     public var onNoteRequest: @Sendable (NoteRequest) -> Void = { _ in }
+    // A different client changed the settings of the Haven. Only the Haven app gets this.
+    public var onSettingsChange: @Sendable (HavenSettings) -> Void = { _ in }
+    // The haven tool started a pairing. It belongs to this Haven app, as after `startPairing`.
+    public var onPairingStart: @Sendable (LinkPairing) -> Void = { _ in }
 
     private typealias Answer = @Sendable (Result<LinkMessage, HavenRequestError>) -> Void
 
@@ -93,7 +97,16 @@ public final class HavenConnection: @unchecked Sendable {
         writesNotes: Bool = false,
         retryDelay: TimeInterval = 2
     ) {
-        let hello = LinkHello(client: client, name: name, followsTemplates: true, writesNotes: writesNotes ? true : nil, followsColorsAndFont: true)
+        let isTheHavenApp = client == .havenApp ? true : nil
+        let hello = LinkHello(
+            client: client,
+            name: name,
+            followsTemplates: true,
+            writesNotes: writesNotes ? true : nil,
+            followsColorsAndFont: true,
+            followsSettings: isTheHavenApp,
+            showsPairings: isTheHavenApp
+        )
         self.init(route: .local(socket), hello: hello, retryDelay: retryDelay)
     }
     #endif
@@ -102,7 +115,7 @@ public final class HavenConnection: @unchecked Sendable {
         self.init(route: .device(route), hello: LinkHello(client: .portal, name: name, device: device, followsTemplates: true, followsColorsAndFont: true), retryDelay: retryDelay)
     }
 
-    init(route: HavenRoute, hello: LinkHello, retryDelay: TimeInterval, notAcceptedDelay: TimeInterval = 30) {
+    package init(route: HavenRoute, hello: LinkHello, retryDelay: TimeInterval, notAcceptedDelay: TimeInterval = 30) {
         self.route = route
         self.hello = hello
         self.retryDelay = retryDelay
@@ -354,6 +367,12 @@ public final class HavenConnection: @unchecked Sendable {
                 continue
             case .noteRequest(let request):
                 onNoteRequest(request)
+                continue
+            case .settingsChanged(let settings):
+                onSettingsChange(settings)
+                continue
+            case .pairingStarted(let pairing):
+                onPairingStart(pairing)
                 continue
             default:
                 changed = snapshot.apply(message) || changed

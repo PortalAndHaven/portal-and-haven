@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "{{haven}}": {
+      "command": "{{tool}}",
+      "args": ["mcp"]
+    }
+  }
+}

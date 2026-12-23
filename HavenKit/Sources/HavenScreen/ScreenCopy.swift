@@ -293,6 +293,36 @@ package final class ScreenCopy {
         String(decoding: format(.vt, extras: FormatterExtras.none, selection: visibleSelection(), unwrap: false), as: UTF8.self)
     }
 
+    func giveTheModes(to encoder: GhosttyKeyEncoder) {
+        ghostty_key_encoder_set_from_terminal(encoder, terminal)
+    }
+
+    // The last lines of the text, without the empty lines at the end. A line that the window wraps
+    // is one line. `hasEarlierLines` is true when the text has more lines before these.
+    package func lastLines(_ count: Int) -> (text: String, hasEarlierLines: Bool) {
+        // A wait for a command asks for no lines, some times each second. The history can be large.
+        guard count > 0 else {
+            return ("", false)
+        }
+        let bytes = format(.plain, extras: FormatterExtras.none, selection: nil, unwrap: true)
+        let newLine = UInt8(ascii: "\n")
+        let blanks: Set<UInt8> = [newLine, UInt8(ascii: " "), UInt8(ascii: "\t"), UInt8(ascii: "\r")]
+        guard let lastCharacter = bytes.lastIndex(where: { !blanks.contains($0) }) else {
+            return ("", false)
+        }
+
+        var start = 0
+        var linesLeft = count
+        for index in stride(from: lastCharacter, through: 0, by: -1) where bytes[index] == newLine {
+            linesLeft -= 1
+            if linesLeft == 0 {
+                start = index + 1
+                break
+            }
+        }
+        return (String(decoding: bytes[start...lastCharacter], as: UTF8.self), start > 0)
+    }
+
     package func visibleText() -> String {
         guard let selection = visibleSelection() else {
             return plainText()

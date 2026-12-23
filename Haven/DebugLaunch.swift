@@ -12,7 +12,7 @@ import ServiceManagement
 // --ready-step             starts the first run at the step Ready, also without the permissions.
 // --step <name>            starts the first run at the step ai-tools, connection, devices or ready.
 // --sample-ai-tools <name> shows the AI tools in one state, with no look at this Mac and no
-//                          change to a tool: found (the plugin is not added yet), on, none,
+//                          change to a tool: found (the plugin is not added yet), on, off, none,
 //                          failed, no-answer (the check gave no answer), looking (the look
 //                          never ends) or adding (the work on a plugin never ends).
 // --settings-tab <name>    opens the settings at the start, with the tab general, ai-tools,
@@ -144,6 +144,7 @@ enum DebugLaunch {
     static let sampleAITools: [AITools.Tool]? = switch sampleAIToolsName {
     case "found": [AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: false)]
     case "on": [AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: true)]
+    case "off": [AITools.Tool(id: "claude-code", name: "Claude Code", isOn: false, hasPlugin: false)]
     case "none", "no-answer", "looking": []
     case "failed": [AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: false, couldNotAdd: true)]
     case "adding": [AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: false, isBusy: true)]

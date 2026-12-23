@@ -22,7 +22,7 @@ part around the keepers.
 | `Haven.app` | The menu bar app. It has the first-run setup, the menu bar panel and the settings. It holds no state of its own. |
 | `havend` | The daemon. One background process for each macOS user. It owns the state, it starts the keepers and it serves the clients. |
 | `haven-keeper` | One background process for each session, as in phase 0. |
-| `haven` | The command-line tool of phase 0. It also works when `havend` does not run. |
+| `haven` | The command-line tool of phase 0, with the MCP server since version 0.3.0. The commands of phase 0 also work when `havend` does not run. |
 | `Portal.app` | The terminal app. For the Mac it is a signed download, as Haven is. It does not run in the App Sandbox. |
 | `HavenKit` | The shared Swift package. Phase 1 adds the state, the logic of the daemon and the messages between a client and the daemon. |
 
@@ -78,6 +78,7 @@ understand.
 | The log of the daemon | `~/Library/Application Support/Haven/logs` | As in Nexus. The log never holds bytes from a session. |
 | The sockets of the keepers | `~/.haven/run` | As in phase 0. The path of a socket must be short. |
 | The socket of the daemon for each client | `~/.haven/havend.sock` | Same reason. |
+| The socket of Portal for the `haven` tool | `~/.haven/portal.sock` | Same reason. |
 | The images and files that Portal sends | `~/.haven/files/<session id>` | One folder for each session is easy to find. A restart of the Mac does not empty it. |
 
 ## What Haven stores
@@ -406,6 +407,8 @@ A client opens one control connection:
 | daemon | `haven changed` | The id and the new name of the Haven. Each client that watches gets it. |
 | client | `settings request` | The daemon answers `settings` with the settings of the Haven. |
 | client | `change settings` | The new settings of the Haven. The daemon keeps its own value for a setting that the message does not have. The daemon answers `done` or `failed`. |
+| daemon | `settings changed` | The settings after a different client changed them. Only for a client whose `hello` has `followsSettings`, such as the Haven app. |
+| daemon | `pairing started` | The `haven` tool started a pairing. Only for a Haven app whose `hello` has `showsPairings`. |
 | client | `access request` | The daemon answers `access`: true when a session of this Haven can open each file on the Mac. |
 
 Each request has a number that the client chooses. The answer has the same number. So the client
@@ -1662,6 +1665,108 @@ has the name of the chosen session, the name of its project and the folder of th
 | A report of a release build shows the file and the line. This needs the debug symbols in Sentry. | The release script, step 3 of the plan of phase 6. |
 | A crash of Portal on a real iPhone gives a report. Only the switch was tested in the simulator. | Before the first build for a tester. |
 | A crash of the Haven app gives a report. It uses the code that Portal for the Mac uses. | Before the first test release. |
+
+## The commands and the MCP server (version 0.3.0)
+
+Built on 2026-12-23. The `haven` tool can do in Haven and in Portal for the Mac what the user can do
+there. An AI tool can do the same through the MCP server, which is the command `haven mcp`. MCP is the
+way in which an AI tool gets extra tools. Tim decided that no extra rule limits what an agent reads or
+types: the user can type each command too.
+
+### The commands
+
+| Command | What it does |
+| --- | --- |
+| `haven list`, `haven status <session>` | The sessions with their state, project and group. `status` also shows the question of a session. |
+| `haven start` | Starts a program in the current folder, as before. With `--project`, `--group`, `--template`, `--value`, `--prompt` or `--haven`, the daemon starts the session in a project. |
+| `haven attach` | Opens a session in this terminal. |
+| `haven read <session>` | The last lines of a session as plain text. |
+| `haven send <session> <text>` | Types a text and then Enter. With `--key` it presses keys, for example to answer a question with choices. |
+| `haven wait <session>` | Waits until a session is done, needs the user or ended. |
+| `haven rename`, `haven move`, `haven end`, `haven detach` | Change one session. |
+| `haven projects`, `haven project`, `haven group` | Show, add, rename and remove projects and groups. |
+| `haven templates`, `haven template` | Show, add, change and remove templates. |
+| `haven settings` | Shows and changes the settings of Haven and of Portal on this Mac. |
+| `haven device` | Shows the devices, starts a pairing and removes a device. |
+| `haven havens` | The Haven on this Mac and the Havens on a different Mac. |
+| `haven mcp` | The MCP server. |
+
+- Most commands take `--haven <name>` for a Haven on a different Mac. See "The haven tool and a Haven
+  on a different Mac" in `docs/connection-design.md`.
+- Each command that shows something takes `--json`, for scripts.
+- A session or a project can be given by its id or its name. When two have the same name, the command
+  asks for the id.
+- A session with no project goes next to the session in which the command runs. Without such a session
+  it goes to the project of the current folder, or else to the Home folder.
+- `haven project remove` refuses while sessions of the project run, unless `--end-sessions` is given.
+- `haven start` refuses an option that it does not know. Before 0.3.0, such an option and `--help`
+  became the program of a new session.
+
+**What `haven wait` waits for.** An AI tool is done when it reports "done" or "needs input". A terminal
+is done when no command has the keyboard of the session anymore. The keeper tells that. `haven send`
+and `haven start` return when the program read the text. For an AI tool they also wait up to 3 seconds
+for the state "working". Without this, a `wait` directly after them would see the state from before the
+text.
+
+**The settings that are not in `haven settings`.** The Haven app and Portal keep these for themselves:
+the start at login, the updates and the crash reports of Haven. From a different Mac, only the name,
+"Keep this Mac awake" and "Colors and font" can change, because the daemon refuses the others from a
+device. The settings of Portal need an open Portal on this Mac.
+
+### The MCP server
+
+- The server talks over its standard input and output. It opens no network port. The target `HavenMCP`
+  has the protocol, and `HavenToolbox` and `HavenToolList` have the 25 tools.
+- It knows the protocol versions 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25 and 2026-07-28.
+- Each call opens its own connection to the daemon. So a new start of Haven changes nothing for the
+  agent.
+- An update of Haven replaces the file of the tool. The server sees that and starts the new build in
+  its place, when no call runs. The agent keeps its connection.
+- `wait_for_session` stops after 50 seconds, or after 1200 seconds at most. Claude Code stops a call
+  that gives no answer for 30 minutes.
+
+**The access.** The setting "MCP access" is in the tab "AI tools" of the Haven app. One choice counts
+for each AI tool on the Mac.
+
+| Choice | What an agent can do |
+| --- | --- |
+| Only look | List and read the sessions, and see the projects, templates, devices and settings. |
+| Look and change (the standard) | Also start sessions, type in them, and change projects, templates and settings. |
+| Look, change and remove | Also end a session, and remove a project, a group, a template or a device. |
+
+- The daemon keeps the setting as `mcpAccess`. A state file of before 0.3.0 gives the standard. A choice
+  that a build does not know counts as "Only look".
+- The server checks the access at each call, so a change counts at once.
+- The access of the Haven on the Mac of the agent counts, also for a call to a Haven on a different Mac.
+- An agent cannot change "MCP access" through the server. The command `haven settings mcp-access` can.
+
+**The plugin.** The switch "Claude Code" adds the plugin of Haven to Claude Code. The plugin has the
+file `.mcp.json`, which starts `haven mcp`. Haven writes the full path of the tool in the copy of the
+plugin, at the mark `{{tool}}`. A user who has the plugin already gets the server too: the Haven app
+brings the copy up to date at its start, and Claude Code reads it at its next session.
+
+### A pairing that the tool starts
+
+`haven device add` and the tool `pair_device` open the window "Add a device" of the Haven app and give
+its code. The pairing belongs to the Haven app, not to the tool. So it goes on when the tool ends, and
+only the user can confirm the device, in that window. Without the Haven app, the tool gets a reason.
+
+### Tests of the commands and the server
+
+- `HavenCommandsTests` starts the real `havend` and the real `haven`: the commands, the tools of the
+  server, a keeper that acts as one of before 0.3.0, and a Haven through the socket of Portal.
+- `HavenMCPTests`: the protocol, the input and the new start after an update.
+- `ToolPairingTests` and `ToolMessageTests`: the pairing of the tool and the new messages.
+- By hand on 2026-12-23, with Haven Dev, Portal Dev and Claude Code 2.1.357. Claude Code in a session
+  started a second Claude Code and a terminal, waited for the two and read their answers. A different
+  run answered a question with choices, used a template, changed settings and started a pairing. With
+  "Look and change" it could not end a session.
+
+### Not verified for the commands and the server
+
+- A session that an installed Haven 0.2.0 started, after the update to 0.3.0.
+- The new build of the server that takes the place of the old one, after an update of the installed
+  Haven.
 
 ## What changes in the code of phase 0
 

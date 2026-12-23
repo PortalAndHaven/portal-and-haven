@@ -58,12 +58,15 @@ struct SettingsTabButton: View {
 struct SettingsField<Controls: View>: View {
     let label: String
     var labelOffset: CGFloat = 0
+    // A dimmed label is for a setting that has no effect right now.
+    var labelIsDimmed = false
     @ViewBuilder let controls: Controls
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Text(label)
                 .font(.system(size: 13))
+                .opacity(labelIsDimmed ? 0.5 : 1)
                 .padding(.top, labelOffset)
                 .frame(width: 170, alignment: .leading)
 

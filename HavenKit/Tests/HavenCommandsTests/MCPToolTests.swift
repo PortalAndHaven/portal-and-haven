@@ -1,0 +1,164 @@
+import Foundation
+import HavenTestSupport
+import Testing
+@testable import HavenClient
+@testable import HavenCommands
+@testable import HavenCore
+@testable import HavenLink
+@testable import HavenMCP
+
+struct MCPToolTests {
+    @Test func anAgentRunsACommandInASessionAndReadsItsOutput() throws {
+        let haven = try ToolHaven()
+        defer { haven.cleanUp() }
+        try haven.addShop()
+        let server = try ToolServer(haven)
+
+        let started = try server.value("start_session", ["command": "sleep 1; echo built-$((40+2))", "project": "Shop", "name": "build"])
+        let waited = try server.value("wait_for_session", ["session": "build", "seconds": 20])
+        let read = try server.value("read_session", ["session": "build", "lines": 5])
+        let listed = try server.value("list_sessions")["items"]?.array
+
+        #expect(started["project"] == "Shop")
+        #expect(waited["isFinished"] == true)
+        #expect(read["text"]?.text?.contains("built-42") == true)
+        #expect(listed?.count == 1)
+        #expect(listed?.first?["id"] == started["id"])
+        #expect(server.close() == 0)
+    }
+
+    @Test func anAgentTypesAndPressesKeys() throws {
+        let haven = try ToolHaven()
+        defer { haven.cleanUp() }
+        let id = JSONValue.string(try haven.startTerminal("work"))
+        #expect(try haven.waitForText("$", in: "work"))
+        let server = try ToolServer(haven)
+        defer { _ = server.close() }
+
+        _ = try server.value("send_text", ["session": id, "text": "echo sent-$((1+1))"])
+        #expect(try haven.waitForText("sent-2", in: "work"))
+        _ = try server.value("send_text", ["session": id, "text": "echo keys-$((1+2))", "press_enter": false])
+        _ = try server.value("press_keys", ["session": id, "keys": ["enter"]])
+        #expect(try haven.waitForText("keys-3", in: "work"))
+
+        #expect(try server.error("press_keys", ["session": id, "keys": ["what"]])?.hasPrefix("what isn't a key.") == true)
+        #expect(try server.error("send_text", ["session": id]) == "Give text.")
+        #expect(try server.error("read_session", ["session": "other"]) == "There is no session with the id or the name other. Run `haven list` to see them.")
+    }
+
+    @Test func theAccessDecidesWhichToolsAnAgentHas() throws {
+        let haven = try ToolHaven()
+        defer { haven.cleanUp() }
+        let id = try haven.startTerminal("work")
+        let server = try ToolServer(haven)
+        defer { _ = server.close() }
+
+        let standard = try server.tools()
+        #expect(standard == HavenToolList.all.filter { $0.access <= .lookAndChange }.map(\.name))
+        #expect(try server.error("end_session", ["session": .string(id)])?.contains("AI tools > MCP access") == true)
+
+        #expect(try haven.run("settings", "mcp-access", "only-look").code == 0)
+        #expect(try server.tools() == HavenToolList.all.filter { $0.access == .onlyLook }.map(\.name))
+        #expect(try server.error("send_text", ["session": .string(id), "text": "ls"])?.hasPrefix("You can only look.") == true)
+
+        #expect(try haven.run("settings", "mcp-access", "look-change-and-remove").code == 0)
+        #expect(try server.tools() == HavenToolList.all.map(\.name))
+        #expect(try server.value("end_session", ["session": .string(id)])["done"] == "Ended the session work.")
+        #expect(haven.wait { SessionDirectory(paths: haven.paths).sessions().isEmpty })
+    }
+
+    @Test func onlyTheUserChangesTheAccess() throws {
+        let haven = try ToolHaven()
+        defer { haven.cleanUp() }
+        let server = try ToolServer(haven)
+        defer { _ = server.close() }
+
+        #expect(try server.error("change_setting", ["name": "mcp-access", "value": "look-change-and-remove"])?.hasPrefix("Only the user") == true)
+
+        #expect(try server.value("change_setting", ["name": "keep-mac-awake", "value": "off"])["done"] == "Changed keep-mac-awake to off.")
+        let settings = try server.value("list_settings")
+        #expect(settings["items"]?.array?.first { $0["name"] == "keep-mac-awake" }?["value"] == "off")
+        #expect(settings["note"]?.text?.hasPrefix("Portal isn't open") == true)
+    }
+
+    @Test func anAgentMakesAProjectAGroupAndATemplateAndRemovesThem() throws {
+        let haven = try ToolHaven()
+        defer { haven.cleanUp() }
+        try haven.run("settings", "mcp-access", "look-change-and-remove")
+        let server = try ToolServer(haven)
+        defer { _ = server.close() }
+
+        #expect(try server.value("add_project", ["folder": .string(haven.shop)])["name"] == "shop")
+        #expect(try server.value("rename_project", ["project": "shop", "name": "Shop"])["name"] == "Shop")
+        #expect(try server.value("add_group", ["project": "Shop", "name": "Reviews"])["groups"]?.array?.first?["name"] == "Reviews")
+        #expect(try server.value("rename_group", ["group": "Reviews", "name": "PRs"])["groups"]?.array?.first?["name"] == "PRs")
+        let template = try server.value("save_template", [
+            "name": "Ticket", "program": "terminal", "text": "echo ticket-{1}", "values": [["number": 1, "question": "Ticket"]], "project": "Shop", "group": "PRs",
+        ])
+        #expect(template["group"] == "PRs")
+        #expect(try server.value("save_template", ["template": "Ticket", "text": "echo number-{1}"])["values"] == template["values"])
+        #expect(try server.value("save_template", ["template": "Ticket", "project": ""])["project"] == nil)
+
+        let started = try server.value("start_session", ["template": "Ticket", "values": ["1": "FIN-7"], "project": "Shop"])
+        let id = try #require(started["id"]?.text)
+        #expect(try haven.waitForText("number-FIN-7", in: id))
+        #expect(try server.value("rename_session", ["session": .string(id), "name": "Seven"])["name"] == "Seven")
+        #expect(try server.value("move_session", ["session": "Seven", "group": "PRs"])["group"] == "PRs")
+
+        #expect(try server.error("remove_project", ["project": "Shop"]) == "1 session of Shop still runs. Ask the user, or give end_sessions to end them.")
+        #expect(try server.value("remove_template", ["template": "Ticket"])["done"] == "Removed the template Ticket.")
+        #expect(try server.value("remove_group", ["group": "PRs"])["done"] == "Removed the group PRs.")
+        #expect(try server.value("remove_project", ["project": "Shop", "end_sessions": true])["done"] == "Removed the project Shop.")
+        #expect(try server.value("list_projects")["items"]?.array?.count == 1)
+    }
+
+    @Test func theInstructionsNameTheSessionOfTheAgent() throws {
+        let haven = try ToolHaven()
+        defer { haven.cleanUp() }
+        let id = try haven.startTerminal("work")
+        let inside = try ToolServer(haven, inside: id)
+        defer { _ = inside.close() }
+        let outside = try ToolServer(haven)
+        defer { _ = outside.close() }
+
+        let instructions = try inside.ask("initialize", ["protocolVersion": "2025-11-25"])["instructions"]?.text
+        let started = try inside.value("start_session", ["command": "sleep 30"])
+
+        #expect(instructions?.contains("You run in the session work (\(id)) of the project Shop.") == true)
+        #expect(started["project"] == "Shop")
+        #expect(try outside.ask("initialize")["instructions"]?.text?.contains("You run in the session") == false)
+    }
+
+    @Test func theServerGoesOnAfterANewStartOfHaven() throws {
+        let haven = try ToolHaven()
+        defer { haven.cleanUp() }
+        let id = try haven.startTerminal("work")
+        let server = try ToolServer(haven)
+        defer { _ = server.close() }
+
+        haven.stopDaemon()
+        #expect(try server.error("list_sessions") == "Haven isn't running. Open the Haven app and try again.")
+        #expect(try server.tools().contains("end_session"))
+        try haven.startDaemon()
+
+        #expect(try server.value("list_sessions")["items"]?.array?.first?["id"]?.text == id)
+    }
+
+    @Test func aDeviceNeedsTheHavenApp() throws {
+        let haven = try ToolHaven()
+        defer { haven.cleanUp() }
+        let server = try ToolServer(haven)
+        defer { _ = server.close() }
+
+        #expect(try server.error("pair_device") == "To add a device, open the Haven app on this Mac first. You confirm the device there.")
+    }
+
+    @Test func eachToolHasTextsAnAgentCanUse() {
+        for spec in HavenToolList.all {
+            #expect(!spec.description.isEmpty)
+            #expect(Set(spec.required).isSubset(of: spec.properties.keys))
+            #expect(spec.name.allSatisfy { $0.isLowercase || $0 == "_" })
+        }
+        #expect(Set(HavenToolList.all.map(\.name)).count == HavenToolList.all.count)
+    }
+}

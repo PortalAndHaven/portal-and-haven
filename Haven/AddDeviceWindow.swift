@@ -6,7 +6,8 @@ import SwiftUI
 
 // The window "Add a device". It shows a QR code that an iPhone or an iPad scans, and a code of 6
 // numbers that Portal on a different Mac takes. Then the user confirms the device here. A pairing
-// is only possible at the Mac with Haven. So this window is the only place that starts one.
+// is only possible at the Mac with Haven. The haven tool can start one too. This window then opens
+// with the code of the tool, and it is the only place that confirms a device.
 struct AddDeviceWindow: View {
     static let id = "add-device"
 

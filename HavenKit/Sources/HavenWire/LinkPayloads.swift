@@ -34,6 +34,10 @@ public struct LinkHello: Codable, Equatable, Sendable {
     // True from a client that knows the message `colors and font changed`, for the same reason
     // as `followsTemplates`.
     public var followsColorsAndFont: Bool?
+    // The same for the message `settings changed`.
+    public var followsSettings: Bool?
+    // True from a Haven app that opens "Add a device" for a pairing that the haven tool starts.
+    public var showsPairings: Bool?
 
     public init(
         client: ClientApp,
@@ -42,6 +46,8 @@ public struct LinkHello: Codable, Equatable, Sendable {
         followsTemplates: Bool? = nil,
         writesNotes: Bool? = nil,
         followsColorsAndFont: Bool? = nil,
+        followsSettings: Bool? = nil,
+        showsPairings: Bool? = nil,
         version: UInt16 = LinkProtocol.version
     ) {
         self.version = version
@@ -51,6 +57,8 @@ public struct LinkHello: Codable, Equatable, Sendable {
         self.followsTemplates = followsTemplates
         self.writesNotes = writesNotes
         self.followsColorsAndFont = followsColorsAndFont
+        self.followsSettings = followsSettings
+        self.showsPairings = showsPairings
     }
 }
 
@@ -717,6 +725,70 @@ public struct OpenSession: Codable, Equatable, Sendable {
     }
 }
 
+// MARK: - Portal for the Mac and the haven tool
+
+// Only Portal has the keys of a Haven on a different Mac. So the haven tool asks Portal on this Mac
+// for a connection to it. A connection to the socket of Portal has no greeting. Each request is a
+// connection of its own.
+public struct HavensRequest: Codable, Equatable, Sendable {
+    public var request: Int
+
+    public init(request: Int) {
+        self.request = request
+    }
+}
+
+public struct LinkHavens: Codable, Equatable, Sendable {
+    public var request: Int
+    // Without the Haven on this Mac.
+    public var havens: [LinkedHaven]
+
+    public init(request: Int, havens: [LinkedHaven]) {
+        self.request = request
+        self.havens = havens
+    }
+}
+
+// Portal answers `haven opened` or `refused`. After `haven opened`, it passes each byte on to that
+// Haven and back, as the daemon does for a session.
+public struct OpenHaven: Codable, Equatable, Sendable {
+    public var haven: UUID
+
+    public init(haven: UUID) {
+        self.haven = haven
+    }
+}
+
+public struct PortalSettingsRequest: Codable, Equatable, Sendable {
+    public var request: Int
+
+    public init(request: Int) {
+        self.request = request
+    }
+}
+
+public struct LinkPortalSettings: Codable, Equatable, Sendable {
+    public var request: Int
+    public var settings: PortalSettings
+
+    public init(request: Int, settings: PortalSettings) {
+        self.request = request
+        self.settings = settings
+    }
+}
+
+// Portal answers `done` or `failed`. macOS checks the user before Portal changes its lock, as it
+// does for the switch in the settings window.
+public struct ChangePortalSettings: Codable, Equatable, Sendable {
+    public var request: Int
+    public var settings: SentPortalSettings
+
+    public init(request: Int, settings: SentPortalSettings) {
+        self.request = request
+        self.settings = settings
+    }
+}
+
 // MARK: - Reports of an AI tool
 
 // What an AI tool tells Haven about itself in a session.
@@ -837,6 +909,9 @@ public struct PairingInvitation: Codable, Equatable, Sendable {
 
 // The user opened "Add a device" at the Mac. Only a client on the Mac with Haven can send this. A
 // new request replaces the code of the request before it.
+//
+// The haven tool can send it too. The user must still confirm the device in the Haven app. So the
+// pairing then belongs to the Haven app, which gets `pairing started` and opens its window.
 public struct StartPairing: Codable, Equatable, Sendable {
     public var request: Int
 

@@ -5,8 +5,9 @@ import HavenCore
 import HavenWire
 
 enum Attaching {
-    // Shows a session in this terminal until the user detaches or the program ends.
-    static func attach(to id: SessionID, paths: HavenPaths, environment: [String: String]) throws {
+    // Shows a session in this terminal until the user detaches or the program ends. With a route,
+    // the session is of a Haven on a different Mac.
+    static func attach(to id: SessionID, through route: HavenRoute? = nil, paths: HavenPaths, environment: [String: String]) throws {
         if let current = environment[HavenVariable.session] {
             throw CommandFailure("This terminal is inside the session \(current). Detach first with Ctrl+\\.")
         }
@@ -18,7 +19,7 @@ enum Attaching {
 
         let session: AttachSession
         do {
-            session = try AttachSession(socket: paths.socket(for: id), terminal: terminal)
+            session = try route.map { try AttachSession(session: id, through: $0, terminal: terminal) } ?? AttachSession(socket: paths.socket(for: id), terminal: terminal)
         } catch let error as SystemError where error.code == ECONNREFUSED || error.code == ENOENT {
             throw CommandFailure("The session \(id.rawValue) does not run anymore.")
         }

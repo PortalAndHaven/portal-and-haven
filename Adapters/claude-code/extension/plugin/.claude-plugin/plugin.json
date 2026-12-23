@@ -1,7 +1,7 @@
 {
   "name": "{{haven}}",
-  "version": "1.0.0",
-  "description": "Tells Haven what Claude Code is doing in a session, so Portal can show when a session is working, needs you or is done.",
+  "version": "1.1.0",
+  "description": "Shows in Portal when a session is working, needs you or is done. Claude Code can also use Haven for you, for example to start a session.",
   "author": { "name": "Portal and Haven" },
   "homepage": "https://github.com/PortalAndHaven/portal-and-haven",
   "license": "MIT"

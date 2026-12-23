@@ -31,6 +31,8 @@ public struct HavenSettings: Codable, Equatable, Sendable {
     public var sendsCrashReports: Bool
     // When Haven removes the files that Portal sent for a session, after the end of the session.
     public var removesFiles: FileRemoval
+    // What the MCP server lets the AI tools on this Mac do.
+    public var mcpAccess: MCPAccess
 
     public init(
         keepsMacAwake: Bool = true,
@@ -38,7 +40,8 @@ public struct HavenSettings: Codable, Equatable, Sendable {
         listensOnVPN: Bool = false,
         sendsNotifications: Bool = true,
         sendsCrashReports: Bool = true,
-        removesFiles: FileRemoval = .afterSevenDays
+        removesFiles: FileRemoval = .afterSevenDays,
+        mcpAccess: MCPAccess = .lookAndChange
     ) {
         self.keepsMacAwake = keepsMacAwake
         self.listensOnHomeNetwork = listensOnHomeNetwork
@@ -46,6 +49,7 @@ public struct HavenSettings: Codable, Equatable, Sendable {
         self.sendsNotifications = sendsNotifications
         self.sendsCrashReports = sendsCrashReports
         self.removesFiles = removesFiles
+        self.mcpAccess = mcpAccess
     }
 
     // A state file of an older version has no settings for the addresses. Haven then listens on
@@ -59,6 +63,7 @@ public struct HavenSettings: Codable, Equatable, Sendable {
         sendsNotifications = try values.decodeIfPresent(Bool.self, forKey: .sendsNotifications) ?? true
         sendsCrashReports = try values.decodeIfPresent(Bool.self, forKey: .sendsCrashReports) ?? true
         removesFiles = try values.decodeIfPresent(FileRemoval.self, forKey: .removesFiles) ?? .afterSevenDays
+        mcpAccess = try values.decodeIfPresent(MCPAccess.self, forKey: .mcpAccess) ?? .lookAndChange
     }
 
     // These settings with each value that the request of a client has.
@@ -69,7 +74,8 @@ public struct HavenSettings: Codable, Equatable, Sendable {
             listensOnVPN: sent.listensOnVPN ?? listensOnVPN,
             sendsNotifications: sent.sendsNotifications ?? sendsNotifications,
             sendsCrashReports: sent.sendsCrashReports ?? sendsCrashReports,
-            removesFiles: sent.removesFiles ?? removesFiles
+            removesFiles: sent.removesFiles ?? removesFiles,
+            mcpAccess: sent.mcpAccess ?? mcpAccess
         )
     }
 }
@@ -125,6 +131,7 @@ public struct SentSettings: Codable, Equatable, Sendable {
     public var sendsNotifications: Bool?
     public var sendsCrashReports: Bool?
     public var removesFiles: FileRemoval?
+    public var mcpAccess: MCPAccess?
 
     public init(
         keepsMacAwake: Bool? = nil,
@@ -132,7 +139,8 @@ public struct SentSettings: Codable, Equatable, Sendable {
         listensOnVPN: Bool? = nil,
         sendsNotifications: Bool? = nil,
         sendsCrashReports: Bool? = nil,
-        removesFiles: FileRemoval? = nil
+        removesFiles: FileRemoval? = nil,
+        mcpAccess: MCPAccess? = nil
     ) {
         self.keepsMacAwake = keepsMacAwake
         self.listensOnHomeNetwork = listensOnHomeNetwork
@@ -140,6 +148,7 @@ public struct SentSettings: Codable, Equatable, Sendable {
         self.sendsNotifications = sendsNotifications
         self.sendsCrashReports = sendsCrashReports
         self.removesFiles = removesFiles
+        self.mcpAccess = mcpAccess
     }
 
     public init(_ settings: HavenSettings) {
@@ -149,7 +158,8 @@ public struct SentSettings: Codable, Equatable, Sendable {
             listensOnVPN: settings.listensOnVPN,
             sendsNotifications: settings.sendsNotifications,
             sendsCrashReports: settings.sendsCrashReports,
-            removesFiles: settings.removesFiles
+            removesFiles: settings.removesFiles,
+            mcpAccess: settings.mcpAccess
         )
     }
 }

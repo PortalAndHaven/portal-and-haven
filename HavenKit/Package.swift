@@ -54,8 +54,13 @@ let package = Package(
             "HavenWire",
             "HavenLink",
             "HavenClient",
+            "HavenMCP",
+            // For a session with a keeper of an older version: see `SessionTalk`.
+            "HavenScreen",
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
         ]),
+        // The protocol of an MCP server. It knows nothing of Haven.
+        .target(name: "HavenMCP"),
         .executableTarget(name: "haven", dependencies: ["HavenCommands"]),
         .target(name: "HavenKeeperTool", dependencies: [
             "HavenCore",
@@ -90,6 +95,9 @@ let package = Package(
         // These tests run the extension of an adapter, which is in the folder Adapters of the repository.
         .testTarget(name: "HavenAdaptersTests", dependencies: ["HavenAdapters", "HavenCore"]),
         .testTarget(name: "HavenScreenTests", dependencies: ["HavenScreen"]),
+        .testTarget(name: "HavenMCPTests", dependencies: ["HavenMCP"]),
+        // These tests run the haven tool with the daemon and real sessions.
+        .testTarget(name: "HavenCommandsTests", dependencies: ["HavenCommands", "HavenMCP", "HavenClient", "HavenWire", "HavenLink", "HavenCore", "HavenNoise", "HavenTestSupport", "haven", "haven-keeper", "havend"]),
         .testTarget(name: "HavenClientTests", dependencies: ["HavenClient", "HavenWire", "HavenLink", "HavenCore", "HavenNoise", "HavenTestSupport"]),
         // These tests start real sessions, so they need the two programs.
         .testTarget(name: "HavenKeeperTests", dependencies: ["HavenKeeper", "HavenClient", "HavenWire", "HavenCore", "HavenScreen", "HavenTestSupport", "haven", "haven-keeper"]),

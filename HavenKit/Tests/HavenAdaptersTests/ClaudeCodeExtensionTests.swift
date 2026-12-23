@@ -24,7 +24,7 @@ struct ClaudeCodeExtensionTests {
 
         init() throws {
             folder = try TestFolder()
-            try ExtensionCopy(of: try Repository.adapter("claude-code"), name: "haven-test").write(to: folder.url.appending(path: "copy", directoryHint: .isDirectory))
+            try ExtensionCopy(of: try Repository.adapter("claude-code"), marks: .test).write(to: folder.url.appending(path: "copy", directoryHint: .isDirectory))
             script = folder.file("copy/plugin/report.sh").path(percentEncoded: false)
             let tool = try folder.write(ClaudeCodeExtensionTests.tool, to: "haven", isProgram: true)
             environment = [
@@ -114,6 +114,8 @@ struct ClaudeCodeExtensionTests {
         ("Read", "{\"file_path\":\"/etc/hosts\"}", "Asks to read hosts"),
         ("NotebookEdit", "{\"notebook_path\":\"/Users/someone/data.ipynb\"}", "Asks to edit data.ipynb"),
         ("mcp__github__create_issue", "{\"title\":\"Bug\"}", "Asks to use create_issue from github"),
+        ("mcp__plugin_my-plugin_database-tools__query", "{}", "Asks to use query from database-tools"),
+        ("mcp__plugin_haven-test_haven-test__start_session", "{\"prompt\":\"Hi\"}", "Asks to use Haven: start session"),
         ("WebFetch", "{\"url\":\"https://example.com\"}", "Asks to use WebFetch"),
     ])
     func aPermissionQuestionSaysWhatClaudeCodeAsks(tool: String, input: String, text: String) throws {
@@ -341,7 +343,7 @@ struct ClaudeCodeExtensionTests {
             Adapters(
                 folder: Repository.adapters,
                 copies: folder.url.appending(path: "\(support)/Adapters", directoryHint: .isDirectory),
-                name: "haven-test",
+                marks: .test,
                 shell: LoginShell(shell: "/bin/sh", environment: environment)
             )
         }
@@ -361,10 +363,27 @@ struct ClaudeCodeExtensionTests {
         let session = try Session()
         defer { session.folder.remove() }
 
-        for file in ["copy/.claude-plugin/marketplace.json", "copy/plugin/.claude-plugin/plugin.json", "copy/plugin/report.sh"] {
+        for file in ["copy/.claude-plugin/marketplace.json", "copy/plugin/.claude-plugin/plugin.json", "copy/plugin/.mcp.json", "copy/plugin/report.sh"] {
             let text = session.folder.text(of: file)
             #expect(text.contains("haven-test"))
-            #expect(!text.contains(AdapterDefinition.nameMarkInAFile))
+            #expect(!text.contains(ExtensionMarks.havenMark))
         }
+    }
+
+    @Test func thePluginStartsTheToolOfItsHavenAsTheMCPServer() throws {
+        struct Config: Decodable {
+            struct Server: Decodable, Equatable {
+                let command: String
+                let args: [String]
+            }
+
+            let mcpServers: [String: Server]
+        }
+        let session = try Session()
+        defer { session.folder.remove() }
+
+        let config = try JSONDecoder().decode(Config.self, from: Data(session.folder.text(of: "copy/plugin/.mcp.json").utf8))
+
+        #expect(config.mcpServers == ["haven-test": Config.Server(command: ExtensionMarks.test.tool.path(percentEncoded: false), args: ["mcp"])])
     }
 }

@@ -543,11 +543,11 @@ struct LinkFrameTests {
     }
 
     @Test func aChangeOfSettingsHasEachSettingOfTheHaven() throws {
-        let settings = HavenSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false, sendsCrashReports: false, removesFiles: .never)
+        let settings = HavenSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false, sendsCrashReports: false, removesFiles: .never, mcpAccess: .onlyLook)
 
         let sent = ChangeSettings(request: 1, settings: settings).settings
 
-        #expect(sent == SentSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false, sendsCrashReports: false, removesFiles: .never))
+        #expect(sent == SentSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false, sendsCrashReports: false, removesFiles: .never, mcpAccess: .onlyLook))
         #expect(HavenSettings().changed(by: sent) == settings)
     }
 }

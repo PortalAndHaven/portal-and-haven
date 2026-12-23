@@ -4,14 +4,16 @@ This file lists work that is planned but not yet part of a phase. The phases the
 
 ## Later
 
-### A command-line tool and an MCP server for Haven
+### A web address that starts a session
 
-Other programs must be able to start and follow sessions, the same way Nexus offers its command-line tool and its MCP server.
+A different service, such as Jira, cannot start a session by itself. Since version 0.3.0, a program on the Mac can do it with the `haven` tool or the MCP server. See "The commands and the MCP server" in `docs/haven-design.md`.
 
-- **Example**: a trigger in another program starts a new session from a template, with values for its variables. For example, a new Jira ticket starts "Pick up Jira ticket" with the ticket number.
-- **Command-line tool**: extend the existing `haven` tool with commands to start a session from a template, list sessions and read the state of a session.
-- **MCP server**: offer the same actions as MCP tools, so that an AI agent can start a session or check its state.
-- **Rules**: the security rules of the plan apply. A session only starts in an allowed project folder, Haven listens only on the Mac itself and on private addresses, and Haven never touches AI logins.
+- **Example**: a new Jira ticket starts "Pick up Jira ticket" with the ticket number, with no program of the user that looks for new tickets.
+- **Open points**: Haven listens only on the Mac itself and on private addresses. So a service on the internet cannot reach it.
+
+### Switches for more AI tools
+
+The tab "AI tools" has a switch only for Claude Code. The drawing "Settings · AI tools · More AI tools" shows Codex and Gemini CLI as examples. Each one needs an adapter in the folder `Adapters`. Until then, the user can add `haven mcp` as an MCP server in such a tool.
 
 ### Share a session with a different person
 

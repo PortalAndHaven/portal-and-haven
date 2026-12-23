@@ -17,7 +17,19 @@ struct HavenCommand: ParsableCommand {
         CommandConfiguration(
             commandName: "haven",
             abstract: "Keeps terminal sessions alive. You can leave a session and come back to it.",
-            subcommands: [StartCommand.self, AttachCommand.self, ListCommand.self, DetachCommand.self, EndCommand.self, ReportCommand.self]
+            groupedSubcommands: [
+                CommandGroup(name: "Sessions", subcommands: [
+                    StartCommand.self, AttachCommand.self, ListCommand.self, StatusCommand.self, ReadCommand.self, SendCommand.self,
+                    WaitCommand.self, RenameCommand.self, MoveCommand.self, DetachCommand.self, EndCommand.self,
+                ]),
+                CommandGroup(name: "Projects and templates", subcommands: [
+                    ProjectsCommand.self, ProjectCommand.self, GroupCommand.self, TemplatesCommand.self, TemplateCommand.self,
+                ]),
+                CommandGroup(name: "Haven and Portal", subcommands: [
+                    HavensCommand.self, DeviceCommand.self, SettingsCommand.self,
+                ]),
+                CommandGroup(name: "AI tools", subcommands: [ReportCommand.self, MCPCommand.self]),
+            ]
         )
     }
 }
@@ -30,6 +42,17 @@ struct CommandFailure: Error, CustomStringConvertible {
     }
 }
 
+// The options that each command with a Haven has.
+struct HavenOption: ParsableArguments {
+    @Option(name: .long, help: ArgumentHelp("The name of a Haven on a different Mac. Portal on this Mac must be open and connected to it. The default is the Haven on this Mac.", valueName: "name"))
+    var haven: String?
+
+    func work<Value: Sendable>(_ body: @escaping @Sendable (HavenWork) async throws -> Value) throws -> Value {
+        let haven = haven
+        return try waitFor { try await HavenWork.on(haven, body) }
+    }
+}
+
 enum Report {
     // Runs a command and shows an error as one plain line.
     static func errors(of body: () throws -> Void) throws {
@@ -38,8 +61,21 @@ enum Report {
         } catch let exit as ExitCode {
             throw exit
         } catch {
-            FileHandle.standardError.write(Data("haven: \(error)\n".utf8))
+            tell(text(of: error))
             throw ExitCode.failure
+        }
+    }
+
+    static func tell(_ line: String) {
+        FileHandle.standardError.write(Data("haven: \(line)\n".utf8))
+    }
+
+    static func text(of error: any Error) -> String {
+        switch error {
+        case let still as SessionsStillRun: "\(still.sentence) Add --end-sessions to end \(still.count == 1 ? "it" : "them")."
+        case HavenRequestError.failed(let reason): reason
+        case HavenRequestError.offline: "The connection to Haven is lost. Try again."
+        default: "\(error)"
         }
     }
 }
@@ -57,5 +93,11 @@ extension SessionInfo {
             ? command[4].split(separator: " ").first.map(String.init)
             : command.first
         return program.map { URL(filePath: $0).lastPathComponent } ?? "shell"
+    }
+}
+
+extension SessionView {
+    var label: String {
+        "\(name) (\(id))"
     }
 }

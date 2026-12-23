@@ -1,21 +1,27 @@
+#if os(macOS)
 import Darwin
 import Foundation
 import HavenCore
 import Security
 
-// Who may use the socket of the daemon: only a program of the same macOS user. When the daemon is
-// signed by a developer team, the program must also be signed by that team. A build without a team
-// has no signature to compare. So it checks only the user.
-struct ClientCheck {
-    // The team of the daemon. Nil for a build without a team.
-    let team: String?
+// Who may use the socket of the daemon, and the socket of Portal for the Mac: only a program of the
+// same macOS user. When the owner of the socket is signed by a developer team, the program must also
+// be signed by that team. A build without a team has no signature to compare. So it checks only the
+// user.
+package struct ClientCheck: Sendable {
+    // The team of the owner of the socket. Nil for a build without a team.
+    package let team: String?
 
-    static func ofThisProgram() -> ClientCheck {
+    package init(team: String?) {
+        self.team = team
+    }
+
+    package static func ofThisProgram() -> ClientCheck {
         ClientCheck(team: ownTeam())
     }
 
     // Nil when the client may connect. Otherwise the reason for the client.
-    func refusal(for descriptor: Int32) -> String? {
+    package func refusal(for descriptor: Int32) -> String? {
         guard UnixSocket.peerIsCurrentUser(descriptor) else {
             return "Haven only accepts apps from the same user account on this Mac."
         }
@@ -67,3 +73,4 @@ struct ClientCheck {
         return (information as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
     }
 }
+#endif

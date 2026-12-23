@@ -162,9 +162,21 @@ question_text() {
         *) printf 'Asks to edit %s' "${file##*/}" ;;
         esac
         ;;
+    # The MCP server of Haven itself, which this plugin adds.
+    mcp__plugin_"$haven"_"$haven"__*)
+        printf 'Asks to use Haven: %s' "$(printf '%s' "${tool##*__}" | /usr/bin/tr _ ' ')"
+        ;;
     mcp__*__*)
         name=${tool#mcp__}
-        printf 'Asks to use %s from %s' "${name#*__}" "${name%%__*}"
+        server=${name%%__*}
+        # The server of a plugin has the name of the plugin before its own name.
+        case $server in
+        plugin_*_*)
+            server=${server#plugin_}
+            server=${server#*_}
+            ;;
+        esac
+        printf 'Asks to use %s from %s' "${name#*__}" "$server"
         ;;
     *)
         printf 'Asks to use %s' "$tool"

@@ -1,3 +1,5 @@
+import HavenCore
+
 // The text of a template. The daemon gives it directly after the start of the session. The keeper
 // types it into the program one time, when the program is ready to read the keyboard. Then it
 // types the Enter key.
@@ -14,8 +16,6 @@ struct StartText {
         case enter
     }
 
-    // A text of a template is much shorter. A longer text is not from the daemon.
-    static let longestText = 256 * 1024
     // A program draws its first screen in pieces. It reads the keyboard after the last piece.
     static let quietTime = Duration.milliseconds(500)
     static let quietTimeWithoutASign = Duration.seconds(2)
@@ -35,6 +35,16 @@ struct StartText {
         case done
     }
 
+    // Why the program did not get the text, or not the Enter key after it.
+    enum Loss: Equatable {
+        case programWasNotReady
+        case programEnded
+        case textIsTooLong
+    }
+
+    private(set) var loss: Loss?
+    // Only the first text counts.
+    private var hasAText = false
     private var stage = Stage.none
     private var toolReported = false
     private var lastOutput: ContinuousClock.Instant?
@@ -48,11 +58,29 @@ struct StartText {
         return false
     }
 
+    // True until the program got the text and the Enter key after it. What a client types then
+    // comes after them.
+    var isBusy: Bool {
+        switch stage {
+        case .none, .done: false
+        case .waits, .typed: true
+        }
+    }
+
     // Only the first text counts. False for a text that the keeper does not take.
     @discardableResult
     mutating func take(_ text: [UInt8], now: ContinuousClock.Instant) -> Bool {
-        let text = Self.withoutKeys(text)
-        guard stage == .none, !text.isEmpty, text.count <= Self.longestText else {
+        let text = TypedText.withoutKeys(text)
+        guard !hasAText, !text.isEmpty else {
+            return false
+        }
+        guard text.count <= TypedText.longest else {
+            loss = .textIsTooLong
+            return false
+        }
+        hasAText = true
+        guard stage == .none else {
+            loss = .programEnded
             return false
         }
         stage = .waits(text, since: now)
@@ -66,6 +94,9 @@ struct StartText {
     // The program that the text was for is gone. The text is gone too, and a text that arrives
     // later is not taken: the keeper types only into the program that the text was for.
     mutating func drop() {
+        if isBusy {
+            loss = .programEnded
+        }
         stage = .done
     }
 
@@ -107,6 +138,7 @@ struct StartText {
         case .waits(let text, let since):
             guard now < since + Self.longestWait else {
                 stage = .done
+                loss = .programWasNotReady
                 return nil
             }
             guard !aCommandHasTheKeyboard, isReady(now: now, shellIsIdle: shellIsIdle) else {
@@ -118,6 +150,7 @@ struct StartText {
             // A program that does not read its keyboard for a minute gets no Enter key.
             guard now < first + Self.longestWait else {
                 stage = .done
+                loss = .programWasNotReady
                 return nil
             }
             guard textIsRead else {
@@ -153,29 +186,6 @@ struct StartText {
         case .typed(let at, _): at + Self.waitBeforeEnter
         }
     }
-
-    // A control byte in a typed text is a key, such as Escape or Ctrl+C. Only the new line and
-    // the tab stay.
-    private static func withoutKeys(_ text: [UInt8]) -> [UInt8] {
-        text.filter { $0 >= 0x20 && $0 != 0x7F || $0 == 0x0A || $0 == 0x09 }
-    }
-
-    private static let pasteStart = Array("\u{1B}[200~".utf8)
-    private static let pasteEnd = Array("\u{1B}[201~".utf8)
-
-    // The bytes that a terminal sends for a paste of the text. A program that asked for paste
-    // marks gets them. It then reads a new line as a part of the text and not as the Enter key.
-    // Without paste marks a tab is the Tab key, which completes a word in a shell. The keeper
-    // then types spaces in its place.
-    static func typed(_ text: [UInt8], withPasteMarks: Bool) -> [UInt8] {
-        let lines = text.map { $0 == 0x0A ? 0x0D : $0 }
-        guard !withPasteMarks else {
-            return pasteStart + lines + pasteEnd
-        }
-        return lines.flatMap { $0 == 0x09 ? spacesForATab : [$0] }
-    }
-
-    private static let spacesForATab = [UInt8](repeating: 0x20, count: 4)
 
     // The Enter key. A program that asked for each key as an escape sequence gets that form.
     static func enter(allKeysAsEscapeCodes: Bool) -> [UInt8] {

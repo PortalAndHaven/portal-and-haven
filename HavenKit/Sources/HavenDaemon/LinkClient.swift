@@ -165,6 +165,10 @@ final class LinkClient {
     var followsColorsAndFont = false
     // True for a Haven app on the Mac that can write a note to iCloud, from its `hello`.
     var writesNotes = false
+    // True for a client that knows the message `settings changed`, from its `hello`.
+    var followsSettings = false
+    // True for a Haven app on the Mac that shows a pairing of the haven tool, from its `hello`.
+    var showsPairings = false
     var name: String
     // The app of a client on the Mac, from its `hello`. A session connection has no `hello`.
     var app: ClientApp?

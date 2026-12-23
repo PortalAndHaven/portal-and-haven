@@ -16,8 +16,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 // The icon of Haven in the menu bar. It has a round mark while an update waits for the user.
+//
+// It is the only view that is there for as long as the app runs. So it opens the window "Add a
+// device" when the haven tool started a pairing.
 private struct MenuBarIcon: View {
+    @Environment(\.openWindow) private var openWindow
+    let model: HavenModel
+
     var body: some View {
+        icon
+            .onChange(of: model.pairingsOfTheTool) {
+                NSApplication.shared.activate()
+                openWindow(id: AddDeviceWindow.id)
+            }
+    }
+
+    @ViewBuilder
+    private var icon: some View {
         if let update = WaitingUpdateNotice.shared.update {
             Image("MenuBarIconUpdate")
                 .accessibilityLabel(update.iconLabel)
@@ -60,7 +75,7 @@ struct HavenApp: App {
             MenuBarPanel()
                 .environment(model)
         } label: {
-            MenuBarIcon()
+            MenuBarIcon(model: model)
         }
         .menuBarExtraStyle(.window)
 

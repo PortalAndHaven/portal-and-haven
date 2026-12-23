@@ -19,6 +19,11 @@ struct StartTextRuleTests {
         private var startText = StartText()
 
         var isWaiting: Bool { startText.isWaiting }
+        var loss: StartText.Loss? { startText.loss }
+
+        func drop() {
+            startText.drop()
+        }
 
         @discardableResult
         func take(_ text: [UInt8], now: ContinuousClock.Instant) -> Bool {
@@ -212,6 +217,38 @@ struct StartTextRuleTests {
         #expect(startText.next(now: after(70), shellIsIdle: true) == nil)
     }
 
+    @Test func aTextThatTheProgramDidNotGetHasAReason() {
+        let late = waiting()
+        late.next(now: after(60), shellIsIdle: true)
+        #expect(late.loss == .programWasNotReady)
+
+        let ended = waiting()
+        ended.drop()
+        #expect(ended.loss == .programEnded)
+
+        let endedBeforeTheText = Rules()
+        endedBeforeTheText.drop()
+        #expect(endedBeforeTheText.loss == nil)
+        endedBeforeTheText.take(text, now: start)
+        #expect(endedBeforeTheText.loss == .programEnded)
+
+        let tooLong = Rules()
+        tooLong.take([UInt8](repeating: 0x61, count: TypedText.longest + 1), now: start)
+        #expect(tooLong.loss == .textIsTooLong)
+    }
+
+    @Test func aTextThatTheProgramGotHasNoLoss() {
+        let startText = waiting()
+        startText.theSessionWrote(now: start, programRuns: true)
+        #expect(startText.next(now: after(3), shellIsIdle: true) == .text(text))
+        #expect(startText.next(now: after(4), shellIsIdle: true) == .enter)
+
+        startText.drop()
+        startText.take(Array("a second text".utf8), now: after(5))
+
+        #expect(startText.loss == nil)
+    }
+
     @Test func onlyTheFirstTextCounts() {
         let startText = waiting()
 
@@ -227,7 +264,7 @@ struct StartTextRuleTests {
 
         #expect(!startText.take([], now: start))
         #expect(!startText.take([0x1B, 0x03], now: start))
-        #expect(!startText.take([UInt8](repeating: 0x61, count: StartText.longestText + 1), now: start))
+        #expect(!startText.take([UInt8](repeating: 0x61, count: TypedText.longest + 1), now: start))
         #expect(!startText.isWaiting)
     }
 
@@ -242,15 +279,15 @@ struct StartTextRuleTests {
     @Test func aNewLineIsTypedAsTheReturnKeyAndAPasteHasItsMarks() {
         let lines = Array("one\ntwo".utf8)
 
-        #expect(StartText.typed(lines, withPasteMarks: false) == Array("one\rtwo".utf8))
-        #expect(StartText.typed(lines, withPasteMarks: true) == Array("\u{1B}[200~one\rtwo\u{1B}[201~".utf8))
+        #expect(TypedText.bytes(lines, withPasteMarks: false) == Array("one\rtwo".utf8))
+        #expect(TypedText.bytes(lines, withPasteMarks: true) == Array("\u{1B}[200~one\rtwo\u{1B}[201~".utf8))
     }
 
     @Test func aTabIsTypedAsSpacesWithoutPasteMarks() {
         let text = Array("make\ttest".utf8)
 
-        #expect(StartText.typed(text, withPasteMarks: false) == Array("make    test".utf8))
-        #expect(StartText.typed(text, withPasteMarks: true) == Array("\u{1B}[200~make\ttest\u{1B}[201~".utf8))
+        #expect(TypedText.bytes(text, withPasteMarks: false) == Array("make    test".utf8))
+        #expect(TypedText.bytes(text, withPasteMarks: true) == Array("\u{1B}[200~make\ttest\u{1B}[201~".utf8))
     }
 
     @Test func theEnterKeyHasTheFormThatTheProgramAskedFor() {

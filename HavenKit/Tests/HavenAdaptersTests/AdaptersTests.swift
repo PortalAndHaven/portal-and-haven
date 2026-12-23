@@ -45,7 +45,7 @@ struct AdaptersTests {
             adapters = Adapters(
                 folder: folder.url.appending(path: "app/Adapters", directoryHint: .isDirectory),
                 copies: folder.url.appending(path: "Application Support/Adapters", directoryHint: .isDirectory),
-                name: "haven-test",
+                marks: .test,
                 shell: LoginShell(shell: shell ?? "/bin/sh", environment: [
                     "PATH": "\(folder.path)bin:/usr/bin:/bin",
                     "HOME": try folder.folder("home").path(percentEncoded: false),
@@ -136,7 +136,7 @@ struct AdaptersTests {
         let slow = Adapters(
             folder: haven.folder.url.appending(path: "app/Adapters", directoryHint: .isDirectory),
             copies: haven.folder.url.appending(path: "Application Support/Adapters", directoryHint: .isDirectory),
-            name: "haven-test",
+            marks: .test,
             shell: LoginShell(shell: "/bin/sh", environment: ["PATH": "\(haven.folder.path)bin:/usr/bin:/bin", "TOOL_HOME": haven.folder.path]),
             checkTime: 1
         )
@@ -155,6 +155,15 @@ struct AdaptersTests {
         #expect(haven.folder.text(of: "\(haven.copy)/.hidden/manifest") == "name=haven-test\n")
         #expect(haven.folder.text(of: "\(haven.copy)/run.sh") == "echo haven-test\n")
         #expect(haven.folder.lines(of: "extensions") == ["haven-test \(haven.folder.path)\(haven.copy)"])
+    }
+
+    @Test func thePathOfTheToolStaysTheSameInAJSONFile() throws {
+        let path = "/Applications/My \"other\" apps\\Haven Dev.app/Contents/Helpers/haven"
+        let marks = ExtensionMarks(haven: "haven-test", tool: URL(filePath: path, directoryHint: .notDirectory))
+
+        let filled = try marks.filled(in: Data("{\"command\": \"{{tool}}\"}".utf8))
+
+        #expect(try JSONDecoder().decode([String: String].self, from: filled) == ["command": path])
     }
 
     @Test func turnOffRunsTheRemoveCommandAndDeletesTheCopy() async throws {

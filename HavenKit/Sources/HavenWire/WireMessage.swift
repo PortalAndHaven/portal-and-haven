@@ -22,6 +22,11 @@ package enum WireMessage: Equatable, Sendable {
     // says that it clears the screen. A keeper of before this message does not know it and
     // would close its connection.
     case clearScreen
+    // The haven tool asks for the text of the session. The answer is `session text`. This message
+    // and `typing` are only for a keeper whose `welcome` says that it knows them.
+    case textRequest(TextRequest)
+    // The haven tool types in the session. The answer is `typed`, when the program read it all.
+    case typing(Typing)
 
     // From the keeper.
     case welcome(Welcome)
@@ -33,6 +38,8 @@ package enum WireMessage: Equatable, Sendable {
     // Only to a window whose `hello` says that it follows the size. A client of before this
     // message does not know it and would close its connection.
     case sessionSize(SessionSizeNote)
+    case sessionText(SessionText)
+    case typed
 }
 
 package enum WireError: Error, Equatable, CustomStringConvertible {
@@ -62,6 +69,8 @@ enum WireType: UInt8 {
     case startText = 10
     case programIsReady = 11
     case clearScreen = 12
+    case textRequest = 13
+    case typing = 14
 
     case welcome = 64
     case output = 65
@@ -70,6 +79,8 @@ enum WireType: UInt8 {
     case detached = 68
     case refused = 69
     case sessionSize = 70
+    case sessionText = 71
+    case typed = 72
 }
 
 package enum WireFrame {
@@ -91,6 +102,8 @@ package enum WireFrame {
         case .startText(let bytes): frame(.startText, bytes)
         case .programIsReady: frame(.programIsReady, [])
         case .clearScreen: frame(.clearScreen, [])
+        case .textRequest(let request): frame(.textRequest, json(request))
+        case .typing(let typing): frame(.typing, json(typing))
         case .welcome(let welcome): frame(.welcome, json(welcome))
         case .output(let bytes): frame(.output, bytes)
         case .programExit(let exit): frame(.programExit, json(exit))
@@ -98,6 +111,8 @@ package enum WireFrame {
         case .detached: frame(.detached, [])
         case .refused(let reason): frame(.refused, Array(reason.utf8))
         case .sessionSize(let note): frame(.sessionSize, json(note))
+        case .sessionText(let text): frame(.sessionText, json(text))
+        case .typed: frame(.typed, [])
         }
     }
 
@@ -140,6 +155,8 @@ package enum WireFrame {
         case .startText: return .startText(payload)
         case .programIsReady: return .programIsReady
         case .clearScreen: return .clearScreen
+        case .textRequest: return .textRequest(try value(type, payload))
+        case .typing: return .typing(try value(type, payload))
         case .welcome: return .welcome(try value(type, payload))
         case .output: return .output(payload)
         case .programExit: return .programExit(try value(type, payload))
@@ -147,6 +164,8 @@ package enum WireFrame {
         case .detached: return .detached
         case .refused: return .refused(String(decoding: payload, as: UTF8.self))
         case .sessionSize: return .sessionSize(try value(type, payload))
+        case .sessionText: return .sessionText(try value(type, payload))
+        case .typed: return .typed
         }
     }
 

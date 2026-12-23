@@ -311,6 +311,12 @@ final class MacModel {
         activePortal.textSize
     }
 
+    // The size that the setting "Text size" shows. macOS draws a terminal with 13 points when the
+    // config has no size.
+    var shownTextSize: Float {
+        textSize.chosen ?? textSize.ofTheConfig ?? 13
+    }
+
     func setTextSize(_ size: Float) {
         for slot in slots {
             portal(slot)?.setTextSize(size)

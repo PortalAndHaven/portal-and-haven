@@ -13,13 +13,14 @@ Free and open source, under the MIT license.
 
 ## Status
 
-This project is in early development. The two apps start, but they do not show a session yet.
-
-The first part works: the **session keeper**. It is one small process for each session. It holds the
-terminal, remembers the screen and lets windows connect and leave. You use it with the command-line
-tool `haven` on one Mac.
+This project is in early development, and it works. Haven and Portal for the Mac are under
+[Releases](https://github.com/PortalAndHaven/portal-and-haven/releases). Portal for the iPhone isn't
+in the App Store yet, so you build it yourself. Portal for the iPad isn't there yet.
 
 ## What the session keeper does
+
+Each session has a **session keeper**, one small process. It holds the terminal, remembers the screen
+and lets windows connect and leave.
 
 - A session continues when you close its window or quit the terminal app.
 - A new window shows the same screen, with the scrollback. You scroll with the normal scroll of your terminal.
@@ -90,6 +91,18 @@ haven end ticket-12         # stop the program and end the session
 
 Press `Ctrl+\` to leave a session. The session continues.
 
+When Haven runs, a session can also start in a project, and a script can follow it:
+
+```sh
+haven start --detached --project Shop --name fix --prompt "Fix the failing tests"
+haven wait fix              # wait until it is done or needs you
+haven read fix              # print the last lines
+haven send fix "Also run the linter"
+```
+
+`haven --help` shows each command. `haven mcp` is an MCP server with the same actions, for an AI tool.
+Haven's settings connect it to Claude Code, under AI tools.
+
 ## How it works
 
 [docs/keeper-design.md](docs/keeper-design.md) describes the design of the session keeper.
@@ -109,8 +122,10 @@ compares what two windows show. That group only runs when you ask for it. See
 
 ## Safety
 
-- A session is only reachable through a socket file on the same Mac. Only your own macOS user can
+- A keeper is only reachable through a socket file on the same Mac. Only your own macOS user can
   open it. The keeper does not listen on the network.
+- A different device reaches a session only through Haven, over an encrypted connection. You confirm
+  each new device on the Mac.
 - The keeper starts the unchanged program. It does not read, store or pass on a login of an AI tool.
 - The log of a keeper holds events only, and never a byte from the session.
 

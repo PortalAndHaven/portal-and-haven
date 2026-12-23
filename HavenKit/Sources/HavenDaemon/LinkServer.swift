@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import HavenClient
 import HavenCore
 import HavenLink
 import HavenNoise
@@ -7,10 +8,14 @@ import HavenWire
 
 enum PairingError: Error, Equatable, CustomStringConvertible {
     case noDeviceWaits
+    case noAppToConfirm
+    case aDeviceWaits
 
     var description: String {
         switch self {
         case .noDeviceWaits: "No device is waiting to be confirmed."
+        case .noAppToConfirm: "To add a device, open the Haven app on this Mac first. You confirm the device there."
+        case .aDeviceWaits: "A device is already waiting to be confirmed in the Haven app on this Mac."
         }
     }
 }
@@ -62,8 +67,8 @@ final class LinkServer {
     private let files: ReceivedFiles
     private let fileReader: FileReader
     private let log: (String) -> Void
-    // The client on the Mac that started the pairing. It gets each change of the pairing. When it
-    // closes, the pairing ends.
+    // The client on the Mac that started the pairing, or the Haven app for a pairing that the haven
+    // tool started. It gets each change of the pairing. When it closes, the pairing ends.
     private var pairingOwner: LinkClient?
     private var candidate: Candidate?
     // The loop of the daemon sets this. It runs after a client changed the settings.
@@ -719,7 +724,12 @@ final class LinkServer {
             client.send(.settings(LinkSettings(request: request.request, settings: engine.state.settings)))
         case (.control, .changeSettings(let request)):
             answer(client, request.request) {
+                let earlier = engine.state.settings
                 try engine.changeSettings(to: settings(request.settings, from: client))
+                // The client that asked knows its own change.
+                if engine.state.settings != earlier {
+                    broadcast(.settingsChanged(engine.state.settings)) { $0.followsSettings && $0 !== client }
+                }
                 onSettingsChange()
                 listenForDevices()
                 notes.setSwitch(engine.state.settings.sendsNotifications)
@@ -803,6 +813,8 @@ final class LinkServer {
             client.app = hello.client
             // Only the Haven app has iCloud. So only the Haven app can take the notes.
             client.writesNotes = hello.client == .havenApp && hello.writesNotes == true
+            client.showsPairings = hello.client == .havenApp && hello.showsPairings == true
+            client.followsSettings = hello.followsSettings == true
             client.name = "\(hello.client.rawValue) \"\(hello.name)\""
             client.stage = .control
             client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, build: ProgramBuild.ofThisProgram, takesFiles: true, givesFiles: true)))
@@ -936,8 +948,8 @@ final class LinkServer {
     }
 
     // The user chooses at the Mac on which networks Haven listens, if Haven sends notifications
-    // and crash reports, and when it removes files. A device cannot change that. Haven keeps its
-    // own value for each setting that a request has no value for.
+    // and crash reports, when it removes files and what the AI tools on the Mac may do. A device
+    // cannot change that. Haven keeps its own value for each setting that a request has no value for.
     private func settings(_ sent: SentSettings, from client: LinkClient) -> HavenSettings {
         var allowed = sent
         if !client.isLocal {
@@ -946,6 +958,7 @@ final class LinkServer {
             allowed.sendsNotifications = nil
             allowed.sendsCrashReports = nil
             allowed.removesFiles = nil
+            allowed.mcpAccess = nil
         }
         return engine.state.settings.changed(by: allowed)
     }
@@ -963,18 +976,34 @@ final class LinkServer {
         }
     }
 
+    // The user confirms each new device in the Haven app. So a pairing of the haven tool belongs to
+    // that app, which shows the same code.
     private func startPairing(_ request: StartPairing, for client: LinkClient, now: ContinuousClock.Instant) throws -> LinkPairing {
+        var owner = client
+        if client.app == .tool {
+            guard let app = clients.first(where: { $0.showsPairings && $0.endpoint.isOpen }) else {
+                throw PairingError.noAppToConfirm
+            }
+            guard candidate == nil else {
+                throw PairingError.aDeviceWaits
+            }
+            owner = app
+        }
         endPairing(refusing: "This code no longer works.", now: now)
         listenForDevices()
 
         let invitation = try access.startPairing(haven: engine.state.haven, now: now)
-        pairingOwner = client
-        return LinkPairing(
+        pairingOwner = owner
+        let pairing = LinkPairing(
             request: request.request,
             invitation: invitation,
             expiresAt: Date.now.addingTimeInterval(Double(Pairing.lifetime.components.seconds)),
             macCode: access.macCode
         )
+        if owner !== client {
+            owner.send(.pairingStarted(pairing))
+        }
+        return pairing
     }
 
     private func confirmPairing(_ request: ConfirmPairing, for client: LinkClient, now: ContinuousClock.Instant) throws -> LinkDone {

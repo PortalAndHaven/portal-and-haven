@@ -115,13 +115,15 @@ number. Portal will use the same messages in a later phase.
 | client | `start text` | the text of a template, from the background program: the keeper types it one time when the program is ready, and then the Enter key |
 | client | `program is ready` | the AI tool of the session reported its start, from the background program: the start text waits no longer for the tool |
 | client | `clear screen` | the user pressed the clear key in a window: the keeper clears the output of the session (see "The clear key of a window"). Only for a keeper whose `welcome` has `clearsTheScreen` |
-| keeper | `welcome` | version and the data of the session, and `clearsTheScreen` for a window |
+| client | `text request`, `typing` | the last lines of the session, and a text and keys to type, for the `haven` tool (see "The text of a session and typing for the haven tool"). Only for a keeper whose `welcome` has `givesTextAndTypes` |
+| keeper | `welcome` | version and the data of the session, `clearsTheScreen` for a window and `givesTextAndTypes` for a control client |
 | keeper | `refused` | the reason, for example another version of the messages |
 | keeper | `output` | bytes for the terminal of the client, only for a terminal client |
 | keeper | `info` | the data of the session, as the answer to `info request` or for a watcher after a change |
 | keeper | `detached` | the client must leave, the session continues |
 | keeper | `program exit` | the program stopped, with its exit code or its signal, and whether a client asked for the end |
 | keeper | `session size` | the size of the session, and whether the session has the size of this window. Only for a terminal client whose `hello` has `followsTheSize` |
+| keeper | `session text`, `typed` | the answers to `text request` and `typing` |
 
 There are three kinds of client:
 
@@ -251,6 +253,39 @@ for the Mac does the two steps of the key with no key, for a check.
 
 **Not covered.** `haven attach` shows a session in a terminal app of the user. The clear key of
 that app clears only that app: the app does not tell Haven about it.
+
+## The text of a session and typing for the haven tool
+
+Added on 2026-12-23 for version 0.3.0. `haven read`, `haven send` and the MCP server use it.
+
+**The text.** A control client sends `text request` with a number of lines. The keeper gives the last
+lines of its copy of the screen as plain text, 5000 lines at most. A line that the window wraps is one
+line. For a program on the alternate screen, the text is only the window, and `isOnlyTheWindow` tells
+that. For a session that runs the shell of the user, `commandRuns` tells if a command has the keyboard.
+
+**The typing.** A control client sends `typing` with a text, keys or the two. The keeper has a queue
+(`TypingQueue`) and types one step at a time:
+
+- It starts after the start text of the session and its Enter key.
+- After a text it waits 250 ms, and after a key 100 ms. A program reads keys that arrive together as a
+  paste, and the window of an AI tool draws again after each key.
+- It waits until the program read the step before. A program that does not read its keyboard in time
+  gives `refused` with the reason.
+- It answers `typed` when the program read all of it.
+- A `typing` with no text and no key asks when the start text is over. The answer is `typed`, or
+  `refused` with the reason when the program did not get the start text. `haven start` and
+  `start_session` use this.
+- The text gets the paste marks when the program asked for them, as a start text does. Control
+  characters are removed from the text. A key gets the form that the program asked for
+  (`ScreenKeys`).
+- The typing counts as typing of the user, so "input required" ends. The active window and the size of
+  the session stay as they are.
+
+**An older keeper.** A keeper of before these messages does not have `givesTextAndTypes` in its
+`welcome`. The tool then becomes a window of the session for a moment. It takes the size that the
+session has and it has no focus. So nothing changes for the program and for the other windows.
+
+**The tests** are `KeeperTypingTests`, `ScreenTextAndKeysTests`, `KeyPressTests` and `OlderKeeperTests`.
 
 ## The shell after the program
 

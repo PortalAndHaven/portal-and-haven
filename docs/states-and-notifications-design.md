@@ -48,7 +48,7 @@ The rules:
 - A key of the user in the session: input required goes back to done.
 - A session that never sent a signal has no state. It shows as a terminal.
 
-The keeper keeps the state that the signals give. It sends that state to the daemon over the watcher connection, as it does for the title. The keeper sends no text of the screen. Only the daemon gets the state: `haven list` does not print the text of a notification.
+The keeper keeps the state that the signals give. It sends that state to the daemon over the watcher connection, as it does for the title. The keeper sends no text of the screen. Only the daemon gets the state. The table of `haven list` does not print the text of a notification. `haven status`, `haven list --json` and the MCP server give it as the question of the session.
 
 A tool that sends a notification at the end of its work shows as "input required" and not as "done". That is correct enough for a tool without an adapter: the tool asked for the user. Tim approved this on 2026-12-12.
 
@@ -168,7 +168,8 @@ The text of a question, for the card "Needs you":
 | A shell command | "Asks to run a command: " and the description that Claude Code wrote, or "Asks to run: " and the command |
 | A change of a file | "Asks to edit README.md", "Asks to write notes.txt" or "Asks to read hosts" |
 | A plan | "Asks you to approve a plan." |
-| A tool of an MCP server | "Asks to use create_issue from github" |
+| A tool of an MCP server | "Asks to use create_issue from github". For the server of a plugin, only the name of the server and not the name of the plugin |
+| A tool of the MCP server of Haven | "Asks to use Haven: start session" |
 | A different tool | "Asks to use " and the name of the tool |
 | A question with only a notification | The text of the notification, such as "Claude needs your permission" |
 | An error of the AI service | "Stopped at a usage limit.", "Stopped because the login didn't work." and a text for each other kind |
