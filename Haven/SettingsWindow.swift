@@ -113,15 +113,35 @@ private enum SettingsTab: CaseIterable {
     }
 }
 
-// The tab "Advanced" of the drawing "Settings · Advanced". The app keeps this switch, so it works
-// while Haven does not run.
+// The tab "Advanced" of the drawings "Settings · Advanced". The app does the work of the two
+// switches itself, so they work while Haven does not run.
 private struct AdvancedSettings: View {
     @Environment(HavenModel.self) private var model
 
     var body: some View {
         @Bindable var model = model
+        let command = model.terminalCommand
 
         VStack(alignment: .leading, spacing: 16) {
+            SettingsField(label: "Command line") {
+                SettingsSwitch(
+                    label: "Use the \(command.name) command in your terminal",
+                    isOn: Binding(get: { command.isOn }, set: { command.turn(on: $0) })
+                )
+
+                if let problem = command.problemText {
+                    SettingsWarning(problem)
+                    Button("Try again") {
+                        command.tryAgain()
+                    }
+                    .buttonStyle(HavenButtonStyle())
+                } else if command.isOn {
+                    FieldHint("Open a new terminal window and type \(command.name) --help to see what it can do. Turning this off removes the line from \(TerminalCommandSetting.files).")
+                } else {
+                    FieldHint("Start and follow sessions from the command line or a script. Turning this on adds a line to \(TerminalCommandSetting.files).")
+                }
+            }
+
             SettingsField(label: "Crash reports") {
                 SettingsSwitch(label: "Send crash reports", isOn: $model.sendsCrashReports)
                 FieldHint("A crash report helps to fix a problem. It contains no text from your sessions.")
@@ -129,6 +149,9 @@ private struct AdvancedSettings: View {
         }
         .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear {
+            command.refresh()
+        }
     }
 }
 

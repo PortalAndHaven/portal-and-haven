@@ -17,6 +17,8 @@ import ServiceManagement
 //                          never ends) or adding (the work on a plugin never ends).
 // --settings-tab <name>    opens the settings at the start, with the tab general, ai-tools,
 //                          devices, network, updates or advanced.
+// --shell-home=<folder>    uses the shell files in this folder for the haven command in the
+//                          terminal. So a test changes no file of the user.
 // --sample-updates         shows the tab "Updates" as a release shows it. A debug build has no
 //                          update check, so its switches and its button are off without this.
 // --update-ready <version> shows the question "Update ready" with this version one second after
@@ -150,6 +152,8 @@ enum DebugLaunch {
     case "adding": [AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: false, isBusy: true)]
     default: nil
     }
+
+    static let shellHome = value(after: "--shell-home").map { URL(filePath: $0, directoryHint: .isDirectory) }
 
     static var settingsTab: String? {
         value(after: "--settings-tab")

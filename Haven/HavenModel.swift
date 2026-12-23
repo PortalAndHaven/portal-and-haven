@@ -35,6 +35,7 @@ final class HavenModel {
     let daemon = BackgroundService.daemon()
     let login = BackgroundService.login()
     let aiTools = AITools()
+    let terminalCommand = TerminalCommandSetting()
     let notifications = HavenNotifications()
 
     private(set) var iCloud = ICloudState.works
@@ -180,6 +181,7 @@ final class HavenModel {
         }
         refreshPortal()
         aiTools.bringPluginsUpToDate()
+        terminalCommand.bringUpToDate()
         notifications.start()
         #if DEBUG
         DebugLaunch.showASampleNotification(with: notifications)

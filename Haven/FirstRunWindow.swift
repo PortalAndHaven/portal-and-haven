@@ -28,7 +28,7 @@ enum ConnectionChoice: String, CaseIterable {
 }
 
 // The first run shows at each start until the user clicks "Done". It has the steps Permissions,
-// AI tools, Connection, Devices and Ready.
+// AI tools, Connection, Devices and Ready. Each alert of a step is directly below its title.
 struct FirstRunWindow: View {
     static let id = "first-run"
     static let connectionChoiceKey = "connectionChoice"
@@ -57,6 +57,8 @@ struct FirstRunWindow: View {
     @State private var step = Step.permissions
     @State private var startAtLogin = true
     @State private var keepsMacAwake = true
+    // Off for a new user, because it changes files of the user.
+    @State private var addsTheCommand = false
 
     private var permissionsReady: Bool {
         model.daemon.isEnabled && model.canOpenAllFiles
@@ -107,7 +109,7 @@ struct FirstRunWindow: View {
                 case .devices:
                     DevicesStep()
                 case .ready:
-                    ReadyStep(startAtLogin: $startAtLogin, keepsMacAwake: $keepsMacAwake)
+                    ReadyStep(startAtLogin: $startAtLogin, keepsMacAwake: $keepsMacAwake, addsTheCommand: $addsTheCommand)
                 }
 
                 Spacer(minLength: 0)
@@ -129,12 +131,18 @@ struct FirstRunWindow: View {
             if HavenModel.firstRunIsDone {
                 startAtLogin = model.login.isOn
             }
+            model.terminalCommand.refresh()
+            addsTheCommand = model.terminalCommand.isAdded
 
             #if DEBUG
             if let start = Step.allCases.first(where: { $0.title.lowercased().replacing(" ", with: "-") == DebugLaunch.firstRunStep }) {
                 step = start
             }
             #endif
+        }
+        // The message about a file is for the choice of before.
+        .onChange(of: addsTheCommand) {
+            model.terminalCommand.forgetTheProblem()
         }
         // The look takes a moment. So it starts with the window, before the user is at the step.
         .task {
@@ -240,6 +248,14 @@ struct FirstRunWindow: View {
             step = later
             return
         }
+
+        // When a file does not take the line, the step stays and tells that. The next "Done" then
+        // goes on without the command.
+        let command = model.terminalCommand
+        if addsTheCommand != command.isAdded, command.problemText == nil, !command.turn(on: addsTheCommand) {
+            return
+        }
+        command.forgetTheProblem()
 
         if startAtLogin != model.login.isOn {
             model.login.setOn(startAtLogin)
@@ -500,9 +516,6 @@ private struct AIToolsStep: View {
                 }
             } else {
                 StepHeader(title: "Know when a session needs you", subtitle: "\(Self.whatPortalShows) Turn on the AI tools you use, and a small plugin is added to each one.")
-                if !tools.tools.isEmpty {
-                    list(of: tools.tools)
-                }
                 if let tool = tools.toolThatCouldNotGetThePlugin {
                     NoticeBox(kind: .warning, text: "The plugin couldn't be added to \(tool.name). You can try again, or continue without it.") {
                         Button("Try again") {
@@ -511,6 +524,11 @@ private struct AIToolsStep: View {
                         .buttonStyle(.havenSmall)
                         .disabled(!tools.takesAChange)
                     }
+                }
+                if !tools.tools.isEmpty {
+                    list(of: tools.tools)
+                }
+                if tools.toolThatCouldNotGetThePlugin != nil {
                     hints(["Your sessions still work without it. You can also try again later in Haven's settings."])
                 } else if tools.isLoaded {
                     hints([
@@ -558,8 +576,8 @@ private struct AIToolsStep: View {
     }
 }
 
-// The step asks one question. The line below the choices says what Haven does with the answer,
-// with the addresses that the Mac has now.
+// The step asks one question. The alert above it says what Haven does with the answer, with the
+// addresses that the Mac has now.
 private struct ConnectionStep: View {
     @Environment(HavenModel.self) private var model
     @Binding var choice: ConnectionChoice
@@ -570,6 +588,8 @@ private struct ConnectionStep: View {
                 title: "Reach this Mac from your devices",
                 subtitle: "Haven never accepts connections from the internet. Your devices reach this Mac over your home network or through a VPN."
             )
+
+            notice
 
             Text("How do your devices reach this Mac when you're away from home?")
                 .font(.system(size: 13, weight: .semibold))
@@ -598,8 +618,6 @@ private struct ConnectionStep: View {
                     .accessibilityAddTraits(item == choice ? .isSelected : [])
                 }
             }
-
-            notice
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("You can change this later in Haven's settings.")
@@ -760,8 +778,13 @@ private struct DevicesStep: View {
 }
 
 private struct ReadyStep: View {
+    @Environment(HavenModel.self) private var model
     @Binding var startAtLogin: Bool
     @Binding var keepsMacAwake: Bool
+    @Binding var addsTheCommand: Bool
+
+    private var command: TerminalCommandSetting { model.terminalCommand }
+    private var commandLabel: String { "Use the \(command.name) command in your terminal" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -769,6 +792,16 @@ private struct ReadyStep: View {
                 title: "Haven is ready",
                 subtitle: "Haven runs in the menu bar. Click the lighthouse icon to see your sessions and your devices."
             )
+
+            if let problem = command.problemText {
+                NoticeBox(kind: .warning, text: "\(problem) You can try again, or continue without it.") {
+                    Button("Try again") {
+                        command.tryAgain()
+                    }
+                    .buttonStyle(.havenSmall)
+                }
+            }
+            NoticeBox(kind: .good, text: "Haven created a project called \"Home folder\", so you can start a session right away. You can add more projects in Portal.")
 
             RowGroup {
                 HStack {
@@ -782,26 +815,23 @@ private struct ReadyStep: View {
                     Spacer()
                     SmallSwitch(label: "Keep this Mac awake while a session is busy", isOn: $keepsMacAwake)
                 }
+
+                HStack {
+                    Text(commandLabel)
+                    Spacer()
+                    SmallSwitch(label: commandLabel, isOn: $addsTheCommand)
+                }
             }
             .font(.system(size: 13))
 
-            Text("You can change these later in Haven's settings.")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .designLineHeight()
-
-            HStack(spacing: 10) {
-                Icon(.circleCheck, size: 16)
-                    .foregroundStyle(Palette.greenText)
-                Text("Haven created a project called \"Home folder\", so you can start a session right away. You can add more projects in Portal.")
-                    .font(.system(size: 12))
-                    .designLineHeight()
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("The \(command.name) command starts and follows sessions from the command line or a script. This adds a line to \(TerminalCommandSetting.files).")
+                Text("You can change these later in Haven's settings.")
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(Palette.greenFill, in: .rect(cornerRadius: 10))
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .designLineHeight()
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

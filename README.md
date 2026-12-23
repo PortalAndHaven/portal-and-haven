@@ -78,6 +78,9 @@ xcodebuild -project PortalAndHaven.xcodeproj -scheme PortalPhone -configuration 
 
 ## Use
 
+To use the `haven` command of the Haven app, turn on "Use the haven command in your terminal" in
+Haven's settings, under Advanced.
+
 ```sh
 haven start                 # start your shell in a new session
 haven start claude          # start Claude Code in a new session

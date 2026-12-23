@@ -1745,6 +1745,31 @@ file `.mcp.json`, which starts `haven mcp`. Haven writes the full path of the to
 plugin, at the mark `{{tool}}`. A user who has the plugin already gets the server too: the Haven app
 brings the copy up to date at its start, and Claude Code reads it at its next session.
 
+### The command in the terminal of the user
+
+The tool is inside the Haven app, so a terminal does not find it. The switch "Use the haven command in
+your terminal" changes that. It is in the last step of the first run and in the tab "Advanced". It is
+off for a new user, because it changes files of the user (Tim, 2026-12-23: the setup asks it, as the
+setup of Nexus does).
+
+- `TerminalCommand` makes the link `~/Library/Application Support/Haven/bin/haven` to the tool in the
+  app. The folder holds only this link. The Haven app corrects the link at its start, because the app
+  can move.
+- One line at the end of `~/.zshrc` and of `~/.zprofile` puts that folder on the PATH. A terminal window
+  reads the first file. A login shell with no window, as an AI tool starts it, reads only the second.
+- A line of Nexus at the end of the file stays the last one. Nexus shows a warning when a line comes
+  after its own.
+- The files hold the setting. So the switch is also right after the user removed the lines.
+- A file keeps its permissions, and a link into a folder of dotfiles stays a link. When one file does not
+  take the line, the other file loses it again and the app shows a warning with "Try again". In the first
+  run, the next "Done" goes on without the command.
+- Haven Dev has the command `haven-dev`.
+- Only zsh reads these files. It is the shell of macOS. A user of a different shell adds the folder
+  to the PATH by hand.
+
+`TerminalCommandTests` starts the real zsh with a home folder of the test. The debug argument
+`--shell-home=<folder>` of Haven Dev uses the shell files in a different folder.
+
 ### A pairing that the tool starts
 
 `haven device add` and the tool `pair_device` open the window "Add a device" of the Haven app and give
