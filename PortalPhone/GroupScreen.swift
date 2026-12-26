@@ -40,15 +40,15 @@ struct GroupMenuItems: View {
 
     var body: some View {
         Button(action: newSession) {
-            Label("New session", icon: .plus, size: 19)
+            Label.inTheMenuOfARow("New session", icon: .plus)
         }
         Divider()
         Button(action: rename) {
-            Label("Rename", icon: .pencil, size: 19)
+            Label.inTheMenuOfARow("Rename", icon: .pencil)
         }
         Divider()
         Button(role: .destructive, action: remove) {
-            Label("Remove", icon: .circleMinus, size: 19, color: Palette.red)
+            Label.inTheMenuOfARow("Remove", icon: .circleMinus, color: Palette.red)
         }
     }
 }
@@ -90,7 +90,7 @@ struct GroupScreen: View {
                             .font(.system(size: 34, weight: .bold))
                             .accessibilityAddTraits(.isHeader)
                     }
-                    .rowMenu {
+                    .contextMenu {
                         GroupMenuItems(
                             newSession: { actions.newSession(project.id, group.id) },
                             rename: { actions.rename(project, group) },

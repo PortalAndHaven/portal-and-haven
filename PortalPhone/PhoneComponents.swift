@@ -99,12 +99,13 @@ extension View {
     func textColorInTheAlerts() -> some View {
         tint(Palette.label)
     }
+}
 
-    // The menu after a long press on a row. iOS gives its icons the tint of the row, and the
-    // drawings have them in the color of the text.
-    func rowMenu(@ViewBuilder _ items: () -> some View) -> some View {
-        contextMenu(menuItems: items)
-            .tint(Palette.label)
+extension Label where Title == Text, Icon == Image {
+    // The label of an item in the menu after a long press on a row. iOS gives a template image there
+    // the tint of the row, and the drawings have the icon in the color of the text.
+    static func inTheMenuOfARow(_ title: LocalizedStringKey, icon: ImageResource, color: Color = Palette.label) -> Self {
+        Label(title, icon: icon, size: 19, color: color)
     }
 }
 

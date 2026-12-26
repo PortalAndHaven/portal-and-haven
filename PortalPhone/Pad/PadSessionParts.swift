@@ -4,6 +4,7 @@ import SwiftUI
 
 // A round button of the title bar of a session on the iPad.
 struct PadBarIcon: View {
+    @Environment(\.isEnabled) private var isEnabled
     let icon: ImageResource
 
     var body: some View {
@@ -11,6 +12,7 @@ struct PadBarIcon: View {
             .foregroundStyle(Palette.label)
             .frame(width: 36, height: 36)
             .background(Palette.neutralFill, in: Circle())
+            .opacity(isEnabled ? 1 : 0.4)
             .contentShape(Circle().inset(by: -4))
     }
 }

@@ -225,7 +225,7 @@ private struct PadProjectList: View {
                 isCollapsed: isCollapsed(project.id),
                 toggle: { toggle(project.id) }
             )
-            .rowMenu {
+            .contextMenu {
                 if portal.isConnected {
                     ProjectMenuItems(
                         project: project,
@@ -258,7 +258,7 @@ private struct PadProjectList: View {
                         isCollapsed: isCollapsed(group.id),
                         toggle: { toggle(group.id) }
                     )
-                    .rowMenu {
+                    .contextMenu {
                         if portal.isConnected {
                             GroupMenuItems(
                                 newSession: { questions.newSession = NewSessionRequest(haven: haven, project: project.id, group: group.id) },
@@ -355,7 +355,7 @@ private struct PadHavenRow: View {
         }
         .buttonStyle(.plain)
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: PadRowSize.radius))
-        .rowMenu {
+        .contextMenu {
             HavenMenuItems(
                 portal: portal,
                 newSession: { questions.newSession = NewSessionRequest(haven: haven.id) },

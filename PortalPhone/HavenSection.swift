@@ -113,7 +113,7 @@ struct HavenSection: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .rowMenu {
+        .contextMenu {
             HavenMenuItems(portal: portal, newSession: { newSession(nil) }, addProject: addProject, showDetails: showDetails)
         }
         .accessibilityHint(isCollapsed ? "Shows the projects" : "Hides the projects")
@@ -140,21 +140,21 @@ struct HavenMenuItems: View {
         // with the same button.
         if portal.isOffline, let retry = portal.retry {
             Button(action: retry) {
-                Label("Retry now", icon: .refreshCw, size: 19)
+                Label.inTheMenuOfARow("Retry now", icon: .refreshCw)
             }
             Divider()
         }
         Button(action: newSession) {
-            Label("New session", icon: .plus, size: 19)
+            Label.inTheMenuOfARow("New session", icon: .plus)
         }
         .disabled(!portal.isConnected || portal.snapshot.projects.isEmpty)
         Button(action: addProject) {
-            Label("Add project", icon: .folderPlus, size: 19)
+            Label.inTheMenuOfARow("Add project", icon: .folderPlus)
         }
         .disabled(!portal.isConnected)
         Divider()
         Button(action: showDetails) {
-            Label("Show details", icon: .info, size: 19)
+            Label.inTheMenuOfARow("Show details", icon: .info)
         }
     }
 }
@@ -170,22 +170,22 @@ struct ProjectMenuItems: View {
 
     var body: some View {
         Button(action: newSession) {
-            Label("New session", icon: .plus, size: 19)
+            Label.inTheMenuOfARow("New session", icon: .plus)
         }
         if knowsGroups {
             Button(action: newGroup) {
-                Label("New group", icon: .layers, size: 19)
+                Label.inTheMenuOfARow("New group", icon: .layers)
             }
         }
         Divider()
         Button(action: rename) {
-            Label("Rename", icon: .pencil, size: 19)
+            Label.inTheMenuOfARow("Rename", icon: .pencil)
         }
         // The project of the home folder has no "Remove", as in Portal on the Mac.
         if !project.isHomeFolder {
             Divider()
             Button(role: .destructive, action: remove) {
-                Label("Remove", icon: .circleMinus, size: 19, color: Palette.red)
+                Label.inTheMenuOfARow("Remove", icon: .circleMinus, color: Palette.red)
             }
         }
     }
@@ -228,7 +228,7 @@ private struct ProjectSection: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .rowMenu {
+            .contextMenu {
                 ProjectMenuItems(
                     project: project,
                     knowsGroups: portal.knowsGroups,
@@ -270,7 +270,7 @@ private struct ProjectSection: View {
                                 GroupRow(group: group, sessions: portal.sessions(of: group, in: project))
                             }
                             .buttonStyle(.plain)
-                            .rowMenu {
+                            .contextMenu {
                                 GroupMenuItems(
                                     newSession: { groupActions.newSession(project.id, group.id) },
                                     rename: { groupActions.rename(project, group) },
