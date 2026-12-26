@@ -110,7 +110,7 @@ disk_image() {
     ln -s /Applications "$folder/Applications"
     cp "$ROOT/Config/DiskImage/$app-background.tiff" "$folder/.background/background.tiff"
     cp "$ROOT/Config/DiskImage/$app-DS_Store" "$folder/.DS_Store"
-    hdiutil create -quiet -volname "$app" -srcfolder "$folder" -ov -format UDZO "$image"
+    hdiutil create -volname "$app" -srcfolder "$folder" -ov -format UDZO "$image"
     forget "$folder/$app.app"
     codesign --sign "Developer ID Application" --timestamp "$image"
 
