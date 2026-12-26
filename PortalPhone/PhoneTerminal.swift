@@ -67,6 +67,11 @@ final class TerminalControls {
 
     func opensAgain() {
         isBehind = false
+        programHasEnded = false
+    }
+
+    func mustOpenAgainAfterTheReturn() {
+        isBehind = true
     }
 
     func theProgramEnded() {
@@ -942,9 +947,12 @@ final class PhoneTerminalController: UIViewController {
             return
         }
         controls.isInTheBackground = false
-        if controls.isBehind {
-            controls.onReturn()
+        guard controls.isBehind else {
+            // A different window or device can have changed the size of the session.
+            stream.userIsHere()
+            return
         }
+        controls.onReturn()
     }
 
     func leave() {

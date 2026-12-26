@@ -656,7 +656,11 @@ struct SessionScreen: View {
 
     // A terminal in the background opens again when its window comes back.
     private func openAgain() {
-        guard runs, !controls.isInTheBackground else {
+        guard runs else {
+            return
+        }
+        guard !controls.isInTheBackground else {
+            controls.mustOpenAgainAfterTheReturn()
             return
         }
         controls.opensAgain()
