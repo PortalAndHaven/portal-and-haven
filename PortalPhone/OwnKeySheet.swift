@@ -93,7 +93,7 @@ struct OwnKeySheet: View {
         }
         .tint(Palette.accent)
         .designTextColors()
-        .presentationDragIndicator(.visible)
+        .sheetSize(onTheIPad: CGSize(width: 540, height: 800))
     }
 
     // The key at the size of the row above the keyboard. The rows below it say the same in words.

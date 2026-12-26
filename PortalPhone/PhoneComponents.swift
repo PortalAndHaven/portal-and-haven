@@ -31,11 +31,16 @@ enum SideLayout {
     }
 
     static func keyRowPadding(for sideSafeArea: CGFloat) -> CGFloat {
-        sideSafeArea > 0 ? 66 : KeyRow.gap
+        guard !ThisDevice.isAnIPad else {
+            return 24
+        }
+        return sideSafeArea > 0 ? 66 : KeyRow.gap
     }
 }
 
 struct ListCard<Content: View>: View {
+    @Environment(\.cardFill) private var cardFill
+    @Environment(\.isNextToTheSidebar) private var isNextToTheSidebar
     var radius: CGFloat = 16
     @ViewBuilder let content: Content
 
@@ -43,7 +48,7 @@ struct ListCard<Content: View>: View {
         VStack(spacing: 0) {
             content
         }
-        .background(Palette.listCard, in: RoundedRectangle(cornerRadius: radius))
+        .background(cardFill, in: RoundedRectangle(cornerRadius: isNextToTheSidebar ? 14 : radius))
     }
 }
 
@@ -627,7 +632,7 @@ extension ReachProblem {
         case .vpnOff: "Your VPN is off. Turn on your VPN to reach \(haven) from outside your home."
         case .vpnOn: "Your VPN is on, but \(haven) doesn't answer. Check that the Mac is on and that this VPN connects to your home network."
         case .sameRange: "\(haven) doesn't answer on this network. Check that the Mac is on. Away from home? Turn on your VPN."
-        case .noNetwork: "This iPhone has no network connection. Turn on Wi-Fi or mobile data."
+        case .noNetwork: "This \(ThisDevice.name) has no network connection. Turn on Wi-Fi or mobile data."
         }
     }
 }

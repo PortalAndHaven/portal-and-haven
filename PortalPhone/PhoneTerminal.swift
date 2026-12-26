@@ -5,6 +5,7 @@ import HavenWire
 import Observation
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 // What the session screen can ask of its terminal, and what the terminal tells the screen.
 @Observable
@@ -121,11 +122,14 @@ struct PhoneTerminal: UIViewControllerRepresentable {
     let configFile: String?
     let settings: PhoneSettings
     let controls: TerminalControls
+    // The room between the edges of the terminal and its text next to the sidebar of the iPad. Nil
+    // for a terminal that goes to the edges of the screen.
+    var insets: UIEdgeInsets?
     let onSize: (TerminalSize) -> Void
     let onEnd: @MainActor (SessionStream.End) -> Void
 
     func makeUIViewController(context: Context) -> PhoneTerminalController {
-        PhoneTerminalController(session: session, route: route, configFile: configFile, settings: settings, controls: controls, onSize: onSize, onEnd: onEnd)
+        PhoneTerminalController(session: session, route: route, configFile: configFile, settings: settings, controls: controls, insets: insets, onSize: onSize, onEnd: onEnd)
     }
 
     func updateUIViewController(_ controller: PhoneTerminalController, context: Context) {}
@@ -375,6 +379,7 @@ final class PhoneTerminalController: UIViewController {
     private let engine: TerminalController
     private let settings: PhoneSettings
     private let controls: TerminalControls
+    private let insets: UIEdgeInsets?
     private let stickyKeys = StickyKeys()
     private let onSize: (TerminalSize) -> Void
     private var keyRowHost: UIViewController?
@@ -405,6 +410,7 @@ final class PhoneTerminalController: UIViewController {
         configFile: String?,
         settings: PhoneSettings,
         controls: TerminalControls,
+        insets: UIEdgeInsets?,
         onSize: @escaping (TerminalSize) -> Void,
         onEnd: @escaping @MainActor (SessionStream.End) -> Void
     ) {
@@ -412,6 +418,7 @@ final class PhoneTerminalController: UIViewController {
         self.stream = stream
         self.settings = settings
         self.controls = controls
+        self.insets = insets
         self.onSize = onSize
         terminalSession = InMemoryTerminalSession(
             write: { data in stream.typed(data) },
@@ -541,7 +548,8 @@ final class PhoneTerminalController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
+        // Next to the sidebar of the iPad, the color of the terminal also fills the room around it.
+        view.backgroundColor = insets == nil ? .black : .clear
         // The terminal of a session that is too wide for the lowest text size is wider than
         // the screen. The view cuts it at the right.
         view.clipsToBounds = true
@@ -653,9 +661,9 @@ final class PhoneTerminalController: UIViewController {
         let safeArea = view.safeAreaInsets
         let sideSafeArea = max(safeArea.left, safeArea.right)
         let hasDesignPaddings = isOnItsSide && sideSafeArea > 0
-        let top = titleBarIsHidden ? max(safeArea.top, SideLayout.terminalTop) : safeArea.top
-        let left = hasDesignPaddings ? SideLayout.terminalPadding : safeArea.left
-        let right = (hasDesignPaddings ? SideLayout.terminalPadding : safeArea.right) - extraWidthForTheSession
+        let top = insets?.top ?? (titleBarIsHidden ? max(safeArea.top, SideLayout.terminalTop) : safeArea.top)
+        let left = insets?.left ?? (hasDesignPaddings ? SideLayout.terminalPadding : safeArea.left)
+        let right = (insets?.right ?? (hasDesignPaddings ? SideLayout.terminalPadding : safeArea.right)) - extraWidthForTheSession
         for (constraint, constant) in [(belowTheTop, top), (afterTheLeftEdge, left), (beforeTheRightEdge, right)] where constraint?.constant != constant {
             constraint?.constant = constant
         }
@@ -753,6 +761,10 @@ final class PhoneTerminalController: UIViewController {
     // The points at the bottom of the view that the keyboard covers. Without a keyboard, this is
     // the room for the home indicator.
     private var coveredByTheKeyboard: CGFloat {
+        // Next to the sidebar of the iPad, the terminal itself ends above the keyboard.
+        if let insets {
+            return insets.bottom
+        }
         var covered = view.safeAreaInsets.bottom
         // A frame from before a turn of the screen is in the coordinates of the old orientation.
         // A turn changes the width of the view. The title bar that hides in landscape changes
@@ -809,6 +821,9 @@ final class PhoneTerminalController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        if insets != nil {
+            PadKeyboard.shared.keyRow = terminalView.keyRow
+        }
         if controls.newViewOpensKeyboard {
             openKeyboard()
         }
@@ -1074,7 +1089,11 @@ extension TerminalKey {
 
 extension PhoneTerminalController: UIDropInteractionDelegate {
     func dropInteraction(_ interaction: UIDropInteraction, canHandle session: any UIDropSession) -> Bool {
-        terminalView.dropInteraction(interaction, canHandle: session)
+        // A row of the sidebar of the iPad is no file for a session.
+        guard !session.hasItemsConforming(toTypeIdentifiers: [UTType.portalSession.identifier]) else {
+            return false
+        }
+        return terminalView.dropInteraction(interaction, canHandle: session)
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: any UIDropSession) -> UIDropProposal {

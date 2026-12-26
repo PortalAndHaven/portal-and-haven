@@ -7,6 +7,7 @@ import HavenLink
 // the key bindings that Portal removes from the engine (`EngineKeys`).
 enum EngineConfig {
     private static let textSizeKey = "font-size"
+    private static let backgroundKey = "background"
 
     private static func file(named name: String) -> URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -61,21 +62,31 @@ enum EngineConfig {
     }
     #endif
 
-    // The text size that the config file gives to a terminal. Nil when the file has no line for
-    // it. In Ghostty the last line of a key wins. The value can be in double quotes.
+    // The text size that the config file gives to a terminal. Nil when the file has no line for it.
     static func textSize(inFileAt path: String?) -> Float? {
-        guard let path, let text = try? String(contentsOfFile: path, encoding: .utf8) else {
-            return nil
-        }
-        return text
-            .split(whereSeparator: \.isNewline)
-            .compactMap { line -> Float? in
-                let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-                guard parts.count == 2, parts[0] == textSizeKey else {
-                    return nil
-                }
-                return Float(parts[1].trimmingCharacters(in: CharacterSet(charactersIn: "\"")))
-            }
+        values(of: textSizeKey, inFileAt: path).compactMap(Float.init).last
+    }
+
+    // The background color of a terminal, as a number such as 0x282C34. Nil when the file has no
+    // line for it, or names the color with a word.
+    static func background(inFileAt path: String?) -> UInt32? {
+        values(of: backgroundKey, inFileAt: path)
+            .map { $0.hasPrefix("#") ? String($0.dropFirst()) : $0 }
+            .compactMap { $0.count == 6 ? UInt32($0, radix: 16) : nil }
             .last
+    }
+
+    // In Ghostty the last line of a key wins. The value can be in double quotes.
+    private static func values(of key: String, inFileAt path: String?) -> [String] {
+        guard let path, let text = try? String(contentsOfFile: path, encoding: .utf8) else {
+            return []
+        }
+        return text.split(whereSeparator: \.isNewline).compactMap { line in
+            let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.count == 2, parts[0] == key else {
+                return nil
+            }
+            return parts[1].trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+        }
     }
 }

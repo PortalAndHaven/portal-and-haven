@@ -261,8 +261,7 @@ struct NewGroupSheet: View {
         }
         .tint(Palette.accent)
         .designTextColors()
-        .presentationDetents([.height(380)])
-        .presentationDragIndicator(.visible)
+        .sheetSize(onTheIPad: CGSize(width: 540, height: 290), heightOnTheIPhone: 380)
     }
 }
 
@@ -346,7 +345,6 @@ struct RenameGroupSheet: View {
         }
         .tint(Palette.accent)
         .designTextColors()
-        .presentationDetents([.height(380)])
-        .presentationDragIndicator(.visible)
+        .sheetSize(onTheIPad: CGSize(width: 540, height: 290), heightOnTheIPhone: 380)
     }
 }

@@ -9,6 +9,7 @@ import UIKit
 struct ColorsAndFontScreen: View {
     @Environment(PhoneModel.self) private var model
     @Environment(PhoneSettings.self) private var settings
+    @Environment(\.settingsPageIsASheet) private var isASheet
     let haven: UUID
     @State private var previewHeight: CGFloat = 75
 
@@ -38,9 +39,11 @@ struct ColorsAndFontScreen: View {
                         }
                         .padding(.horizontal, 2)
                     }
-                    Text("Colors and font")
-                        .font(.system(size: 34, weight: .bold))
-                        .accessibilityAddTraits(.isHeader)
+                    if !isASheet {
+                        Text("Colors and font")
+                            .font(.system(size: 34, weight: .bold))
+                            .accessibilityAddTraits(.isHeader)
+                    }
                 }
 
                 PhoneTerminalPreview(configFile: portal?.engineConfig, textSize: settings.engineTextSize) { height in
@@ -81,14 +84,14 @@ struct ColorsAndFontScreen: View {
                         NumberStepper(name: "Text size", value: $settings.textSize, range: PhoneSettings.textSizes)
                     }
                 }
-                GroupHint(text: "This setting applies to this iPhone only.")
+                GroupHint(text: "This setting applies to this \(ThisDevice.name) only.")
             }
             .padding(.horizontal, 16)
             .padding(.top, 4)
             .padding(.bottom, 24)
         }
         .background(Palette.listBackground)
-        .navigationTitle("")
+        .navigationTitle(isASheet ? "Colors and font" : "")
         .navigationBarTitleDisplayMode(.inline)
     }
 

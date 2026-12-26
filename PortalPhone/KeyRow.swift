@@ -4,11 +4,14 @@ import UIKit
 
 // The row of keys above the keyboard, as in the approved design. The keys share the width of the
 // row. When they do not all fit, the row scrolls and the key that hides the keyboard stays at
-// the right.
+// the right. On the iPad the row is in the center with keys of at most 76 points (decision of
+// 2026-12-05). The keyboard of the iPad has its own key that hides it, so the row has none.
 struct KeyRow: View {
-    static let height: CGFloat = 50
-    static let gap: CGFloat = 6
-    private static let narrowestKey: CGFloat = 35
+    static let height: CGFloat = ThisDevice.isAnIPad ? 52 : 50
+    static let gap: CGFloat = ThisDevice.isAnIPad ? 8 : 6
+    private static let narrowestKey: CGFloat = ThisDevice.isAnIPad ? 44 : 35
+    private static let widestKey: CGFloat = ThisDevice.isAnIPad ? 76 : .infinity
+    private static let hasAKeyThatHides = !ThisDevice.isAnIPad
 
     let keys: [RowKey]
     // The keys that stay on for the next key, such as ctrl.
@@ -29,8 +32,9 @@ struct KeyRow: View {
 
     // The width of each key when the keys and the key that hides the keyboard share the row.
     private static func sharedWidth(of keys: Int, in width: CGFloat, sidePadding: CGFloat) -> CGFloat {
-        let room = width - 2 * sidePadding
-        return (room - gap * CGFloat(keys)) / CGFloat(keys + 1)
+        let all = max(keys + (hasAKeyThatHides ? 1 : 0), 1)
+        let room = width - 2 * sidePadding - gap * CGFloat(all - 1)
+        return min(room / CGFloat(all), widestKey)
     }
 
     // False when the row must scroll, because a key would be too narrow.
@@ -54,17 +58,19 @@ struct KeyRow: View {
                     }
                     .scrollIndicators(.hidden)
                 }
-                KeyCap(isActive: false, repeats: false, action: hide) {
-                    VStack(spacing: -1) {
-                        Icon(.keyboard, size: 17)
-                        Icon(.chevronDown, size: 11)
+                if Self.hasAKeyThatHides {
+                    KeyCap(isActive: false, repeats: false, action: hide) {
+                        VStack(spacing: -1) {
+                            Icon(.keyboard, size: 17)
+                            Icon(.chevronDown, size: 11)
+                        }
                     }
+                    .frame(width: fits ? sharedWidth : Self.narrowestKey)
+                    .accessibilityLabel("Hide the keyboard")
                 }
-                .frame(width: fits ? sharedWidth : Self.narrowestKey)
-                .accessibilityLabel("Hide the keyboard")
             }
-            .padding(.vertical, Self.gap)
             .padding(.horizontal, sidePadding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(height: Self.height)
         .background(Palette.keyboardBackground)

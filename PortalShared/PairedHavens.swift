@@ -217,6 +217,13 @@ final class PairedHavens {
         onForget?(haven)
     }
 
+    // Portal for the iPad changes the order with a drag. One Haven does not know the others, so each
+    // device keeps its own order.
+    func move(_ haven: UUID, before next: UUID?) {
+        havens = havens.inOrder(of: havens.map(\.id).moving(haven, before: next), by: \.id)
+        save()
+    }
+
     private func save() {
         store.save(havens)
     }

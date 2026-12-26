@@ -34,7 +34,7 @@ final class PhoneSettings {
     private static let fileTextSizeKey = "phoneFileTextSize"
     private static let wrapsFileLinesKey = "phoneWrapsFileLines"
 
-    static let standardTextSize = 12
+    static let standardTextSize = ThisDevice.isAnIPad ? 14 : 12
     static let textSizes = 8...24
     // The engine draws a text size about one third larger than the same size in points. So a
     // setting of 12 points is 9 for the engine.
@@ -118,7 +118,11 @@ final class PhoneSettings {
         let storedSize = defaults.object(forKey: Self.textSizeKey) as? Int
         textSize = storedSize.map { min(max($0, Self.textSizes.lowerBound), Self.textSizes.upperBound) } ?? Self.standardTextSize
         pinchedEngineSize = defaults.object(forKey: Self.pinchedSizeKey) as? Float
-        keys = RowKeys(storedRow: defaults.object(forKey: Self.keysKey), storedOwnKeys: defaults.object(forKey: Self.ownKeysKey))
+        keys = RowKeys(
+            storedRow: defaults.object(forKey: Self.keysKey),
+            storedOwnKeys: defaults.object(forKey: Self.ownKeysKey),
+            standard: ThisDevice.isAnIPad ? ReadyKey.standardOnTheIPad : ReadyKey.standard
+        )
         screenOrientation = Self.storedScreenOrientation
         hidesTitleBarInLandscape = defaults.object(forKey: Self.hidesTitleBarKey) as? Bool ?? true
         locksPortal = defaults.object(forKey: Self.locksPortalKey) as? Bool ?? true

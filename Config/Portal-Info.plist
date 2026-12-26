@@ -19,5 +19,18 @@
 	<string>$(PORTAL_APP_GROUP)</string>
 	<key>PortalUsesICloud</key>
 	<string>$(PORTAL_USES_ICLOUD)</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).session</string>
+			<key>UTTypeDescription</key>
+			<string>Portal session</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

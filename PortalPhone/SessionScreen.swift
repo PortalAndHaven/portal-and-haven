@@ -10,8 +10,13 @@ struct SessionScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isOnItsSide) private var isOnItsSide
     @Environment(\.sideSafeArea) private var sideSafeArea
+    @Environment(\.isNextToTheSidebar) private var isNextToTheSidebar
     let portal: PortalModel
     let id: SessionID
+    // Shows the sidebar of the iPad that hides next to this session. Nil while the sidebar shows.
+    let showSidebar: (() -> Void)?
+    // Closes this screen next to the sidebar of the iPad. Nil for a screen that iOS closes itself.
+    let leave: (() -> Void)?
     // Shows the session that continues this ended session, in the place of this screen.
     let showContinued: (SessionID) -> Void
 
@@ -36,10 +41,14 @@ struct SessionScreen: View {
     // A new session can show here before Haven listed it.
     @State private var wasListed: Bool
     @State private var widthBetweenTheSafeAreas: CGFloat = 0
+    // The room around the text of the terminal has the color of the terminal on the iPad.
+    @State private var terminalBackground = Color.black
 
-    init(portal: PortalModel, id: SessionID, showContinued: @escaping (SessionID) -> Void) {
+    init(portal: PortalModel, id: SessionID, showSidebar: (() -> Void)? = nil, leave: (() -> Void)? = nil, showContinued: @escaping (SessionID) -> Void) {
         self.portal = portal
         self.id = id
+        self.showSidebar = showSidebar
+        self.leave = leave
         self.showContinued = showContinued
         let session = portal.snapshot.session(id)
         _lastKnown = State(initialValue: session)
@@ -57,7 +66,281 @@ struct SessionScreen: View {
         session?.isEnded != true
     }
 
+    // Without a color in the config file, the engine uses this one.
+    private static let backgroundOfTheEngine: UInt32 = 0x282C34
+
+    private static func background(inFileAt path: String?) -> Color {
+        let hex = EngineConfig.background(inFileAt: path) ?? backgroundOfTheEngine
+        return Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+
+    private func close() {
+        if let leave {
+            leave()
+        } else {
+            dismiss()
+        }
+    }
+
+    // Haven takes a session that needs a close out of the list. That closes this screen.
+    private func close(_ session: SessionSummary) {
+        if session.needsClose {
+            portal.close(session)
+        } else {
+            close()
+        }
+    }
+
+    // The screen next to the sidebar of the iPad, as in the drawings "Session · iPad": a title bar of
+    // its own, and the terminal as a panel with round corners.
+    private var nextToTheSidebar: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                if let showSidebar {
+                    Button(action: showSidebar) {
+                        PadBarIcon(icon: .panelLeft)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Show sidebar")
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(session?.displayName ?? "Session")
+                        .font(.system(size: 20, weight: .bold))
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(place)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if portal.isOffline {
+                    PadOfflineBadge()
+                } else if let session {
+                    StateBadge(session: session, isLarge: true)
+                }
+                imageMenu
+                menu
+            }
+            .padding(.leading, showSidebar == nil ? 16 : 8)
+            .padding(.trailing, 8)
+            .frame(height: 64)
+
+            if portal.isOffline {
+                WarningBanner(text: portal.lostConnectionText, radius: 10, verticalPadding: 10, horizontalPadding: 16, retry: portal.retry)
+            }
+            if let session, session.isEnded {
+                PadEndedPanel(session: session, hasScreen: hasScreen) {
+                    close(session)
+                } continueSession: {
+                    portal.continueSession(session)
+                }
+                .padding(.vertical, 8)
+            }
+
+            ZStack {
+                terminalBackground
+                if hasScreen {
+                    PhoneTerminal(
+                        session: id,
+                        route: portal.route,
+                        configFile: portal.engineConfig,
+                        settings: settings,
+                        controls: controls,
+                        insets: PadSize.terminalInsets,
+                        onSize: { portal.lastTerminalSize = $0 },
+                        onEnd: ended
+                    )
+                    .id(paneNumber)
+                }
+                if !portal.isConnected {
+                    Color.black.opacity(0.5)
+                }
+                if let streamProblem, runs, portal.isConnected {
+                    StreamProblem(reason: streamProblem, openAgain: openAgain)
+                }
+            }
+            .clipShape(.rect(cornerRadius: PadSize.terminalRadius))
+            .overlay(alignment: .bottom) {
+                if let note = sender.note ?? opener.note {
+                    SendingNote(text: note)
+                        .padding(.bottom, Self.roomBelowTheNote)
+                }
+            }
+        }
+    }
+
     var body: some View {
+        Group {
+            if isNextToTheSidebar {
+                nextToTheSidebar
+                    // The terminal keeps its connection below the file.
+                    .overlay {
+                        if let shownFile {
+                            FileViewer(shown: shownFile) {
+                                self.shownFile = nil
+                                controls.viewerClosed()
+                            }
+                            .id(shownFile.id)
+                        }
+                    }
+            } else {
+                onTheWholeScreen
+            }
+        }
+        .ignoresSafeArea(.keyboard)
+        // The user can read a session for a long time with no touch. The lock screen of Portal
+        // hides the session, so the iPhone then goes to sleep as always.
+        .keepsTheScreenOn(while: runs && model.isInUse)
+        .onGeometryChange(for: CGFloat.self) { screen in
+            screen.size.width
+        } action: { width in
+            widthBetweenTheSafeAreas = width
+        }
+        .background(Palette.windowBackground)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                title
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                imageMenu
+            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) {
+                menu
+            }
+        }
+        .toolbarVisibility(controls.hidesTitleBar(onItsSide: isOnItsSide, settings: settings) ? .hidden : .visible, for: .navigationBar)
+        // The view connects again after a lost connection to Haven. It does the same with a new
+        // config for the engine. The last screen of an ended session stays.
+        .onChange(of: portal.connectionCount) {
+            openAgain()
+        }
+        .onChange(of: portal.engineConfigCount) {
+            openAgain()
+        }
+        .onChange(of: portal.engineConfigCount, initial: true) {
+            terminalBackground = Self.background(inFileAt: portal.engineConfig)
+        }
+        .onChange(of: settings.textSize) {
+            controls.useTextSizeOfTheSetting()
+        }
+        .onChange(of: portal.isConnected, initial: true) { _, isConnected in
+            controls.hasConnection = isConnected
+            // The view opens again when the sessions of the new connection arrive. Until then,
+            // the message of the old view must not show.
+            if isConnected {
+                streamProblem = nil
+            }
+        }
+        .onChange(of: portal.snapshot.session(id)) { _, current in
+            if let current {
+                lastKnown = current
+            }
+            let isListed = portal.snapshot.listsSession(id)
+            if isListed {
+                wasListed = true
+            }
+            // A session that left the list also leaves this screen, as in Portal on the Mac.
+            // A session that crashed stays in the list until the user closes it. The session
+            // that continues an ended session takes its place on this screen.
+            if wasListed, !isListed, portal.snapshot.isLoaded {
+                if let continued = portal.snapshot.sessionThatContinues(id) {
+                    showContinued(continued.id)
+                } else {
+                    close()
+                }
+            } else if !runs {
+                controls.closeKeyboard()
+            }
+        }
+        .onAppear {
+            controls.sendFiles = { files, paste in
+                sender.send(files, for: id, to: portal, paste: paste)
+            }
+            controls.onRefusedCamera = {
+                portal.problem = "Camera access is off for Portal. To allow it, turn on Camera for Portal in Settings."
+            }
+            controls.openFile = { link in
+                opener.open(link.path, of: id, in: portal) { file in
+                    controls.viewerOpens()
+                    shownFile = ShownFile(file: file, line: link.line)
+                }
+            }
+        }
+        .onDisappear {
+            sender.stop()
+            opener.stop()
+        }
+        .fullScreenCover(item: fileOnTheWholeScreen, onDismiss: controls.viewerClosed) { shown in
+            FileViewer(shown: shown)
+        }
+        .sheet(item: picker(for: [.photoLibrary, .file])) { source in
+            Group {
+                if source == .file {
+                    FilePicker(onEnd: picked)
+                } else {
+                    PhotoPicker(onEnd: picked)
+                }
+            }
+            .ignoresSafeArea()
+        }
+        .fullScreenCover(item: picker(for: [.camera])) { _ in
+            CameraPicker(onEnd: picked)
+                .ignoresSafeArea()
+        }
+        .sheet(isPresented: $showsRename) {
+            if let session {
+                RenameSessionSheet(portal: portal, session: session)
+            }
+        }
+        .sheet(isPresented: $showsNewGroup) {
+            if let session {
+                NewGroupSheet(portal: portal, project: session.project, taking: session)
+            }
+        }
+        .accentBelowTheAlerts()
+        .alert("End \(session?.displayName ?? "this session")?", isPresented: $asksToEnd) {
+            Button("Cancel", role: .cancel) {}
+            Button("End session", role: .destructive) {
+                if let session {
+                    portal.end(session)
+                }
+            }
+        } message: {
+            Text("This session ends right away, and any unfinished task stops. Changes it already made to files stay in the folder.")
+        }
+        .alert("Open this link?", isPresented: asksAboutALink, presenting: controls.linkToConfirm) { link in
+            Button("Open") {
+                UIApplication.shared.open(link)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { link in
+            Text("The program in this session created this link. Only open it if you know what it does.\n\n\(link.absoluteString)")
+        }
+        .alert("That didn't work", isPresented: hasProblem) {
+            Button("OK") {}
+        } message: {
+            Text(portal.problem ?? "")
+        }
+        .textColorInTheAlerts()
+        #if DEBUG
+        .task {
+            try? await Task.sleep(for: .seconds(2))
+            switch DebugLaunch.question {
+            case "end": asksToEnd = true
+            case "rename", "rename-empty": showsRename = true
+            case "new-group": showsNewGroup = true
+            case "link": controls.linkToConfirm = URL(string: "ssh://build.example.com")
+            case "problem": portal.problem = HavenRequestError.offline.localizedDescription
+            default: break
+            }
+        }
+        #endif
+    }
+
+    private var onTheWholeScreen: some View {
         VStack(spacing: 0) {
             if portal.isOffline {
                 WarningBanner(
@@ -128,165 +411,18 @@ struct SessionScreen: View {
             }
 
             if let session, session.isEnded {
-                // Haven then takes the session out of the list. That closes this screen.
                 EndedPanel(session: session, hasScreen: hasScreen) {
-                    if session.needsClose {
-                        portal.close(session)
-                    } else {
-                        dismiss()
-                    }
+                    close(session)
                 } continueSession: {
                     portal.continueSession(session)
                 }
             }
         }
-        .ignoresSafeArea(.keyboard)
-        // The user can read a session for a long time with no touch. The lock screen of Portal
-        // hides the session, so the iPhone then goes to sleep as always.
-        .keepsTheScreenOn(while: runs && model.isInUse)
-        .onGeometryChange(for: CGFloat.self) { screen in
-            screen.size.width
-        } action: { width in
-            widthBetweenTheSafeAreas = width
-        }
-        .background(Palette.windowBackground)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                title
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                imageMenu
-            }
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItem(placement: .topBarTrailing) {
-                menu
-            }
-        }
-        .toolbarVisibility(controls.hidesTitleBar(onItsSide: isOnItsSide, settings: settings) ? .hidden : .visible, for: .navigationBar)
-        // The view connects again after a lost connection to Haven. It does the same with a new
-        // config for the engine. The last screen of an ended session stays.
-        .onChange(of: portal.connectionCount) {
-            openAgain()
-        }
-        .onChange(of: portal.engineConfigCount) {
-            openAgain()
-        }
-        .onChange(of: settings.textSize) {
-            controls.useTextSizeOfTheSetting()
-        }
-        .onChange(of: portal.isConnected, initial: true) { _, isConnected in
-            controls.hasConnection = isConnected
-            // The view opens again when the sessions of the new connection arrive. Until then,
-            // the message of the old view must not show.
-            if isConnected {
-                streamProblem = nil
-            }
-        }
-        .onChange(of: portal.snapshot.session(id)) { _, current in
-            if let current {
-                lastKnown = current
-            }
-            let isListed = portal.snapshot.listsSession(id)
-            if isListed {
-                wasListed = true
-            }
-            // A session that left the list also leaves this screen, as in Portal on the Mac.
-            // A session that crashed stays in the list until the user closes it. The session
-            // that continues an ended session takes its place on this screen.
-            if wasListed, !isListed, portal.snapshot.isLoaded {
-                if let continued = portal.snapshot.sessionThatContinues(id) {
-                    showContinued(continued.id)
-                } else {
-                    dismiss()
-                }
-            } else if !runs {
-                controls.closeKeyboard()
-            }
-        }
-        .onAppear {
-            controls.sendFiles = { files, paste in
-                sender.send(files, for: id, to: portal, paste: paste)
-            }
-            controls.onRefusedCamera = {
-                portal.problem = "Camera access is off for Portal. To allow it, turn on Camera for Portal in Settings."
-            }
-            controls.openFile = { link in
-                opener.open(link.path, of: id, in: portal) { file in
-                    controls.viewerOpens()
-                    shownFile = ShownFile(file: file, line: link.line)
-                }
-            }
-        }
-        .onDisappear {
-            sender.stop()
-            opener.stop()
-        }
-        .fullScreenCover(item: $shownFile, onDismiss: controls.viewerClosed) { shown in
-            FileViewer(shown: shown)
-        }
-        .sheet(item: picker(for: [.photoLibrary, .file])) { source in
-            Group {
-                if source == .file {
-                    FilePicker(onEnd: picked)
-                } else {
-                    PhotoPicker(onEnd: picked)
-                }
-            }
-            .ignoresSafeArea()
-        }
-        .fullScreenCover(item: picker(for: [.camera])) { _ in
-            CameraPicker(onEnd: picked)
-                .ignoresSafeArea()
-        }
-        .sheet(isPresented: $showsRename) {
-            if let session {
-                RenameSessionSheet(portal: portal, session: session)
-            }
-        }
-        .sheet(isPresented: $showsNewGroup) {
-            if let session {
-                NewGroupSheet(portal: portal, project: session.project, taking: session)
-            }
-        }
-        .accentBelowTheAlerts()
-        .alert("End \(session?.displayName ?? "this session")?", isPresented: $asksToEnd) {
-            Button("Cancel", role: .cancel) {}
-            Button("End session", role: .destructive) {
-                if let session {
-                    portal.end(session)
-                }
-            }
-        } message: {
-            Text("This session ends right away, and any unfinished task stops. Changes it already made to files stay in the folder.")
-        }
-        .alert("Open this link?", isPresented: asksAboutALink, presenting: controls.linkToConfirm) { link in
-            Button("Open") {
-                UIApplication.shared.open(link)
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { link in
-            Text("The program in this session created this link. Only open it if you know what it does.\n\n\(link.absoluteString)")
-        }
-        .alert("That didn't work", isPresented: hasProblem) {
-            Button("OK") {}
-        } message: {
-            Text(portal.problem ?? "")
-        }
-        .textColorInTheAlerts()
-        #if DEBUG
-        .task {
-            try? await Task.sleep(for: .seconds(2))
-            switch DebugLaunch.question {
-            case "end": asksToEnd = true
-            case "rename", "rename-empty": showsRename = true
-            case "new-group": showsNewGroup = true
-            case "link": controls.linkToConfirm = URL(string: "ssh://build.example.com")
-            case "problem": portal.problem = HavenRequestError.offline.localizedDescription
-            default: break
-            }
-        }
-        #endif
+    }
+
+    // On the iPad the viewer is a part of this screen.
+    private var fileOnTheWholeScreen: Binding<ShownFile?> {
+        Binding(get: { isNextToTheSidebar ? nil : shownFile }, set: { shownFile = $0 })
     }
 
     private var asksAboutALink: Binding<Bool> {
@@ -358,13 +494,33 @@ struct SessionScreen: View {
         return project.isEmpty ? state : "\(project) · \(state)"
     }
 
+    // The line below the name on the iPad. The badge at the right shows the state.
+    private var place: String {
+        guard let session else {
+            return portal.havenName
+        }
+        let project = portal.path(of: session)
+        guard model.havens.count > 1 else {
+            return project
+        }
+        return project.isEmpty ? portal.havenName : "\(portal.havenName) › \(project)"
+    }
+
+    // See the menu "More" of the list of sessions for the reason of the color in the bar of iOS.
+    @ViewBuilder private func barIcon(_ title: LocalizedStringKey, icon: ImageResource) -> some View {
+        if isNextToTheSidebar {
+            PadBarIcon(icon: icon)
+        } else {
+            Label(title, icon: icon, size: 18)
+                .foregroundStyle(Color.primary)
+        }
+    }
+
     private var imageMenu: some View {
         Menu {
             AddImageItems(choose: controls.chooseImage)
         } label: {
-            // See the menu "More" of the list of sessions for the reason of these two colors.
-            Label("Add image", icon: .imagePlus, size: 18)
-                .foregroundStyle(Color.primary)
+            barIcon("Add image", icon: .imagePlus)
         }
         .tint(.primary)
         .disabled(!portal.isConnected || !runs)
@@ -431,9 +587,7 @@ struct SessionScreen: View {
             }
             .disabled(!portal.isConnected || isEnded)
         } label: {
-            // See the menu "More" of the list of sessions for the reason of these two colors.
-            Label("Session", icon: .ellipsis, size: 18)
-                .foregroundStyle(Color.primary)
+            barIcon("Session", icon: .ellipsis)
         }
         .tint(.primary)
         .disabled(session == nil)
@@ -511,42 +665,45 @@ private struct StreamProblem: View {
     }
 }
 
+// The texts of the panel of an ended session, on the iPhone and on the iPad.
+extension SessionSummary {
+    var endedTitle: String {
+        if wasLost {
+            return "Haven lost track of this session"
+        }
+        return endedWithError ? "Session ended with an error" : "Session ended"
+    }
+
+    func endedDetail(hasScreen: Bool) -> String {
+        let program = kindName
+        let screen = hasScreen ? " The last screen stays visible." : ""
+        if wasLost {
+            return "Haven didn't see \(program) end, for example because the Mac restarted."
+        }
+        if let code = exitCode, endedWithError {
+            return "\(program) stopped with exit code \(code).\(screen)"
+        }
+        if let signal = exitSignal, endedWithError {
+            return "\(program) stopped with signal \(signal).\(screen)"
+        }
+        return "\(program) stopped.\(screen)"
+    }
+}
+
 private struct EndedPanel: View {
     let session: SessionSummary
     let hasScreen: Bool
     let close: () -> Void
     let continueSession: () -> Void
 
-    private var title: String {
-        if session.wasLost {
-            return "Haven lost track of this session"
-        }
-        return session.endedWithError ? "Session ended with an error" : "Session ended"
-    }
-
-    private var detail: String {
-        let program = session.kindName
-        let screen = hasScreen ? " The last screen stays visible." : ""
-        if session.wasLost {
-            return "Haven didn't see \(program) end, for example because the Mac restarted."
-        }
-        if let code = session.exitCode, session.endedWithError {
-            return "\(program) stopped with exit code \(code).\(screen)"
-        }
-        if let signal = session.exitSignal, session.endedWithError {
-            return "\(program) stopped with signal \(signal).\(screen)"
-        }
-        return "\(program) stopped.\(screen)"
-    }
-
     var body: some View {
         VStack(spacing: 14) {
             HStack(spacing: 12) {
                 StateIcon(session: session)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
+                    Text(session.endedTitle)
                         .font(.system(size: 17, weight: .semibold))
-                    Text(detail)
+                    Text(session.endedDetail(hasScreen: hasScreen))
                         .font(.system(size: 14))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -663,7 +820,6 @@ struct RenameSessionSheet: View {
         }
         .tint(Palette.accent)
         .designTextColors()
-        .presentationDetents([.height(380)])
-        .presentationDragIndicator(.visible)
+        .sheetSize(onTheIPad: CGSize(width: 540, height: 330), heightOnTheIPhone: 380)
     }
 }

@@ -116,15 +116,18 @@ private nonisolated struct Mark: Shape {
 // The component "State Badge" of the designs.
 struct StateBadge: View {
     let session: SessionSummary
+    // The iPad has the badge in the size of the component. On the Mac it is smaller.
+    var isLarge = false
 
     var body: some View {
         HStack(spacing: 6) {
             StateIcon(session: session)
             Text(session.stateLabel)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: isLarge ? 12 : 11, weight: .semibold))
                 .foregroundStyle(textColor)
         }
-        .padding(.horizontal, 8)
+        .padding(.leading, isLarge ? 6 : 8)
+        .padding(.trailing, isLarge ? 10 : 8)
         .padding(.vertical, 3)
         .background(fill, in: Capsule())
     }

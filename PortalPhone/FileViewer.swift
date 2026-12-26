@@ -20,8 +20,12 @@ struct FileViewer: View {
     }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isNextToTheSidebar) private var isNextToTheSidebar
     @Environment(PhoneSettings.self) private var settings
     let shown: ShownFile
+    // Closes the viewer that is in the place of the terminal on the iPad. Nil for a viewer that iOS
+    // closes itself.
+    var close: (() -> Void)?
     // Nil while Portal reads the file.
     @State private var content: Content?
     @State private var mode = Mode.preview
@@ -38,24 +42,12 @@ struct FileViewer: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            bar
-            Rectangle()
-                .fill(Palette.separator)
-                .frame(height: 1)
-                .ignoresSafeArea(edges: .horizontal)
-            if case .text(_, .some) = content {
-                PhoneSegments(
-                    name: "Form of the file",
-                    options: Mode.allCases.map(\.rawValue),
-                    selection: Binding(get: { mode.rawValue }, set: { mode = Mode(rawValue: $0) ?? .preview }),
-                    isLarge: false
-                )
-                .frame(width: 200)
-                .frame(height: 46)
+        Group {
+            if isNextToTheSidebar {
+                nextToTheSidebar
+            } else {
+                onTheWholeScreen
             }
-            area
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Palette.windowBackground)
         .designTextColors()
@@ -77,39 +69,113 @@ struct FileViewer: View {
         }
     }
 
-    private var bar: some View {
-        HStack(spacing: 8) {
-            Button {
-                dismiss()
-            } label: {
-                BarIcon(icon: .x)
+    private var onTheWholeScreen: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                closeButton
+                VStack(spacing: 2) {
+                    name(size: 15, weight: .semibold)
+                    Text(detail)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Palette.secondaryLabel)
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                buttons
             }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.cancelAction)
-            .accessibilityLabel("Close")
-            VStack(spacing: 2) {
-                Text(shown.file.name)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Palette.label)
-                    // The end of a name tells the kind of the file.
-                    .truncationMode(.middle)
-                Text(detail)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Palette.secondaryLabel)
+            .padding(.horizontal, 12)
+            .frame(height: 52)
+            Rectangle()
+                .fill(Palette.separator)
+                .frame(height: 1)
+                .ignoresSafeArea(edges: .horizontal)
+            if hasTwoForms {
+                segments
+                    .frame(height: 46)
             }
-            .lineLimit(1)
-            .frame(maxWidth: .infinity)
-            ShareLink(item: shown.file.url) {
-                BarIcon(icon: .share)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Share")
-            if case .text(let text, let preview) = content {
-                menu(for: text, showsThePreview: preview != nil && mode == .preview)
-            }
+            area
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(.horizontal, 12)
-        .frame(height: 52)
+    }
+
+    // The viewer takes the place of the terminal, and the sidebar stays, as in the drawings "Session ·
+    // iPad · File".
+    private var nextToTheSidebar: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                closeButton
+                VStack(alignment: .leading, spacing: 2) {
+                    name(size: 20, weight: .bold)
+                    Text(detail)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Palette.secondaryLabel)
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if hasTwoForms {
+                    segments
+                }
+                buttons
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 64)
+            area
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipShape(.rect(cornerRadius: PadSize.terminalRadius))
+                .overlay {
+                    RoundedRectangle(cornerRadius: PadSize.terminalRadius)
+                        .strokeBorder(Palette.separator)
+                        .allowsHitTesting(false)
+                }
+        }
+    }
+
+    private var closeButton: some View {
+        Button {
+            if let close {
+                close()
+            } else {
+                dismiss()
+            }
+        } label: {
+            BarIcon(icon: .x)
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(.cancelAction)
+        .accessibilityLabel("Close")
+    }
+
+    private func name(size: CGFloat, weight: Font.Weight) -> some View {
+        Text(shown.file.name)
+            .font(.system(size: size, weight: weight))
+            .foregroundStyle(Palette.label)
+            // The end of a name tells the kind of the file.
+            .truncationMode(.middle)
+    }
+
+    private var hasTwoForms: Bool {
+        if case .text(_, .some) = content { true } else { false }
+    }
+
+    private var segments: some View {
+        PhoneSegments(
+            name: "Form of the file",
+            options: Mode.allCases.map(\.rawValue),
+            selection: Binding(get: { mode.rawValue }, set: { mode = Mode(rawValue: $0) ?? .preview }),
+            isLarge: false
+        )
+        .frame(width: 200)
+    }
+
+    @ViewBuilder private var buttons: some View {
+        ShareLink(item: shown.file.url) {
+            BarIcon(icon: .share)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Share")
+        if case .text(let text, let preview) = content {
+            menu(for: text, showsThePreview: preview != nil && mode == .preview)
+        }
     }
 
     private var detail: String {

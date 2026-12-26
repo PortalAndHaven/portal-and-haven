@@ -22,6 +22,8 @@ public enum ReadyKey: String, CaseIterable, Sendable {
 
     // The keys of a new install, in the order of the approved design.
     public static let standard: [ReadyKey] = [.escape, .tab, .control, .left, .up, .down, .right, .shiftTab]
+    // The keyboard of the iPad has a tab key of its own, and its row has room for more keys.
+    public static let standardOnTheIPad: [ReadyKey] = [.escape, .control, .alt, .shiftTab, .left, .up, .down, .right, .pipe, .tilde, .slash]
 
     // The text on the key. Nil for a key that shows an icon.
     public var label: String? {

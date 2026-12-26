@@ -9,6 +9,8 @@ struct PortalPhoneApp: App {
     @UIApplicationDelegateAdaptor(PhoneAppDelegate.self) private var appDelegate
     @State private var model: PhoneModel
     @State private var settings: PhoneSettings
+    @State private var navigation = PhoneNavigation()
+    @State private var questions = ListQuestions()
     // The lock starts and stops the connections of the model. The app keeps it for that work.
     private let lock: AppLock
 
@@ -27,7 +29,7 @@ struct PortalPhoneApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            RootView(navigation: navigation, questions: questions)
                 .environment(model)
                 .environment(settings)
                 .environment(PhoneNotifications.shared)
@@ -35,6 +37,9 @@ struct PortalPhoneApp: App {
         }
         .onChange(of: settings.screenOrientation) { _, orientation in
             orientation.turnTheScreen()
+        }
+        .commands {
+            PadCommands(model: model, navigation: navigation, questions: questions, lock: lock)
         }
     }
 }
@@ -49,7 +54,7 @@ final class PhoneAppDelegate: NSObject, UIApplicationDelegate {
 extension ScreenOrientation {
     var orientations: UIInterfaceOrientationMask {
         switch self {
-        case .automatic: .allButUpsideDown
+        case .automatic: ThisDevice.isAnIPad ? .all : .allButUpsideDown
         case .portrait: .portrait
         case .landscape: .landscape
         }
@@ -67,22 +72,16 @@ extension ScreenOrientation {
 }
 
 struct RootView: View {
-    enum AppTab: String {
-        case sessions
-        case havens
-        case settings
-    }
-
     @Environment(PhoneModel.self) private var model
     @Environment(PhoneNotifications.self) private var notifications
     #if DEBUG
     @Environment(PhoneSettings.self) private var settings
     @State private var fileOfTheLaunchArguments: ShownFile?
     #endif
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Bindable var navigation: PhoneNavigation
+    let questions: ListQuestions
     @State private var showsPairing = false
-    @State private var tab = AppTab.sessions
-    // The Haven that the tab Havens shows. The menu of a Haven in the list of sessions sets it.
-    @State private var shownHavens: [UUID] = []
     @State private var sideSafeArea: CGFloat = 0
 
     var body: some View {
@@ -92,22 +91,24 @@ struct RootView: View {
                     showsPairing = true
                 }
                 .designTextColors()
+            } else if ThisDevice.isAnIPad, horizontalSizeClass == .regular {
+                PadRoot(model: model, navigation: navigation, questions: questions) {
+                    showsPairing = true
+                }
+                .designTextColors()
             } else {
                 // Each tab sets the text colors of the design for its own content. On the
                 // `TabView` they also change the icons of the tab bar: an icon is then black in
                 // the dark look.
-                TabView(selection: $tab) {
+                TabView(selection: $navigation.tab) {
                     Tab(value: AppTab.sessions) {
-                        SessionsScreen { haven in
-                            shownHavens = [haven]
-                            tab = .havens
-                        }
-                        .designTextColors()
+                        SessionsScreen(navigation: navigation, questions: questions)
+                            .designTextColors()
                     } label: {
                         Label("Sessions", icon: .squareTerminal, size: 20)
                     }
                     Tab(value: AppTab.havens) {
-                        HavensScreen(path: $shownHavens) {
+                        HavensScreen(path: $navigation.shownHavens) {
                             showsPairing = true
                         }
                         .designTextColors()
@@ -132,7 +133,7 @@ struct RootView: View {
         .environment(\.sideSafeArea, sideSafeArea)
         .sheet(isPresented: $showsPairing, onDismiss: model.closePairing) {
             PairingSheet {
-                tab = .sessions
+                navigation.showTheList()
             }
         }
         // The camera app of iOS opens Portal with the link of the QR code of Haven.
@@ -140,19 +141,32 @@ struct RootView: View {
             model.askToPair(with: link)
             showsPairing = true
         }
-        // A tap on a notification shows the list of sessions. The list then opens the session.
+        // The user tapped a notification. Its session opens, also while Portal still connects: the
+        // screen of a session can show before Haven listed the session.
         .onChange(of: notifications.openRequest, initial: true) { _, request in
-            if request != nil {
-                tab = .sessions
+            guard let request else {
+                return
+            }
+            navigation.open(theNotification: request, in: model)
+            Task {
+                notifications.openRequest = nil
+            }
+        }
+        .onChange(of: navigation.theNotificationIsListed(in: model)) { _, isListed in
+            if let isListed {
+                navigation.closeTheNotification(isListed: isListed)
             }
         }
         #if DEBUG
         .fullScreenCover(item: $fileOfTheLaunchArguments) { FileViewer(shown: $0) }
         .task {
+            await navigation.openTheScreenOfTheLaunchArguments(in: model, questions: questions)
+        }
+        .task {
             if let file = DebugLaunch.fileToShow.flatMap({ try? OpenedFile(copyOf: $0) }) {
                 fileOfTheLaunchArguments = ShownFile(file: file, line: DebugLaunch.lineOfTheFile)
             }
-            tab = DebugLaunch.tab.flatMap(AppTab.init) ?? tab
+            navigation.tab = DebugLaunch.tab.flatMap(AppTab.init) ?? navigation.tab
             if let link = DebugLaunch.pairLink {
                 model.pair(with: link)
             }

@@ -58,15 +58,16 @@ public struct RowKeys: Equatable, Sendable {
 
     // The two values as the settings have them. Nil for a value that is not there. A damaged value
     // loses only the parts that nobody can read. The user can take each key out of the row, so an
-    // empty list stays empty. A list with entries but without one key gives the standard keys.
-    public init(storedRow: Any? = nil, storedOwnKeys: Any? = nil) {
+    // empty list stays empty. A list with entries but without one key gives the standard keys, which
+    // are different on the iPhone and on the iPad.
+    public init(storedRow: Any? = nil, storedOwnKeys: Any? = nil, standard: [ReadyKey] = ReadyKey.standard) {
         var knownIDs: Set<UUID> = []
         ownKeys = Self.texts(in: storedOwnKeys)?
             .compactMap(OwnKey.init(stored:))
             .filter { knownIDs.insert($0.id).inserted } ?? []
 
         row = []
-        let standard = ReadyKey.standard.map(\.rawValue)
+        let standard = standard.map(\.rawValue)
         guard let stored = Self.texts(in: storedRow) else {
             row = standard
             return

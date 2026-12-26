@@ -195,7 +195,7 @@ struct NewSessionSheet: View {
         .environment(requests)
         .tint(Palette.accent)
         .designTextColors()
-        .presentationDragIndicator(.visible)
+        .sheetSize(onTheIPad: CGSize(width: 560, height: 800))
         .textColorInTheAlerts()
         .alert("That didn't work", isPresented: hasProblem) {
             Button("OK") {}

@@ -43,13 +43,13 @@ final class PhoneModel {
 
     init() {
         paired = PairedHavens(
-            device: .iPhone,
+            device: ThisDevice.kind,
             retryDelay: Self.retryDelay,
             quickTries: Self.quickTries,
             deviceName: { UIDevice.current.name },
             texts: PairedHavens.DeviceTexts(
-                keychainFailed: "This iPhone couldn't save the pairing key in its Keychain.",
-                noOneConfirmed: "No one confirmed this iPhone on the Mac in time."
+                keychainFailed: "This \(ThisDevice.name) couldn't save the pairing key in its Keychain.",
+                noOneConfirmed: "No one confirmed this \(ThisDevice.name) on the Mac in time."
             )
         )
         let stored = Set((UserDefaults.standard.stringArray(forKey: Self.collapsedHavensKey) ?? []).compactMap(UUID.init))
@@ -142,6 +142,10 @@ final class PhoneModel {
     // "Remove this Haven from Portal".
     func remove(_ haven: UUID) {
         paired.remove(haven)
+    }
+
+    func moveHaven(_ haven: UUID, before next: UUID?) {
+        paired.move(haven, before: next)
     }
 
     // MARK: - The app in front, in the background and locked

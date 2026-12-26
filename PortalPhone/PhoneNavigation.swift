@@ -1,0 +1,231 @@
+import HavenClient
+import HavenCore
+import HavenLink
+import Observation
+import SwiftUI
+
+struct SessionRoute: Hashable {
+    let haven: UUID
+    let session: SessionID
+}
+
+// A group of a project, on its own screen (decision of 2026-12-03).
+struct GroupRoute: Hashable {
+    let haven: UUID
+    let project: UUID
+    let group: UUID
+}
+
+// A screen above the list: a session or a group.
+enum ListRoute: Hashable {
+    case session(SessionRoute)
+    case group(GroupRoute)
+}
+
+enum AppTab: String {
+    case sessions
+    case havens
+    case settings
+}
+
+// The place where the user is in Portal. The tabs of the iPhone and the sidebar of the iPad share
+// it. So a window of the iPad that gets narrow or wide shows the same session after the change.
+@Observable
+final class PhoneNavigation {
+    var tab = AppTab.sessions
+    var path: [ListRoute] = []
+    // The Haven that the tab Havens shows. The menu of a Haven in the list of sessions sets it.
+    var shownHavens: [UUID] = []
+    // The session of a notification that opened before Haven listed its sessions.
+    private var sessionOfANotification: SessionRoute?
+
+    // The session on the screen. Nil for the list, for the screen of a group and for a different tab.
+    var shownSession: SessionRoute? {
+        guard tab == .sessions, case .session(let route) = path.last else {
+            return nil
+        }
+        return route
+    }
+
+    var pathShowsASession: Bool {
+        guard case .session = path.last else {
+            return false
+        }
+        return true
+    }
+
+    func show(_ session: SessionRoute) {
+        tab = .sessions
+        if path != [.session(session)] {
+            path = [.session(session)]
+        }
+    }
+
+    func showTheList() {
+        tab = .sessions
+        path = []
+    }
+
+    func showDetails(of haven: UUID) {
+        shownHavens = [haven]
+        tab = .havens
+    }
+
+    // The new session takes the place of the ended one on the screen, with no move between two
+    // screens. It does nothing when the user left the screen of the ended session.
+    func showContinued(_ continued: SessionRoute, inPlaceOf ended: SessionRoute) {
+        guard path.last == .session(ended) else {
+            return
+        }
+        var change = Transaction()
+        change.disablesAnimations = true
+        withTransaction(change) {
+            path = path.dropLast() + [.session(continued)]
+        }
+    }
+
+    // MARK: - The session of a notification
+
+    // A notification can stay in the list of iOS after Haven removed its session. The screen of
+    // a session shows a session that Portal does not know as a session that runs. So a session
+    // that Haven does not list gets no screen.
+    func open(theNotification route: SessionRoute, in model: PhoneModel) {
+        tab = .sessions
+        // A note of a Haven that this device is not paired with has nothing to open. A locked
+        // Portal has no connection yet, so the list of Havens decides.
+        guard model.havens.contains(where: { $0.id == route.haven }) else {
+            return
+        }
+        if let portal = model.portals[route.haven], portal.knowsTheSessions {
+            if portal.snapshot.listsSession(route.session) {
+                show(route)
+            }
+            return
+        }
+        // Portal still connects. The screen opens now. It closes again when the sessions arrive
+        // without this one.
+        show(route)
+        sessionOfANotification = route
+    }
+
+    // Nil until Haven listed the sessions of this connection.
+    func theNotificationIsListed(in model: PhoneModel) -> Bool? {
+        guard let route = sessionOfANotification, let portal = model.portals[route.haven], portal.knowsTheSessions else {
+            return nil
+        }
+        return portal.snapshot.listsSession(route.session)
+    }
+
+    func closeTheNotification(isListed: Bool) {
+        guard let route = sessionOfANotification else {
+            return
+        }
+        sessionOfANotification = nil
+        if !isListed, path == [.session(route)] {
+            path = []
+        }
+    }
+}
+
+// What the menus of the list and of the sidebar can do now.
+extension PhoneModel {
+    var havenForANewProject: UUID? {
+        havens.first { portals[$0.id]?.isConnected == true }?.id
+    }
+
+    var havenForANewGroup: UUID? {
+        havens.first { portals[$0.id]?.isConnected == true && portals[$0.id]?.knowsGroups == true }?.id
+    }
+
+    var havenForANewSession: UUID? {
+        havens.first { haven in
+            guard let portal = portals[haven.id] else {
+                return false
+            }
+            return portal.isConnected && !portal.snapshot.projects.isEmpty
+        }?.id
+    }
+
+    var portalsToSort: [PortalModel] {
+        havens.compactMap { portals[$0.id] }.filter(\.canOrderProjects)
+    }
+
+    // The banner of a Haven that is offline is above the list, also with more than one Haven.
+    // The reason of a Haven that refuses this device does not name the Haven. So that banner
+    // shows only when Portal has one Haven.
+    var havensWithABanner: [PairedHaven] {
+        havens.filter { haven in
+            guard let portal = portals[haven.id], portal.isOffline else {
+                return false
+            }
+            return havens.count == 1 || (portal.refusal == nil && !portal.hidesOfflineAlert)
+        }
+    }
+}
+
+#if DEBUG
+extension PhoneNavigation {
+    // Waits for the first Haven, because its sessions arrive after the start.
+    func openTheScreenOfTheLaunchArguments(in model: PhoneModel, questions: ListQuestions) async {
+        let screen = DebugLaunch.screen ?? ""
+        guard ["session", "new-session", "add-project"].contains(screen) || DebugLaunch.projectQuestion != nil || DebugLaunch.groupQuestion != nil else {
+            return
+        }
+        for _ in 0..<100 {
+            if let haven = model.havens.first, let portal = model.portals[haven.id], portal.snapshot.isLoaded {
+                if screen == "session" {
+                    let sessions = portal.snapshot.sidebarSessions()
+                    let named = sessions.first { portal.snapshot.session($0)?.name == DebugLaunch.sessionName || $0.rawValue == DebugLaunch.sessionName }
+                    if let session = DebugLaunch.sessionName == nil ? sessions.first : named {
+                        show(SessionRoute(haven: haven.id, session: session))
+                    }
+                }
+                if let question = DebugLaunch.groupQuestion {
+                    show(theGroupQuestion: question, of: haven.id, in: portal, questions: questions)
+                }
+                if let question = DebugLaunch.projectQuestion {
+                    show(theProjectQuestion: question, of: haven.id, in: portal, questions: questions)
+                }
+                if screen == "add-project" {
+                    questions.addProject = AddProjectRequest(haven: haven.id)
+                }
+                if screen == "new-session" {
+                    questions.newSession = NewSessionRequest(haven: haven.id)
+                }
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    private func show(theGroupQuestion question: String, of haven: UUID, in portal: PortalModel, questions: ListQuestions) {
+        let withAGroup = portal.snapshot.projects.filter { !($0.groups ?? []).isEmpty }
+        guard let project = withAGroup.first(where: { $0.name == DebugLaunch.projectName }) ?? withAGroup.first, let group = project.groups?.first else {
+            return
+        }
+        let route = GroupQuestionRoute(portal: portal, project: project, group: group)
+        switch question {
+        case "open": path = [.group(GroupRoute(haven: haven, project: project.id, group: group.id))]
+        case "new-group": questions.newGroup = NewGroupRequest(haven: haven, project: project.id)
+        case "rename": questions.groupToRename = route
+        case "remove": questions.groupToRemove = route
+        case "remove-active": questions.askAboutActiveSessions(of: route)
+        default: break
+        }
+    }
+
+    private func show(theProjectQuestion question: String, of haven: UUID, in portal: PortalModel, questions: ListQuestions) {
+        let named = portal.snapshot.projects.first { $0.name == DebugLaunch.projectName }
+        guard let project = DebugLaunch.projectName == nil ? portal.snapshot.projects.first : named else {
+            return
+        }
+        let route = ProjectRoute(haven: haven, project: project)
+        switch question {
+        case "rename": questions.projectToRename = route
+        case "remove": questions.projectToRemove = route
+        case "remove-active": questions.removalWithActiveSessions = ListQuestions.ActiveRemoval(route: route, sessions: 4)
+        default: break
+        }
+    }
+}
+#endif

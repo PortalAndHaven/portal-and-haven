@@ -31,7 +31,7 @@ struct PairingSheet: View {
         }
         .tint(Palette.accent)
         .designTextColors()
-        .presentationDragIndicator(.visible)
+        .sheetSize(onTheIPad: CGSize(width: 540, height: 660))
     }
 
     private var isDone: Bool {
@@ -50,7 +50,7 @@ struct PairingSheet: View {
                 icon: .monitor,
                 iconColor: Palette.accent,
                 fill: Palette.selectedRow,
-                title: "Pair this iPhone with \(invitation.haven.name)?",
+                title: "Pair this \(ThisDevice.name) with \(invitation.haven.name)?",
                 text: "A link opened Portal to start this pairing. Only continue if you scanned the QR code that Haven shows on your own Mac.",
                 button: "Pair"
             ) {
@@ -65,8 +65,8 @@ struct PairingSheet: View {
                 icon: .check,
                 iconColor: Palette.greenText,
                 fill: Palette.greenFill,
-                title: "This iPhone is paired with \(haven.name)",
-                text: "You can now open the sessions on \(haven.name) from this iPhone.",
+                title: "This \(ThisDevice.name) is paired with \(haven.name)",
+                text: "You can now open the sessions on \(haven.name) from this \(ThisDevice.name).",
                 button: "Show my sessions"
             ) {
                 showSessions()
@@ -118,13 +118,13 @@ struct PairingSheet: View {
         case .notACodeOfHaven:
             (.qrCode, "This isn't a Haven QR code", "On your Mac, open Haven and choose Add a device. Scan the QR code that Haven shows.", "Scan again")
         case .notReachable(let haven):
-            (.wifiOff, "Can't reach \(haven)", "Connect this iPhone to the same network as \(haven), or turn on your VPN. If iOS asks whether Portal can find devices on your local network, choose Allow.", "Scan again")
+            (.wifiOff, "Can't reach \(haven)", "Connect this \(ThisDevice.name) to the same network as \(haven), or turn on your VPN. If iOS asks whether Portal can find devices on your local network, choose Allow.", "Scan again")
         case .notConfirmed(let haven, let reason):
-            (.x, "\(haven) didn't add this iPhone", reason, "Scan again")
+            (.x, "\(haven) didn't add this \(ThisDevice.name)", reason, "Scan again")
         case .connectionClosed(let haven):
-            (.wifiOff, "Lost the connection to \(haven)", "The connection closed before your Mac answered. In Haven's settings on your Mac, check the Devices list. If this iPhone is listed, remove it there, then scan the code again.", "Scan again")
+            (.wifiOff, "Lost the connection to \(haven)", "The connection closed before your Mac answered. In Haven's settings on your Mac, check the Devices list. If this \(ThisDevice.name) is listed, remove it there, then scan the code again.", "Scan again")
         case .pairedWithADifferentMac(let haven):
-            (.triangleAlert, "This iPhone is already paired with \(haven)", "This QR code isn't from the Mac that this iPhone knows as \(haven). If you set up Haven again on that Mac, first remove \(haven) in the Havens tab, then scan the code again.", "Scan again")
+            (.triangleAlert, "This \(ThisDevice.name) is already paired with \(haven)", "This QR code isn't from the Mac that this \(ThisDevice.name) knows as \(haven). If you set up Haven again on that Mac, first remove \(haven) in the Havens tab, then scan the code again.", "Scan again")
         case .other(let reason):
             (.triangleAlert, "Pairing didn't work", reason, "Scan again")
         }
@@ -161,7 +161,7 @@ private struct Scan: View {
                 NumberedSteps(steps: [
                     "On your Mac, click the Haven icon in the menu bar.",
                     "Choose Add a device. Haven shows a QR code.",
-                    "Hold this iPhone in front of the QR code.",
+                    "Hold this \(ThisDevice.name) in front of the QR code.",
                 ])
             }
             .padding(.horizontal, 16)
@@ -244,10 +244,10 @@ private struct Confirm: View {
                     AppIconImage(name: "HavenIcon", size: 72)
                 }
                 VStack(spacing: 8) {
-                    Text("Confirm this iPhone on your Mac")
+                    Text("Confirm this \(ThisDevice.name) on your Mac")
                         .font(.system(size: 22, weight: .bold))
                         .multilineTextAlignment(.center)
-                    Text("Haven on your Mac now shows this iPhone's name. To finish, click Confirm there.")
+                    Text("Haven on your Mac now shows this \(ThisDevice.name)'s name. To finish, click Confirm there.")
                         .font(.system(size: 16))
                         .designLineHeight()
                         .foregroundStyle(.secondary)

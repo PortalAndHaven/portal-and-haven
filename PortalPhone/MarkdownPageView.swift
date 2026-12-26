@@ -4,6 +4,7 @@ import SwiftUI
 // The screen "Session · iPhone · File · Markdown". `scale` is the text size of the file viewer: 1 is
 // the size of the drawing.
 struct MarkdownPageView: View {
+    @Environment(\.isNextToTheSidebar) private var isNextToTheSidebar
     let page: MarkdownPage
     let scale: Double
     @State private var width: CGFloat = 0
@@ -18,8 +19,11 @@ struct MarkdownPageView: View {
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .padding(.horizontal, 20)
-            .padding(.top, 10)
+            .padding(.top, isNextToTheSidebar ? 28 : 10)
             .padding(.bottom, 24)
+            // On the iPad a line of text as wide as the screen is too long to read.
+            .frame(maxWidth: isNextToTheSidebar ? 640 * max(scale, 1) : .infinity)
+            .frame(maxWidth: .infinity)
         }
         // The bar of the viewer is above, and a page that is too long goes below the home indicator.
         .contentMargins(.bottom, 24, for: .scrollContent)

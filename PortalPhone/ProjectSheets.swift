@@ -130,7 +130,7 @@ struct AddProjectSheet: View {
         }
         .tint(Palette.accent)
         .designTextColors()
-        .presentationDragIndicator(.visible)
+        .sheetSize(onTheIPad: CGSize(width: 560, height: model.havens.count > 1 ? 640 : 600))
     }
 
     #if DEBUG
@@ -429,7 +429,6 @@ struct RenameProjectSheet: View {
         }
         .tint(Palette.accent)
         .designTextColors()
-        .presentationDetents([.height(380)])
-        .presentationDragIndicator(.visible)
+        .sheetSize(onTheIPad: CGSize(width: 540, height: 290), heightOnTheIPhone: 380)
     }
 }

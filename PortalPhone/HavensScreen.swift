@@ -61,17 +61,19 @@ struct HavensScreen: View {
     }
 }
 
-private struct HavenRow: View {
+struct HavenRow: View {
     let haven: PairedHaven
     let portal: PortalModel?
     let problem: ReachProblem
+    // On the iPad the Haven shows next to the list, so the row opens no other screen.
+    var hasAnArrow = true
 
     // A Haven without a connection object has no keys now. The network is not the reason then.
     private var reason: String {
         guard let portal else {
             return "Not reachable"
         }
-        return portal.refusal == nil ? problem.status : "Doesn't accept this iPhone"
+        return portal.refusal == nil ? problem.status : "Doesn't accept this \(ThisDevice.name)"
     }
 
     var body: some View {
@@ -85,10 +87,12 @@ private struct HavenRow: View {
                 status
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Icon(.chevronRight, size: 16)
-                .foregroundStyle(.tertiary)
+            if hasAnArrow {
+                Icon(.chevronRight, size: 16)
+                    .foregroundStyle(.tertiary)
+            }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, hasAnArrow ? 16 : 12)
         .frame(height: 64)
         .contentShape(Rectangle())
     }
@@ -124,6 +128,29 @@ struct HavenScreen: View {
     @Environment(PhoneModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let id: UUID
+
+    var body: some View {
+        ScrollView {
+            HavenDetails(id: id) {
+                dismiss()
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .background(Palette.listBackground)
+        .navigationTitle(model.havens.first { $0.id == id }?.name ?? "Haven")
+    }
+}
+
+// The addresses and the devices of one Haven, on its own screen of the iPhone and next to the list
+// of the iPad.
+struct HavenDetails: View {
+    @Environment(PhoneModel.self) private var model
+    @Environment(\.cardFill) private var cardFill
+    let id: UUID
+    // The user removed this Haven from Portal.
+    let removed: () -> Void
     @State private var asksToRemove = false
     @State private var deviceToRemove: Device?
     @State private var problem: String?
@@ -133,7 +160,7 @@ struct HavenScreen: View {
     }
 
     var body: some View {
-        ScrollView {
+        Group {
             if let haven {
                 let portal = model.portals[id]
                 VStack(spacing: 14) {
@@ -185,27 +212,22 @@ struct HavenScreen: View {
                             .foregroundStyle(Palette.red)
                             .frame(maxWidth: .infinity)
                             .frame(height: 46)
-                            .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 14))
+                            .background(cardFill, in: RoundedRectangle(cornerRadius: 14))
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
             }
         }
-        .background(Palette.listBackground)
-        .navigationTitle(haven?.name ?? "Haven")
         .accentBelowTheAlerts()
         .alert("Remove \(haven?.name ?? "this Haven") from Portal?", isPresented: $asksToRemove) {
             Button("Cancel", role: .cancel) {}
             Button("Remove", role: .destructive) {
                 model.remove(id)
-                dismiss()
+                removed()
             }
         } message: {
             let name = haven?.name ?? "this Haven"
-            Text("After this, Portal on this iPhone can't open the sessions on \(name). The sessions keep running. To connect again, pair this iPhone with \(name).")
+            Text("After this, Portal on this \(ThisDevice.name) can't open the sessions on \(name). The sessions keep running. To connect again, pair this \(ThisDevice.name) with \(name).")
         }
         .alert("Remove \(deviceToRemove?.name ?? "this device") from \(haven?.name ?? "this Haven")?", isPresented: asksToRemoveADevice, presenting: deviceToRemove) { device in
             Button("Cancel", role: .cancel) {}
@@ -275,7 +297,7 @@ struct HavenScreen: View {
         }
     }
 
-    private static let noPasscodeProblem = "Portal checks that it's you before it removes a device. Set a passcode on this iPhone first."
+    private static let noPasscodeProblem = "Portal checks that it's you before it removes a device. Set a passcode on this \(ThisDevice.name) first."
 
     #if DEBUG
     private static let sampleDevices = [
@@ -390,6 +412,7 @@ private extension AddressKind {
 }
 
 private struct AddressValue: View {
+    @Environment(\.isNextToTheSidebar) private var isNextToTheSidebar
     let address: NetworkAddress?
     let inUse: NetworkAddress?
 
@@ -400,7 +423,7 @@ private struct AddressValue: View {
                     Circle()
                         .fill(Palette.green)
                         .frame(width: 7, height: 7)
-                    Text("In use")
+                    Text(isNextToTheSidebar ? "Portal uses this address" : "In use")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 }
@@ -425,7 +448,7 @@ private struct Problem: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Icon(.wifiOff, size: 18)
-                Text(portal.refusal == nil ? "Can't reach \(haven)" : "\(haven) doesn't accept this iPhone")
+                Text(portal.refusal == nil ? "Can't reach \(haven)" : "\(haven) doesn't accept this \(ThisDevice.name)")
                     .font(.system(size: 16, weight: .semibold))
             }
             .foregroundStyle(Palette.warningText)
@@ -446,7 +469,7 @@ private struct Problem: View {
 
     private var text: String {
         if portal.isNotAccepted {
-            return "The Mac at \(haven)'s address didn't accept this iPhone. Trying again every \(PhoneModel.retrySeconds) seconds. If someone removed this iPhone from \(haven)'s devices, remove this Haven from Portal and pair again."
+            return "The Mac at \(haven)'s address didn't accept this \(ThisDevice.name). Trying again every \(PhoneModel.retrySeconds) seconds. If someone removed this \(ThisDevice.name) from \(haven)'s devices, remove this Haven from Portal and pair again."
         }
         if let refusal = portal.refusal {
             return refusal
