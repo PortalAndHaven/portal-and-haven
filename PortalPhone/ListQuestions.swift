@@ -60,16 +60,17 @@ final class ListQuestions {
 }
 
 extension View {
-    // `showsProblems` is false while a screen above the list shows the problems of its own requests.
-    func listQuestions(_ questions: ListQuestions, showsProblems: Bool, open: @escaping (SessionRoute) -> Void) -> some View {
-        modifier(ListQuestionsModifier(questions: questions, showsProblems: showsProblems, open: open))
+    // `havens` are the Havens whose failed requests give a message here. The screen of a session
+    // shows the failed requests of its own Haven itself.
+    func listQuestions(_ questions: ListQuestions, problemsOf havens: [UUID], open: @escaping (SessionRoute) -> Void) -> some View {
+        modifier(ListQuestionsModifier(questions: questions, havens: havens, open: open))
     }
 }
 
 private struct ListQuestionsModifier: ViewModifier {
     @Environment(PhoneModel.self) private var model
     @Bindable var questions: ListQuestions
-    let showsProblems: Bool
+    let havens: [UUID]
     let open: (SessionRoute) -> Void
 
     func body(content: Content) -> some View {
@@ -152,12 +153,12 @@ private struct ListQuestionsModifier: ViewModifier {
     }
 
     private var portalWithAProblem: PortalModel? {
-        model.portals.values.first { $0.problem != nil }
+        havens.lazy.compactMap { model.portals[$0] }.first { $0.problem != nil }
     }
 
     private var hasProblem: Binding<Bool> {
         Binding(
-            get: { showsProblems && portalWithAProblem != nil },
+            get: { portalWithAProblem != nil },
             set: { isShown in
                 if !isShown {
                     portalWithAProblem?.problem = nil

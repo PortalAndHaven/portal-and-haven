@@ -363,8 +363,10 @@ final class MacModel {
         screen = .sessions
     }
 
-    // A new session of this Haven is the next session that the window shows.
+    // A new session of this Haven is the next session that the window shows, and the sidebar shows
+    // its row.
     func showTheSessionsOf(_ slot: HavenSlot) {
+        collapsedHavens.remove(slot)
         makeActive(slot)
         screen = .sessions
     }
@@ -381,8 +383,7 @@ final class MacModel {
         guard let portal = portal(slot) else {
             return
         }
-        makeActive(slot)
-        screen = .sessions
+        showTheSessionsOf(slot)
         portal.show(session)
     }
 
@@ -623,14 +624,11 @@ final class MacModel {
         guard case .session(let id) = PortalLink(link) else {
             return
         }
-        if let slot = slots.first(where: { portal($0)?.snapshot.listsSession(id) == true }), let portal = portal(slot) {
-            makeActive(slot)
-            screen = .sessions
-            portal.show(id)
+        if let slot = slots.first(where: { portal($0)?.snapshot.listsSession(id) == true }) {
+            show(id, in: slot)
             return
         }
-        makeActive(.thisMac)
-        screen = .sessions
+        showTheSessionsOf(.thisMac)
         local.open(link)
     }
 

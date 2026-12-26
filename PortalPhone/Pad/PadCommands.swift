@@ -10,7 +10,7 @@ struct PadCommands: Commands {
     // The window that has the keyboard. Nil while Portal has no such window.
     @FocusedValue(PhoneNavigation.self) private var navigation
     @FocusedValue(ListQuestions.self) private var questions
-    @AppStorage(PadSize.sidebarIsHiddenKey) private var sidebarIsHidden = false
+    @FocusedValue(\.padSidebarSwitch) private var sidebarSwitch
 
     private var isOff: Bool {
         lock.isLocked || model.havens.isEmpty || navigation == nil
@@ -37,11 +37,11 @@ struct PadCommands: Commands {
             }
             .keyboardShortcut("0")
             .disabled(isOff)
-            Button(sidebarIsHidden ? "Show Sidebar" : "Hide Sidebar") {
-                sidebarIsHidden.toggle()
+            Button(sidebarSwitch?.sidebarShows == false ? "Show Sidebar" : "Hide Sidebar") {
+                sidebarSwitch?.change()
             }
             .keyboardShortcut("s", modifiers: [.command, .control])
-            .disabled(isOff || navigation?.shownSession == nil)
+            .disabled(isOff || sidebarSwitch == nil)
         }
         CommandGroup(before: .windowArrangement) {
             Button("Show Next Session") { show(.next) }

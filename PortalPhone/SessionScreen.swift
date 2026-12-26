@@ -7,6 +7,8 @@ import UIKit
 struct SessionScreen: View {
     @Environment(PhoneModel.self) private var model
     @Environment(PhoneSettings.self) private var settings
+    @Environment(PhoneNotifications.self) private var notifications
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isOnItsSide) private var isOnItsSide
     @Environment(\.sideSafeArea) private var sideSafeArea
@@ -71,6 +73,12 @@ struct SessionScreen: View {
     // know yet counts as a session that runs.
     private var runs: Bool {
         session?.isEnded != true
+    }
+
+    // False behind the lock screen of Portal. Also false for a window of the iPad in the background,
+    // while Portal is in use in a different window.
+    private var theUserCanSeeTheWindow: Bool {
+        model.isInUse && scenePhase != .background
     }
 
     // Without a color in the config file, the engine uses this one.
@@ -197,9 +205,14 @@ struct SessionScreen: View {
                     .ignoresSafeArea(.keyboard)
             }
         }
-        // The user can read a session for a long time with no touch. The lock screen of Portal
-        // hides the session, so the iPhone then goes to sleep as always.
-        .keepsTheScreenOn(while: runs && model.isInUse)
+        // The user can read a session for a long time with no touch.
+        .keepsTheScreenOn(while: runs && theUserCanSeeTheWindow)
+        // The notifications of a session on the screen leave the list of iOS.
+        .whileItShows(and: theUserCanSeeTheWindow) {
+            notifications.sessionOpened(route)
+        } end: {
+            notifications.sessionClosed(route)
+        }
         .onGeometryChange(for: CGFloat.self) { screen in
             screen.size.width
         } action: { width in
@@ -266,6 +279,12 @@ struct SessionScreen: View {
         .onAppear {
             controls.sendFiles = { files, paste in
                 sender.send(files, for: id, to: portal, paste: paste)
+            }
+            // After a new connection, the view opens again when the sessions arrive.
+            controls.onReturn = {
+                if portal.knowsTheSessions {
+                    openAgain()
+                }
             }
             controls.onRefusedCamera = {
                 portal.problem = "Camera access is off for Portal. To allow it, turn on Camera for Portal in Settings."
@@ -342,6 +361,7 @@ struct SessionScreen: View {
             case "new-group": showsNewGroup = true
             case "link": controls.linkToConfirm = URL(string: "ssh://build.example.com")
             case "problem": portal.problem = HavenRequestError.offline.localizedDescription
+            case "other-problem": model.portals.values.first { $0 !== portal }?.problem = HavenRequestError.offline.localizedDescription
             default: break
             }
         }
@@ -617,8 +637,9 @@ struct SessionScreen: View {
         session?.isEnded == true
     }
 
+    // A terminal in the background opens again when its window comes back.
     private func openAgain() {
-        guard runs else {
+        guard runs, !controls.isInTheBackground else {
             return
         }
         streamProblem = nil

@@ -15,14 +15,23 @@ enum PadSize {
     // An upright iPad is at most 1032 points wide, and an iPad mini on its side 1133 points. In a
     // window that is less wide, a session has the whole width and the sidebar opens over it.
     static let widthForASidebarNextToASession: CGFloat = 1100
-    static let sidebarIsHiddenKey = "padSidebarIsHidden"
+}
+
+// What "Show Sidebar" or "Hide Sidebar" of the menu bar does in the window that has the keyboard.
+struct PadSidebarSwitch {
+    let sidebarShows: Bool
+    let change: () -> Void
+}
+
+extension FocusedValues {
+    // Nil for a window where the sidebar cannot hide.
+    @Entry var padSidebarSwitch: PadSidebarSwitch?
 }
 
 // Portal in a wide window of the iPad: the sidebar with each session, and next to it Overview, a
 // session, the Havens or the settings. A narrow window shows the tabs of the iPhone.
 struct PadRoot: View {
     @Environment(PhoneModel.self) private var model
-    @Environment(PhoneNotifications.self) private var notifications
     let navigation: PhoneNavigation
     let questions: ListQuestions
     let addHaven: () -> Void
@@ -36,7 +45,7 @@ struct PadRoot: View {
     }
 
     // Only a session can have the whole window. The other screens always have the sidebar next to them.
-    @AppStorage(PadSize.sidebarIsHiddenKey) private var sidebarIsHidden = false
+    @AppStorage("padSidebarIsHidden") private var sidebarIsHidden = false
     @State private var sidebarIsOverTheSession = false
     private let keyboard = PadKeyboard.shared
     @State private var coveredByTheKeyboard: CGFloat = 0
@@ -48,8 +57,22 @@ struct PadRoot: View {
         windowWidth >= PadSize.widthForASidebarNextToASession
     }
 
+    // Nil while a different screen shows. A session of a Haven that is gone has no screen.
+    private var shown: (route: SessionRoute, portal: PortalModel)? {
+        navigation.shownSession.flatMap { route in
+            model.portals[route.haven].map { (route, $0) }
+        }
+    }
+
     private var sidebarIsNextToTheScreen: Bool {
-        navigation.shownSession == nil || (hasRoomForBoth && !sidebarIsHidden)
+        shown == nil || (hasRoomForBoth && !sidebarIsHidden)
+    }
+
+    private var sidebarSwitch: PadSidebarSwitch? {
+        if let showSidebar, !sidebarIsOverTheSession {
+            return PadSidebarSwitch(sidebarShows: false, change: showSidebar)
+        }
+        return hideSidebar.map { PadSidebarSwitch(sidebarShows: true, change: $0) }
     }
 
     private var roomAtTheBottom: CGFloat {
@@ -78,7 +101,12 @@ struct PadRoot: View {
         .onChange(of: navigation.shownSession) {
             sidebarIsOverTheSession = false
         }
-        .listQuestions(questions, showsProblems: navigation.shownSession == nil, open: navigation.show)
+        // After a turn, the window can have room for the sidebar next to the session.
+        .onChange(of: sidebarIsNextToTheScreen) {
+            sidebarIsOverTheSession = false
+        }
+        .focusedSceneValue(\.padSidebarSwitch, sidebarSwitch)
+        .listQuestions(questions, problemsOf: model.havens.map(\.id).filter { $0 != shown?.route.haven }, open: navigation.show)
         // The sidebar next to a session comes and goes with no animation. The engine wraps the text of
         // the terminal again for each width that it gets.
         .animation(.snappy(duration: 0.25), value: sidebarIsOverTheSession)
@@ -139,7 +167,7 @@ struct PadRoot: View {
 
     // Nil while no session shows, because the sidebar then has nothing to make room for.
     private var hideSidebar: (() -> Void)? {
-        guard navigation.shownSession != nil else {
+        guard shown != nil else {
             return nil
         }
         return {
@@ -170,8 +198,6 @@ struct PadRoot: View {
             navigation.showContinued(SessionRoute(haven: route.haven, session: continued), inPlaceOf: route)
         })
         .id(route)
-        .onAppear { notifications.sessionOpened(route) }
-        .onDisappear { notifications.sessionClosed(route) }
         .padding(.leading, sidebarIsNextToTheScreen ? PadSize.edge : 0)
         .padding(.bottom, roomAtTheBottom)
     }
@@ -179,8 +205,8 @@ struct PadRoot: View {
     @ViewBuilder private var screen: some View {
         switch navigation.tab {
         case .sessions:
-            if let route = navigation.shownSession, let portal = model.portals[route.haven] {
-                session(route, in: portal)
+            if let shown {
+                session(shown.route, in: shown.portal)
             } else {
                 PadOverview(navigation: navigation, questions: questions)
             }

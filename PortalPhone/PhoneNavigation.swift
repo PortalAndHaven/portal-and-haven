@@ -33,6 +33,13 @@ struct GroupRoute: Hashable {
 enum ListRoute: Hashable {
     case session(SessionRoute)
     case group(GroupRoute)
+
+    var haven: UUID {
+        switch self {
+        case .session(let route): route.haven
+        case .group(let route): route.haven
+        }
+    }
 }
 
 enum AppTab: String {
@@ -51,7 +58,7 @@ final class PhoneNavigation {
     // The Haven that the tab Havens shows. The menu of a Haven in the list of sessions sets it.
     var shownHavens: [UUID] = []
     // The session that opened before Haven listed its sessions.
-    private var sessionToCheck: SessionRoute?
+    private var sessionToCheck: (route: SessionRoute, expandsItsPlace: Bool)?
 
     // The session on the screen. Nil for the list, for the screen of a group and for a different tab.
     var shownSession: SessionRoute? {
@@ -103,7 +110,9 @@ final class PhoneNavigation {
     // A notification can stay in the list of iOS after Haven removed its session. iPadOS can also
     // open a window again after that. The screen of a session shows a session that Portal does not
     // know as a session that runs. So a session that Haven does not list gets no screen.
-    func open(_ route: SessionRoute, in model: PhoneModel) {
+    //
+    // With `expandsItsPlace`, the sidebar of the iPad shows the row of the session, as on the Mac.
+    func open(_ route: SessionRoute, in model: PhoneModel, expandsItsPlace: Bool = false) {
         tab = .sessions
         // A session of a Haven that this device is not paired with has nothing to open. A locked
         // Portal has no connection yet, so the list of Havens decides.
@@ -113,31 +122,56 @@ final class PhoneNavigation {
         if let portal = model.portals[route.haven], portal.knowsTheSessions {
             if portal.snapshot.listsSession(route.session) {
                 show(route)
+                if expandsItsPlace {
+                    model.expandThePlace(of: route)
+                }
             }
             return
         }
         // Portal still connects. The screen opens now. It closes again when the sessions arrive
         // without this one.
         show(route)
-        sessionToCheck = route
+        sessionToCheck = (route, expandsItsPlace)
     }
 
     // Nil until Haven listed the sessions of this connection.
     func theOpenedSessionIsListed(in model: PhoneModel) -> Bool? {
-        guard let route = sessionToCheck, let portal = model.portals[route.haven], portal.knowsTheSessions else {
+        guard let route = sessionToCheck?.route, let portal = model.portals[route.haven], portal.knowsTheSessions else {
             return nil
         }
         return portal.snapshot.listsSession(route.session)
     }
 
-    func checkedTheOpenedSession(isListed: Bool) {
-        guard let route = sessionToCheck else {
+    func checkedTheOpenedSession(isListed: Bool, in model: PhoneModel) {
+        guard let (route, expandsItsPlace) = sessionToCheck else {
             return
         }
         sessionToCheck = nil
+        if isListed, expandsItsPlace {
+            model.expandThePlace(of: route)
+        }
         if !isListed, path == [.session(route)] {
             path = []
         }
+    }
+
+    // MARK: - A Haven that is gone
+
+    // A screen of a Haven that Portal does not know anymore would be empty.
+    func leaveTheHavens(except havens: [UUID]) {
+        path.removeAll { !havens.contains($0.haven) }
+        shownHavens.removeAll { !havens.contains($0) }
+    }
+}
+
+extension PhoneModel {
+    // The iPhone shows no list next to a session, so its lists stay as the user left them.
+    func expandThePlace(of route: SessionRoute) {
+        guard ThisDevice.isAnIPad else {
+            return
+        }
+        collapsedHavens.remove(route.haven)
+        portals[route.haven]?.expandThePlace(of: route.session)
     }
 }
 

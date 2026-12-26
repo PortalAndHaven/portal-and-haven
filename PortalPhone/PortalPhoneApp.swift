@@ -146,21 +146,19 @@ struct RootView: View {
         // The user tapped a notification. Its session opens, also while Portal still connects: the
         // screen of a session can show before Haven listed the session.
         .onChange(of: notifications.openRequest, initial: true) {
-            openTheNotification()
+            openTheSessionThatWaits()
         }
         .onChange(of: scenePhase) {
-            openTheNotification()
+            openTheSessionThatWaits()
         }
         .onChange(of: navigation.theOpenedSessionIsListed(in: model)) { _, isListed in
             if let isListed {
-                navigation.checkedTheOpenedSession(isListed: isListed)
+                navigation.checkedTheOpenedSession(isListed: isListed, in: model)
             }
         }
-        .onAppear {
-            if let sessionOfTheWindow, !hasOpenedTheSession {
-                navigation.open(sessionOfTheWindow, in: model)
-            }
-            hasOpenedTheSession = true
+        // A different window can remove a Haven.
+        .onChange(of: model.havens.map(\.id)) { _, havens in
+            navigation.leaveTheHavens(except: havens)
         }
         .focusedSceneValue(navigation)
         .focusedSceneValue(questions)
@@ -191,14 +189,21 @@ struct RootView: View {
         #endif
     }
 
-    // The iPad can have more windows. The first one that the user can see opens the session, and the
-    // others then find no request.
-    private func openTheNotification() {
+    // The session of a new window comes first. So it never takes the place of the session of the
+    // notification.
+    //
+    // The iPad can have more windows. The first one that the user can see opens the notification, and
+    // the others then find no request.
+    private func openTheSessionThatWaits() {
+        if let sessionOfTheWindow, !hasOpenedTheSession {
+            navigation.open(sessionOfTheWindow, in: model)
+        }
+        hasOpenedTheSession = true
         guard scenePhase != .background, let request = notifications.openRequest else {
             return
         }
         notifications.openRequest = nil
-        navigation.open(request, in: model)
+        navigation.open(request, in: model, expandsItsPlace: true)
     }
 }
 

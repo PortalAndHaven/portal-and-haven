@@ -27,7 +27,8 @@ import HavenLink
 // --choose-folder <name>  with --screen add-project: chooses this folder in the open folder.
 // --ask <name>            with --screen session: shows one question or sheet after 2 seconds:
 //                         end, rename, rename-empty, new-group (the sheet of "New group…" of the
-//                         menu "Move to"), link or problem.
+//                         menu "Move to"), link, problem or other-problem (a failed request of a
+//                         different Haven).
 // --ask-project <name>    shows one sheet or question about a project in the list of sessions:
 //                         rename, remove or remove-active.
 // --ask-group <name>      the same for the first group of a project (--project-name or the

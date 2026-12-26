@@ -55,7 +55,8 @@ final class PhoneNotifications {
     @ObservationIgnored private let subscriber: NoteSubscriber
     // False for the sample states of a debug build. Portal then asks iOS and iCloud nothing.
     @ObservationIgnored private let usesTheSystem: Bool
-    // The session of each window that shows one now. Two windows of the iPad can show the same one.
+    // The sessions that the user can see now: one for each window that shows one. Two windows of the
+    // iPad can show the same session.
     @ObservationIgnored private var shownSessions: [SessionRoute] = []
     @ObservationIgnored private var asksTheUser = false
 
@@ -93,9 +94,6 @@ final class PhoneNotifications {
         guard usesTheSystem else {
             return
         }
-        // The screen of a session does not open again when Portal comes back to the front. So
-        // the notifications that came for that session in the background leave the list here.
-        Set(shownSessions).forEach(removeTheNotifications)
         #if DEBUG
         // The sample Haven of a debug build is no pairing. So it gives no question of iOS, which
         // would lie over the screen that a look check or a tap test needs.
@@ -202,10 +200,14 @@ final class PhoneNotifications {
 
     // A note for the session on the screen needs no banner: the user sees that session.
     func isOnTheScreen(_ note: SessionNote) -> Bool {
-        shownSessions.contains(SessionRoute(haven: note.haven.id, session: note.session))
+        #if DEBUG
+        DebugLog.write("notification of \(note.session.rawValue), on the screen: \(shownSessions.map(\.session.rawValue))")
+        #endif
+        return shownSessions.contains(SessionRoute(haven: note.haven.id, session: note.session))
     }
 
-    // The screen of a session opened. Its notifications leave the list of iOS.
+    // The screen of a session opened, or its window came back to the front. The notifications of the
+    // session leave the list of iOS.
     func sessionOpened(_ route: SessionRoute) {
         shownSessions.append(route)
         guard usesTheSystem else {
@@ -224,6 +226,7 @@ final class PhoneNotifications {
         }
     }
 
+    // The user cannot see the session anymore in one of the windows.
     func sessionClosed(_ route: SessionRoute) {
         if let index = shownSessions.firstIndex(of: route) {
             shownSessions.remove(at: index)

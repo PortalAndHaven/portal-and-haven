@@ -48,7 +48,6 @@ struct SessionsScreen: View {
     }
 
     @Environment(PhoneModel.self) private var model
-    @Environment(PhoneNotifications.self) private var notifications
     @Environment(\.isOnItsSide) private var isOnItsSide
     @Environment(\.sideSafeArea) private var sideSafeArea
     @Bindable var navigation: PhoneNavigation
@@ -147,9 +146,6 @@ struct SessionsScreen: View {
                         // The screen keeps state of its session. So a new session at the same place
                         // of the path must get a new screen.
                         .id(route)
-                        // The notifications of a session that the user opens leave the list of iOS.
-                        .onAppear { notifications.sessionOpened(route) }
-                        .onDisappear { notifications.sessionClosed(route) }
                     }
                 case .group(let route):
                     if let portal = model.portals[route.haven] {
@@ -164,7 +160,7 @@ struct SessionsScreen: View {
             }
             // The screen of a session shows the problems of its own requests. So the message of the
             // list is only for a request from the list, such as "Rename" and "Remove" of a project.
-            .listQuestions(questions, showsProblems: !navigation.pathShowsASession, open: navigation.show)
+            .listQuestions(questions, problemsOf: navigation.pathShowsASession ? [] : model.havens.map(\.id), open: navigation.show)
         }
         // A session uses the whole screen. The tabs come back with the list and with the screen
         // of a group, as in the drawing "Group · iPhone".

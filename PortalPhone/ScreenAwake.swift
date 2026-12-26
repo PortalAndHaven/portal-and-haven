@@ -31,12 +31,33 @@ extension View {
     func keepsTheScreenOn(while condition: Bool) -> some View {
         modifier(KeepsTheScreenOn(condition: condition))
     }
+
+    // Calls `start` when this view shows and the condition is true, and `end` when one of the two
+    // is over.
+    func whileItShows(and condition: Bool, start: @escaping () -> Void, end: @escaping () -> Void) -> some View {
+        modifier(WhileItShows(condition: condition, start: start, end: end))
+    }
 }
 
 private struct KeepsTheScreenOn: ViewModifier {
     let condition: Bool
     @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content.whileItShows(and: condition) {
+            ScreenAwake.set(.view(id), true)
+        } end: {
+            ScreenAwake.set(.view(id), false)
+        }
+    }
+}
+
+private struct WhileItShows: ViewModifier {
+    let condition: Bool
+    let start: () -> Void
+    let end: () -> Void
     @State private var isShown = false
+    @State private var hasStarted = false
 
     func body(content: Content) -> some View {
         content
@@ -44,10 +65,18 @@ private struct KeepsTheScreenOn: ViewModifier {
             .onDisappear {
                 isShown = false
                 // A view that is gone gets no change of its state.
-                ScreenAwake.set(.view(id), false)
+                change(to: false)
             }
             .onChange(of: isShown && condition) { _, applies in
-                ScreenAwake.set(.view(id), applies)
+                change(to: applies)
             }
+    }
+
+    private func change(to applies: Bool) {
+        guard applies != hasStarted else {
+            return
+        }
+        hasStarted = applies
+        applies ? start() : end()
     }
 }

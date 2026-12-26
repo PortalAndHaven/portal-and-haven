@@ -40,8 +40,7 @@ extension PortalModel {
             guard let group = try await connection.addGroup(to: project, name: name, before: before) else {
                 return
             }
-            collapsedProjects.remove(project)
-            collapsedProjects.remove(group)
+            expand(project, group: group)
             try await moveEach(sessions, to: project, group: group)
         }
     }
@@ -154,10 +153,7 @@ extension PortalModel {
     private func moveEach(_ sessions: [SessionSummary], to project: UUID, group: UUID?, before: SessionID? = nil, beforeGroup: UUID? = nil) async throws {
         for session in sessions where snapshot.session(session.id) != nil {
             try await connection.moveSession(session.id, to: project, group: group, before: before, beforeGroup: beforeGroup)
-            collapsedProjects.remove(project)
-            if let group {
-                collapsedProjects.remove(group)
-            }
+            expand(project, group: group)
         }
     }
 

@@ -419,7 +419,8 @@ struct NewSessionSheet: View {
                 isStarting = false
                 dismiss()
                 if let session {
-                    portal.collapsedProjects.remove(project)
+                    portal.expand(project, group: group)
+                    model.collapsedHavens.remove(haven)
                     started(SessionRoute(haven: haven, session: session))
                 }
             } catch {

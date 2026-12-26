@@ -441,7 +441,7 @@ final class PortalModel {
         // The session that continues an ended session takes its place, not a neighbor. This
         // applies to each Portal that shows the ended session, not only to the one that asked.
         if let continued = newSnapshot.sessionThatContinues(selection) {
-            collapsedProjects.remove(continued.project)
+            expandThePlace(of: continued.id)
             self.selection = continued.id
             return
         }
@@ -633,9 +633,18 @@ final class PortalModel {
             return
         }
         sessionOfTheLink = nil
-        if let project = snapshot.session(id)?.project {
-            collapsedProjects.remove(project)
+        expandThePlace(of: id)
+    }
+
+    func expandThePlace(of id: SessionID) {
+        if let session = snapshot.session(id) {
+            expand(session.project, group: snapshot.group(of: session)?.id)
         }
+    }
+
+    // The sidebar shows the rows of this project, and of this group of it.
+    func expand(_ project: UUID, group: UUID?) {
+        collapsedProjects.subtract([project, group].compactMap { $0 })
     }
 
     // MARK: - Actions
@@ -659,10 +668,7 @@ final class PortalModel {
         let group = snapshot.knowsGroups ? group : nil
         run { [self] in
             if let id = try await connection.startSession(in: project, group: group, program: program, size: size, text: text) {
-                collapsedProjects.remove(project)
-                if let group {
-                    collapsedProjects.remove(group)
-                }
+                expand(project, group: group)
                 selection = id
             }
         }

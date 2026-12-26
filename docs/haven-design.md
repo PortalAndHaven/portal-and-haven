@@ -1192,7 +1192,10 @@ views that only the iPad has are in `PortalPhone/Pad`.
   `ListQuestions`. So a window that gets narrow or wide shows the same session after the change.
 - A session has the sidebar next to it in a window of 1100 points or more. In a smaller window the
   sidebar opens over the session. The user can also hide the sidebar next to a session: with "Hide
-  sidebar" in the menu "…", with a swipe to the left, or with Ctrl+Cmd+S.
+  sidebar" in the menu "…", with a swipe to the left, or with Ctrl+Cmd+S. In a smaller window,
+  Ctrl+Cmd+S opens and closes the sidebar over the session.
+- The sidebar shows a row for a new session and for the session of a tapped notification. A collapsed
+  Haven, project or group opens for that. Portal for the Mac has the same rule.
 - The sidebar shows `HavenSnapshot.rows` and uses the rules of `SidebarDrop`. So the iPad and the Mac
   have the same rule for each drop, with the same tests. A Haven with no `listOrder` gets no drag of a
   group. `PadDrag` keeps the dragged row and the place below the finger.
@@ -1205,6 +1208,8 @@ views that only the iPad has are in `PortalPhone/Pad`.
 - "Open in new window" in the menu of a session opens a second window with that session. Each window
   has its own place in the app, its own sheets and its own menu commands. Two windows can show the
   same session. For Haven these are two views of it, as on two devices.
+- A window in the background shows no session. Its terminal leaves Haven, a notification of its session
+  gets a banner, and it does not keep the screen on. The terminal opens again when the window comes back.
 - iPadOS puts three buttons at the top left of a window that is not full screen. The first row of the
   window starts after them (`widthOfTheWindowButtons`).
 

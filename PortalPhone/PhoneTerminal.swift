@@ -31,6 +31,10 @@ final class TerminalControls {
     // the window of the keyboard and cannot read it from the screen of the session.
     fileprivate(set) var sideSafeArea: CGFloat = 0
     @ObservationIgnored fileprivate weak var terminal: PhoneTerminalController?
+    // The terminal of a window in the background has no connection.
+    @ObservationIgnored fileprivate(set) var isInTheBackground = false
+    // The window of the terminal is back in the front. The terminal still has no connection.
+    @ObservationIgnored var onReturn: () -> Void = {}
     // The picker that the user chose in the menu "Add image". The screen of the session shows it.
     private(set) var imageSource: ImageSource?
     // Sends files to the Haven of the session. The closure pastes their paths when they are there.
@@ -383,7 +387,7 @@ final class PhoneTerminalController: UIViewController {
     private let stickyKeys = StickyKeys()
     private let onSize: (TerminalSize) -> Void
     private var keyRowHost: UIViewController?
-    private var backgroundObserver: (any NSObjectProtocol)?
+    private var windowObservers: [any NSObjectProtocol] = []
     private var activeObserver: (any NSObjectProtocol)?
     private var aboveTheKeyboard: NSLayoutConstraint?
     private var belowTheTop: NSLayoutConstraint?
@@ -828,17 +832,7 @@ final class PhoneTerminalController: UIViewController {
         #if DEBUG
         typeTheTextOfTheLaunchArguments()
         #endif
-        // iOS stops Portal in the background. A connection that stays open then keeps a window
-        // of the session in Haven that nobody looks at. A new terminal view opens the session
-        // again when the user comes back. This also counts while the viewer of a file covers the
-        // terminal.
-        if backgroundObserver == nil {
-            backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.stream.leave()
-                }
-            }
-        }
+        followTheWindow()
         // The session takes the size of the device that the user uses. The user is at this
         // iPhone when the session opens here, and when Portal is in use again after a moment
         // away that was no move to the background.
@@ -858,12 +852,52 @@ final class PhoneTerminalController: UIViewController {
         activeObserver = nil
     }
 
+    // A connection that stays open in the background keeps a window of the session in Haven that
+    // nobody looks at. A new terminal view opens the session again when the user comes back. The
+    // iPad can have one window of Portal in the background while a different one is in use. This also
+    // counts while the viewer of a file covers the terminal, and the terminal is in no window then.
+    private func followTheWindow() {
+        guard windowObservers.isEmpty else {
+            return
+        }
+        let scene = view.window?.windowScene
+        windowObservers = [
+            NotificationCenter.default.addObserver(forName: UIScene.didEnterBackgroundNotification, object: scene, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.wentToTheBackground()
+                }
+            },
+            NotificationCenter.default.addObserver(forName: UIScene.willEnterForegroundNotification, object: scene, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.cameBackToTheFront()
+                }
+            },
+        ]
+        // A session that continues an ended one gets its terminal also in a window in the background.
+        if scene?.activationState == .background {
+            wentToTheBackground()
+        }
+    }
+
+    private func wentToTheBackground() {
+        stream.leave()
+        if controls.terminal === self {
+            controls.isInTheBackground = true
+        }
+    }
+
+    private func cameBackToTheFront() {
+        guard controls.terminal === self, controls.isInTheBackground else {
+            return
+        }
+        controls.isInTheBackground = false
+        controls.onReturn()
+    }
+
     func leave() {
         stream.leave()
-        if let backgroundObserver {
-            NotificationCenter.default.removeObserver(backgroundObserver)
-        }
-        backgroundObserver = nil
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
+        windowObservers = []
         keyboardObservers.forEach(NotificationCenter.default.removeObserver)
         keyboardObservers = []
         if controls.terminal === self {
