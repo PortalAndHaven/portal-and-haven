@@ -280,45 +280,55 @@ struct HavenField: View {
     @Environment(PhoneModel.self) private var model
     @Binding var haven: UUID
 
-    private var chosenName: String {
-        model.havens.first { $0.id == haven }?.name ?? ""
+    private struct Option: Equatable, Identifiable {
+        let id: UUID
+        let name: String
+        let isReachable: Bool
+    }
+
+    private var choice: MenuChoice<Option> {
+        MenuChoice(
+            options: model.havens.map { Option(id: $0.id, name: $0.name, isReachable: model.portals[$0.id]?.isConnected == true) },
+            chosen: haven
+        )
     }
 
     var body: some View {
-        Menu {
-            ForEach(model.havens) { option in
-                let isReachable = model.portals[option.id]?.isConnected == true
-                Toggle(isOn: isChosen(option.id)) {
-                    Text(option.name)
-                    if !isReachable {
-                        Text("Not reachable")
+        Steady(for: choice) { choice in
+            Menu {
+                ForEach(choice.options) { option in
+                    Toggle(isOn: isChosen(option.id)) {
+                        Text(option.name)
+                        if !option.isReachable {
+                            Text("Not reachable")
+                        }
                     }
+                    .disabled(!option.isReachable)
                 }
-                .disabled(!isReachable)
+            } label: {
+                HStack(spacing: 10) {
+                    Icon(.monitor, size: 17)
+                        .foregroundStyle(Palette.secondaryLabel)
+                    Text("Haven")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Palette.label)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(choice.chosenOption?.name ?? "")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Palette.secondaryLabel)
+                        .lineLimit(1)
+                    Icon(.chevronsUpDown, size: 14)
+                        .foregroundStyle(Palette.tertiaryLabel)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 46)
+                .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 12))
+                .contentShape(Rectangle())
             }
-        } label: {
-            HStack(spacing: 10) {
-                Icon(.monitor, size: 17)
-                    .foregroundStyle(Palette.secondaryLabel)
-                Text("Haven")
-                    .font(.system(size: 16))
-                    .foregroundStyle(Palette.label)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(chosenName)
-                    .font(.system(size: 16))
-                    .foregroundStyle(Palette.secondaryLabel)
-                    .lineLimit(1)
-                Icon(.chevronsUpDown, size: 14)
-                    .foregroundStyle(Palette.tertiaryLabel)
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 46)
-            .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 12))
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel("Haven")
+            .accessibilityValue(choice.chosenOption?.name ?? "")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Haven")
-        .accessibilityValue(chosenName)
     }
 
     private func isChosen(_ option: UUID) -> Binding<Bool> {

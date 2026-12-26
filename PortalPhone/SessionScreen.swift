@@ -537,96 +537,101 @@ struct SessionScreen: View {
     }
 
     private var imageMenu: some View {
-        Menu {
-            AddImageItems(choose: controls.chooseImage)
-        } label: {
-            barIcon("Add image", icon: .imagePlus)
+        Steady(for: isNextToTheSidebar) { _ in
+            Menu {
+                AddImageItems(choose: controls.chooseImage)
+            } label: {
+                barIcon("Add image", icon: .imagePlus)
+            }
         }
         .tint(.primary)
         .disabled(!portal.isConnected || !runs)
         .accessibilityLabel("Add image")
     }
 
-    // Without a connection the button stays at full strength. Only the items that need Haven
-    // are off. An ended session can only move.
     private var menu: some View {
-        Menu {
-            Button {
-                showsRename = true
+        Steady(for: SessionMenuValue(of: session, in: portal, canOpenAWindow: supportsMultipleWindows, isNextToTheSidebar: isNextToTheSidebar)) { value in
+            Menu {
+                items(of: value)
             } label: {
-                Label("Rename", icon: .pencil, size: 19)
+                barIcon("Session", icon: .ellipsis)
             }
-            .disabled(!portal.isConnected || isEnded)
-            // The projects and the groups of the same Haven, as in the drawing "Session · iPhone
-            // · Move menu". The check mark shows where the session is now. The groups have the
-            // order of the lists.
-            if portal.knowsGroups, let session {
-                Menu {
-                    Picker("Move to", selection: Binding(get: { MovePlace(session, in: portal) }, set: { portal.move(session, to: $0.project, group: $0.group) })) {
-                        ForEach(portal.snapshot.projects) { project in
-                            Label {
-                                Text(project.name)
-                            } icon: {
-                                Image.icon(project.isHomeFolder ? .house : .folder, size: 19, color: Palette.accent)
-                            }
-                            .tag(MovePlace(project: project.id, group: nil))
-                            ForEach(portal.snapshot.groups(of: project.id)) { group in
-                                Label {
-                                    Text(group.name)
-                                } icon: {
-                                    Image.icon(.layers, size: 19, color: Palette.secondaryLabel)
-                                }
-                                .tag(MovePlace(project: project.id, group: group.id))
-                            }
-                        }
-                    }
-                    Divider()
-                    // The sheet "New group" for the project of the session. The session goes into
-                    // the new group.
-                    Button {
-                        showsNewGroup = true
-                    } label: {
-                        Label {
-                            Text("New group…")
-                        } icon: {
-                            Image.icon(.plus, size: 19, color: Palette.secondaryLabel)
-                        }
-                    }
-                } label: {
-                    Label("Move to", icon: .folderInput, size: 19)
-                }
-                .disabled(!portal.isConnected)
-            }
-            TextSizeMenu(canChange: settings.canChangeTextSize, change: controls.changeTextSize)
-                .disabled(isEnded)
-            // Only the iPad has more windows. An ended session has no text for a new window.
-            if supportsMultipleWindows {
-                Button {
-                    openWindow(value: SessionWindow(route))
-                } label: {
-                    Label("Open in new window", icon: .appWindow, size: 19)
-                }
-                .disabled(isEnded)
-            }
-            Divider()
-            // iOS makes only the text of an item that is off lighter.
-            let canEnd = portal.isConnected && !isEnded
-            Button(role: .destructive) {
-                asksToEnd = true
-            } label: {
-                Label("End session", icon: .circleX, size: 19, color: canEnd ? Palette.red : nil)
-            }
-            .disabled(!canEnd)
-        } label: {
-            barIcon("Session", icon: .ellipsis)
         }
         .tint(.primary)
         .disabled(session == nil)
         .accessibilityLabel("Session")
     }
 
-    private var isEnded: Bool {
-        session?.isEnded == true
+    // Without a connection the button stays at full strength. Only the items that need Haven
+    // are off. An ended session can only move.
+    @ViewBuilder private func items(of value: SessionMenuValue) -> some View {
+        Button {
+            showsRename = true
+        } label: {
+            Label("Rename", icon: .pencil, size: 19)
+        }
+        .disabled(!value.canChange)
+        // The projects and the groups of the same Haven, as in the drawing "Session · iPhone
+        // · Move menu". The check mark shows where the session is now. The groups have the
+        // order of the lists.
+        if let place = value.place {
+            Menu {
+                Picker("Move to", selection: Binding(get: { place }, set: move)) {
+                    ForEach(value.places) { place in
+                        Label {
+                            Text(place.name)
+                        } icon: {
+                            switch place.kind {
+                            case .homeFolder: Image.icon(.house, size: 19, color: Palette.accent)
+                            case .project: Image.icon(.folder, size: 19, color: Palette.accent)
+                            case .group: Image.icon(.layers, size: 19, color: Palette.secondaryLabel)
+                            }
+                        }
+                        .tag(place.id)
+                    }
+                }
+                Divider()
+                // The sheet "New group" for the project of the session. The session goes into
+                // the new group.
+                Button {
+                    showsNewGroup = true
+                } label: {
+                    Label {
+                        Text("New group…")
+                    } icon: {
+                        Image.icon(.plus, size: 19, color: Palette.secondaryLabel)
+                    }
+                }
+            } label: {
+                Label("Move to", icon: .folderInput, size: 19)
+            }
+            .disabled(!value.isConnected)
+        }
+        TextSizeMenu(canChange: settings.canChangeTextSize, change: controls.changeTextSize)
+            .disabled(value.isEnded)
+        // Only the iPad has more windows. An ended session has no text for a new window.
+        if value.canOpenAWindow {
+            Button {
+                openWindow(value: SessionWindow(route))
+            } label: {
+                Label("Open in new window", icon: .appWindow, size: 19)
+            }
+            .disabled(value.isEnded)
+        }
+        Divider()
+        Button(role: .destructive) {
+            asksToEnd = true
+        } label: {
+            // iOS makes only the text of an item that is off lighter.
+            Label("End session", icon: .circleX, size: 19, color: value.canChange ? Palette.red : nil)
+        }
+        .disabled(!value.canChange)
+    }
+
+    private func move(to place: MovePlace) {
+        if let session {
+            portal.move(session, to: place.project, group: place.group)
+        }
     }
 
     private func connectTheControls() {
@@ -886,5 +891,48 @@ struct RenameSessionSheet: View {
         .tint(Palette.accent)
         .designTextColors()
         .sheetSize(onTheIPad: CGSize(width: 540, height: 330), heightOnTheIPhone: 380)
+    }
+}
+
+// What the menu of a session shows.
+private struct SessionMenuValue: Equatable {
+    struct Place: Equatable, Identifiable {
+        enum Kind {
+            case homeFolder
+            case project
+            case group
+        }
+
+        let id: MovePlace
+        let name: String
+        let kind: Kind
+    }
+
+    let portal: ObjectIdentifier
+    let isConnected: Bool
+    let isEnded: Bool
+    // Nil for a Haven of before the groups, which can move no session.
+    let place: MovePlace?
+    let places: [Place]
+    let canOpenAWindow: Bool
+    let isNextToTheSidebar: Bool
+
+    init(of session: SessionSummary?, in portal: PortalModel, canOpenAWindow: Bool, isNextToTheSidebar: Bool) {
+        self.portal = ObjectIdentifier(portal)
+        isConnected = portal.isConnected
+        isEnded = session?.isEnded == true
+        place = portal.knowsGroups ? session.map { MovePlace($0, in: portal) } : nil
+        places = portal.snapshot.projects.flatMap { project in
+            [Place(id: MovePlace(project: project.id, group: nil), name: project.name, kind: project.isHomeFolder ? .homeFolder : .project)]
+                + portal.snapshot.groups(of: project.id).map { group in
+                    Place(id: MovePlace(project: project.id, group: group.id), name: group.name, kind: .group)
+                }
+        }
+        self.canOpenAWindow = canOpenAWindow
+        self.isNextToTheSidebar = isNextToTheSidebar
+    }
+
+    var canChange: Bool {
+        isConnected && !isEnded
     }
 }

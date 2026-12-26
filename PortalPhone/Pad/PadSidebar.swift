@@ -55,15 +55,7 @@ struct PadSidebar: View {
                 .font(.system(size: 26, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
             Spacer()
-            Menu {
-                ListMenuItems(questions: questions)
-                if let hide {
-                    Divider()
-                    Button(action: hide) {
-                        Label("Hide sidebar", icon: .panelLeft, size: 19)
-                    }
-                }
-            } label: {
+            ListMenu(questions: questions, hideSidebar: hide) {
                 Icon(.ellipsis, size: 16.5)
                     .foregroundStyle(Palette.label)
                     .frame(width: 30, height: 30)

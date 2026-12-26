@@ -202,30 +202,32 @@ struct NewGroupSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    Menu {
-                        Picker("Project", selection: $project) {
-                            ForEach(portal.snapshot.projects) { project in
-                                Text(project.name).tag(UUID?.some(project.id))
+                    Steady(for: MenuChoice(options: portal.snapshot.projects.map(MenuOption.init), chosen: project)) { choice in
+                        Menu {
+                            Picker("Project", selection: $project) {
+                                ForEach(choice.options) { project in
+                                    Text(project.name).tag(UUID?.some(project.id))
+                                }
                             }
+                        } label: {
+                            HStack(spacing: 10) {
+                                Icon(.folder, size: 18)
+                                    .foregroundStyle(Palette.secondaryLabel)
+                                Text("Project")
+                                    .font(.system(size: 17))
+                                    .foregroundStyle(Palette.label)
+                                Text(choice.chosenOption?.name ?? "")
+                                    .font(.system(size: 17))
+                                    .foregroundStyle(Palette.secondaryLabel)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                                Icon(.chevronsUpDown, size: 14)
+                                    .foregroundStyle(Palette.tertiaryLabel)
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(height: 50)
+                            .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 14))
                         }
-                    } label: {
-                        HStack(spacing: 10) {
-                            Icon(.folder, size: 18)
-                                .foregroundStyle(Palette.secondaryLabel)
-                            Text("Project")
-                                .font(.system(size: 17))
-                                .foregroundStyle(Palette.label)
-                            Text(project.flatMap(portal.snapshot.project)?.name ?? "")
-                                .font(.system(size: 17))
-                                .foregroundStyle(Palette.secondaryLabel)
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .trailing)
-                            Icon(.chevronsUpDown, size: 14)
-                                .foregroundStyle(Palette.tertiaryLabel)
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(height: 50)
-                        .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 14))
                     }
                     .accessibilityLabel("Project")
                     ListCard(radius: 14) {

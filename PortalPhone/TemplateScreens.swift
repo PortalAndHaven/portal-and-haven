@@ -61,13 +61,15 @@ struct TemplatesScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Menu {
-                    Picker("Sort", selection: Binding(get: { order }, set: setOrder)) {
-                        Text("By name").tag(TemplateOrder.byName)
-                        Text("In my own order").tag(TemplateOrder.byHand)
+                Steady(for: order) { order in
+                    Menu {
+                        Picker("Sort", selection: Binding(get: { order }, set: setOrder)) {
+                            Text("By name").tag(TemplateOrder.byName)
+                            Text("In my own order").tag(TemplateOrder.byHand)
+                        }
+                    } label: {
+                        Label("Sort templates", icon: .arrowUpDown, size: 19)
                     }
-                } label: {
-                    Label("Sort templates", icon: .arrowUpDown, size: 19)
                 }
                 NavigationLink(value: TemplateRoute.newTemplate) {
                     Label("Add template", icon: .plus, size: 21)
@@ -353,23 +355,25 @@ struct TemplateScreen: View {
     }
 
     private var groupRow: some View {
-        Menu {
-            Picker("Group", selection: Binding(get: { draft.template.group }, set: { draft.template.group = $0 })) {
-                Text("None").tag(UUID?.none)
-                ForEach(groups) { group in
-                    Text(group.name).tag(UUID?.some(group.id))
+        Steady(for: MenuChoice(options: groups.map(MenuOption.init), chosen: draft.template.group)) { choice in
+            Menu {
+                Picker("Group", selection: Binding(get: { choice.chosen }, set: { draft.template.group = $0 })) {
+                    Text("None").tag(UUID?.none)
+                    ForEach(choice.options) { group in
+                        Text(group.name).tag(UUID?.some(group.id))
+                    }
                 }
+            } label: {
+                ValueRow(label: "Group", gap: 12) {
+                    Text(choice.chosenOption?.name ?? "None")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Palette.secondaryLabel)
+                        .lineLimit(1)
+                    Icon(.chevronsUpDown, size: 14)
+                        .foregroundStyle(Palette.tertiaryLabel)
+                }
+                .contentShape(Rectangle())
             }
-        } label: {
-            ValueRow(label: "Group", gap: 12) {
-                Text(groups.first { $0.id == draft.template.group }?.name ?? "None")
-                    .font(.system(size: 16))
-                    .foregroundStyle(Palette.secondaryLabel)
-                    .lineLimit(1)
-                Icon(.chevronsUpDown, size: 14)
-                    .foregroundStyle(Palette.tertiaryLabel)
-            }
-            .contentShape(Rectangle())
         }
         .accessibilityLabel("Group")
     }

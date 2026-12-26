@@ -189,31 +189,33 @@ struct FileViewer: View {
     }
 
     private func menu(for text: ShownText, showsThePreview: Bool) -> some View {
-        Menu {
-            Button {
-                // Only the text has a search. It opens when the text is on the screen.
-                mode = .text
-                find.open()
-            } label: {
-                Label("Find", icon: .search, size: 19)
-            }
-            if !showsThePreview {
-                @Bindable var settings = settings
-                Toggle(isOn: $settings.wrapsFileLines) {
-                    Label("Wrap lines", icon: .textWrap, size: 19)
+        Steady(for: showsThePreview) { showsThePreview in
+            Menu {
+                Button {
+                    // Only the text has a search. It opens when the text is on the screen.
+                    mode = .text
+                    find.open()
+                } label: {
+                    Label("Find", icon: .search, size: 19)
                 }
-            }
-            TextSizeMenu(canChange: settings.canChangeFileTextSize, change: settings.changeFileTextSize)
-            Button {
-                UIPasteboard.general.string = text.original
+                if !showsThePreview {
+                    @Bindable var settings = settings
+                    Toggle(isOn: $settings.wrapsFileLines) {
+                        Label("Wrap lines", icon: .textWrap, size: 19)
+                    }
+                }
+                TextSizeMenu(canChange: settings.canChangeFileTextSize, change: settings.changeFileTextSize)
+                Button {
+                    UIPasteboard.general.string = text.original
+                } label: {
+                    Label("Copy all", icon: .copy, size: 19)
+                }
             } label: {
-                Label("Copy all", icon: .copy, size: 19)
+                // A menu takes only the taps on its label, without the room that `BarIcon` adds.
+                BarIcon(icon: .ellipsis)
+                    .padding(8)
+                    .contentShape(Rectangle())
             }
-        } label: {
-            // A menu takes only the taps on its label, without the room that `BarIcon` adds.
-            BarIcon(icon: .ellipsis)
-                .padding(8)
-                .contentShape(Rectangle())
         }
         .padding(-8)
         .tint(.primary)

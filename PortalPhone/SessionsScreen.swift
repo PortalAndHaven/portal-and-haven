@@ -111,9 +111,7 @@ struct SessionsScreen: View {
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search sessions")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        ListMenuItems(questions: questions)
-                    } label: {
+                    ListMenu(questions: questions) {
                         // A menu in the bar does not show its label with the text colors of the
                         // design: the dots are white on the white button. So the label and its
                         // tint keep the colors of iOS.
@@ -197,20 +195,55 @@ struct SessionsScreen: View {
 }
 
 // The menu "More" of the list of the iPhone and of the sidebar of the iPad.
-struct ListMenuItems: View {
+struct ListMenu<Title: View>: View {
     @Environment(PhoneModel.self) private var model
     let questions: ListQuestions
+    // Nil while the sidebar must stay, and on the iPhone.
+    var hideSidebar: (() -> Void)?
+    @ViewBuilder let title: () -> Title
+
+    private struct Value: Equatable {
+        let havenForANewProject: UUID?
+        let havenForANewGroup: UUID?
+        let canSort: Bool
+        let canHideTheSidebar: Bool
+    }
+
+    private var value: Value {
+        Value(
+            havenForANewProject: model.havenForANewProject,
+            havenForANewGroup: model.havenForANewGroup,
+            canSort: !model.portalsToSort.isEmpty,
+            canHideTheSidebar: hideSidebar != nil
+        )
+    }
 
     var body: some View {
-        Button {
-            if let haven = model.havenForANewProject {
-                questions.addProject = AddProjectRequest(haven: haven)
+        Steady(for: value) { value in
+            Menu {
+                items(of: value)
+                if value.canHideTheSidebar {
+                    Divider()
+                    Button {
+                        hideSidebar?()
+                    } label: {
+                        Label("Hide sidebar", icon: .panelLeft, size: 19)
+                    }
+                }
+            } label: {
+                title()
             }
+        }
+    }
+
+    @ViewBuilder private func items(of value: Value) -> some View {
+        Button {
+            questions.addProject = value.havenForANewProject.map { AddProjectRequest(haven: $0) }
         } label: {
             Label("Add project", icon: .folderPlus, size: 19)
         }
-        .disabled(model.havenForANewProject == nil)
-        if let haven = model.havenForANewGroup {
+        .disabled(value.havenForANewProject == nil)
+        if let haven = value.havenForANewGroup {
             Button {
                 questions.newGroup = NewGroupRequest(haven: haven)
             } label: {
@@ -223,7 +256,7 @@ struct ListMenuItems: View {
         } label: {
             Label("Sort by name", icon: .arrowDownAZ, size: 19)
         }
-        .disabled(model.portalsToSort.isEmpty)
+        .disabled(!value.canSort)
         Button {
             collapse(true)
         } label: {

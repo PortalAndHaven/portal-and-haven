@@ -262,31 +262,33 @@ struct NewSessionSheet: View {
 
     // The row "Group" of the drawing "New Session · iPhone": "No group" or a group of the project.
     private var groupField: some View {
-        Menu {
-            Picker("Group", selection: Binding(get: { chosenGroup }, set: { group = $0 })) {
-                Text("No group").tag(UUID?.none)
-                ForEach(groups) { option in
-                    Text(option.name).tag(UUID?.some(option.id))
+        Steady(for: MenuChoice(options: groups.map(MenuOption.init), chosen: chosenGroup)) { choice in
+            Menu {
+                Picker("Group", selection: Binding(get: { choice.chosen }, set: { group = $0 })) {
+                    Text("No group").tag(UUID?.none)
+                    ForEach(choice.options) { option in
+                        Text(option.name).tag(UUID?.some(option.id))
+                    }
                 }
+            } label: {
+                HStack(spacing: 10) {
+                    Icon(.layers, size: 18)
+                        .foregroundStyle(Palette.secondaryLabel)
+                    Text("Group")
+                        .font(.system(size: 17))
+                        .foregroundStyle(Palette.label)
+                    Text(choice.chosenOption?.name ?? "No group")
+                        .font(.system(size: 17))
+                        .foregroundStyle(Palette.secondaryLabel)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    Icon(.chevronsUpDown, size: 14)
+                        .foregroundStyle(Palette.tertiaryLabel)
+                }
+                .padding(.horizontal, 16)
+                .frame(height: 50)
+                .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 14))
             }
-        } label: {
-            HStack(spacing: 10) {
-                Icon(.layers, size: 18)
-                    .foregroundStyle(Palette.secondaryLabel)
-                Text("Group")
-                    .font(.system(size: 17))
-                    .foregroundStyle(Palette.label)
-                Text(groups.first { $0.id == chosenGroup }?.name ?? "No group")
-                    .font(.system(size: 17))
-                    .foregroundStyle(Palette.secondaryLabel)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                Icon(.chevronsUpDown, size: 14)
-                    .foregroundStyle(Palette.tertiaryLabel)
-            }
-            .padding(.horizontal, 16)
-            .frame(height: 50)
-            .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 14))
         }
         .accessibilityLabel("Group")
     }
@@ -486,6 +488,11 @@ struct TemplateIconBox: View {
 private struct ValueField: View {
     private static let mostSegments = 3
 
+    private struct Choice: Equatable {
+        let variable: TemplateVariable
+        let value: String
+    }
+
     let variable: TemplateVariable
     @Binding var value: String
     var hasFocus: FocusState<Int?>.Binding
@@ -514,26 +521,28 @@ private struct ValueField: View {
         } else if variable.choices.count <= Self.mostSegments {
             PhoneSegments(name: variable.question, options: variable.choices, selection: $value)
         } else {
-            Menu {
-                Picker(variable.question, selection: $value) {
-                    ForEach(variable.choices, id: \.self) { choice in
-                        Text(choice).tag(choice)
+            Steady(for: Choice(variable: variable, value: value)) { choice in
+                Menu {
+                    Picker(choice.variable.question, selection: $value) {
+                        ForEach(choice.variable.choices, id: \.self) { option in
+                            Text(option).tag(option)
+                        }
                     }
+                } label: {
+                    HStack(spacing: 10) {
+                        Text(choice.value)
+                            .font(.system(size: 17))
+                            .foregroundStyle(Palette.label)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Icon(.chevronsUpDown, size: 14)
+                            .foregroundStyle(Palette.tertiaryLabel)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 46)
+                    .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 12))
+                    .contentShape(Rectangle())
                 }
-            } label: {
-                HStack(spacing: 10) {
-                    Text(value)
-                        .font(.system(size: 17))
-                        .foregroundStyle(Palette.label)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Icon(.chevronsUpDown, size: 14)
-                        .foregroundStyle(Palette.tertiaryLabel)
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 46)
-                .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 12))
-                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(variable.question)
