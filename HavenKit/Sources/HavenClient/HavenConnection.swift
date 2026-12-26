@@ -126,14 +126,24 @@ public final class HavenConnection: @unchecked Sendable {
             followsColorsAndFont: true,
             followsSettings: isTheHavenApp,
             showsPairings: isTheHavenApp,
-            followsAwake: true
+            followsAwake: true,
+            followsProjectOrder: true
         )
         self.init(route: .local(socket), hello: hello, retryDelay: retryDelay)
     }
     #endif
 
     public convenience init(route: DeviceRoute, name: String, device: DeviceKind, retryDelay: TimeInterval = 2, quickTries: QuickTries? = nil) {
-        self.init(route: .device(route), hello: LinkHello(client: .portal, name: name, device: device, followsTemplates: true, followsColorsAndFont: true, followsAwake: true), retryDelay: retryDelay, quickTries: quickTries)
+        let hello = LinkHello(
+            client: .portal,
+            name: name,
+            device: device,
+            followsTemplates: true,
+            followsColorsAndFont: true,
+            followsAwake: true,
+            followsProjectOrder: true
+        )
+        self.init(route: .device(route), hello: hello, retryDelay: retryDelay, quickTries: quickTries)
     }
 
     package init(route: HavenRoute, hello: LinkHello, retryDelay: TimeInterval, quickTries: QuickTries? = nil, notAcceptedDelay: TimeInterval = 30) {
@@ -440,6 +450,11 @@ extension HavenConnection {
 
     public func renameProject(_ project: UUID, to name: String) async throws {
         _ = try await done { .renameProject(RenameProject(request: $0, project: project, name: name)) }
+    }
+
+    // Only for a Haven with `ordersProjects`. A Haven of before this request closes the connection.
+    public func orderProjects(_ projects: [UUID]) async throws {
+        _ = try await done { .orderProjects(OrderProjects(request: $0, projects: projects)) }
     }
 
     public func removeProject(_ project: UUID) async throws {

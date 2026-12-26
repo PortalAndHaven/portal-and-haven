@@ -396,6 +396,8 @@ A client opens one control connection:
 | daemon | `state` | Each project and each session. It comes one time after `watch`. |
 | daemon | `project changed`, `session changed`, `removed` | One item with all its fields, or the id of an item that is gone. |
 | client | `add project`, `rename project`, `remove project` | The daemon answers `done` or `failed` with a reason. |
+| client | `order projects` | The ids of the projects in the new order. A project that is not in the list comes after the others. Only for a Haven whose `welcome` has `ordersProjects`. Same answer. |
+| daemon | `project order changed` | The ids of all projects in their new order. Only for a client whose `hello` has `followsProjectOrder`. |
 | client | `start session`, `end session`, `rename session` | Same. |
 | client | `allow name change` | The switch "Allow the session to change its name". Same answer. |
 | client | `appearance request` | The daemon answers `appearance` with the lines of the Ghostty config (see below). |
@@ -887,7 +889,9 @@ the menu bar and has no Dock icon.
   after an update, when the old daemon still runs with a different version of the messages. The
   app then starts the daemon again one time. Each session continues.
 - **The first-run setup** has the steps Permissions and Ready in phase 1. The steps Connection
-  and Devices come in phase 2. It shows at each start of the app until the user clicks "Done".
+  and Devices come in phase 2. It shows at each start of the app until the user clicks "Done". Since
+  version 0.5.0, the step Ready has the switch "Always awake" of the menu bar panel. It works at
+  once, because macOS possibly asks for the approval of the lid helper. The step then shows that.
 - **The settings** have the tab General in phase 1. It has the name of the Haven, "Start Haven at
   login" and "Keep this Mac awake". The tab Devices and the other settings of
   the approved design come with the phase that needs them.
@@ -1059,9 +1063,26 @@ drawing "Group · Mac · Drag to position". Tim decided this on 2026-12-20.
   different Haven take no group.
 - The drop sends `move group`. A Haven with no `listOrder` gets no drag of a group.
 
-During a drag the dragged row is half as clear. For a group, the rows of its sessions are half as
-clear too. The image at the pointer is the icon and the name of the dragged row. `SidebarDrop`
-has the rules of the two drags, with a test for each rule.
+**The order of the projects.** Haven keeps it, so each device shows the same order. The state file
+has the projects in that order. The user changes it in two ways:
+
+- A drag of a project in the sidebar of Portal for the Mac, as in the drawing "Project · Mac · Drag to
+  position". The row of a project and the rows below it are one block. The top half of a block puts
+  the dragged project above it, and the bottom half below it. The project "Home folder" moves too.
+- "Sort by name" in the sort menu of the Mac and in the menu "More" of the iPhone. It sorts the
+  projects of each connected Haven one time. A later drag still changes the order.
+
+**The order of the Havens.** One Haven does not know the others, so each device keeps this order
+itself. In Portal for the Mac, the user drags the row of a Haven, as in the drawing "Haven · Mac · Drag
+to position". "This Mac" moves too, and also a Haven that is offline. Each list of Havens in Portal
+for the Mac follows this order. A new Haven goes to the end. The iPhone shows its Havens in the
+order of their pairing.
+
+A search shows only a part of the list. So the user cannot drag a project or a Haven during a search.
+
+During a drag the dragged row is half as clear, with each row below it. The image at the pointer is
+the icon and the name of the dragged row. `SidebarDrop` has the rules for a session, a group and a
+project, with a test for each rule. `MacModel` has the rule for a Haven.
 
 Portal keeps the dragged row in its model from the start of the drag to its end (`MacModel.drag`).
 The drag session of SwiftUI tells the start and the end of each drag (`onDragSessionUpdated`). The

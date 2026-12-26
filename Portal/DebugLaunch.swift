@@ -18,8 +18,10 @@ import HavenLink
 // --drag-group <name>     shows the sidebar as during a drag of this group, with no mouse.
 // --drag-session <name>   the same for this session. With --select-sessions, the other selected
 //                         sessions go with a selected session.
+// --drag-project <name>   the same for this project.
+// --drag-haven <name>     the same for this Haven, with --sample-haven for a second one.
 // --drop-on <name>        with a drag: the pointer is over the row with this name. The row is
-//                         of a session, a group or a project.
+//                         of a session, a group, a project or a Haven.
 // --drop-at <height>      with --drop-on: the place of the pointer in that row, from 0 at its top
 //                         edge to 1 at its bottom edge. Without it, 0.25.
 // --drag-image-at <x,y>   with a drag: shows the drag image at this place, in points from the
@@ -226,7 +228,7 @@ enum DebugLaunch {
         }
     }
 
-    // The drag of --drag-group or --drag-session, with the pointer over the row of --drop-on.
+    // The drag of the four --drag arguments, with the pointer over the row of --drop-on.
     private static func showTheDrag(in mac: MacModel) {
         let model = mac.local
         let group = value(after: "--drag-group").flatMap { name in
@@ -235,14 +237,25 @@ enum DebugLaunch {
         let session = value(after: "--drag-session").flatMap { name in
             model.snapshot.sessions.first { $0.name == name }
         }
-        guard let dragged = group.map({ ProjectItem.group($0.id) }) ?? session.map({ ProjectItem.session($0.id) }) else {
+        let project = value(after: "--drag-project").flatMap { name in
+            model.snapshot.projects.first { $0.name == name }
+        }
+        let haven = value(after: "--drag-haven").flatMap { name in
+            mac.slots.first { mac.name(of: $0) == name }
+        }
+        let dragged: SidebarDrag.Item? = group.map { .group($0.id) } ?? session.map { .session($0.id) } ?? project.map { .project($0.id) } ?? haven.map { _ in .haven }
+        guard let dragged else {
             return
         }
-        mac.dragStarted(dragged, in: .thisMac, session: nil)
+        mac.dragStarted(dragged, in: haven ?? .thisMac, session: nil)
         guard let name = value(after: "--drop-on") else {
             return
         }
         let height = value(after: "--drop-at").flatMap(Double.init) ?? 0.25
+        if let slot = mac.slots.first(where: { mac.name(of: $0) == name }) {
+            mac.dragIsOver(nil, at: height, of: nil, rows: [], in: slot)
+            return
+        }
         for project in model.snapshot.projects {
             let rows = model.snapshot.rows(of: project.id, collapsed: model.collapsedProjects)
             let listed = rows.lazy.compactMap { row -> SidebarDrop.Row? in

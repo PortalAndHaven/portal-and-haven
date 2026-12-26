@@ -69,6 +69,7 @@ struct RenamedRow: Equatable {
 final class MacModel {
     private static let activeKey = "activeHaven"
     private static let collapsedKey = "collapsedHavens"
+    private static let orderKey = "orderOfTheHavens"
     private static let hadAHavenKey = "hadAHavenOnThisMac"
     // The drawings of Portal for the Mac say "Trying again every 2 seconds" for a Haven on a
     // different Mac too.
@@ -102,6 +103,13 @@ final class MacModel {
             UserDefaults.standard.set(collapsedHavens.map(\.key), forKey: Self.collapsedKey)
         }
     }
+    // Empty until the user moves a Haven. Each device keeps its own order, because one Haven does
+    // not know the others.
+    private var orderOfTheHavens: [HavenSlot] {
+        didSet {
+            UserDefaults.standard.set(orderOfTheHavens.map(\.key), forKey: Self.orderKey)
+        }
+    }
     var addsAHaven = false
     // The question "Remove ... from Portal?".
     var removesHaven: UUID?
@@ -118,7 +126,7 @@ final class MacModel {
     var selectionClicks = 0
     // The modifier keys of the last press of the mouse button.
     @ObservationIgnored var modifiersOfTheClick: NSEvent.ModifierFlags = []
-    // The sessions or the group that the user drags in the sidebar.
+    // What the user drags in the sidebar.
     private(set) var drag: SidebarDrag?
     // The search in the shown session.
     let find = SessionFind()
@@ -149,6 +157,7 @@ final class MacModel {
         )
         active = UserDefaults.standard.string(forKey: Self.activeKey).flatMap(HavenSlot.init(key:)) ?? .thisMac
         collapsedHavens = Set((UserDefaults.standard.stringArray(forKey: Self.collapsedKey) ?? []).compactMap(HavenSlot.init(key:)))
+        orderOfTheHavens = (UserDefaults.standard.stringArray(forKey: Self.orderKey) ?? []).compactMap(HavenSlot.init(key:))
         paired.onForget = { [weak self] id in
             self?.forgot(id)
         }
@@ -209,14 +218,15 @@ final class MacModel {
 
     // MARK: - The Havens
 
-    // The Haven on this Mac first, then the paired Havens in the order of their pairing. A Mac
-    // that is paired with its own Haven shows that Haven one time.
+    // The order that the user made with a drag. A Haven that is not in it comes after the others:
+    // the Haven on this Mac first, then the paired Havens in the order of their pairing. A Mac that
+    // is paired with its own Haven shows that Haven one time.
     var slots: [HavenSlot] {
         let ownID = local.haven?.id
         let others = paired.havens
             .filter { $0.id != ownID && paired.portals[$0.id] != nil }
             .map { HavenSlot.paired($0.id) }
-        return [.thisMac] + others
+        return ([.thisMac] + others).inOrder(of: orderOfTheHavens, by: \.self)
     }
 
     var hasMoreHavens: Bool {
@@ -430,12 +440,14 @@ final class MacModel {
 
     // MARK: - The drag of a row
 
-    // The start of a drag of a session row or a group row. The row of a selected session takes the
-    // other selected sessions with it.
-    func dragStarted(_ item: ProjectItem, in slot: HavenSlot, session: DragSession.ID?) {
-        let dragged: SidebarDrop.Dragged = switch item {
+    // The start of a drag of a row. The row of a selected session takes the other selected sessions
+    // with it.
+    func dragStarted(_ item: SidebarDrag.Item, in slot: HavenSlot, session: DragSession.ID?) {
+        let dragged: SidebarDrop.Dragged? = switch item {
         case .session(let id): .sessions(sessionsToDrag(from: id, in: slot))
         case .group(let id): .group(id)
+        case .project(let id): .project(id)
+        case .haven: nil
         }
         drag = SidebarDrag(slot: slot, item: item, dragged: dragged, session: session)
     }
@@ -449,9 +461,10 @@ final class MacModel {
     }
 
     // The pointer is over a row at `height`: 0 is the top edge of the row and 1 is its bottom
-    // edge. True when the row takes the drop there.
+    // edge. True when the row takes the drop there. The row of a Haven has no `row` and no
+    // `project`.
     @discardableResult
-    func dragIsOver(_ row: SidebarDrop.Row, at height: Double, of project: UUID, rows: [ListedRow], in slot: HavenSlot) -> Bool {
+    func dragIsOver(_ row: SidebarDrop.Row?, at height: Double, of project: UUID?, rows: [ListedRow], in slot: HavenSlot) -> Bool {
         guard drag != nil else {
             return false
         }
@@ -463,55 +476,113 @@ final class MacModel {
         return target.drop != nil
     }
 
-    func dragLeft(_ row: SidebarDrop.Row, in slot: HavenSlot) {
+    func dragLeft(_ row: SidebarDrop.Row?, in slot: HavenSlot) {
         if drag?.target?.slot == slot, drag?.target?.row == row {
             drag?.target = nil
         }
     }
 
-    // True when the drop sent a request to Haven.
-    func drop(on row: SidebarDrop.Row, at height: Double, of project: UUID, rows: [ListedRow], in slot: HavenSlot) -> Bool {
+    // True when the drop sent a request to Haven or moved a Haven.
+    func drop(on row: SidebarDrop.Row?, at height: Double, of project: UUID?, rows: [ListedRow], in slot: HavenSlot) -> Bool {
         let drop = placeOfADrop(on: row, at: height, of: project, rows: rows, in: slot)
+        let moved = drag?.slot
         drag = nil
-        guard let drop, let portal = portal(slot) else {
+        switch drop {
+        case .inTheHaven(let drop):
+            portal(slot)?.perform(drop.move)
+            if case .sessions(let sessions, _, _, _, _) = drop.move {
+                selectionWasUsed(for: sessions)
+            }
+            return true
+        case .haven(let next):
+            if let moved {
+                orderOfTheHavens = slots.moving(moved, before: next)
+            }
+            return true
+        case nil:
             return false
         }
-        portal.perform(drop.move)
-        if case .sessions(let sessions, _, _, _, _) = drop.move {
-            selectionWasUsed(for: sessions)
-        }
-        return true
     }
 
-    private func placeOfADrop(on row: SidebarDrop.Row, at height: Double, of project: UUID, rows: [ListedRow], in slot: HavenSlot) -> SidebarDrop? {
+    private func placeOfADrop(on row: SidebarDrop.Row?, at height: Double, of project: UUID?, rows: [ListedRow], in slot: HavenSlot) -> SidebarDrag.Drop? {
+        guard let drag else {
+            return nil
+        }
+        guard let dragged = drag.dragged else {
+            return placeOfADraggedHaven(drag.slot, on: row, at: height, in: slot)
+        }
         // A Haven with no connection can move nothing.
-        guard let drag, drag.slot == slot, let portal = portal(slot), portal.isConnected else {
+        guard let row, let project, drag.slot == slot, let portal = portal(slot), portal.isConnected else {
             return nil
         }
-        return portal.snapshot.drop(of: drag.dragged, on: row, at: height, of: project, rows: rows)
+        return portal.snapshot.drop(of: dragged, on: row, at: height, of: project, rows: rows).map { .inTheHaven($0) }
     }
 
-    // The mark that this row shows for the place of a drop. The line of a dragged group can be at
-    // a different row than the row below the pointer.
+    // The row of a Haven and the rows below it are one block. The top half of the block puts the
+    // dragged Haven above it, and the bottom half below it. A Haven with no connection moves too,
+    // because Portal keeps this order itself.
+    private func placeOfADraggedHaven(_ dragged: HavenSlot, on row: SidebarDrop.Row?, at height: Double, in slot: HavenSlot) -> SidebarDrag.Drop? {
+        guard dragged != slot else {
+            return nil
+        }
+        let rows = rowsOfTheHaven(slot)
+        let index = row.map { rows.firstIndex(of: $0).map { $0 + 1 } ?? rows.count } ?? 0
+        guard (Double(index) + height) / Double(rows.count + 1) >= 0.5 else {
+            return .haven(before: slot)
+        }
+        return .haven(before: slots.drop { $0 != slot }.dropFirst().first { $0 != dragged })
+    }
+
+    // The rows below the row of the Haven, as the sidebar shows them.
+    private func rowsOfTheHaven(_ slot: HavenSlot) -> [SidebarDrop.Row] {
+        guard !collapsedHavens.contains(slot), let portal = portal(slot) else {
+            return []
+        }
+        return portal.snapshot.sidebarRows(collapsed: portal.collapsedProjects)
+    }
+
+    // The mark that this row shows for the place of a drop. The line of a dragged group or project
+    // can be at a different row than the row below the pointer.
     func dropMark(on row: SidebarDrop.Row, in slot: HavenSlot) -> SidebarDrop.Mark? {
-        guard let target = drag?.target, target.slot == slot, let mark = target.drop?.mark else {
+        guard let target = drag?.target, target.slot == slot, case .inTheHaven(let drop) = target.drop else {
             return nil
         }
-        switch mark {
-        case .frame(let marked), .line(let marked, _, _):
-            return marked == row ? mark : nil
+        switch drop.mark {
+        case .frame(let marked), .line(let marked, _, _), .lineOfAProject(let marked, _):
+            return marked == row ? drop.mark : nil
         }
     }
 
-    // True for each dragged row, and for the rows of the sessions of a dragged group.
-    func isDragged(_ row: ListedRow, in slot: HavenSlot) -> Bool {
+    // The line for the place of a dragged Haven: above the row of the next Haven, or below the last
+    // row of the sidebar. The row of a Haven has no `row`.
+    func lineOfAHaven(on row: SidebarDrop.Row?, in slot: HavenSlot) -> SidebarDrop.Edge? {
+        guard case .haven(let next) = drag?.target?.drop else {
+            return nil
+        }
+        if let next {
+            return next == slot && row == nil ? .above : nil
+        }
+        return slot == slots.last && row == rowsOfTheHaven(slot).last ? .below : nil
+    }
+
+    // True for each dragged row, and for each row below a dragged group, project or Haven.
+    func isDragged(_ row: ListedRow, of project: UUID, in slot: HavenSlot) -> Bool {
         guard let drag, drag.slot == slot else {
             return false
         }
         switch drag.dragged {
         case .sessions(let sessions): return row.session.map { sessions.contains($0.id) } ?? false
         case .group(let group): return row.topLevelItem == .group(group)
+        case .project, nil: return isDragged(project: project, in: slot)
         }
+    }
+
+    // The same for the row of a project, and for the row of a Haven with no project.
+    func isDragged(project: UUID?, in slot: HavenSlot) -> Bool {
+        guard let drag, drag.slot == slot else {
+            return false
+        }
+        return drag.item == .haven || project.map { drag.item == .project($0) } ?? false
     }
 
     // MARK: - The rows of the sidebar

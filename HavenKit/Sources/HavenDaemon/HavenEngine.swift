@@ -928,6 +928,14 @@ final class HavenEngine {
         changed(.projectChanged(id))
     }
 
+    func orderProjects(_ order: [UUID]) throws {
+        let before = store.state.projects.map(\.id)
+        try store.update { $0.orderProjects(order) }
+        if store.state.projects.map(\.id) != before {
+            changed(.projectOrderChanged)
+        }
+    }
+
     // The sessions of the project leave the state at once and do not go to the history. Each
     // keeper gets `end program`. The `program exit` that arrives later is ignored.
     func removeProject(_ id: UUID) throws {

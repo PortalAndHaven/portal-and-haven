@@ -131,7 +131,7 @@ enum SampleSessions {
             }
         }
         var snapshot = HavenSnapshot()
-        snapshot.apply(.welcome(LinkWelcome(haven: haven, colorsAndFont: colorsAndFont)))
+        snapshot.apply(.welcome(LinkWelcome(haven: haven, colorsAndFont: colorsAndFont, ordersProjects: kind != "before-one-order")))
         snapshot.apply(.state(LinkState(projects: listedProjects, sessions: sessions, templates: TemplateList(templates: templates))))
         return snapshot
     }

@@ -109,7 +109,7 @@ struct SessionsScreen: View {
                     VStack(alignment: .leading, spacing: Self.gapBetweenBlocks(onItsSide: isOnItsSide)) {
                         ForEach(havensWithABanner) { haven in
                             if let portal = model.portals[haven.id] {
-                                WarningBanner(text: portal.offlineText(for: haven.name), retry: portal.retry)
+                                offlineBanner(of: haven, portal)
                             }
                         }
                         NeedsYouSection { route in
@@ -168,6 +168,12 @@ struct SessionsScreen: View {
                             }
                         }
                         Divider()
+                        Button {
+                            portalsToSort.forEach { $0.sortTheProjectsByName() }
+                        } label: {
+                            Label("Sort by name", icon: .arrowDownAZ, size: 19)
+                        }
+                        .disabled(portalsToSort.isEmpty)
                         Button {
                             collapse(true)
                         } label: {
@@ -548,8 +554,21 @@ struct SessionsScreen: View {
             guard let portal = model.portals[haven.id], portal.isOffline else {
                 return false
             }
-            return model.havens.count == 1 || portal.refusal == nil
+            return model.havens.count == 1 || (portal.refusal == nil && !portal.hidesOfflineAlert)
         }
+    }
+
+    // With one Haven, the list has no header that says "Offline". So the user cannot hide its banner.
+    private func offlineBanner(of haven: PairedHaven, _ portal: PortalModel) -> some View {
+        var hide: (() -> Void)?
+        if model.havens.count > 1 {
+            hide = { portal.hideOfflineAlert() }
+        }
+        return WarningBanner(text: portal.offlineText(for: haven.name), retry: portal.retry, hide: hide)
+    }
+
+    private var portalsToSort: [PortalModel] {
+        model.havens.compactMap { model.portals[$0.id] }.filter(\.canOrderProjects)
     }
 
     // "Expand all" opens each Haven too. Without that, the projects of a collapsed Haven stay
@@ -675,6 +694,14 @@ private struct HavenSection: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
+            // As in the drawing "Haven · iPhone · Home menu · Offline". The user can hide the banner
+            // with the same button.
+            if portal.isOffline, let retry = portal.retry {
+                Button(action: retry) {
+                    Label("Retry now", icon: .refreshCw, size: 19)
+                }
+                Divider()
+            }
             Button {
                 newSession(nil)
             } label: {

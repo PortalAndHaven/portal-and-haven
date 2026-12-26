@@ -34,7 +34,8 @@ import HavenLink
 //                         first project with a group): open (the screen of the group),
 //                         new-group, rename, remove or remove-active.
 // --sample-haven <place>  adds a Haven "Mac mini" that no address reaches, as the first or the
-//                         second Haven. Portal does not keep it.
+//                         second Haven. Portal does not keep it. With both and the sample
+//                         sessions, it also adds a Haven "MacBook Pro" that is offline.
 // --sample-address <ip>   the address of that Haven. An unused address of the own network keeps
 //                         Portal at "Connecting…" for some seconds.
 // --stay-connecting, --stay-empty and --sample-sessions <name>: see PortalModel. The sample

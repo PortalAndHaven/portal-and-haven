@@ -56,7 +56,6 @@ struct FirstRunWindow: View {
     @AppStorage(FirstRunWindow.connectionChoiceKey) private var connectionChoice = ConnectionChoice.routerVPN
     @State private var step = Step.permissions
     @State private var startAtLogin = true
-    @State private var keepsMacAwake = true
     // Off for a new user, because it changes files of the user.
     @State private var addsTheCommand = false
 
@@ -109,7 +108,7 @@ struct FirstRunWindow: View {
                 case .devices:
                     DevicesStep()
                 case .ready:
-                    ReadyStep(startAtLogin: $startAtLogin, keepsMacAwake: $keepsMacAwake, addsTheCommand: $addsTheCommand)
+                    ReadyStep(startAtLogin: $startAtLogin, addsTheCommand: $addsTheCommand)
                 }
 
                 Spacer(minLength: 0)
@@ -147,11 +146,6 @@ struct FirstRunWindow: View {
         // The look takes a moment. So it starts with the window, before the user is at the step.
         .task {
             await model.aiTools.look()
-        }
-        .onChange(of: model.settings?.awakeTime, initial: true) {
-            if let settings = model.settings {
-                keepsMacAwake = settings.awakeTime != .never
-            }
         }
         // The user can turn a VPN on or off in the settings after an earlier first run. So the
         // choice starts from what Haven does now. "Continue" must not change that without a
@@ -259,10 +253,6 @@ struct FirstRunWindow: View {
 
         if startAtLogin != model.login.isOn {
             model.login.setOn(startAtLogin)
-        }
-        // The switch has no "Always". So it changes nothing for a user who chose that.
-        if keepsMacAwake != model.settings.map({ $0.awakeTime != .never }) {
-            model.setAwakeTime(keepsMacAwake ? .whileBusy : .never)
         }
         model.finishFirstRun()
         dismissWindow(id: Self.id)
@@ -781,11 +771,14 @@ private struct DevicesStep: View {
 private struct ReadyStep: View {
     @Environment(HavenModel.self) private var model
     @Binding var startAtLogin: Bool
-    @Binding var keepsMacAwake: Bool
     @Binding var addsTheCommand: Bool
 
     private var command: TerminalCommandSetting { model.terminalCommand }
-    private var commandLabel: String { "Use the \(command.name) command in your terminal" }
+
+    private var awakeHint: String {
+        let lid = model.awake?.hasLid == true ? ", even with the lid closed" : ""
+        return "This Mac stays awake while Haven is running\(lid), so Portal can always reach it. When this is off, it only stays awake while a session is busy."
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -802,37 +795,70 @@ private struct ReadyStep: View {
                     .buttonStyle(.havenSmall)
                 }
             }
+            lidNotice
             NoticeBox(kind: .good, text: "Haven created a project called \"Home folder\", so you can start a session right away. You can add more projects in Portal.")
 
             RowGroup {
-                HStack {
-                    Text("Start Haven at login")
-                    Spacer()
-                    SmallSwitch(label: "Start Haven at login", isOn: $startAtLogin)
-                }
+                ReadyRow(label: "Start Haven at login", isOn: $startAtLogin)
 
-                HStack {
-                    Text("Keep this Mac awake while a session is busy")
-                    Spacer()
-                    SmallSwitch(label: "Keep this Mac awake while a session is busy", isOn: $keepsMacAwake)
-                }
+                // The same switch as in the menu bar panel. It works at once, because macOS possibly
+                // needs an approval of the user for it.
+                ReadyRow(label: "Always awake", hint: awakeHint, isOn: Binding(get: { model.isAlwaysAwake }, set: { model.setAlwaysAwake($0) }))
+                    .disabled(model.settings == nil)
 
-                HStack {
-                    Text(commandLabel)
-                    Spacer()
-                    SmallSwitch(label: commandLabel, isOn: $addsTheCommand)
-                }
+                ReadyRow(
+                    label: "Use the \(command.name) command in your terminal",
+                    hint: "The \(command.name) command starts and follows sessions from the command line or a script. This adds a line to \(TerminalCommandSetting.files).",
+                    isOn: $addsTheCommand
+                )
             }
-            .font(.system(size: 13))
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("The \(command.name) command starts and follows sessions from the command line or a script. This adds a line to \(TerminalCommandSetting.files).")
-                Text("You can change these later in Haven's settings.")
-            }
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
-            .designLineHeight()
-            .fixedSize(horizontal: false, vertical: true)
+            Text("You can change all of this later in Haven's settings.")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
         }
+    }
+
+    @ViewBuilder
+    private var lidNotice: some View {
+        switch model.lidProblem {
+        case nil:
+            EmptyView()
+        case .needsApproval:
+            NoticeBox(kind: .warning, text: "To keep this Mac awake with the lid closed, macOS needs your approval, just once. Click Open Login Items, then turn on the switch next to Haven.") {
+                Button("Open Login Items") {
+                    model.lidHelper.openLoginItemsSettings()
+                }
+                .buttonStyle(.havenSmall)
+            }
+        case .notPossible:
+            NoticeBox(kind: .warning, text: "macOS didn't allow this Mac to stay awake with the lid closed. It stays awake while it's connected to power and an external display.")
+        }
+    }
+}
+
+private struct ReadyRow: View {
+    let label: String
+    var hint: String?
+    @Binding var isOn: Bool
+
+    var body: some View {
+        HStack(spacing: 24) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(label)
+                    .font(.system(size: 13))
+                if let hint {
+                    Text(hint)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .designLineHeight()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            SmallSwitch(label: label, isOn: $isOn)
+                .accessibilityHint(hint ?? "")
+        }
+        .padding(.vertical, 10)
     }
 }

@@ -49,6 +49,11 @@ struct OverviewScreen: View {
         mac.slots.filter { mac.portal($0)?.isOffline == true }
     }
 
+    // With one Haven, the sidebar has no row that says "offline". So the user cannot hide its alert.
+    private var havensWithAnAlert: [HavenSlot] {
+        offlineHavens.filter { !mac.hasMoreHavens || mac.portal($0)?.hidesOfflineAlert != true }
+    }
+
     // A Haven that connects, or whose sessions did not arrive yet, can still have sessions. So
     // "No sessions" must wait for it.
     private var waitsForSessions: Bool {
@@ -74,18 +79,18 @@ struct OverviewScreen: View {
                 }
                 .padding(.bottom, 60)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if blocks.count == 0, offlineHavens.isEmpty {
+            } else if blocks.count == 0, havensWithAnAlert.isEmpty {
                 NoSessions()
                     .padding(.bottom, 60)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
-                        if !offlineHavens.isEmpty {
+                        if !havensWithAnAlert.isEmpty {
                             VStack(spacing: 8) {
-                                ForEach(offlineHavens, id: \.self) { slot in
+                                ForEach(havensWithAnAlert, id: \.self) { slot in
                                     if let portal = mac.portal(slot) {
-                                        OfflineBanner(name: mac.name(of: slot), portal: portal)
+                                        OfflineBanner(name: mac.name(of: slot), portal: portal, canHide: mac.hasMoreHavens)
                                     }
                                 }
                             }
@@ -299,6 +304,7 @@ private struct SessionTableRow: View {
 private struct OfflineBanner: View {
     let name: String
     let portal: PortalModel
+    let canHide: Bool
 
     var body: some View {
         HStack(spacing: 10) {
@@ -316,6 +322,21 @@ private struct OfflineBanner: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Palette.accent)
                 .buttonStyle(.plain)
+            }
+            if canHide {
+                Button {
+                    portal.hideOfflineAlert()
+                } label: {
+                    Icon(.x, size: 14)
+                        .foregroundStyle(Palette.warningText)
+                        // The click area is wider than the icon, and the icon keeps its place.
+                        .padding(6)
+                        .contentShape(Rectangle())
+                        .padding(-6)
+                }
+                .buttonStyle(.plain)
+                .help("Hide")
+                .accessibilityLabel("Hide")
             }
         }
         .padding(.vertical, 11)

@@ -30,6 +30,8 @@ enum HavenChange: Equatable, Sendable {
     // A new project, or a project with a new name.
     case projectChanged(UUID)
     case projectRemoved(UUID)
+    // The projects have a different order.
+    case projectOrderChanged
     // A new session, or a session with new stored data or new live data.
     case sessionChanged(SessionID)
     // The session left the state and went to the history, or its line in the history changed. This

@@ -23,6 +23,8 @@ public struct HavenSnapshot: Equatable, Sendable {
     public private(set) var takesFiles = false
     // The same for the message that asks for a file.
     public private(set) var givesFiles = false
+    // The same for the message that changes the order of the projects.
+    public private(set) var ordersProjects = false
     public private(set) var projects: [Project] = []
     public private(set) var sessions: [SessionSummary] = []
     public private(set) var devices: [Device] = []
@@ -81,6 +83,7 @@ public struct HavenSnapshot: Equatable, Sendable {
             havenBuild = welcome.build
             takesFiles = welcome.takesFiles == true
             givesFiles = welcome.givesFiles == true
+            ordersProjects = welcome.ordersProjects == true
             addresses = welcome.addresses
             localName = welcome.localName
             port = welcome.port
@@ -118,6 +121,8 @@ public struct HavenSnapshot: Equatable, Sendable {
             } else {
                 projects.append(project)
             }
+        case .projectOrderChanged(let changed):
+            projects = projects.inOrder(of: changed.projects, by: \.id)
         case .sessionChanged(let session):
             if let index = sessions.firstIndex(where: { $0.id == session.id }) {
                 sessions[index] = session

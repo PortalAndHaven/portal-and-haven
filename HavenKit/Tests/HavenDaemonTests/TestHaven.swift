@@ -141,8 +141,8 @@ final class TestHaven {
         }
     }
 
-    func client(_ name: String = "test", app: ClientApp = .portal, followsTemplates: Bool = false, writesNotes: Bool = false, followsColorsAndFont: Bool = false, followsAwake: Bool = false) throws -> TestClient {
-        try TestClient(socket: paths.daemonSocket, name: name, app: app, followsTemplates: followsTemplates, writesNotes: writesNotes, followsColorsAndFont: followsColorsAndFont, followsAwake: followsAwake)
+    func client(_ name: String = "test", app: ClientApp = .portal, followsTemplates: Bool = false, writesNotes: Bool = false, followsColorsAndFont: Bool = false, followsAwake: Bool = false, followsProjectOrder: Bool = false) throws -> TestClient {
+        try TestClient(socket: paths.daemonSocket, name: name, app: app, followsTemplates: followsTemplates, writesNotes: writesNotes, followsColorsAndFont: followsColorsAndFont, followsAwake: followsAwake, followsProjectOrder: followsProjectOrder)
     }
 
     // Types in the session as a window does, and closes the window again. A keeper can drop what

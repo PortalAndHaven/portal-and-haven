@@ -59,17 +59,20 @@ final class PortalModel {
     private struct Stored {
         let selectionKey: String
         let collapsedKey: String
+        let hiddenAlertKey: String
         let engineConfigName: String
 
         init(scope: String) {
             selectionKey = "selectedSession\(scope)"
             collapsedKey = "collapsedProjects\(scope)"
+            hiddenAlertKey = "hidesOfflineAlert\(scope)"
             engineConfigName = "ghostty\(scope).conf"
         }
 
         func remove() {
             UserDefaults.standard.removeObject(forKey: selectionKey)
             UserDefaults.standard.removeObject(forKey: collapsedKey)
+            UserDefaults.standard.removeObject(forKey: hiddenAlertKey)
             EngineConfig.removeFile(named: engineConfigName)
         }
     }
@@ -153,6 +156,22 @@ final class PortalModel {
         }
     }
 
+    // The user hid the alert "... is offline." of this Haven. It stays hidden, also after a new start
+    // of Portal, until the Haven has a connection again. The next time that the Haven goes offline,
+    // the alert shows again.
+    private(set) var hidesOfflineAlert: Bool {
+        didSet {
+            guard !isClosed else {
+                return
+            }
+            UserDefaults.standard.set(hidesOfflineAlert, forKey: stored.hiddenAlertKey)
+        }
+    }
+
+    func hideOfflineAlert() {
+        hidesOfflineAlert = true
+    }
+
     // The text size of each terminal on this device. Cmd+Plus and Cmd+Minus change it.
     private(set) var textSize: TerminalTextSize {
         didSet {
@@ -186,6 +205,7 @@ final class PortalModel {
         )
         selection = UserDefaults.standard.string(forKey: stored.selectionKey).flatMap(SessionID.init)
         collapsedProjects = Set((UserDefaults.standard.stringArray(forKey: stored.collapsedKey) ?? []).compactMap(UUID.init))
+        hidesOfflineAlert = UserDefaults.standard.bool(forKey: stored.hiddenAlertKey)
         self.connection = connection
         self.route = route
         // One queue keeps the reports in the order of the connection. A task for each report
@@ -475,6 +495,9 @@ final class PortalModel {
                 onConnectionEnd?()
             }
             return
+        }
+        if hidesOfflineAlert {
+            hidesOfflineAlert = false
         }
         Task {
             await loadAppearance()

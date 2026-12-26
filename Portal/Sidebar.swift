@@ -6,8 +6,6 @@ import SwiftUI
 // The projects of each Haven with their groups and sessions, as in the approved designs. With one
 // Haven the list has the label "Projects". With more Havens each Haven has a row, and its projects
 // are below it. The search shows only the sessions that it finds, with their projects and groups.
-// The sort menu has no "Sort by name" yet. Haven gives the order of the projects, so that item
-// needs a request to Haven first.
 struct Sidebar: View {
     @Environment(MacModel.self) private var mac
 
@@ -57,10 +55,15 @@ struct Sidebar: View {
                     } else if mac.hasMoreHavens {
                         ForEach(shownHavens, id: \.self) { slot in
                             if let portal = mac.portal(slot) {
-                                Color.clear
-                                    .frame(height: 8)
                                 HavenRow(slot: slot)
                                     .environment(portal)
+                                    // During a search, the user does not see each Haven, so an order
+                                    // of them makes no sense.
+                                    .sidebarDrag(of: .haven, in: slot, isOn: mac.search.isEmpty) {
+                                        HavenDragImage(icon: mac.macKind(of: slot).icon, name: mac.name(of: slot))
+                                    }
+                                    .dimmedWhileDragged(in: slot)
+                                    .havenDrop(on: slot, gap: 9)
                                 if !mac.search.isEmpty || !mac.collapsedHavens.contains(slot) {
                                     ProjectList(slot: slot, indent: 14)
                                         .environment(portal)
@@ -101,16 +104,19 @@ struct Sidebar: View {
                 Spacer()
 
                 Menu {
+                    Button("Sort by name") { portalsToSort.forEach { $0.sortTheProjectsByName() } }
+                        .disabled(portalsToSort.isEmpty)
+                    Divider()
                     Button("Collapse all") { collapseAll(true) }
                     Button("Expand all") { collapseAll(false) }
                 } label: {
-                    BottomBarMenuLabel(icon: .arrowUpDown, label: "Collapse or expand all")
+                    BottomBarMenuLabel(icon: .arrowUpDown, label: "Sort, collapse or expand")
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("Collapse or expand all")
+                .help("Sort, collapse or expand")
             }
             .padding(.horizontal, 10)
         }
@@ -138,6 +144,10 @@ struct Sidebar: View {
 
     private var foundASession: Bool {
         mac.search.isEmpty || !shownHavens.isEmpty
+    }
+
+    private var portalsToSort: [PortalModel] {
+        mac.slots.compactMap(mac.portal).filter(\.canOrderProjects)
     }
 
     // The projects of each Haven. With more Havens, the rows of the Havens too.
@@ -183,9 +193,9 @@ private struct ProjectList: View {
     }
 
     // The dot of a drop line starts 1 point before the icon of the row below it, as in the
-    // drawings "Session · Mac · Drag to position" and "Group · Mac · Drag to position".
+    // drawings "Drag to position" of a session, a group and a project.
     private var lines: DropLineStart {
-        DropLineStart(topLevel: 25 + indent, inAGroup: 25 + indent + groupIndent)
+        DropLineStart(ofAProject: 5 + indent, topLevel: 25 + indent, inAGroup: 25 + indent + groupIndent)
     }
 
     var body: some View {
@@ -215,6 +225,10 @@ private struct ProjectList: View {
                     Button("Remove…", role: .destructive) { model.sheet = .removeProject(project) }
                 }
             }
+            .sidebarDrag(of: .project(project.id), in: slot, isOn: model.canOrderProjects && mac.search.isEmpty) {
+                ProjectDragImage(project: project)
+            }
+            .dimmedWhileDragged(project: project.id, in: slot)
             .sidebarDrop(on: .project(project.id), of: project.id, rows: rows, in: slot, lines: lines)
 
             ForEach(rows) { row in
@@ -237,7 +251,7 @@ private struct ProjectList: View {
                     .sidebarDrag(of: .group(group.id), in: slot, isOn: model.keepsOneOrder) {
                         GroupDragImage(group: group)
                     }
-                    .dimmedWhileDragged(row, in: slot)
+                    .dimmedWhileDragged(row, of: project.id, in: slot)
                     .sidebarDrop(on: .group(group.id), of: project.id, rows: rows, in: slot, lines: lines)
                 case .session(let session, let group):
                     let isShown = mac.isShown(session.id, in: slot)
@@ -272,7 +286,7 @@ private struct ProjectList: View {
                     .sidebarDrag(of: .session(session.id), in: slot) {
                         SessionDragImage(session: session, count: together.count)
                     }
-                    .dimmedWhileDragged(row, in: slot)
+                    .dimmedWhileDragged(row, of: project.id, in: slot)
                     .sidebarDrop(on: .session(session.id), of: project.id, rows: rows, in: slot, lines: lines)
                 }
             }
@@ -535,6 +549,12 @@ private struct HavenRow: View {
         }
         .menuTargetRing()
         .contextMenu {
+            // As in the drawing "Haven · Mac · Sidebar menu · Offline". The user can hide the alert
+            // with the same button.
+            if isOffline, model.refusal == nil {
+                Button("Retry now") { model.connection.retryNow() }
+                Divider()
+            }
             NewSessionItem(slot: slot)
                 .disabled(!model.isConnected)
             Button("Add project…") { model.sheet = .addProject }

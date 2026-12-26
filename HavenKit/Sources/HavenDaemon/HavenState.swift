@@ -129,6 +129,12 @@ struct HavenState: Codable, Equatable {
         projects[index].name = name
     }
 
+    // A client can send an order of a moment before. So a project that is not in the list comes
+    // after the others, in the order of before, and an id of a removed project does nothing.
+    mutating func orderProjects(_ order: [UUID]) {
+        projects = projects.inOrder(of: order, by: \.id)
+    }
+
     // Gives the sessions of the project. The caller ends them, because a removed project must not
     // keep a session.
     mutating func removeProject(_ id: UUID) throws -> [StoredSession] {

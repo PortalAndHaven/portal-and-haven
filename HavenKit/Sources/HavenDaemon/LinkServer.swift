@@ -614,6 +614,11 @@ final class LinkServer {
                 try engine.renameProject(request.project, to: request.name)
                 return LinkDone(request: request.request)
             }
+        case (.control, .orderProjects(let request)):
+            answer(client, request.request) {
+                try engine.orderProjects(request.projects)
+                return LinkDone(request: request.request)
+            }
         case (.control, .removeProject(let request)):
             answer(client, request.request) {
                 try engine.removeProject(request.project)
@@ -801,6 +806,7 @@ final class LinkServer {
         client.followsTemplates = hello.followsTemplates == true
         client.followsColorsAndFont = hello.followsColorsAndFont == true
         client.followsAwake = hello.followsAwake == true
+        client.followsProjectOrder = hello.followsProjectOrder == true
 
         switch client.origin {
         case .local:
@@ -820,7 +826,7 @@ final class LinkServer {
             client.followsSettings = hello.followsSettings == true
             client.name = "\(hello.client.rawValue) \"\(hello.name)\""
             client.stage = .control
-            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, build: ProgramBuild.ofThisProgram, takesFiles: true, givesFiles: true)))
+            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, build: ProgramBuild.ofThisProgram, takesFiles: true, givesFiles: true, ordersProjects: true)))
             reportLocalPortal()
         case .device(let id):
             welcome(client, asDevice: id)
@@ -844,7 +850,7 @@ final class LinkServer {
         let wasConnected = isConnected(id)
         client.origin = .device(id)
         client.stage = .control
-        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, localName: access.localName, port: access.port, device: id, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, takesFiles: true, givesFiles: true)))
+        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, localName: access.localName, port: access.port, device: id, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, takesFiles: true, givesFiles: true, ordersProjects: true)))
         if !wasConnected {
             reportDevice(id)
         }
@@ -1201,6 +1207,10 @@ final class LinkServer {
             broadcast(.projectChanged(project))
         case .projectRemoved(let id):
             broadcast(.removed(LinkRemoval(projects: [id])))
+        case .projectOrderChanged:
+            // A client of before this message closes its connection when it gets it. It shows the new
+            // order at its next connection.
+            broadcast(.projectOrderChanged(ProjectOrderChange(projects: engine.state.projects.map(\.id)))) { $0.followsProjectOrder }
         case .sessionChanged(let id) where isAnswering:
             limiter.reportNow(id, now: now)
             reportSession(id)

@@ -55,6 +55,8 @@ public enum LinkMessage: Equatable, Sendable {
     case storeFile(StoreFile)
     // Only to a Haven whose `welcome` says that it gives files.
     case readFile(ReadFile)
+    // Only to a Haven whose `welcome` says that it orders projects.
+    case orderProjects(OrderProjects)
 
     // From the haven tool to Portal for the Mac, on the socket of Portal. See `PortalServer`.
     case havensRequest(HavensRequest)
@@ -98,6 +100,8 @@ public enum LinkMessage: Equatable, Sendable {
     case pairingStarted(LinkPairing)
     // Only for a client whose `hello` said that it follows how the Mac stays awake.
     case awakeChanged(AwakeState)
+    // Only for a client whose `hello` said that it follows the order of the projects.
+    case projectOrderChanged(ProjectOrderChange)
 
     // From Portal for the Mac to the haven tool.
     case havens(LinkHavens)
@@ -155,6 +159,7 @@ enum LinkType: UInt8 {
     case openHaven = 168
     case portalSettingsRequest = 169
     case changePortalSettings = 170
+    case orderProjects = 171
 
     case welcome = 192
     case refused = 193
@@ -187,6 +192,7 @@ enum LinkType: UInt8 {
     case havenOpened = 220
     case portalSettings = 221
     case awakeChanged = 222
+    case projectOrderChanged = 223
 }
 
 public enum LinkFrame {
@@ -231,6 +237,7 @@ public enum LinkFrame {
         case .moveGroup(let request): frame(.moveGroup, request)
         case .storeFile(let request): frame(.storeFile, request)
         case .readFile(let request): frame(.readFile, request)
+        case .orderProjects(let request): frame(.orderProjects, request)
         case .havensRequest(let request): frame(.havensRequest, request)
         case .openHaven(let request): frame(.openHaven, request)
         case .portalSettingsRequest(let request): frame(.portalSettingsRequest, request)
@@ -263,6 +270,7 @@ public enum LinkFrame {
         case .settingsChanged(let settings): frame(.settingsChanged, settings)
         case .pairingStarted(let pairing): frame(.pairingStarted, pairing)
         case .awakeChanged(let state): frame(.awakeChanged, state)
+        case .projectOrderChanged(let change): frame(.projectOrderChanged, change)
         case .havens(let havens): frame(.havens, havens)
         case .havenOpened: WireFrame.frame(type: LinkType.havenOpened.rawValue, [])
         case .portalSettings(let settings): frame(.portalSettings, settings)
@@ -314,6 +322,7 @@ public enum LinkFrame {
         case .moveGroup: return .moveGroup(try WireFrame.value(type, payload))
         case .storeFile: return .storeFile(try WireFrame.value(type, payload))
         case .readFile: return .readFile(try WireFrame.value(type, payload))
+        case .orderProjects: return .orderProjects(try WireFrame.value(type, payload))
         case .havensRequest: return .havensRequest(try WireFrame.value(type, payload))
         case .openHaven: return .openHaven(try WireFrame.value(type, payload))
         case .portalSettingsRequest: return .portalSettingsRequest(try WireFrame.value(type, payload))
@@ -346,6 +355,7 @@ public enum LinkFrame {
         case .settingsChanged: return .settingsChanged(try WireFrame.value(type, payload))
         case .pairingStarted: return .pairingStarted(try WireFrame.value(type, payload))
         case .awakeChanged: return .awakeChanged(try WireFrame.value(type, payload))
+        case .projectOrderChanged: return .projectOrderChanged(try WireFrame.value(type, payload))
         case .havens: return .havens(try WireFrame.value(type, payload))
         case .havenOpened: return .havenOpened
         case .portalSettings: return .portalSettings(try WireFrame.value(type, payload))

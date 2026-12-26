@@ -59,7 +59,7 @@ final class ToolLink: Sendable {
     private init(_ place: HavenPlace, paths: HavenPaths) {
         self.place = place
         route = place.route(paths)
-        let hello = LinkHello(client: .tool, name: "haven", followsTemplates: true, followsColorsAndFont: true)
+        let hello = LinkHello(client: .tool, name: "haven", followsTemplates: true, followsColorsAndFont: true, followsProjectOrder: true)
         connection = HavenConnection(route: route, hello: hello, retryDelay: 1)
     }
 

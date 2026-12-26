@@ -46,6 +46,25 @@ extension PortalModel {
         }
     }
 
+    // True when the Haven keeps the order of its projects, and there is an order to change.
+    var canOrderProjects: Bool {
+        isConnected && snapshot.ordersProjects && snapshot.projects.count > 1
+    }
+
+    // "Sort by name". It sorts the projects one time. A later drag still changes the order.
+    func sortTheProjectsByName() {
+        orderProjects(snapshot.projects.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map(\.id))
+    }
+
+    private func orderProjects(_ order: [UUID]) {
+        guard canOrderProjects, order != snapshot.projects.map(\.id) else {
+            return
+        }
+        run { [self] in
+            try await connection.orderProjects(order)
+        }
+    }
+
     // The requests of a drop in the sidebar of Portal for the Mac.
     func perform(_ move: SidebarDrop.Move) {
         switch move {
@@ -55,6 +74,8 @@ extension PortalModel {
             if let group = snapshot.group(id) {
                 self.move(group, before: before)
             }
+        case .project(let id, let before):
+            orderProjects(snapshot.projects.map(\.id).moving(id, before: before))
         }
     }
 

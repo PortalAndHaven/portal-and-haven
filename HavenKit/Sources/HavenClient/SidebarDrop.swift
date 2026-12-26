@@ -7,8 +7,9 @@ import HavenLink
 // "Session · Mac · Drag to project", "· Drag to group" and "· Drag to position". More selected
 // sessions go to the same places together, as in the drawing "Session · Mac · More sessions
 // selected · Drag". A group goes to a position of the top level of its own project, as in the
-// drawing "Group · Mac · Drag to position". The rule is here, and not in a view, so a test
-// covers it.
+// drawing "Group · Mac · Drag to position". A project goes to a position between the projects of
+// its Haven, as in the drawing "Project · Mac · Drag to position". The rule is here, and not in a
+// view, so a test covers it.
 public struct SidebarDrop: Equatable, Sendable {
     // A row of the sidebar that takes a drop.
     public enum Row: Hashable, Sendable {
@@ -17,11 +18,12 @@ public struct SidebarDrop: Equatable, Sendable {
         case session(SessionID)
     }
 
-    // What the user drags: one session or more selected sessions in the order of the sidebar, or a
-    // group.
+    // What the user drags: one session or more selected sessions in the order of the sidebar, a
+    // group or a project.
     public enum Dragged: Equatable, Sendable {
         case sessions([SessionID])
         case group(UUID)
+        case project(UUID)
     }
 
     public enum Edge: Sendable {
@@ -35,13 +37,16 @@ public struct SidebarDrop: Equatable, Sendable {
         // A line at an edge of a row: the dragged row goes to that position. A line of the top
         // level starts more to the left than a line between the sessions of a group.
         case line(Row, Edge, isAtTheTopLevel: Bool)
+        // A line between two projects. It starts more to the left than a line of the top level.
+        case lineOfAProject(Row, Edge)
     }
 
-    // The requests that the drop sends to Haven: one for each session, or one for a group. Each
-    // session goes before the same row, so the sessions keep their order.
+    // The requests that the drop sends to Haven: one for each session, one for a group or one for a
+    // project. Each session goes before the same row, so the sessions keep their order.
     public enum Move: Equatable, Sendable {
         case sessions([SessionID], project: UUID, group: UUID?, before: SessionID?, beforeGroup: UUID?)
         case group(UUID, before: ProjectItem?)
+        case project(UUID, before: UUID?)
     }
 
     public let mark: Mark
@@ -63,7 +68,35 @@ extension HavenSnapshot {
             dropOfSessions(sessions, on: row, at: height, of: project, rows: rows)
         case .group(let group):
             dropOfAGroup(group, on: row, at: height, of: project, rows: rows)
+        case .project(let dragged):
+            dropOfAProject(dragged, on: row, at: height, of: project, rows: rows)
         }
+    }
+
+    // The rows of the projects of this Haven as the sidebar shows them, from top to bottom. With
+    // more Havens, they are the rows below the row of the Haven.
+    public func sidebarRows(collapsed: Set<UUID> = []) -> [SidebarDrop.Row] {
+        projects.flatMap { project in
+            [.project(project.id)] + rows(of: project.id, collapsed: collapsed).map(Self.dropRow)
+        }
+    }
+
+    // A project goes between two projects of its Haven, or to an end of the list. The row of a
+    // project and the rows below it are one block. The top half of the block puts the dragged
+    // project above it, and the bottom half below it.
+    private func dropOfAProject(_ dragged: UUID, on row: SidebarDrop.Row, at height: Double, of project: UUID, rows: [ListedRow]) -> SidebarDrop? {
+        guard ordersProjects, dragged != project, self.project(dragged) != nil else {
+            return nil
+        }
+        let block = [.project(project)] + rows.map(Self.dropRow)
+        guard let index = block.firstIndex(of: row) else {
+            return nil
+        }
+        if (Double(index) + height) / Double(block.count) < 0.5 {
+            return SidebarDrop(mark: .lineOfAProject(.project(project), .above), move: .project(dragged, before: project))
+        }
+        let next = projects.map(\.id).drop { $0 != project }.dropFirst().first { $0 != dragged }
+        return SidebarDrop(mark: .lineOfAProject(block[block.count - 1], .below), move: .project(dragged, before: next))
     }
 
     // A session keeps the three rules of before the one order: the row of a project takes it into

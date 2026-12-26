@@ -156,21 +156,35 @@ struct WarningBanner: View {
     var reachesTheSides = false
     // Nil for a banner without "Retry now".
     let retry: (() -> Void)?
+    // Nil for a banner that the user cannot hide.
+    var hide: (() -> Void)?
 
     var body: some View {
-        HStack(spacing: 10) {
-            Icon(.wifiOff, size: iconSize)
-                .foregroundStyle(Palette.warningText)
-            Text(text)
-                .font(.system(size: textSize, weight: .medium))
-                .foregroundStyle(Palette.warningText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-            if let retry {
-                Button("Retry now", action: retry)
-                    .font(.system(size: textSize, weight: .semibold))
-                    .foregroundStyle(Palette.accent)
-                    .buttonStyle(.plain)
+        Group {
+            if let hide {
+                // As in the drawing "Home · iPhone · Two Havens · One offline": the two buttons have
+                // a line of their own, so a finger does not touch the wrong one.
+                HStack(alignment: .top, spacing: 10) {
+                    icon
+                    VStack(alignment: .leading, spacing: 12) {
+                        message
+                        HStack(spacing: 32) {
+                            if let retry {
+                                button("Retry now", action: retry)
+                            }
+                            button("Hide", action: hide)
+                        }
+                    }
+                }
+                .padding(.vertical, 1)
+            } else {
+                HStack(spacing: 10) {
+                    icon
+                    message
+                    if let retry {
+                        button("Retry now", action: retry)
+                    }
+                }
             }
         }
         .padding(.vertical, verticalPadding)
@@ -180,6 +194,30 @@ struct WarningBanner: View {
                 .fill(Palette.warningFill)
                 .ignoresSafeArea(edges: reachesTheSides ? .horizontal : [])
         }
+    }
+
+    private var icon: some View {
+        Icon(.wifiOff, size: iconSize)
+            .foregroundStyle(Palette.warningText)
+    }
+
+    private var message: some View {
+        Text(text)
+            .font(.system(size: textSize, weight: .medium))
+            .foregroundStyle(Palette.warningText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func button(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(.system(size: textSize, weight: .semibold))
+            .foregroundStyle(Palette.accent)
+            .buttonStyle(.plain)
+            // The touch area is larger than the text, and the text keeps its place.
+            .padding(12)
+            .contentShape(Rectangle())
+            .padding(-12)
     }
 }
 

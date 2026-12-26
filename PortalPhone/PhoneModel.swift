@@ -83,6 +83,12 @@ final class PhoneModel {
         var sample = PairedHaven(id: UUID(), name: "Mac mini", addresses: [HavenAddress(kind: .homeNetwork, address: address)], port: 42837)
         sample.macKind = .desktop
         paired.addForALookCheck(sample, first: place == "first")
+        guard place == "both" else {
+            return
+        }
+        let offline = PairedHaven(id: UUID(), name: "MacBook Pro", addresses: sample.addresses, port: sample.port)
+        paired.addForALookCheck(offline, first: false)
+        paired.portals[offline.id]?.showTheSamples(asHaven: offline.name, offline: true)
     }
     #endif
 

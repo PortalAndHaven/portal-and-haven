@@ -223,6 +223,11 @@ reach Haven on the home Wi-Fi. The text of that question is part of the design o
   only 2 seconds (`QuickTries`). A Mac with a new address is then back after about 20 seconds. The
   banner says "Trying again…" in that minute, and "Trying again every 30 seconds." after it. A Haven
   that refuses the iPhone gets no quick tries.
+- With two or more Havens, the user can hide the alert of a Haven that is offline: with "Hide" on the
+  iPhone and with a cross on the Mac. The name of the Haven in the list still shows that it is
+  offline, and its menu has "Retry now". Portal keeps this choice (`hidesOfflineAlert`) until the
+  Haven has a connection again. With one Haven, nothing else in the list says "offline", so its alert
+  always shows.
 - A Haven that does not accept the iPhone has no "Retry now". Haven blocks an address after 10
   tries in one minute that it does not accept. A new pairing from that address then fails. For
   the same reason, a stop and a start of the connection give no new try before the 30 seconds

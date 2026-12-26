@@ -40,6 +40,8 @@ public struct LinkHello: Codable, Equatable, Sendable {
     public var showsPairings: Bool?
     // True from a client that knows the message `awake changed`.
     public var followsAwake: Bool?
+    // The same for the message `project order changed`.
+    public var followsProjectOrder: Bool?
 
     public init(
         client: ClientApp,
@@ -51,6 +53,7 @@ public struct LinkHello: Codable, Equatable, Sendable {
         followsSettings: Bool? = nil,
         showsPairings: Bool? = nil,
         followsAwake: Bool? = nil,
+        followsProjectOrder: Bool? = nil,
         version: UInt16 = LinkProtocol.version
     ) {
         self.version = version
@@ -63,6 +66,7 @@ public struct LinkHello: Codable, Equatable, Sendable {
         self.followsSettings = followsSettings
         self.showsPairings = showsPairings
         self.followsAwake = followsAwake
+        self.followsProjectOrder = followsProjectOrder
     }
 }
 
@@ -94,6 +98,8 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
     public var takesFiles: Bool?
     // True from a Haven that knows the message `read file`, for the same reason as `takesFiles`.
     public var givesFiles: Bool?
+    // True from a Haven that knows the message `order projects`, for the same reason.
+    public var ordersProjects: Bool?
     // The name of the Mac on the local network, such as "MacBook.local". Portal on a device finds
     // the Mac with it after `addresses` changed. Nil from a Haven of before this field, and while
     // Haven does not listen on the home network.
@@ -111,6 +117,7 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         build: String? = nil,
         takesFiles: Bool? = nil,
         givesFiles: Bool? = nil,
+        ordersProjects: Bool? = nil,
         version: UInt16 = LinkProtocol.version
     ) {
         self.version = version
@@ -125,6 +132,7 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         self.build = build
         self.takesFiles = takesFiles
         self.givesFiles = givesFiles
+        self.ordersProjects = ordersProjects
     }
 }
 
@@ -260,6 +268,27 @@ public struct RemoveProject: Codable, Equatable, Sendable {
     public init(request: Int, project: UUID) {
         self.request = request
         self.project = project
+    }
+}
+
+// Puts the projects in this order. A project that is not in the list, for example a new one from a
+// different device, comes after them. Only for a Haven whose `welcome` says that it orders projects.
+public struct OrderProjects: Codable, Equatable, Sendable {
+    public var request: Int
+    public var projects: [UUID]
+
+    public init(request: Int, projects: [UUID]) {
+        self.request = request
+        self.projects = projects
+    }
+}
+
+// The order of all projects of the Haven after a client changed it.
+public struct ProjectOrderChange: Codable, Equatable, Sendable {
+    public var projects: [UUID]
+
+    public init(projects: [UUID]) {
+        self.projects = projects
     }
 }
 
