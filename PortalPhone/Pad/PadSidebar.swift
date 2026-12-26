@@ -123,6 +123,8 @@ struct PadSidebar: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
+        // With a keyboard on the screen, iOS also draws the rows below the edge of the list.
+        .clipped()
         .refreshable {
             await model.retryNow()
         }

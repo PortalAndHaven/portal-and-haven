@@ -566,9 +566,8 @@ final class PhoneTerminalController: UIViewController {
             }
             controls.keyboardIsOpen = isOpen
             controls.newViewOpensKeyboard = isOpen
-            if isOpen {
-                PadKeyboard.shared.keyRow = terminalView.keyRow
-            } else {
+            PadKeyboard.shared.keyRow = isOpen ? terminalView.keyRow : nil
+            if !isOpen {
                 controls.showsTitleBarOnRequest = false
             }
         }

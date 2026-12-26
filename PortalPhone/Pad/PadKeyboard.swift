@@ -15,7 +15,12 @@ final class PadKeyboard {
     // One more for each change of the keyboard. A window then measures again.
     private(set) var changes = 0
     // The row of keys of the terminal that has the keyboard. iOS puts it at the top of the keyboard.
-    @ObservationIgnored weak var keyRow: UIView?
+    // The terminal takes it away again, because iOS does not tell when the small keyboard closes.
+    @ObservationIgnored weak var keyRow: UIView? {
+        didSet {
+            measureAgain()
+        }
+    }
     @ObservationIgnored private var announced: CGRect?
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
 
@@ -54,19 +59,20 @@ final class PadKeyboard {
 
     // The points at the bottom of the window that the keyboard covers.
     func height(in window: UIWindow?) -> CGFloat {
-        guard let window else {
+        guard let window, let announced else {
             return 0
         }
         let row = frameOfTheKeyRow(in: window)
-        let keyboard = announced.map { window.convert($0, from: window.screen.coordinateSpace) }
+        let keyboard = window.convert(announced, from: window.screen.coordinateSpace)
         #if DEBUG
-        DebugLog.write("pad keyboard: row \(row.map { "\($0)" } ?? "none"), keyboard \(keyboard.map { "\($0)" } ?? "none"), window \(window.bounds)")
+        DebugLog.write("pad keyboard: row \(row.map { "\($0)" } ?? "none"), keyboard \(keyboard), window \(window.bounds)")
         #endif
         if let row {
             return height(coveredBy: row, in: window)
         }
-        // A text field has no row of keys.
-        guard let keyboard, keyboard.maxY >= window.bounds.maxY - 1 else {
+        // A text field has no row of keys. After the small keyboard closed, iOS still gives the frame of
+        // the row, and nothing is there.
+        guard keyboard.height > KeyRow.height + 1, keyboard.maxY >= window.bounds.maxY - 1 else {
             return 0
         }
         return height(coveredBy: keyboard, in: window)
