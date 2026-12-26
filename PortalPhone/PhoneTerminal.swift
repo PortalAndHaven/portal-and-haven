@@ -34,8 +34,10 @@ final class TerminalControls {
     // True after the terminal lost its session. It does not show what the program wrote after that.
     private(set) var isBehind = false
     @ObservationIgnored private var programHasEnded = false
+    // A new connection or a new config came while the window was in the background.
+    @ObservationIgnored private var mustOpenAgain = false
     @ObservationIgnored fileprivate(set) var isInTheBackground = false
-    // The window of the terminal is back in the front, and the terminal has no session.
+    // The window of the terminal is back in the front, and the session needs a new terminal view.
     @ObservationIgnored var onReturn: () -> Void = {}
     // The files on their way still need the terminal.
     @ObservationIgnored var isSendingFiles: () -> Bool = { false }
@@ -65,13 +67,19 @@ final class TerminalControls {
 
     // MARK: - The session of the terminal
 
+    // A new terminal view drops the files that are still on their way. So it waits for them.
+    fileprivate var needsANewView: Bool {
+        isBehind || (mustOpenAgain && !isSendingFiles())
+    }
+
     func opensAgain() {
         isBehind = false
+        mustOpenAgain = false
         programHasEnded = false
     }
 
     func mustOpenAgainAfterTheReturn() {
-        isBehind = true
+        mustOpenAgain = true
     }
 
     func theProgramEnded() {
@@ -87,13 +95,18 @@ final class TerminalControls {
 
     // The paste of the paths takes a moment to reach the session.
     func filesEnded() {
-        guard isInTheBackground else {
+        guard isInTheBackground || mustOpenAgain else {
             return
         }
         Task {
             try? await Task.sleep(for: .seconds(1))
-            if isInTheBackground, !isSendingFiles() {
+            guard !isSendingFiles() else {
+                return
+            }
+            if isInTheBackground {
                 terminal?.leaveTheSession()
+            } else if mustOpenAgain {
+                onReturn()
             }
         }
     }
@@ -947,7 +960,7 @@ final class PhoneTerminalController: UIViewController {
             return
         }
         controls.isInTheBackground = false
-        guard controls.isBehind else {
+        guard controls.needsANewView else {
             // A different window or device can have changed the size of the session.
             stream.userIsHere()
             return
