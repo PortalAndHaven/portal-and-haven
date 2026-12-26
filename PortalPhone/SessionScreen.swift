@@ -75,6 +75,11 @@ struct SessionScreen: View {
         session?.isEnded != true
     }
 
+    // A session can end while its terminal has no connection. The terminal then shows an older screen.
+    private var showsTheLastScreen: Bool {
+        hasScreen && !controls.isBehind
+    }
+
     // False behind the lock screen of Portal. Also false for a window of the iPad in the background,
     // while Portal is in use in a different window.
     private var theUserCanSeeTheWindow: Bool {
@@ -145,7 +150,7 @@ struct SessionScreen: View {
                 WarningBanner(text: portal.lostConnectionText, radius: 10, verticalPadding: 10, horizontalPadding: 16, retry: portal.retry)
             }
             if let session, session.isEnded {
-                PadEndedPanel(session: session, hasScreen: hasScreen) {
+                PadEndedPanel(session: session, hasScreen: showsTheLastScreen) {
                     close(session)
                 } continueSession: {
                     portal.continueSession(session)
@@ -276,24 +281,11 @@ struct SessionScreen: View {
                 controls.closeKeyboard()
             }
         }
-        .onAppear {
-            controls.sendFiles = { files, paste in
-                sender.send(files, for: id, to: portal, paste: paste)
-            }
-            // After a new connection, the view opens again when the sessions arrive.
-            controls.onReturn = {
-                if portal.knowsTheSessions {
-                    openAgain()
-                }
-            }
-            controls.onRefusedCamera = {
-                portal.problem = "Camera access is off for Portal. To allow it, turn on Camera for Portal in Settings."
-            }
-            controls.openFile = { link in
-                opener.open(link.path, of: id, in: portal) { file in
-                    controls.viewerOpens()
-                    shownFile = ShownFile(file: file, line: link.line)
-                }
+        // A Haven that the user pairs again gets a new model.
+        .onChange(of: ObjectIdentifier(portal), initial: true) { before, now in
+            connectTheControls()
+            if before != now {
+                openAgainWhenHavenIsReady()
             }
         }
         .onDisappear {
@@ -439,7 +431,7 @@ struct SessionScreen: View {
             }
 
             if let session, session.isEnded {
-                EndedPanel(session: session, hasScreen: hasScreen) {
+                EndedPanel(session: session, hasScreen: showsTheLastScreen) {
                     close(session)
                 } continueSession: {
                     portal.continueSession(session)
@@ -637,11 +629,37 @@ struct SessionScreen: View {
         session?.isEnded == true
     }
 
+    private func connectTheControls() {
+        controls.sendFiles = { files, paste in
+            sender.send(files, for: id, to: portal, paste: paste)
+        }
+        controls.isSendingFiles = { sender.isSending }
+        sender.onEnd = { [weak controls] in controls?.filesEnded() }
+        controls.onReturn = openAgainWhenHavenIsReady
+        controls.onRefusedCamera = {
+            portal.problem = "Camera access is off for Portal. To allow it, turn on Camera for Portal in Settings."
+        }
+        controls.openFile = { link in
+            opener.open(link.path, of: id, in: portal) { file in
+                controls.viewerOpens()
+                shownFile = ShownFile(file: file, line: link.line)
+            }
+        }
+    }
+
+    // After a new connection, the view opens again when the sessions arrive.
+    private func openAgainWhenHavenIsReady() {
+        if portal.knowsTheSessions {
+            openAgain()
+        }
+    }
+
     // A terminal in the background opens again when its window comes back.
     private func openAgain() {
         guard runs, !controls.isInTheBackground else {
             return
         }
+        controls.opensAgain()
         streamProblem = nil
         hasScreen = true
         // The files are for the terminal that goes away now.
@@ -654,7 +672,9 @@ struct SessionScreen: View {
     private func ended(_ end: SessionStream.End) {
         switch end {
         case .programEnded:
+            controls.theProgramEnded()
             streamProblem = nil
+            return
         case .detached:
             streamProblem = "Another program closed this view of the session. The session is still running."
         case .refused(let reason):
@@ -662,6 +682,7 @@ struct SessionScreen: View {
         case .connectionLost:
             streamProblem = "The connection to this session was lost. The session is still running."
         }
+        controls.lostTheSession()
     }
 }
 

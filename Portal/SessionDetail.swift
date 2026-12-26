@@ -15,6 +15,8 @@ struct SessionDetail: View {
     @State private var paneNumber = 0
     // Why the terminal view has no connection, while the session still runs.
     @State private var streamProblem: String?
+    // True after the terminal lost its session. It does not show what the program wrote after that.
+    @State private var isBehind = false
     // The files on their way to a Haven on a different Mac.
     @State private var sender = FileSender()
     // A file on its way from a Haven on a different Mac.
@@ -64,7 +66,7 @@ struct SessionDetail: View {
             }
 
             if session.isEnded {
-                EndedPanel(session: session, hasScreen: hasScreen)
+                EndedPanel(session: session, hasScreen: hasScreen && !isBehind)
                     .padding(.top, 8)
             }
 
@@ -194,6 +196,7 @@ struct SessionDetail: View {
             return
         }
         streamProblem = nil
+        isBehind = false
         // The files are for the terminal that goes away now.
         sender.stop()
         paneNumber += 1
@@ -205,6 +208,7 @@ struct SessionDetail: View {
         switch end {
         case .programEnded:
             streamProblem = nil
+            return
         case .detached:
             streamProblem = "Another program closed this view of the session. The session is still running."
         case .refused(let reason):
@@ -212,6 +216,7 @@ struct SessionDetail: View {
         case .connectionLost:
             streamProblem = "The connection to this session was lost. The session is still running."
         }
+        isBehind = true
     }
 }
 

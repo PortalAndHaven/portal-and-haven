@@ -31,10 +31,14 @@ final class TerminalControls {
     // the window of the keyboard and cannot read it from the screen of the session.
     fileprivate(set) var sideSafeArea: CGFloat = 0
     @ObservationIgnored fileprivate weak var terminal: PhoneTerminalController?
-    // The terminal of a window in the background has no connection.
+    // True after the terminal lost its session. It does not show what the program wrote after that.
+    private(set) var isBehind = false
+    @ObservationIgnored private var programHasEnded = false
     @ObservationIgnored fileprivate(set) var isInTheBackground = false
-    // The window of the terminal is back in the front. The terminal still has no connection.
+    // The window of the terminal is back in the front, and the terminal has no session.
     @ObservationIgnored var onReturn: () -> Void = {}
+    // The files on their way still need the terminal.
+    @ObservationIgnored var isSendingFiles: () -> Bool = { false }
     // The picker that the user chose in the menu "Add image". The screen of the session shows it.
     private(set) var imageSource: ImageSource?
     // Sends files to the Haven of the session. The closure pastes their paths when they are there.
@@ -57,6 +61,36 @@ final class TerminalControls {
 
     func closeKeyboard() {
         terminal?.closeKeyboard()
+    }
+
+    // MARK: - The session of the terminal
+
+    func opensAgain() {
+        isBehind = false
+    }
+
+    func theProgramEnded() {
+        programHasEnded = true
+    }
+
+    // After the end of its program, the terminal has everything.
+    func lostTheSession() {
+        if !programHasEnded {
+            isBehind = true
+        }
+    }
+
+    // The paste of the paths takes a moment to reach the session.
+    func filesEnded() {
+        guard isInTheBackground else {
+            return
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            if isInTheBackground, !isSendingFiles() {
+                terminal?.leaveTheSession()
+            }
+        }
     }
 
     // MARK: - An image or a file for the session
@@ -872,6 +906,12 @@ final class PhoneTerminalController: UIViewController {
                     self?.cameBackToTheFront()
                 }
             },
+            // iOS stops Portal soon after this, also with files on their way.
+            NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.leaveTheSession()
+                }
+            },
         ]
         // A session that continues an ended one gets its terminal also in a window in the background.
         if scene?.activationState == .background {
@@ -880,9 +920,20 @@ final class PhoneTerminalController: UIViewController {
     }
 
     private func wentToTheBackground() {
+        guard controls.terminal === self else {
+            stream.leave()
+            return
+        }
+        controls.isInTheBackground = true
+        if !controls.isSendingFiles() {
+            leaveTheSession()
+        }
+    }
+
+    fileprivate func leaveTheSession() {
         stream.leave()
         if controls.terminal === self {
-            controls.isInTheBackground = true
+            controls.lostTheSession()
         }
     }
 
@@ -891,7 +942,9 @@ final class PhoneTerminalController: UIViewController {
             return
         }
         controls.isInTheBackground = false
-        controls.onReturn()
+        if controls.isBehind {
+            controls.onReturn()
+        }
     }
 
     func leave() {

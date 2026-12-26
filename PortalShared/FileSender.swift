@@ -27,9 +27,16 @@ final class FileSender {
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var wait: Task<Void, Never>?
 
+    // Nothing is on its way anymore: each file is there, a request failed, or `stop` ended the work.
+    @ObservationIgnored var onEnd: () -> Void = {}
+
+    var isSending: Bool {
+        !batches.isEmpty
+    }
+
     // "Sending image…", or nil when nothing must show.
     var note: String? {
-        guard takesLong, !batches.isEmpty else {
+        guard takesLong, isSending else {
             return nil
         }
         return OutgoingFile.progressText(for: batches.flatMap(\.files))
@@ -88,5 +95,6 @@ final class FileSender {
         work = nil
         takesLong = false
         batches = []
+        onEnd()
     }
 }
