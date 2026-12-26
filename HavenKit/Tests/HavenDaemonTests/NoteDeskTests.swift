@@ -665,6 +665,65 @@ struct NoteDeskTests {
         #expect(desk.nextDeadline == start + .seconds(65))
     }
 
+    // MARK: - The warning that the Mac goes to sleep
+
+    @Test func aWarningGoesOutAtOnceAndBeforeTheNotesOfTheSessions() {
+        var desk = deskWithAnApp()
+        desk.follow(session(first, .needsInput), now: start)
+        desk.follow(session(second, .done), now: start)
+        let note = requests(&desk, after: 5).first
+
+        desk.warn(of: .tooHot, now: start + .seconds(6), date: date, haven: haven)
+        let whileItWaits = desk.sleepWarningIsOut
+        answer(&desk, note, .written, after: 7)
+        let next = requests(&desk, after: 7).first
+        answer(&desk, next, .written, after: 8)
+
+        #expect(!whileItWaits)
+        #expect(next?.action == .write)
+        #expect(next?.note == nil)
+        #expect(next?.warning?.limit == .tooHot)
+        #expect(next?.warning?.haven == haven)
+        #expect(desk.sleepWarningIsOut)
+    }
+
+    @Test func theMacDoesNotWaitForAWarningThatCannotGoOut() {
+        var withoutAnApp = NoteDesk(isOn: true)
+        var turnedOff = deskWithAnApp()
+        turnedOff.setSwitch(false)
+        var withoutAnAccount = deskWithAnApp()
+
+        withoutAnApp.warn(of: .batteryLow, now: start, date: date, haven: haven)
+        turnedOff.warn(of: .batteryLow, now: start, date: date, haven: haven)
+        withoutAnAccount.warn(of: .batteryLow, now: start, date: date, haven: haven)
+        let write = requests(&withoutAnAccount, after: 1).first
+        answer(&withoutAnAccount, write, .noAccount, after: 2)
+
+        #expect(withoutAnApp.sleepWarningIsOut)
+        #expect(turnedOff.sleepWarningIsOut)
+        #expect(requests(&turnedOff, after: 1).isEmpty)
+        #expect(withoutAnAccount.sleepWarningIsOut)
+    }
+
+    @Test func theWarningGoesAwayWhenTheMacIsAwakeAgain() {
+        var written = deskWithAnApp()
+        var neverSent = NoteDesk(isOn: true)
+        written.warn(of: .batteryLow, now: start, date: date, haven: haven)
+        let write = requests(&written, after: 1).first
+        answer(&written, write, .written, after: 2)
+        neverSent.warn(of: .batteryLow, now: start, date: date, haven: haven)
+
+        written.sleepIsOver()
+        neverSent.sleepIsOver()
+        neverSent.writerConnected()
+        let clean = requests(&neverSent, after: 3).first
+        answer(&neverSent, clean, .deleted, after: 3)
+
+        #expect(requests(&written, after: 3).first == .delete(request: 3, write?.warning?.id ?? UUID()))
+        #expect(clean?.kept == [])
+        #expect(requests(&neverSent, after: 4).isEmpty)
+    }
+
     @Test func aFailureGoesToTheLogOfHaven() {
         var desk = deskWithAnApp()
         desk.follow(session(first, .needsInput), now: start)

@@ -107,7 +107,7 @@ struct DeviceStateTests {
         let state = try JSONDecoder().decode(HavenState.self, from: older)
 
         #expect(state.devices.isEmpty)
-        #expect(state.settings == HavenSettings(keepsMacAwake: false, listensOnHomeNetwork: false, listensOnVPN: false))
+        #expect(state.settings == HavenSettings(awakeTime: .never, listensOnHomeNetwork: false, listensOnVPN: false))
     }
 
     @Test func aClientGetsADeviceWithoutItsKey() throws {

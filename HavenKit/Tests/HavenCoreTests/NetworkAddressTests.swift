@@ -106,6 +106,29 @@ struct TCPSocketTests {
         #expect(setting != 0)
     }
 
+    @Test func portalFindsALostConnectionSoonerThanHaven() throws {
+        let listener = try TCPSocket.listen(on: loopback, port: 0)
+        defer { Descriptor.close(listener) }
+        let portal = try TCPSocket.connect(to: loopback, port: try TCPSocket.port(of: listener), milliseconds: 2000)
+        defer { Descriptor.close(portal) }
+        Descriptor.waitUntilReadable(listener, milliseconds: 2000)
+        let haven = try #require(try TCPSocket.accept(listener)).descriptor
+        defer { Descriptor.close(haven) }
+
+        func secondsUntilLost(_ socket: Int32) -> Int32 {
+            let values = [TCP_KEEPALIVE, TCP_KEEPINTVL, TCP_KEEPCNT].map { option in
+                var value: Int32 = 0
+                var length = socklen_t(MemoryLayout<Int32>.size)
+                getsockopt(socket, IPPROTO_TCP, option, &value, &length)
+                return value
+            }
+            return values[0] + values[1] * values[2]
+        }
+
+        #expect(secondsUntilLost(portal) == 13)
+        #expect(secondsUntilLost(haven) == 60)
+    }
+
     // The port that this test gives back can go to a test that runs at the same time, and that
     // test then listens there. So a connect that works says nothing, and the test takes a new port.
     @Test func aConnectToAPortWithoutAListenerFails() throws {

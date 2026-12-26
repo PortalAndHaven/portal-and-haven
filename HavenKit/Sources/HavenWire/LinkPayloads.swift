@@ -38,6 +38,8 @@ public struct LinkHello: Codable, Equatable, Sendable {
     public var followsSettings: Bool?
     // True from a Haven app that opens "Add a device" for a pairing that the haven tool starts.
     public var showsPairings: Bool?
+    // True from a client that knows the message `awake changed`.
+    public var followsAwake: Bool?
 
     public init(
         client: ClientApp,
@@ -48,6 +50,7 @@ public struct LinkHello: Codable, Equatable, Sendable {
         followsColorsAndFont: Bool? = nil,
         followsSettings: Bool? = nil,
         showsPairings: Bool? = nil,
+        followsAwake: Bool? = nil,
         version: UInt16 = LinkProtocol.version
     ) {
         self.version = version
@@ -59,6 +62,7 @@ public struct LinkHello: Codable, Equatable, Sendable {
         self.followsColorsAndFont = followsColorsAndFont
         self.followsSettings = followsSettings
         self.showsPairings = showsPairings
+        self.followsAwake = followsAwake
     }
 }
 
@@ -90,10 +94,15 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
     public var takesFiles: Bool?
     // True from a Haven that knows the message `read file`, for the same reason as `takesFiles`.
     public var givesFiles: Bool?
+    // The name of the Mac on the local network, such as "MacBook.local". Portal on a device finds
+    // the Mac with it after `addresses` changed. Nil from a Haven of before this field, and while
+    // Haven does not listen on the home network.
+    public var localName: String?
 
     public init(
         haven: HavenInfo,
         addresses: [HavenAddress] = [],
+        localName: String? = nil,
         port: UInt16? = nil,
         device: UUID? = nil,
         macKind: MacKind? = nil,
@@ -107,6 +116,7 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         self.version = version
         self.haven = haven
         self.addresses = addresses
+        self.localName = localName
         self.port = port
         self.device = device
         self.macKind = macKind
@@ -139,6 +149,8 @@ public struct LinkState: Codable, Equatable, Sendable {
     // The templates of the user. Nil from a Haven of before the templates. Portal sends a
     // request about a template only to a Haven that gives this.
     public var templates: TemplateList?
+    // How the Mac stays awake. Nil from a Haven of before this value.
+    public var awake: AwakeState?
 
     public init(
         projects: [Project],
@@ -146,7 +158,8 @@ public struct LinkState: Codable, Equatable, Sendable {
         devices: [Device] = [],
         networks: [HavenNetwork] = [],
         localPortal: LocalPortal? = nil,
-        templates: TemplateList? = nil
+        templates: TemplateList? = nil,
+        awake: AwakeState? = nil
     ) {
         self.projects = projects
         self.sessions = sessions
@@ -154,6 +167,7 @@ public struct LinkState: Codable, Equatable, Sendable {
         self.networks = networks
         self.localPortal = localPortal
         self.templates = templates
+        self.awake = awake
     }
 }
 
@@ -1031,8 +1045,9 @@ public struct NoteRequest: Codable, Equatable, Sendable {
 
     public var request: Int
     public var action: Action
-    // Only with `write`.
+    // Only with `write`, and then this or `warning`.
     public var note: SessionNote?
+    public var warning: SleepWarning?
     // Only with `delete`.
     public var id: UUID?
     // Only with `keepOnly`.
@@ -1040,6 +1055,10 @@ public struct NoteRequest: Codable, Equatable, Sendable {
 
     public static func write(request: Int, _ note: SessionNote) -> NoteRequest {
         NoteRequest(request: request, action: .write, note: note)
+    }
+
+    public static func write(request: Int, _ warning: SleepWarning) -> NoteRequest {
+        NoteRequest(request: request, action: .write, warning: warning)
     }
 
     public static func delete(request: Int, _ id: UUID) -> NoteRequest {
@@ -1050,10 +1069,11 @@ public struct NoteRequest: Codable, Equatable, Sendable {
         NoteRequest(request: request, action: .keepOnly, kept: kept)
     }
 
-    public init(request: Int, action: Action, note: SessionNote? = nil, id: UUID? = nil, kept: [UUID]? = nil) {
+    public init(request: Int, action: Action, note: SessionNote? = nil, warning: SleepWarning? = nil, id: UUID? = nil, kept: [UUID]? = nil) {
         self.request = request
         self.action = action
         self.note = note
+        self.warning = warning
         self.id = id
         self.kept = kept
     }

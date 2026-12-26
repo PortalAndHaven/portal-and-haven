@@ -96,6 +96,8 @@ public enum LinkMessage: Equatable, Sendable {
     case settingsChanged(HavenSettings)
     // Only for a Haven app whose `hello` said that it shows a pairing of the haven tool.
     case pairingStarted(LinkPairing)
+    // Only for a client whose `hello` said that it follows how the Mac stays awake.
+    case awakeChanged(AwakeState)
 
     // From Portal for the Mac to the haven tool.
     case havens(LinkHavens)
@@ -184,6 +186,7 @@ enum LinkType: UInt8 {
     case havens = 219
     case havenOpened = 220
     case portalSettings = 221
+    case awakeChanged = 222
 }
 
 public enum LinkFrame {
@@ -259,6 +262,7 @@ public enum LinkFrame {
         case .filePiece(let piece): frame(.filePiece, piece)
         case .settingsChanged(let settings): frame(.settingsChanged, settings)
         case .pairingStarted(let pairing): frame(.pairingStarted, pairing)
+        case .awakeChanged(let state): frame(.awakeChanged, state)
         case .havens(let havens): frame(.havens, havens)
         case .havenOpened: WireFrame.frame(type: LinkType.havenOpened.rawValue, [])
         case .portalSettings(let settings): frame(.portalSettings, settings)
@@ -341,6 +345,7 @@ public enum LinkFrame {
         case .filePiece: return .filePiece(try WireFrame.value(type, payload))
         case .settingsChanged: return .settingsChanged(try WireFrame.value(type, payload))
         case .pairingStarted: return .pairingStarted(try WireFrame.value(type, payload))
+        case .awakeChanged: return .awakeChanged(try WireFrame.value(type, payload))
         case .havens: return .havens(try WireFrame.value(type, payload))
         case .havenOpened: return .havenOpened
         case .portalSettings: return .portalSettings(try WireFrame.value(type, payload))

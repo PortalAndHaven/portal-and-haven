@@ -61,7 +61,7 @@ struct SessionScreen: View {
         VStack(spacing: 0) {
             if portal.isOffline {
                 WarningBanner(
-                    text: portal.refusal ?? "Lost the connection to \(portal.havenName). Trying again every \(PhoneModel.retrySeconds) seconds.",
+                    text: portal.lostConnectionText,
                     textSize: 13,
                     iconSize: 16,
                     radius: 0,

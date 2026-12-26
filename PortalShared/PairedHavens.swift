@@ -62,6 +62,7 @@ final class PairedHavens {
     @ObservationIgnored private let device: DeviceKind
     // Portal tries a connection to a Haven that is offline again after this time.
     @ObservationIgnored private let retryDelay: TimeInterval
+    @ObservationIgnored private let quickTries: QuickTries?
     @ObservationIgnored private let deviceName: () -> String
     @ObservationIgnored private let texts: DeviceTexts
     @ObservationIgnored private let store = PairedHavenStore()
@@ -78,9 +79,10 @@ final class PairedHavens {
     // connection to a Haven.
     private var isInUse = false
 
-    init(device: DeviceKind, retryDelay: TimeInterval, deviceName: @escaping () -> String, texts: DeviceTexts) {
+    init(device: DeviceKind, retryDelay: TimeInterval, quickTries: QuickTries? = nil, deviceName: @escaping () -> String, texts: DeviceTexts) {
         self.device = device
         self.retryDelay = retryDelay
+        self.quickTries = quickTries
         self.deviceName = deviceName
         self.texts = texts
         havens = store.load()
@@ -120,7 +122,7 @@ final class PairedHavens {
 
     private func connect(_ haven: PairedHaven, with keys: HavenKeys) {
         let route = haven.route(with: keys)
-        let connection = HavenConnection(route: route, name: deviceName(), device: device, retryDelay: retryDelay)
+        let connection = HavenConnection(route: route, name: deviceName(), device: device, retryDelay: retryDelay, quickTries: quickTries)
         let portal = PortalModel(connection: connection, route: .device(route), scope: Self.scope(of: haven.id))
         let id = haven.id
         portal.onSnapshot = { [weak self] snapshot in
@@ -158,6 +160,7 @@ final class PairedHavens {
         haven.macKind = snapshot.macKind ?? haven.macKind
         if !snapshot.addresses.isEmpty, let port = snapshot.port {
             haven.addresses = snapshot.addresses
+            haven.localName = snapshot.localName
             haven.port = port
         }
         // A Haven sends many messages. The settings of the app get the time one time each minute.
@@ -173,7 +176,8 @@ final class PairedHavens {
         guard haven != havens[index] else {
             return
         }
-        let routeChanged = haven.addresses != havens[index].addresses || haven.port != havens[index].port
+        let before = havens[index]
+        let routeChanged = haven.addresses != before.addresses || haven.localName != before.localName || haven.port != before.port
         havens[index] = haven
         save()
         if routeChanged {
@@ -409,6 +413,7 @@ final class PairedHavens {
             )
             haven.device = welcome.device
             haven.macKind = welcome.macKind
+            haven.localName = welcome.localName
             // A new pairing with a Haven that this device knows leaves the old entry in the list
             // of devices of that Haven.
             if let earlier = havens.first(where: { $0.id == haven.id }) {

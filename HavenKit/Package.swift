@@ -21,9 +21,11 @@ let package = Package(
         .library(name: "HavenNoise", targets: ["HavenNoise"]),
         .library(name: "HavenAdapters", targets: ["HavenAdapters"]),
         .library(name: "HavenCrashReports", targets: ["HavenCrashReports"]),
+        .library(name: "HavenHelper", targets: ["HavenHelper"]),
         .executable(name: "haven", targets: ["haven"]),
         .executable(name: "haven-keeper", targets: ["haven-keeper"]),
         .executable(name: "havend", targets: ["havend"]),
+        .executable(name: "haven-helper", targets: ["haven-helper"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
@@ -69,8 +71,12 @@ let package = Package(
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
         ]),
         .executableTarget(name: "haven-keeper", dependencies: ["HavenKeeperTool"]),
-        .target(name: "HavenDaemon", dependencies: ["CHavenSystem", "HavenCore", "HavenWire", "HavenClient", "HavenLink", "HavenNoise", "HavenAdapters"]),
+        .target(name: "HavenDaemon", dependencies: ["CHavenSystem", "HavenCore", "HavenWire", "HavenClient", "HavenLink", "HavenNoise", "HavenAdapters", "HavenHelper"]),
         .executableTarget(name: "havend", dependencies: ["HavenDaemon", "HavenCrashReports"]),
+        // It runs as an administrator and keeps a closed MacBook awake. So it has as little code as
+        // possible.
+        .target(name: "HavenHelper", dependencies: ["HavenCore"]),
+        .executableTarget(name: "haven-helper", dependencies: ["HavenHelper"]),
         // The Haven app, havend and Portal send their crashes to Sentry. The product Sentry is a
         // static library, so havend needs no folder for frameworks.
         .target(name: "HavenCrashReports", dependencies: [
@@ -84,6 +90,7 @@ let package = Package(
         .target(name: "HavenTestSupport", dependencies: ["HavenCore", "HavenClient"], path: "Tests/HavenTestSupport"),
         .testTarget(name: "HavenCoreTests", dependencies: ["HavenCore"]),
         .testTarget(name: "HavenNoiseTests", dependencies: ["HavenNoise"]),
+        .testTarget(name: "HavenHelperTests", dependencies: ["HavenHelper"]),
         .testTarget(name: "HavenCrashReportsTests", dependencies: [
             "HavenCrashReports",
             "HavenCore",

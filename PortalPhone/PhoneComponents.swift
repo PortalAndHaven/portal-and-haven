@@ -606,7 +606,16 @@ extension PortalModel {
     // Why Portal has no connection, for a banner. A Haven that refuses this iPhone gives its
     // reason, for example after the user removed the iPhone at the Mac.
     func offlineText(for haven: String) -> String {
-        refusal ?? "\(haven) is offline. Trying again every \(PhoneModel.retrySeconds) seconds."
+        refusal ?? "\(haven) is offline. \(retryText)"
+    }
+
+    // The same banner on the screen of a session, where the user saw the connection go away.
+    var lostConnectionText: String {
+        refusal ?? "Lost the connection to \(havenName). \(retryText)"
+    }
+
+    private var retryText: String {
+        triesSoon ? "Trying again…" : "Trying again every \(PhoneModel.retrySeconds) seconds."
     }
 
     // The action of "Retry now". Nil for a Haven that refuses this iPhone. A new try changes

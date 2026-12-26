@@ -50,6 +50,10 @@ import ServiceManagement
 //                          shows Login Items in one state: needs-approval or error.
 // --sample-icloud <name>   shows the notifications of the tab General in one state, with no
 //                          request to iCloud: no-account or failed.
+// --sample-awake <name>    shows "Keep this Mac awake" in one state, on a Mac with a lid: busy,
+//                          always, never, needs-approval, not-possible, battery-low or too-hot.
+//                          With no-lid it shows a Mac that has no lid. A click on the menu or on
+//                          a switch still changes the settings of Haven Dev.
 // --sample-file-access <name>
 //                          shows the row "Open all files on this Mac" of the first run in one
 //                          state, with no question to the daemon: allowed or not-allowed.
@@ -111,6 +115,28 @@ enum DebugLaunch {
         switch value(after: "--sample-icloud") {
         case "no-account": .noAccount
         case "failed": .failed
+        default: nil
+        }
+    }
+
+    static let sampleAwake: (choice: AwakeChoice, state: AwakeState)? = {
+        let always = AwakeChoice(time: .always, withLidClosed: true)
+        return switch value(after: "--sample-awake") {
+        case "busy": (.standard, AwakeState(hasLid: true))
+        case "always": (always, AwakeState(hasLid: true))
+        case "never": (AwakeChoice(time: .never, withLidClosed: false), AwakeState(hasLid: true))
+        case "needs-approval", "not-possible": (always, AwakeState(hasLid: true, worksWithTheLidClosed: false))
+        case "battery-low": (always, AwakeState(hasLid: true, limit: .batteryLow))
+        case "too-hot": (always, AwakeState(hasLid: true, limit: .tooHot))
+        case "no-lid": (AwakeChoice(time: .always, withLidClosed: false), AwakeState(hasLid: false))
+        default: nil
+        }
+    }()
+
+    static var sampleLidProblem: HavenModel.LidProblem? {
+        switch value(after: "--sample-awake") {
+        case "needs-approval": .needsApproval
+        case "not-possible": .notPossible
         default: nil
         }
     }

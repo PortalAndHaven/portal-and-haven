@@ -160,9 +160,9 @@ struct NoteLinkTests {
         defer { test.cleanUp() }
         let paired = try test.pair()
 
-        try change(HavenSettings(keepsMacAwake: false, sendsNotifications: false), with: paired.client)
+        try change(HavenSettings(awakeTime: .never, sendsNotifications: false), with: paired.client)
 
-        #expect(test.haven.storedState()?.settings == HavenSettings(keepsMacAwake: false, sendsNotifications: true))
+        #expect(test.haven.storedState()?.settings == HavenSettings(awakeTime: .never, sendsNotifications: true))
     }
 
     @Test func anAppOfBeforeTheNotificationsDoesNotTurnThemOnAgain() throws {
@@ -177,8 +177,8 @@ struct NoteLinkTests {
         try app.send(.changeSettings(ChangeSettings(request: request, settings: SentSettings(keepsMacAwake: false))))
         _ = try #require(try app.done(request))
 
-        #expect(haven.storedState()?.settings == HavenSettings(keepsMacAwake: false, sendsNotifications: false))
-        #expect(try settings(of: app) == HavenSettings(keepsMacAwake: false, sendsNotifications: false))
+        #expect(haven.storedState()?.settings == HavenSettings(awakeTime: .never, sendsNotifications: false))
+        #expect(try settings(of: app) == HavenSettings(awakeTime: .never, sendsNotifications: false))
     }
 
     @Test func aStateFileOfBeforeTheNotificationsHasTheSwitchOn() throws {

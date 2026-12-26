@@ -135,10 +135,21 @@ Haven all the time.
   Portal also tries the next address when a Mac answers but is not the Haven.
 - A device that Haven does not accept waits 30 seconds before its next try. So it does not reach
   the limit of failed tries of Haven.
-- An address can change, for example after a restart of the router. Portal then cannot find Haven
-  with the old address. The plan was that Portal finds Haven again through Bonjour on the home
-  network, as for a printer. This is not built: no code uses Bonjour (checked on 2026-12-14).
-  With a VPN the address normally stays the same.
+- An address can change, for example after a restart of the router, or when the cable of a desk
+  comes out and the Mac goes on with Wi-Fi. Since version 0.4.0, Haven also tells Portal the name
+  of the Mac on the local network, such as "MacBook.local" (`localName` in `welcome`). macOS itself
+  answers for that name, so Haven registers nothing. Portal asks for the name at the start of each
+  try (`LocalNameLookup`). An address that comes back goes before the stored addresses that are
+  left. Portal waits for the answer only when no stored address is left, for 2 seconds at most. The
+  device can remember an old address for some minutes. So after a try that failed, Portal makes the
+  system ask the network again.
+- Portal finds a lost connection after about 13 seconds of silence. Haven waits about a minute for a
+  device, because an iPhone that the user locks for a moment gives no answer (`TCPSocket`).
+- This works only when the two are on the same network. The key check of the connection stays the
+  same, so a different Mac with that name cannot take the place of the Haven.
+- A device learns the name at its next connection. A device that already lost its Haven must pair
+  one more time.
+- With a VPN the address normally stays the same.
 
 iOS asks the user one time if Portal can find devices on the local network. Portal needs a yes to
 reach Haven on the home Wi-Fi. The text of that question is part of the design of step 5.
@@ -208,6 +219,10 @@ reach Haven on the home Wi-Fi. The text of that question is part of the design o
 - A stop of a connection does not wait for a connect that runs, because a connect to one address
   can take 8 seconds. A terminal that leaves its session does not wait for it either.
 - A Haven that is offline gets a new try every 30 seconds. "Retry now" tries at once.
+- In the first minute after a lost connection, and after the app opens its connections, the wait is
+  only 2 seconds (`QuickTries`). A Mac with a new address is then back after about 20 seconds. The
+  banner says "Trying again…" in that minute, and "Trying again every 30 seconds." after it. A Haven
+  that refuses the iPhone gets no quick tries.
 - A Haven that does not accept the iPhone has no "Retry now". Haven blocks an address after 10
   tries in one minute that it does not accept. A new pairing from that address then fails. For
   the same reason, a stop and a start of the connection give no new try before the 30 seconds
@@ -595,6 +610,8 @@ Status: approved by Tim on 2026-12-19, for step 1 of the plan of phase 6. The pa
 3. A new value of a choice needs a rule for an older program. An example is `ColorsAndFont`: it reads a value that it does not know as "from Haven". A choice with no such rule gets no new value. It gets a new optional field.
 4. A field never changes its name, its type or its meaning. A field that is not necessary anymore stays in the message.
 5. A message type never changes its number. The number of a type that is gone is not used again.
+
+An example is "Keep this Mac awake" of version 0.4.0. The message `awake changed` (222) goes only to a client with `followsAwake` in its `hello`. The settings still have the old switch `keepsMacAwake` next to the new field `awakeTime`, so an older app or an older background program reads the correct value. An older client can only send that switch. "On" then keeps the choice "Always".
 
 ### When a number must change
 

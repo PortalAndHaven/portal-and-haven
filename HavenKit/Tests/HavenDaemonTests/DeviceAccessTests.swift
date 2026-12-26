@@ -232,6 +232,7 @@ struct DeviceAccessTests {
         let closedAtTheStart = access.update(settings: on, local: home)
         let listeners = access.descriptors.count
         let addresses = access.addresses
+        let localName = access.localName
         let closedWithoutAChange = access.update(settings: on, local: home)
         let closedWithTheSettingOff = access.update(settings: HavenSettings(), local: home)
         let listenersWithTheSettingOff = access.descriptors.count
@@ -241,6 +242,8 @@ struct DeviceAccessTests {
         #expect(closedAtTheStart == [])
         #expect(listeners == 1)
         #expect(addresses == [HavenAddress(kind: .homeNetwork, address: loopback)])
+        #expect(localName?.hasSuffix(".local") == true)
+        #expect(access.localName == nil)
         #expect(closedWithoutAChange == [])
         #expect(closedWithTheSettingOff == [loopback])
         #expect(listenersWithTheSettingOff == 0)

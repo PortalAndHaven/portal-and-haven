@@ -7,6 +7,7 @@ import HavenWire
 public protocol NoteStore: Sendable {
     // Saves the note. A note with the same id that is there already is no failure.
     func save(_ note: SessionNote) async throws
+    func save(_ warning: SleepWarning) async throws
     // Deletes the notes with these ids. An id that has no note is no failure.
     func delete(_ ids: [UUID]) async throws
 }
@@ -52,10 +53,13 @@ public actor NoteWriter {
         let number = request.request
         switch request.action {
         case .write:
+            if let warning = request.warning {
+                return await askTheStore(for: number, .written) { try await write(warning.id) { try await store.save(warning) } }
+            }
             guard let note = request.note else {
                 return Outcome(answer: NoteAnswer(request: number, result: .failed, reason: "The request has no note."), askedTheStore: false)
             }
-            return await askTheStore(for: number, .written) { try await write(note) }
+            return await askTheStore(for: number, .written) { try await write(note.id) { try await store.save(note) } }
         case .delete:
             guard let id = request.id else {
                 return Outcome(answer: NoteAnswer(request: number, result: .failed, reason: "The request has no id."), askedTheStore: false)
@@ -84,13 +88,13 @@ public actor NoteWriter {
     // The id goes into the list before the store gets the note. The app can stop between the
     // two steps. The list then has an id with no note, and a delete of that id does no harm. The
     // other order can leave a note in the store that nobody knows.
-    private func write(_ note: SessionNote) async throws {
-        remember(sent.union([note.id]))
+    private func write(_ id: UUID, _ save: () async throws -> Void) async throws {
+        remember(sent.union([id]))
         do {
-            try await store.save(note)
+            try await save()
         } catch NoteStoreError.noAccount {
             // Without an account the store has no note for sure.
-            remember(sent.subtracting([note.id]))
+            remember(sent.subtracting([id]))
             throw NoteStoreError.noAccount
         }
     }

@@ -106,6 +106,7 @@ public enum HavenIdentifiers {
     public static let daemon = "\(haven).daemon"
     public static let keeper = "\(haven).keeper"
     public static let tool = "\(haven).cli"
+    public static let helper = "\(haven).helper"
     public static let portal = HavenVariant.current.portalBundleIdentifier
 }
 

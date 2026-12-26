@@ -216,19 +216,23 @@ struct CommandTests {
         let haven = try ToolHaven()
         defer { haven.cleanUp() }
 
-        #expect(try haven.run("settings", "keep-mac-awake", "off").output == "Changed keep-mac-awake to off.\n")
+        #expect(try haven.run("settings", "keep-mac-awake", "always").output == "Changed keep-mac-awake to always.\n")
         #expect(try haven.run("settings", "remove-files", "after-1-day").code == 0)
         #expect(try haven.run("settings", "mcp-access", "only-look").code == 0)
         #expect(try haven.run("settings", "colors-and-font", "portal-dark").code == 0)
         #expect(try haven.run("settings", "name", "Studio").code == 0)
 
         let values = try Dictionary(uniqueKeysWithValues: haven.json(haven.run("settings", "--json")).array?.map { ($0["name"]?.text ?? "", $0["value"]?.text ?? "") } ?? [])
-        #expect(values["keep-mac-awake"] == "off")
+        #expect(values["keep-mac-awake"] == "always")
         #expect(values["remove-files"] == "after-1-day")
         #expect(values["mcp-access"] == "only-look")
         #expect(values["colors-and-font"] == "portal-dark")
         #expect(values["name"] == "Studio")
-        #expect(try haven.run("settings", "keep-mac-awake", "maybe").errors == "haven: The setting keep-mac-awake takes on or off.\n")
+        #expect(try haven.run("settings", "keep-mac-awake", "maybe").errors == "haven: The setting keep-mac-awake takes one of these: always, while-busy, never.\n")
+        for (word, value) in [("off", "never"), ("on", "while-busy")] {
+            #expect(try haven.run("settings", "keep-mac-awake", word).code == 0)
+            #expect(try haven.run("settings", "keep-mac-awake").output.contains(value))
+        }
         #expect(try haven.run("settings", "nothing", "on").code == 1)
         #expect(try haven.run("settings", "portal-lock", "on").errors == "haven: Portal isn't open on this Mac. Open Portal and try again.\n")
     }

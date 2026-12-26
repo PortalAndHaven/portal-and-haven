@@ -52,6 +52,9 @@ public protocol NoteSubscriptionStore: Sendable {
     func subscribe(to kind: SessionNote.Kind) async throws
     // A subscription that is not there is no failure.
     func unsubscribe(from kind: SessionNote.Kind) async throws
+    // The warning that a Mac goes to sleep. It has no switch in the settings of Portal. A
+    // subscription that is there already is no failure.
+    func subscribeToSleepWarnings() async throws
 }
 
 // What this device knows about the subscriptions. It must still be there after a new start of
@@ -89,6 +92,8 @@ public actor NoteSubscriber {
     private var record: NoteWishRecord
     // The time of the last look of `lookIfDue` that worked.
     private var lastLook: ContinuousClock.Instant?
+    // True after iCloud had the subscription for the sleep warnings in this run.
+    private var getsSleepWarnings = false
     // One look or one change runs at a time, in the order of the calls. An actor alone does not
     // give this: a second call starts while the first one waits for iCloud. A look that read the
     // subscriptions before a change would then store them after that change.
@@ -159,6 +164,10 @@ public actor NoteSubscriber {
                 try await store.subscribe(to: kind)
                 kinds.insert(kind)
             }
+        }
+        // The two switches must not depend on this. The next look tries again.
+        if !getsSleepWarnings {
+            getsSleepWarnings = (try? await store.subscribeToSleepWarnings()) != nil
         }
         return keep(NoteWishes(kinds: kinds))
     }

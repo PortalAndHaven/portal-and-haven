@@ -148,9 +148,9 @@ struct FirstRunWindow: View {
         .task {
             await model.aiTools.look()
         }
-        .onChange(of: model.settings?.keepsMacAwake, initial: true) {
+        .onChange(of: model.settings?.awakeTime, initial: true) {
             if let settings = model.settings {
-                keepsMacAwake = settings.keepsMacAwake
+                keepsMacAwake = settings.awakeTime != .never
             }
         }
         // The user can turn a VPN on or off in the settings after an earlier first run. So the
@@ -260,8 +260,9 @@ struct FirstRunWindow: View {
         if startAtLogin != model.login.isOn {
             model.login.setOn(startAtLogin)
         }
-        if keepsMacAwake != model.settings?.keepsMacAwake {
-            model.setKeepsMacAwake(keepsMacAwake)
+        // The switch has no "Always". So it changes nothing for a user who chose that.
+        if keepsMacAwake != model.settings.map({ $0.awakeTime != .never }) {
+            model.setAwakeTime(keepsMacAwake ? .whileBusy : .never)
         }
         model.finishFirstRun()
         dismissWindow(id: Self.id)

@@ -4,6 +4,7 @@ import HavenCore
 import HavenLink
 import HavenNoise
 import HavenWire
+import SystemConfiguration
 
 enum DeviceAccessError: Error, Equatable, CustomStringConvertible {
     case noKey
@@ -94,6 +95,15 @@ final class DeviceAccess {
     var addresses: [HavenAddress] { listeners.map(\.address) }
 
     var port: UInt16? { listeners.first?.port }
+
+    // The name that macOS gives this Mac on the local network. It stays the same when an address
+    // changes. A VPN does not know it.
+    var localName: String? {
+        guard addresses.contains(where: { $0.kind == .homeNetwork }) else {
+            return nil
+        }
+        return SCDynamicStoreCopyLocalHostName(nil).map { "\($0).local" }
+    }
 
     // Opens and closes sockets until the daemon listens on each address that the settings ask
     // for and that the Mac has now. An address comes and goes, for example with a VPN. So the

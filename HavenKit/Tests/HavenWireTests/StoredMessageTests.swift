@@ -244,6 +244,7 @@ struct StoredMessageTests {
         }
 
         #expect(welcome.takesFiles == nil)
+        #expect(welcome.localName == nil)
         #expect(!String(decoding: LinkFrame.encode(.welcome(LinkWelcome(haven: Self.haven))), as: UTF8.self).contains("takesFiles"))
     }
 

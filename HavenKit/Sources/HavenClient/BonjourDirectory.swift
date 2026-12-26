@@ -25,12 +25,18 @@ private func isRefusal(_ error: DNSServiceErrorType) -> Bool {
 // One call of dns_sd that runs until `stop`. Each answer comes on the queue of its owner, and
 // only that queue uses this object. The call holds a pointer to this object, so the object
 // lives until `stop`.
-private final class BonjourCall: @unchecked Sendable {
+final class BonjourCall: @unchecked Sendable {
     var reference: DNSServiceRef?
     var onRegistered: ((DNSServiceErrorType) -> Void)?
     var onService: ((DNSServiceFlags, UInt32, DNSServiceErrorType, String, String, String) -> Void)?
     var onResolved: ((DNSServiceErrorType, UInt32, String, UInt16) -> Void)?
-    var onAddress: ((DNSServiceErrorType, NetworkAddress?) -> Void)?
+    var onAddress: ((DNSServiceErrorType, FoundAddress?) -> Void)?
+
+    // An address of a Mac, with the network connection that the answer came from.
+    struct FoundAddress {
+        let address: NetworkAddress
+        let interface: UInt32
+    }
 
     var context: UnsafeMutableRawPointer {
         Unmanaged.passUnretained(self).toOpaque()
@@ -38,6 +44,41 @@ private final class BonjourCall: @unchecked Sendable {
 
     static func from(_ context: UnsafeMutableRawPointer?) -> BonjourCall? {
         context.map { Unmanaged<BonjourCall>.fromOpaque($0).takeUnretainedValue() }
+    }
+
+    // Asks for each IPv4 address of the Mac with this name on the local network. An address that the
+    // Mac loses later gives no answer here.
+    func askForTheAddresses(of host: String, interface: UInt32 = 0) -> DNSServiceErrorType {
+        let context = context
+        return DNSServiceGetAddrInfo(&reference, 0, interface, DNSServiceProtocol(kDNSServiceProtocol_IPv4), host, { _, flags, interface, error, _, address, _, context in
+            guard error == kDNSServiceErr_NoError else {
+                BonjourCall.from(context)?.onAddress?(error, nil)
+                return
+            }
+            guard flags & DNSServiceFlags(kDNSServiceFlagsAdd) != 0, let address, address.pointee.sa_family == sa_family_t(AF_INET) else {
+                return
+            }
+            let found = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+                NetworkAddress(value: UInt32(bigEndian: $0.pointee.sin_addr.s_addr))
+            }
+            BonjourCall.from(context)?.onAddress?(error, FoundAddress(address: found, interface: interface))
+        }, context)
+    }
+
+    // The system remembers an answer for some minutes. After this, it asks the network again and
+    // forgets the answer when no Mac gives it anymore.
+    static func checkAgain(_ found: FoundAddress, of host: String) {
+        var bytes = found.address.value.bigEndian
+        let name = host.hasSuffix(".") ? host : "\(host)."
+        _ = DNSServiceReconfirmRecord(
+            0,
+            found.interface,
+            name,
+            UInt16(kDNSServiceType_A),
+            UInt16(kDNSServiceClass_IN),
+            UInt16(MemoryLayout.size(ofValue: bytes)),
+            &bytes
+        )
     }
 
     func stop() {
@@ -137,22 +178,13 @@ private final class BonjourSearch: ServiceHandle, @unchecked Sendable {
 
     private func address(of host: String, interface: UInt32, port: UInt16) {
         let call = BonjourCall()
-        call.onAddress = { [weak self] error, address in
-            guard let self, !isCancelled, error == kDNSServiceErr_NoError, let address else {
+        call.onAddress = { [weak self] _, found in
+            guard let self, !isCancelled, let found else {
                 return
             }
-            onEvent(.found(FoundHaven(address: address, port: port)))
+            onEvent(.found(FoundHaven(address: found.address, port: port)))
         }
-        let error = DNSServiceGetAddrInfo(&call.reference, 0, interface, DNSServiceProtocol(kDNSServiceProtocol_IPv4), host, { _, _, _, error, _, address, _, context in
-            var found: NetworkAddress?
-            if let address, address.pointee.sa_family == sa_family_t(AF_INET) {
-                found = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
-                    NetworkAddress(value: UInt32(bigEndian: $0.pointee.sin_addr.s_addr))
-                }
-            }
-            BonjourCall.from(context)?.onAddress?(error, found)
-        }, call.context)
-        start(call, error)
+        start(call, call.askForTheAddresses(of: host, interface: interface))
     }
 
     // Only the first call can tell that macOS refuses the local network. A later call that does

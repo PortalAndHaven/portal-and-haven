@@ -331,6 +331,17 @@ The rule is the rule of Haven for a note, with one difference. Haven asks if a w
 
 The frames of the page Portal: "Notification · Mac" (slide 7), "Notification · Mac · Done" (9) and "Notification · Mac · Session with no name" (12). The last two are new, and Tim did not approve them yet.
 
+### The warning before the Mac sleeps
+
+Added in version 0.4.0. A MacBook that stays awake with its lid closed goes to sleep when it gets too hot or when its battery is low (see "Also when the lid is closed" in `docs/haven-design.md`). It stays asleep until the user opens the lid, so the user must know why Portal can't reach it.
+
+- The title is "⚠️ Your Mac is going to sleep". The text names the Mac and the reason: "MacBook Pro got too hot with its lid closed. Your sessions continue once you open the lid." or "The battery of MacBook Pro dropped below 20%. Your sessions continue once you open the lid."
+- The warning goes through iCloud as a note does: `SleepWarning` in the record type `SessionNote`, with the kind `mac_sleeps`. It uses only fields that the record type has already, so the Production schema of iCloud needs no change. It goes before each other note, because the Mac waits for it.
+- Portal for the iPhone makes the subscription `session-notes-mac_sleeps` at its next look at iCloud. The warning has no switch in the settings of Portal. The switch "Send notifications to your devices" of Haven also counts for the warning.
+- The notification extension gives the warning the level "Time Sensitive". So iOS also shows it in a Focus that allows such notifications. Portal for the iPhone has the entitlement `com.apple.developer.usernotifications.time-sensitive` for that.
+- Portal on a different Mac shows the warning through its own connection, from the message `awake changed`. Portal on the Mac that goes to sleep shows nothing, because nobody looks at that screen.
+- Haven deletes the note when the lid opens or when the reason is gone.
+
 ### The servers of Apple
 
 A dev build uses the test servers of Apple for iCloud and for push. A released build uses the production servers. The source has no setting for this: Xcode writes the Production environment into the app when it exports an archive for distribution (`Config/release-builds.sh`). The two environments share no record and no subscription. The test of step 1 ran on the test servers.

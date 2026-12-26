@@ -90,7 +90,7 @@ state. The file has a version number.
 
 | Item | Fields in phase 1 |
 | --- | --- |
-| The Haven | An id, a name and the setting "Keep this Mac awake while sessions run". |
+| The Haven | An id, a name and the setting "Keep this Mac awake". |
 | A project | An id, a name, a folder and a position in the list. |
 | A session | The id of its keeper, the project, the program, the folder, the name, the earlier names, the switch "Allow the session to change its name", the start time, and for an ended session the end time, the exit code and the time when the user closed it. |
 
@@ -409,6 +409,7 @@ A client opens one control connection:
 | client | `change settings` | The new settings of the Haven. The daemon keeps its own value for a setting that the message does not have. The daemon answers `done` or `failed`. |
 | daemon | `settings changed` | The settings after a different client changed them. Only for a client whose `hello` has `followsSettings`, such as the Haven app. |
 | daemon | `pairing started` | The `haven` tool started a pairing. Only for a Haven app whose `hello` has `showsPairings`. |
+| daemon | `awake changed` | How the Mac stays awake: if it has a lid, if macOS keeps it awake with the lid closed, the reason why it goes to sleep, and if it goes to sleep now. `state` has the same part. Only for a client whose `hello` has `followsAwake`. |
 | client | `access request` | The daemon answers `access`: true when a session of this Haven can open each file on the Mac. |
 
 Each request has a number that the client chooses. The answer has the same number. So the client
@@ -888,7 +889,7 @@ the menu bar and has no Dock icon.
 - **The first-run setup** has the steps Permissions and Ready in phase 1. The steps Connection
   and Devices come in phase 2. It shows at each start of the app until the user clicks "Done".
 - **The settings** have the tab General in phase 1. It has the name of the Haven, "Start Haven at
-  login" and "Keep this Mac awake while sessions run". The tab Devices and the other settings of
+  login" and "Keep this Mac awake". The tab Devices and the other settings of
   the approved design come with the phase that needs them.
 
 **The permissions.** The step Permissions asks for two things in phase 1. "Show notifications"
@@ -905,16 +906,64 @@ comes with the notifications of phase 2.
 **Start Haven at login.** The daemon starts at login when "Run in the background" is on. This
 setting only decides if the app opens too. The menu bar icon is then there.
 
-**Keep this Mac awake while sessions run.** The daemon asks macOS to keep the Mac awake. So the
-request also holds when the app does not run. It asks only while a session works:
+**Keep this Mac awake.** The daemon asks macOS to keep the Mac awake. So the request also holds when
+the app does not run. The display can still go off. The menu has three choices (version 0.4.0):
+
+- "Always".
+- "While a session is busy". This is the choice of a new Haven.
+- "Never".
+
+A session is busy in these cases. A TERMINAL session that shows only its prompt is not busy.
 
 - each CLAUDE session that runs,
 - each session with a program that the user gave to the `haven` tool,
 - a TERMINAL session whose shell holds a program, for example a long build.
 
-A TERMINAL session that shows only its prompt lets the Mac sleep. The display can still go off. A
-MacBook still sleeps when the user closes the lid, unless it has power and an external display.
-The daemon checks this every 5 seconds.
+**Also when the lid is closed.** A MacBook has this switch below the menu. It is off for a new Haven.
+The switch "Always awake" in the menu bar panel sets "Always" and this switch with one click. Off
+gives back the choice of before. The Haven app keeps that choice in its own settings.
+
+`AwakeDesk` has the rules and does not talk to macOS. `MacPower` is what Haven knows of the Mac: the
+lid, the charger, the battery, the heat and an external display. `MacAwake` reads the Mac each second
+while the lid matters, and each 5 seconds in the other cases. A change of the charger gives a look at
+once. The rules for a closed lid:
+
+- On battery, the Mac goes to sleep below 20%, and when macOS reports the heat "serious".
+- On a charger, it goes to sleep only at the heat "critical", the highest one. macOS makes a hot Mac
+  slower before that.
+- A Mac that was too hot must cool down to "fair" before the limit goes away.
+- Before such a sleep, the devices of the user get a warning (see "The warning before the Mac sleeps" in
+  `docs/states-and-notifications-design.md`). The Mac waits for iCloud: 2 seconds at least and 20
+  seconds at most.
+
+How it works with macOS:
+
+- The documented request of macOS (`AwakeHold`) stops only the sleep of a Mac that nobody uses.
+- For the lid, macOS has a setting that only an administrator can change: `pmset disablesleep`. A first
+  design used `kPMSetClamshellSleepState`, which needs no administrator. It failed in a test of Tim on
+  2026-12-24: when the charger and the display come out, macOS changes that setting itself, and the closed
+  Mac slept 5 seconds later. With `pmset disablesleep`, the Mac stayed awake (test of 2026-12-26).
+- So Haven has a helper with administrator rights: the program `haven-helper` in the app
+  (`HavenKit/Sources/HavenHelper`, the job `LaunchServices/helper.plist`). The Haven app registers it
+  with macOS when the user first wants the lid switch. The user then turns on Haven in Login Items one
+  time. Without that approval, the panel and the settings ask for it (`lidProblem` in `HavenModel`).
+- `LidHold` in `havend` asks the helper each 5 seconds. Only `havend` with the signature of the same
+  developer team can connect. The helper knows two requests: keep the Mac awake, and let it go.
+- The setting is strong: it also stops the sleep at a low battery and "Sleep" in the Apple menu, and it
+  stays after a restart of the Mac. So each request counts for 15 seconds only. When `havend` is gone, the
+  helper turns the setting off. It also does that before its own end, for example after the user removed
+  Haven. After a crash or a restart of the Mac, macOS starts the helper again, and it cleans up.
+- A file in `/var/db/nl.roodfruit.haven.keeps-awake` tells that Haven turned the setting on. Haven and Haven
+  Dev each have their own file there, and the last one turns the setting off. A setting that a different
+  program turned on has no file, and Haven never turns that one off.
+- macOS looks at the lid only when it closes. So when the hold ends with a closed lid, the helper puts the
+  Mac to sleep itself. It does not do that with a charger and an external display.
+- With "While a session is busy", the Mac stays awake for 5 more minutes after the last work
+  (`PauseAfterWork`). Without this, a closed Mac slept as soon as a command ended.
+- `havend` has no run loop. So it reads the heat from the notification of macOS itself and not from
+  `ProcessInfo`.
+- A daemon of a test (`HAVEN_HOME`) or with a sample Mac (`HAVEN_SAMPLE_POWER`, a JSON file with a
+  `MacPower`) never asks the helper.
 
 **The screen of the iPhone stays on.** While a session that runs shows on the screen of Portal for
 the iPhone, iOS does not dim the screen and does not lock the iPhone. Tim decided this on
@@ -1710,8 +1759,8 @@ text.
 
 **The settings that are not in `haven settings`.** The Haven app and Portal keep these for themselves:
 the start at login, the updates and the crash reports of Haven. From a different Mac, only the name,
-"Keep this Mac awake" and "Colors and font" can change, because the daemon refuses the others from a
-device. The settings of Portal need an open Portal on this Mac.
+"Keep this Mac awake" with its switch for the lid, and "Colors and font" can change, because the daemon
+refuses the others from a device. `keep-mac-awake` still takes "on" and "off" of version 0.3.0. The settings of Portal need an open Portal on this Mac.
 
 ### The MCP server
 

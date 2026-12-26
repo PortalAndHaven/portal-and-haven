@@ -167,6 +167,8 @@ final class LinkClient {
     var writesNotes = false
     // True for a client that knows the message `settings changed`, from its `hello`.
     var followsSettings = false
+    // True for a client that knows the message `awake changed`, from its `hello`.
+    var followsAwake = false
     // True for a Haven app on the Mac that shows a pairing of the haven tool, from its `hello`.
     var showsPairings = false
     var name: String

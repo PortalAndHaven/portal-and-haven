@@ -196,13 +196,29 @@ private struct GeneralSettings: View {
                 }
             }
 
-            SettingsField(label: "Sleep") {
-                SettingsSwitch(
-                    label: "Keep this Mac awake while a session is busy",
-                    isOn: Binding(get: { model.settings?.keepsMacAwake ?? true }, set: { model.setKeepsMacAwake($0) })
+            SettingsField(label: "Keep this Mac awake", labelOffset: 5) {
+                MenuField(
+                    name: "Keep this Mac awake",
+                    options: AwakeTime.allCases,
+                    title: \.title,
+                    selection: Binding(get: { model.awakeChoice.time }, set: { model.setAwakeTime($0) })
                 )
+                .frame(width: 220)
                 .disabled(model.settings == nil || !model.isConnected)
-                FieldHint("Portal can't reach a Mac that's asleep.")
+                FieldHint(model.awakeChoice.time.hint(hasLid: model.awake?.hasLid ?? false))
+
+                if model.awake?.hasLid == true {
+                    SettingsSwitch(
+                        label: "Also when the lid is closed",
+                        isOn: Binding(get: { model.awakeChoice.withLidClosed && model.awakeChoice.time != .never }, set: { model.setAwakeWithLidClosed($0) })
+                    )
+                    .padding(.top, 6)
+                    .disabled(model.awakeChoice.time == .never || model.settings == nil || !model.isConnected)
+
+                    if model.awakeChoice.withLidClosed, model.awakeChoice.time != .never {
+                        lidWarning
+                    }
+                }
             }
 
             SettingsField(label: "Notifications") {
@@ -215,7 +231,7 @@ private struct GeneralSettings: View {
                 // A problem of iCloud only matters while the switch is on.
                 switch sendsNotifications ? model.iCloud : .works {
                 case .works:
-                    FieldHint("They're sent through your iCloud account. A notification contains the session's name and project, but no other text from your sessions.")
+                    FieldHint("They're sent through your iCloud account. They contain names, such as those of the session, its project and this Mac, but no other text from your sessions.")
                 case .noAccount:
                     SettingsWarning("This Mac isn't signed in to iCloud, so your devices won't get notifications. To fix this, sign in to iCloud in System Settings.")
                 case .failed:
@@ -265,6 +281,22 @@ private struct GeneralSettings: View {
             if model.isConnected {
                 saveName()
             }
+        }
+    }
+
+    @ViewBuilder
+    private var lidWarning: some View {
+        switch model.lidProblem {
+        case nil:
+            SettingsWarning("With the lid closed, this Mac still goes to sleep if its battery drops below \(AwakeLimit.lowestBattery)% or it gets too hot.")
+        case .needsApproval:
+            SettingsWarning("macOS needs your approval for this, just once. Click Open Login Items, then turn on the switch next to Haven. Until then, this Mac goes to sleep when you close the lid.")
+            Button("Open Login Items") {
+                model.lidHelper.openLoginItemsSettings()
+            }
+            .buttonStyle(HavenButtonStyle())
+        case .notPossible:
+            SettingsWarning("macOS didn't allow this, so this Mac still goes to sleep when you close the lid. It stays awake while it's connected to power and an external display.")
         }
     }
 
@@ -684,6 +716,17 @@ private extension FileRemoval {
         case .afterFourteenDays: "After 14 days"
         case .afterThirtyDays: "After 30 days"
         case .never: "Never"
+        }
+    }
+}
+
+private extension AwakeTime {
+    func hint(hasLid: Bool) -> String {
+        switch self {
+        case .always where hasLid: "This Mac stays awake, so Portal can reach it. Its display can still turn off."
+        case .always: "This Mac stays awake, so Portal can always reach it."
+        case .whileBusy: "When no session is busy, this Mac can sleep and Portal can't reach it."
+        case .never: "This Mac can sleep at any time, and Portal can't reach it then."
         }
     }
 }

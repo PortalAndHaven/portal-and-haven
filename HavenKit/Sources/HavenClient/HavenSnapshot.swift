@@ -28,6 +28,8 @@ public struct HavenSnapshot: Equatable, Sendable {
     public private(set) var devices: [Device] = []
     // Where the Haven listens for the devices. Only Portal on a device gets this.
     public private(set) var addresses: [HavenAddress] = []
+    // The name of the Mac on the local network. Only Portal on a device gets this.
+    public private(set) var localName: String?
     public private(set) var port: UInt16?
     // The id of this device in `devices`. Nil for a client on the Mac with Haven.
     public private(set) var ownDevice: UUID?
@@ -38,6 +40,9 @@ public struct HavenSnapshot: Equatable, Sendable {
     // The templates of the user. Nil until the first `state`, and from a Haven of before the
     // templates. Portal then shows only the two fixed templates.
     public private(set) var templates: TemplateList?
+    // How the Mac with Haven stays awake. Nil until the first `state`, and from a Haven of before
+    // this value.
+    public private(set) var awake: AwakeState?
     // One more for each `state`. Haven sends one at the start of each connection. So a new number
     // means that the sessions are those of a new connection.
     public private(set) var loadCount = 0
@@ -55,6 +60,9 @@ public struct HavenSnapshot: Equatable, Sendable {
         names.formUnion(templates?.templates.map(\.name) ?? [])
         if let haven {
             names.insert(haven.name)
+        }
+        if let localName {
+            names.insert(localName)
         }
         return names
     }
@@ -74,6 +82,7 @@ public struct HavenSnapshot: Equatable, Sendable {
             takesFiles = welcome.takesFiles == true
             givesFiles = welcome.givesFiles == true
             addresses = welcome.addresses
+            localName = welcome.localName
             port = welcome.port
             ownDevice = welcome.device
         case .havenChanged(let changed):
@@ -85,7 +94,10 @@ public struct HavenSnapshot: Equatable, Sendable {
             networks = state.networks
             localPortal = state.localPortal
             templates = state.templates
+            awake = state.awake
             loadCount += 1
+        case .awakeChanged(let changed):
+            awake = changed
         case .templatesChanged(let changed):
             templates = changed
         case .colorsAndFontChanged(let changed):

@@ -22,6 +22,8 @@ public struct PairedHaven: Codable, Equatable, Identifiable, Sendable {
     public var replacedDevices: [UUID]?
     // Nil until Haven told it.
     public var macKind: MacKind?
+    // The name of the Mac on the local network, such as "MacBook.local". Nil until Haven told it.
+    public var localName: String?
 
     public init(id: UUID, name: String, addresses: [HavenAddress], port: UInt16) {
         self.id = id
@@ -31,7 +33,7 @@ public struct PairedHaven: Codable, Equatable, Identifiable, Sendable {
     }
 
     public func route(device key: NoisePrivateKey, haven: NoisePublicKey) -> DeviceRoute {
-        DeviceRoute(addresses: addresses, port: port, haven: haven, key: key)
+        DeviceRoute(addresses: addresses, localName: localName, port: port, haven: haven, key: key)
     }
 }
 

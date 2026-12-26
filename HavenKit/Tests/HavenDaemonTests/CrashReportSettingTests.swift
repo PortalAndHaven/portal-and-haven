@@ -58,7 +58,7 @@ struct CrashReportSettingTests {
 
         try change(SentSettings(keepsMacAwake: false, listensOnHomeNetwork: false, listensOnVPN: false, sendsNotifications: true), with: app)
 
-        #expect(haven.storedState()?.settings == HavenSettings(keepsMacAwake: false, sendsCrashReports: false))
+        #expect(haven.storedState()?.settings == HavenSettings(awakeTime: .never, sendsCrashReports: false))
     }
 
     @Test func aDeviceCannotTurnOffTheCrashReportsOfHaven() throws {
@@ -68,7 +68,7 @@ struct CrashReportSettingTests {
 
         try change(SentSettings(keepsMacAwake: false, sendsCrashReports: false), with: paired.client)
 
-        #expect(test.haven.storedState()?.settings == HavenSettings(keepsMacAwake: false, sendsCrashReports: true))
+        #expect(test.haven.storedState()?.settings == HavenSettings(awakeTime: .never, sendsCrashReports: true))
     }
 
     @Test func theNamesOfTheStateAreTheNamesThatAReportMustNotHold() throws {

@@ -79,6 +79,8 @@ final class LinkServer {
     private var clients: [LinkClient] = []
     // What the Haven app got last about Portal on the Mac.
     private var reportedLocalPortal = LocalPortal()
+    // Nil until the first look at the Mac.
+    private var awake: AwakeState?
     // Each process that sent `hello` as Portal on the Mac. A session connection has no `hello`.
     // Its process tells that it is of Portal, also while Portal has no control connection.
     private var localPortalProcesses: Set<PeerProcess> = []
@@ -798,6 +800,7 @@ final class LinkServer {
         client.network?.greetingDeadline = nil
         client.followsTemplates = hello.followsTemplates == true
         client.followsColorsAndFont = hello.followsColorsAndFont == true
+        client.followsAwake = hello.followsAwake == true
 
         switch client.origin {
         case .local:
@@ -841,7 +844,7 @@ final class LinkServer {
         let wasConnected = isConnected(id)
         client.origin = .device(id)
         client.stage = .control
-        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, port: access.port, device: id, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, takesFiles: true, givesFiles: true)))
+        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, localName: access.localName, port: access.port, device: id, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, takesFiles: true, givesFiles: true)))
         if !wasConnected {
             reportDevice(id)
         }
@@ -1103,6 +1106,28 @@ final class LinkServer {
         }
     }
 
+    // MARK: - How the Mac stays awake
+
+    func show(_ awake: AwakeState) {
+        guard awake != self.awake else {
+            return
+        }
+        self.awake = awake
+        broadcast(.awakeChanged(awake)) { $0.followsAwake }
+    }
+
+    func warnOfTheSleep(_ limit: AwakeLimit, now: ContinuousClock.Instant) {
+        notes.warn(of: limit, now: now, date: .now, haven: engine.state.haven)
+    }
+
+    func sleepIsOver() {
+        notes.sleepIsOver()
+    }
+
+    var sleepWarningIsOut: Bool {
+        notes.sleepWarningIsOut
+    }
+
     // MARK: - What the clients get
 
     private func state(for client: LinkClient) -> LinkState {
@@ -1114,7 +1139,8 @@ final class LinkServer {
             devices: devices(),
             networks: client.isLocal ? access.networks : [],
             localPortal: client.app == .havenApp ? localPortal() : nil,
-            templates: engine.state.templates
+            templates: engine.state.templates,
+            awake: awake
         )
     }
 

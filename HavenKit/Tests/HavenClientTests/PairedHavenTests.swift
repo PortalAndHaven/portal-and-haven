@@ -37,6 +37,7 @@ struct PairedHavenTests {
         haven.lastSeen = Date(timeIntervalSince1970: 1_800_000_000)
         haven.device = UUID()
         haven.macKind = .laptop
+        haven.localName = "MacBook-Pro.local"
 
         PairedHavenStore(settings: settings).save([haven])
 

@@ -18,8 +18,10 @@ public struct HavenInfo: Codable, Equatable, Sendable {
 
 // The settings of one Haven. The daemon stores them and the Haven app shows them.
 public struct HavenSettings: Codable, Equatable, Sendable {
-    // On: the Mac does not go to sleep by itself while a session works.
-    public var keepsMacAwake: Bool
+    // When the Mac does not go to sleep by itself.
+    public var awakeTime: AwakeTime
+    // On: a MacBook also stays awake while its lid is closed.
+    public var awakeWithLidClosed: Bool
     // On: the devices can reach Haven on the address of the home network.
     public var listensOnHomeNetwork: Bool
     // On: the devices can reach Haven on the address of a VPN app on the Mac.
@@ -34,8 +36,23 @@ public struct HavenSettings: Codable, Equatable, Sendable {
     // What the MCP server lets the AI tools on this Mac do.
     public var mcpAccess: MCPAccess
 
+    private enum CodingKeys: String, CodingKey {
+        // The switch of before the menu "Keep this Mac awake". An app or a daemon of an older
+        // version still reads it.
+        case keepsMacAwake
+        case awakeTime
+        case awakeWithLidClosed
+        case listensOnHomeNetwork
+        case listensOnVPN
+        case sendsNotifications
+        case sendsCrashReports
+        case removesFiles
+        case mcpAccess
+    }
+
     public init(
-        keepsMacAwake: Bool = true,
+        awakeTime: AwakeTime = .whileBusy,
+        awakeWithLidClosed: Bool = false,
         listensOnHomeNetwork: Bool = false,
         listensOnVPN: Bool = false,
         sendsNotifications: Bool = true,
@@ -43,7 +60,8 @@ public struct HavenSettings: Codable, Equatable, Sendable {
         removesFiles: FileRemoval = .afterSevenDays,
         mcpAccess: MCPAccess = .lookAndChange
     ) {
-        self.keepsMacAwake = keepsMacAwake
+        self.awakeTime = awakeTime
+        self.awakeWithLidClosed = awakeWithLidClosed
         self.listensOnHomeNetwork = listensOnHomeNetwork
         self.listensOnVPN = listensOnVPN
         self.sendsNotifications = sendsNotifications
@@ -57,7 +75,9 @@ public struct HavenSettings: Codable, Equatable, Sendable {
     // it. The setting then has the value of a new Haven.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        keepsMacAwake = try values.decode(Bool.self, forKey: .keepsMacAwake)
+        let keepsMacAwake = try values.decode(Bool.self, forKey: .keepsMacAwake)
+        awakeTime = try values.decodeIfPresent(AwakeTime.self, forKey: .awakeTime) ?? (keepsMacAwake ? .whileBusy : .never)
+        awakeWithLidClosed = try values.decodeIfPresent(Bool.self, forKey: .awakeWithLidClosed) ?? false
         listensOnHomeNetwork = try values.decodeIfPresent(Bool.self, forKey: .listensOnHomeNetwork) ?? false
         listensOnVPN = try values.decodeIfPresent(Bool.self, forKey: .listensOnVPN) ?? false
         sendsNotifications = try values.decodeIfPresent(Bool.self, forKey: .sendsNotifications) ?? true
@@ -66,10 +86,24 @@ public struct HavenSettings: Codable, Equatable, Sendable {
         mcpAccess = try values.decodeIfPresent(MCPAccess.self, forKey: .mcpAccess) ?? .lookAndChange
     }
 
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(awakeTime != .never, forKey: .keepsMacAwake)
+        try values.encode(awakeTime, forKey: .awakeTime)
+        try values.encode(awakeWithLidClosed, forKey: .awakeWithLidClosed)
+        try values.encode(listensOnHomeNetwork, forKey: .listensOnHomeNetwork)
+        try values.encode(listensOnVPN, forKey: .listensOnVPN)
+        try values.encode(sendsNotifications, forKey: .sendsNotifications)
+        try values.encode(sendsCrashReports, forKey: .sendsCrashReports)
+        try values.encode(removesFiles, forKey: .removesFiles)
+        try values.encode(mcpAccess, forKey: .mcpAccess)
+    }
+
     // These settings with each value that the request of a client has.
     public func changed(by sent: SentSettings) -> HavenSettings {
         HavenSettings(
-            keepsMacAwake: sent.keepsMacAwake ?? keepsMacAwake,
+            awakeTime: sent.awakeTime ?? awakeTime(afterTheSwitch: sent.keepsMacAwake),
+            awakeWithLidClosed: sent.awakeWithLidClosed ?? awakeWithLidClosed,
             listensOnHomeNetwork: sent.listensOnHomeNetwork ?? listensOnHomeNetwork,
             listensOnVPN: sent.listensOnVPN ?? listensOnVPN,
             sendsNotifications: sent.sendsNotifications ?? sendsNotifications,
@@ -77,6 +111,15 @@ public struct HavenSettings: Codable, Equatable, Sendable {
             removesFiles: sent.removesFiles ?? removesFiles,
             mcpAccess: sent.mcpAccess ?? mcpAccess
         )
+    }
+
+    // A client of before the menu has only a switch. "On" then keeps the choice "Always".
+    private func awakeTime(afterTheSwitch isOn: Bool?) -> AwakeTime {
+        switch isOn {
+        case nil: awakeTime
+        case true?: awakeTime == .never ? .whileBusy : awakeTime
+        case false?: .never
+        }
     }
 }
 
@@ -125,7 +168,11 @@ public enum FileRemoval: String, Codable, Sendable, CaseIterable {
 // know each setting. Its request has no value for a setting that it does not know. A standard
 // value in that place would change a setting that the user did not touch.
 public struct SentSettings: Codable, Equatable, Sendable {
+    // The switch of before `awakeTime`. A request with `awakeTime` has it too, for a daemon of an
+    // older version.
     public var keepsMacAwake: Bool?
+    public var awakeTime: AwakeTime?
+    public var awakeWithLidClosed: Bool?
     public var listensOnHomeNetwork: Bool?
     public var listensOnVPN: Bool?
     public var sendsNotifications: Bool?
@@ -135,6 +182,8 @@ public struct SentSettings: Codable, Equatable, Sendable {
 
     public init(
         keepsMacAwake: Bool? = nil,
+        awakeTime: AwakeTime? = nil,
+        awakeWithLidClosed: Bool? = nil,
         listensOnHomeNetwork: Bool? = nil,
         listensOnVPN: Bool? = nil,
         sendsNotifications: Bool? = nil,
@@ -142,7 +191,9 @@ public struct SentSettings: Codable, Equatable, Sendable {
         removesFiles: FileRemoval? = nil,
         mcpAccess: MCPAccess? = nil
     ) {
-        self.keepsMacAwake = keepsMacAwake
+        self.keepsMacAwake = keepsMacAwake ?? awakeTime.map { $0 != .never }
+        self.awakeTime = awakeTime
+        self.awakeWithLidClosed = awakeWithLidClosed
         self.listensOnHomeNetwork = listensOnHomeNetwork
         self.listensOnVPN = listensOnVPN
         self.sendsNotifications = sendsNotifications
@@ -153,7 +204,8 @@ public struct SentSettings: Codable, Equatable, Sendable {
 
     public init(_ settings: HavenSettings) {
         self.init(
-            keepsMacAwake: settings.keepsMacAwake,
+            awakeTime: settings.awakeTime,
+            awakeWithLidClosed: settings.awakeWithLidClosed,
             listensOnHomeNetwork: settings.listensOnHomeNetwork,
             listensOnVPN: settings.listensOnVPN,
             sendsNotifications: settings.sendsNotifications,

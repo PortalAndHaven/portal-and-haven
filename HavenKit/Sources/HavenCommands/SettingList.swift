@@ -11,6 +11,7 @@ import HavenLink
 enum HavenSetting: String, CaseIterable, Sendable {
     case name
     case keepMacAwake = "keep-mac-awake"
+    case keepAwakeWithLidClosed = "keep-mac-awake-lid-closed"
     case sendNotifications = "send-notifications"
     case removeFiles = "remove-files"
     case homeNetwork = "home-network"
@@ -21,7 +22,7 @@ enum HavenSetting: String, CaseIterable, Sendable {
     // A device can change only these. The user changes the others at the Mac with Haven.
     var canChangeFromADifferentMac: Bool {
         switch self {
-        case .name, .keepMacAwake, .colorsAndFont: true
+        case .name, .keepMacAwake, .keepAwakeWithLidClosed, .colorsAndFont: true
         case .sendNotifications, .removeFiles, .homeNetwork, .vpn, .mcpAccess: false
         }
     }
@@ -29,7 +30,8 @@ enum HavenSetting: String, CaseIterable, Sendable {
     var about: String {
         switch self {
         case .name: "The name of this Haven in Portal."
-        case .keepMacAwake: "Keep the Mac awake while a session is busy."
+        case .keepMacAwake: "When Haven keeps the Mac awake."
+        case .keepAwakeWithLidClosed: "Also keep a MacBook awake while its lid is closed. It still goes to sleep if its battery drops below \(AwakeLimit.lowestBattery)% or it gets too hot."
         case .sendNotifications: "Send notifications to the devices."
         case .removeFiles: "When Haven removes the files that Portal sent for a session, after its end."
         case .homeNetwork: "Devices can connect on the home network."
@@ -42,7 +44,8 @@ enum HavenSetting: String, CaseIterable, Sendable {
     var options: [String]? {
         switch self {
         case .name: nil
-        case .keepMacAwake, .sendNotifications, .homeNetwork, .vpn: OnOff.options
+        case .keepMacAwake: AwakeTime.allCases.map(\.rawValue.dashed)
+        case .keepAwakeWithLidClosed, .sendNotifications, .homeNetwork, .vpn: OnOff.options
         case .removeFiles: FileRemoval.allCases.map(\.rawValue.dashed)
         case .mcpAccess: MCPAccess.allCases.map(\.rawValue.dashed)
         case .colorsAndFont: ColorsAndFont.allCases.map(\.rawValue.dashed)
@@ -133,7 +136,8 @@ extension HavenWork {
     private static func value(of setting: HavenSetting, _ settings: HavenSettings, _ snapshot: HavenSnapshot) -> String? {
         switch setting {
         case .name: snapshot.haven?.name
-        case .keepMacAwake: OnOff.text(settings.keepsMacAwake)
+        case .keepMacAwake: settings.awakeTime.rawValue.dashed
+        case .keepAwakeWithLidClosed: snapshot.awake?.hasLid == true ? OnOff.text(settings.awakeWithLidClosed) : nil
         case .sendNotifications: OnOff.text(settings.sendsNotifications)
         case .removeFiles: settings.removesFiles.rawValue.dashed
         case .homeNetwork: OnOff.text(settings.listensOnHomeNetwork)
@@ -178,7 +182,17 @@ extension HavenWork {
         case .name:
             try await connection.renameHaven(to: value)
         case .keepMacAwake:
-            try await connection.changeSettings(to: SentSettings(keepsMacAwake: Self.isOn(value, for: name(setting))))
+            // Version 0.3.0 of the tool took only "on" and "off".
+            let time = try OnOff.value(value).map { $0 ? .whileBusy : .never } ?? Self.choice(value, for: name(setting)) as AwakeTime
+            try await connection.changeSettings(to: SentSettings(awakeTime: time))
+        case .keepAwakeWithLidClosed:
+            guard let awake = link.snapshot.awake else {
+                throw CommandFailure("That Haven is too old for this setting. Update it first.")
+            }
+            guard awake.hasLid else {
+                throw CommandFailure("That Mac has no lid.")
+            }
+            try await connection.changeSettings(to: SentSettings(awakeWithLidClosed: Self.isOn(value, for: name(setting))))
         case .sendNotifications:
             try await connection.changeSettings(to: SentSettings(sendsNotifications: Self.isOn(value, for: name(setting))))
         case .homeNetwork:

@@ -11,10 +11,20 @@ import UserNotifications
 // When this extension cannot read the note, iOS shows the text that iCloud made from the record.
 final class NotificationService: UNNotificationServiceExtension {
     override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
-        guard
-            let content = request.content.mutableCopy() as? UNMutableNotificationContent,
-            let note = Self.note(in: request.content.userInfo)
-        else {
+        guard let content = request.content.mutableCopy() as? UNMutableNotificationContent else {
+            contentHandler(request.content)
+            return
+        }
+        if let warning = Self.sleepWarning(in: request.content.userInfo) {
+            content.title = SleepWarning.title
+            content.body = warning.text
+            content.threadIdentifier = "\(warning.haven.id.uuidString)-sleep"
+            // The user must see it now: a Mac that sleeps cannot send a second one.
+            content.interruptionLevel = .timeSensitive
+            contentHandler(content)
+            return
+        }
+        guard let note = Self.note(in: request.content.userInfo) else {
             contentHandler(request.content)
             return
         }
@@ -29,7 +39,14 @@ final class NotificationService: UNNotificationServiceExtension {
     // The reader of CloudKit knows the content that Apple sends. The second reader takes the
     // fields from the same content by their names.
     static func note(in userInfo: [AnyHashable: Any]) -> SessionNote? {
-        let found = CKNotification(fromRemoteNotificationDictionary: userInfo) as? CKQueryNotification
-        return SessionNote(recordFields: found?.recordFields) ?? SessionNote(notification: userInfo)
+        SessionNote(recordFields: recordFields(in: userInfo)) ?? SessionNote(notification: userInfo)
+    }
+
+    static func sleepWarning(in userInfo: [AnyHashable: Any]) -> SleepWarning? {
+        SleepWarning(recordFields: recordFields(in: userInfo)) ?? SleepWarning(notification: userInfo)
+    }
+
+    private static func recordFields(in userInfo: [AnyHashable: Any]) -> [String: Any]? {
+        (CKNotification(fromRemoteNotificationDictionary: userInfo) as? CKQueryNotification)?.recordFields
     }
 }

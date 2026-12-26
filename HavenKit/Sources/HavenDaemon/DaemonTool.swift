@@ -37,8 +37,7 @@ public struct DaemonCrashReports: Sendable {
 public enum DaemonTool {
     private static let refreshTime = Duration.seconds(1)
     private static let cleanTime = Duration.seconds(24 * 3600)
-    // macOS waits minutes before it lets the Mac sleep. So a check each few seconds is enough.
-    private static let awakeCheckTime = Duration.seconds(5)
+    private static let networkCheckTime = Duration.seconds(5)
     // With "Right away", the files of a session go in the second check after its end.
     private static let fileCheckTime = Duration.seconds(10)
 
@@ -105,16 +104,16 @@ public enum DaemonTool {
         let server = try LinkServer(engine: engine, paths: paths, check: check, appearance: .standard(), access: access, log: report)
         defer { server.stop() }
 
-        let awake = AwakeHold()
+        let awake = MacAwake(environment: environment)
         server.onSettingsChange = {
-            awake.set(engine.keepsTheMacAwake())
+            awake.look(engine, server)
             crashReports.apply(engine.state.settings.sendsCrashReports)
         }
 
         let clock = ContinuousClock()
         var nextRefresh = clock.now + refreshTime
         var nextClean = clock.now
-        var nextAwakeCheck = clock.now
+        var nextNetworkCheck = clock.now
         var nextFileCheck = clock.now
 
         while true {
@@ -122,15 +121,17 @@ public enum DaemonTool {
                 attempt { try engine.removeOldEndedSessions() }
                 nextClean = clock.now + cleanTime
             }
-            if clock.now >= nextAwakeCheck {
-                awake.set(engine.keepsTheMacAwake())
+            if clock.now >= nextNetworkCheck {
                 // An address of the Mac comes and goes, for example with a VPN.
                 server.listenForDevices()
-                nextAwakeCheck = clock.now + awakeCheckTime
+                nextNetworkCheck = clock.now + networkCheckTime
             }
             if clock.now >= nextFileCheck {
                 server.removeOldFiles()
                 nextFileCheck = clock.now + fileCheckTime
+            }
+            if clock.now >= awake.nextLook {
+                awake.look(engine, server, now: clock.now)
             }
             if clock.now >= nextRefresh {
                 attempt { try engine.refresh() }
@@ -141,7 +142,9 @@ public enum DaemonTool {
                 nextRefresh = clock.now + refreshTime
             }
 
-            var entries = [pollfd(fd: signals, events: Int16(POLLIN), revents: 0)]
+            // poll leaves out a descriptor of -1.
+            var entries = [signals, awake.powerChanges ?? -1].map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
+            let keeperStart = entries.count
             entries += engine.descriptors.map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
             let serverStart = entries.count
             entries += server.pollEntries()
@@ -158,7 +161,10 @@ public enum DaemonTool {
                 attempt { try engine.save() }
                 return
             }
-            for entry in entries[1..<serverStart] where entry.revents != 0 {
+            if ready > 0, entries[1].revents != 0 {
+                awake.powerChanged()
+            }
+            for entry in entries[keeperStart..<serverStart] where entry.revents != 0 {
                 attempt { try engine.readable(entry.fd) }
             }
             // The server also has work when no socket is ready, such as a change that waited.

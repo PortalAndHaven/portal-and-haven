@@ -23,11 +23,20 @@ nonisolated struct CloudNoteSubscriptions: NoteSubscriptionStore {
     }
 
     func subscribe(to kind: SessionNote.Kind) async throws {
+        try await save(Self.subscription(for: kind))
+    }
+
+    func subscribeToSleepWarnings() async throws {
+        try await save(Self.sleepWarnings())
+    }
+
+    private func save(_ subscription: sending CKQuerySubscription) async throws {
+        let id = subscription.subscriptionID
         try await Self.withoutAccountError {
-            if (try? await database.subscription(for: kind.subscriptionID)) != nil {
+            if (try? await database.subscription(for: id)) != nil {
                 return
             }
-            _ = try await database.save(Self.subscription(for: kind))
+            _ = try await database.save(subscription)
         }
     }
 
@@ -63,6 +72,25 @@ nonisolated struct CloudNoteSubscriptions: NoteSubscriptionStore {
         return subscription
     }
 
+    // The text is in the subscription itself, and not in `Localizable.strings`. The subscription
+    // counts for each device of the account, also for one with a Portal of before the warnings.
+    static func sleepWarnings() -> CKQuerySubscription {
+        let subscription = CKQuerySubscription(
+            recordType: NoteCloud.recordType,
+            predicate: NSPredicate(format: "kind == %@", SleepWarning.kind),
+            subscriptionID: SleepWarning.subscriptionID,
+            options: [.firesOnRecordCreation]
+        )
+        let info = CKSubscription.NotificationInfo()
+        info.title = SleepWarning.title
+        info.alertBody = "Your sessions continue once you open the lid."
+        info.soundName = "default"
+        info.shouldSendMutableContent = true
+        info.desiredKeys = [NoteCloud.payloadField]
+        subscription.notificationInfo = info
+        return subscription
+    }
+
     private static func withoutAccountError<Value>(_ work: () async throws -> Value) async throws -> Value {
         do {
             return try await work()
@@ -85,6 +113,10 @@ nonisolated struct NoNoteSubscriptions: NoteSubscriptionStore {
     }
 
     func unsubscribe(from kind: SessionNote.Kind) async throws {
+        throw NoICloud()
+    }
+
+    func subscribeToSleepWarnings() async throws {
         throw NoICloud()
     }
 }

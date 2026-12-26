@@ -15,6 +15,7 @@ import os
 final class HavenModel {
     static let firstRunDoneKey = "firstRunDone"
     static let firstRunArgument = "--first-run"
+    private static let earlierAwakeChoiceKey = "awakeChoiceBeforeAlwaysAwake"
 
     private static let log = Logger(subsystem: HavenIdentifiers.haven, category: "app")
 
@@ -30,10 +31,18 @@ final class HavenModel {
         case failed
     }
 
+    // Why the Mac goes to sleep with its lid closed, while the user wants it awake.
+    enum LidProblem {
+        // The user did not turn on the helper of Haven in Login Items yet.
+        case needsApproval
+        case notPossible
+    }
+
     private static let vpnNoticeDelay = Duration.seconds(60)
 
     let daemon = BackgroundService.daemon()
     let login = BackgroundService.login()
+    let lidHelper = BackgroundService.lidHelper()
     let aiTools = AITools()
     let terminalCommand = TerminalCommandSetting()
     let notifications = HavenNotifications()
@@ -50,8 +59,11 @@ final class HavenModel {
     private(set) var settings: HavenSettings? {
         didSet {
             followTheVPN()
+            followTheLidHelper()
         }
     }
+    private var foundLidProblem: LidProblem?
+    private var lidWatch: Task<Void, Never>?
     private(set) var canOpenAllFiles = false
     private(set) var portalIsInstalled = false
     // What the window "Add a device" shows. Nil while that window is closed.
@@ -290,8 +302,107 @@ final class HavenModel {
     // comes back.
     //
     // The app changes one setting. So it sends each other setting as the daemon has it now.
-    func setKeepsMacAwake(_ on: Bool) {
-        setSwitch(\.keepsMacAwake, to: on)
+    func setAwakeTime(_ time: AwakeTime) {
+        changeSettings { $0.awakeTime = time }
+    }
+
+    func setAwakeWithLidClosed(_ on: Bool) {
+        setSwitch(\.awakeWithLidClosed, to: on)
+    }
+
+    var awake: AwakeState? {
+        #if DEBUG
+        if let sample = DebugLaunch.sampleAwake {
+            return sample.state
+        }
+        #endif
+        return snapshot.awake
+    }
+
+    var awakeChoice: AwakeChoice {
+        #if DEBUG
+        if let sample = DebugLaunch.sampleAwake {
+            return sample.choice
+        }
+        #endif
+        return settings?.awakeChoice ?? .standard
+    }
+
+    private var hasLid: Bool {
+        awake?.hasLid ?? false
+    }
+
+    // The switch "Always awake" of the menu bar panel. It also counts for a closed lid. Off gives
+    // back what the user had before.
+    var isAlwaysAwake: Bool {
+        awakeChoice.isAlwaysAwake(hasLid: hasLid)
+    }
+
+    func setAlwaysAwake(_ on: Bool) {
+        let store = UserDefaults.standard
+        let next: AwakeChoice
+        if on {
+            store.set(try? JSONEncoder().encode(awakeChoice), forKey: Self.earlierAwakeChoiceKey)
+            next = awakeChoice.alwaysAwake(hasLid: hasLid)
+        } else {
+            let earlier = store.data(forKey: Self.earlierAwakeChoiceKey).flatMap { try? JSONDecoder().decode(AwakeChoice.self, from: $0) }
+            next = .afterAlwaysAwake(earlier, hasLid: hasLid)
+        }
+        changeSettings { $0.awakeChoice = next }
+    }
+
+    var lidProblem: LidProblem? {
+        #if DEBUG
+        if DebugLaunch.sampleAwake != nil {
+            return DebugLaunch.sampleLidProblem
+        }
+        #endif
+        return foundLidProblem
+    }
+
+    // The helper of Haven keeps the Mac awake with its lid closed. The app asks macOS for it when the
+    // user first wants that, also when the wish comes from the haven tool. macOS tells nothing when
+    // the user approves the helper, so the app looks again and again.
+    private func followTheLidHelper() {
+        #if DEBUG
+        guard DebugLaunch.sampleAwake == nil else {
+            return
+        }
+        #endif
+        guard hasLid, awakeChoice.withLidClosed, awakeChoice.time != .never else {
+            lidWatch?.cancel()
+            lidWatch = nil
+            foundLidProblem = nil
+            return
+        }
+        guard lidWatch == nil else {
+            return
+        }
+        lidHelper.registerIfNeeded()
+        lidWatch = Task { [weak self] in
+            var looksWithNoHold = 0
+            while !Task.isCancelled, let self {
+                lidHelper.refresh()
+                // havend needs a moment to reach a helper that the user just approved.
+                looksWithNoHold = lidHelper.isEnabled && awake?.worksWithTheLidClosed == false ? looksWithNoHold + 1 : 0
+                let problem = lidProblem(looksWithNoHold: looksWithNoHold)
+                if foundLidProblem != problem {
+                    foundLidProblem = problem
+                }
+                try? await Task.sleep(for: problem == nil && looksWithNoHold == 0 ? Self.timeBetweenLidLooks : Self.timeBetweenLidLooksWithAProblem)
+            }
+        }
+    }
+
+    private static let timeBetweenLidLooks = Duration.seconds(10)
+    private static let timeBetweenLidLooksWithAProblem = Duration.seconds(2)
+    private static let lidLooksBeforeAFailure = 5
+
+    private func lidProblem(looksWithNoHold: Int) -> LidProblem? {
+        if lidHelper.needsApproval {
+            return .needsApproval
+        }
+        return !lidHelper.isEnabled || looksWithNoHold >= Self.lidLooksBeforeAFailure ? .notPossible : nil
     }
 
     func setSendsNotifications(_ on: Bool) {
@@ -909,6 +1020,7 @@ final class HavenModel {
         let listed = Set(newSnapshot.sessions.filter { !$0.isEnded }.map(\.id))
         memory = memory.filter { listed.contains($0.key) }
         followTheVPN()
+        followTheLidHelper()
         CrashReports.remember(names: newSnapshot.privateNames)
     }
 

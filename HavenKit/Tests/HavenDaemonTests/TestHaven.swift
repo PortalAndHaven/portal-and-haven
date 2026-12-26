@@ -103,7 +103,8 @@ final class TestHaven {
     // With `adapters`, the daemon reads the adapters of that folder.
     // With `withTheHomeOfTheTestUser`, a session of this daemon has the home folder of the test.
     // Its login shell then reads the start files of that folder, and not those of the real user.
-    func startDaemon(forDevices: Bool = false, adapters: String? = nil, withTheHomeOfTheTestUser: Bool = false) throws -> Process {
+    // With `power`, the daemon reads the state of the Mac from that file.
+    func startDaemon(forDevices: Bool = false, adapters: String? = nil, withTheHomeOfTheTestUser: Bool = false, power: URL? = nil) throws -> Process {
         let daemon = Process()
         daemon.executableURL = URL(filePath: TestProducts.daemon)
         daemon.environment = [
@@ -115,6 +116,7 @@ final class TestHaven {
         .merging(forDevices ? [HavenVariable.listen: "127.0.0.1:0"] : [:]) { $1 }
         .merging(adapters.map { [HavenVariable.adapters: $0] } ?? [:]) { $1 }
         .merging(withTheHomeOfTheTestUser ? ["HOME": userHome] : [:]) { $1 }
+        .merging(power.map { [HavenVariable.samplePower: $0.path(percentEncoded: false)] } ?? [:]) { $1 }
         daemon.standardOutput = FileHandle.nullDevice
         daemon.standardError = FileHandle.nullDevice
         try daemon.run()
@@ -139,8 +141,8 @@ final class TestHaven {
         }
     }
 
-    func client(_ name: String = "test", app: ClientApp = .portal, followsTemplates: Bool = false, writesNotes: Bool = false, followsColorsAndFont: Bool = false) throws -> TestClient {
-        try TestClient(socket: paths.daemonSocket, name: name, app: app, followsTemplates: followsTemplates, writesNotes: writesNotes, followsColorsAndFont: followsColorsAndFont)
+    func client(_ name: String = "test", app: ClientApp = .portal, followsTemplates: Bool = false, writesNotes: Bool = false, followsColorsAndFont: Bool = false, followsAwake: Bool = false) throws -> TestClient {
+        try TestClient(socket: paths.daemonSocket, name: name, app: app, followsTemplates: followsTemplates, writesNotes: writesNotes, followsColorsAndFont: followsColorsAndFont, followsAwake: followsAwake)
     }
 
     // Types in the session as a window does, and closes the window again. A keeper can drop what

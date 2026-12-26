@@ -31,6 +31,8 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
     private var earlier: [HavenSlot: [SessionID: SessionNote.Kind]] = [:]
     // False until Portal read the notifications that an earlier run left in the list of macOS.
     private var knowsTheEarlierRun = false
+    // The Havens whose Mac goes to sleep with its lid closed.
+    private var macsThatSleep: Set<HavenSlot> = []
     private var askedTheUser = false
     private var wakeUp: Task<Void, Never>?
 
@@ -121,8 +123,43 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
                 case .takeBack(let session): takeBack(session, of: slot)
                 }
             }
+            warnWhenTheMacSleeps(portal.snapshot, of: slot)
         }
         waitForTheNextDeadline()
+    }
+
+    // Nobody looks at the screen of this Mac when it goes to sleep with its lid closed. So the
+    // warning is only for a Haven on a different Mac.
+    private func warnWhenTheMacSleeps(_ snapshot: HavenSnapshot, of slot: HavenSlot) {
+        guard slot != .thisMac, let haven = snapshot.haven else {
+            return
+        }
+        guard snapshot.awake?.goesToSleep == true, let limit = snapshot.awake?.limit else {
+            if macsThatSleep.remove(slot) != nil {
+                center.removeDeliveredNotifications(withIdentifiers: [Self.sleepIdentifier(of: slot)])
+            }
+            return
+        }
+        guard macsThatSleep.insert(slot).inserted else {
+            return
+        }
+        #if DEBUG
+        add(SleepWarning(haven: haven, limit: limit, time: .now), of: slot, hasSound: !DebugLaunch.notificationsAreSilent)
+        #else
+        add(SleepWarning(haven: haven, limit: limit, time: .now), of: slot, hasSound: true)
+        #endif
+    }
+
+    private func add(_ warning: SleepWarning, of slot: HavenSlot, hasSound: Bool) {
+        let content = UNMutableNotificationContent()
+        content.title = SleepWarning.title
+        content.body = warning.text
+        content.sound = hasSound ? .default : nil
+        center.add(UNNotificationRequest(identifier: Self.sleepIdentifier(of: slot), content: content, trigger: nil))
+    }
+
+    private nonisolated static func sleepIdentifier(of slot: HavenSlot) -> String {
+        "sleep-" + slot.key
     }
 
     private func newDesk(for slot: HavenSlot) -> SessionAlertDesk {
@@ -284,6 +321,10 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
     // designs and with no sound. It asks macOS nothing. So it shows only when the user allowed
     // the notifications of Portal before.
     func showSample(_ sample: DebugLaunch.SampleNotification, in model: PortalModel) {
+        if let limit = sample.limit {
+            add(SleepWarning(haven: HavenInfo(id: UUID(), name: "MacBook Pro"), limit: limit, time: .now), of: .thisMac, hasSound: false)
+            return
+        }
         let ofTheDesign = model.snapshot.sessions.first { $0.name == sample.sessionOfTheDesign }
         let note = SessionNote(
             haven: model.snapshot.haven ?? SampleSessions.haven,

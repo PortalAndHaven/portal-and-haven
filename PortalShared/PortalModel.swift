@@ -85,6 +85,8 @@ final class PortalModel {
     private var loadsBeforeThisConnection = 0
 
     private(set) var status = HavenConnection.Status.connecting
+    // True while Portal tries again each few seconds, in the first time without a connection.
+    private(set) var triesSoon = false
     // Without the sessions that the user ended and whose programs still stop. A view that reads
     // the snapshot draws again for each new title of a session. So a view that needs only one of
     // the values below reads that value.
@@ -207,6 +209,7 @@ final class PortalModel {
         #endif
         paced.show = { [weak self] in self?.changed($0) }
         connection.onStatus = { reports.give(.status($0)) }
+        connection.onQuickTries = { reports.give(.quickTries($0)) }
         connection.onChange = { reports.give(.snapshot($0)) }
         connection.onAddress = { reports.give(.address($0)) }
         Task { @MainActor [weak self] in
@@ -216,6 +219,7 @@ final class PortalModel {
                 }
                 switch report {
                 case .status(let status): changed(status)
+                case .quickTries(let soon): triesSoon = soon
                 case .snapshot(let snapshot): paced.take(snapshot)
                 case .address(let address): changed(addressInUse: address)
                 }
@@ -232,6 +236,7 @@ final class PortalModel {
 
     private enum ConnectionReport: Sendable {
         case status(HavenConnection.Status)
+        case quickTries(Bool)
         case snapshot(HavenSnapshot)
         case address(NetworkAddress?)
     }

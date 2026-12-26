@@ -23,8 +23,15 @@ struct MenuBarPanel: View {
 
             if model.isOffline {
                 problem
-            } else if showsTheStateOfHaven, model.vpnIsOff {
-                vpnProblem
+            } else if showsTheStateOfHaven {
+                if model.vpnIsOff {
+                    vpnProblem
+                }
+                if model.lidProblem == .needsApproval {
+                    lidApproval
+                } else if let limit = model.awake?.limit {
+                    awakeProblem(limit)
+                }
             }
 
             // An update that waits has its box in each state of the panel, below a problem.
@@ -81,8 +88,20 @@ struct MenuBarPanel: View {
             AppIconImage(size: 30)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: HavenVariant.current.havenName)
-                    .font(.system(size: 13, weight: .bold))
+                HStack(spacing: 6) {
+                    Text(verbatim: HavenVariant.current.havenName)
+                        .font(.system(size: 13, weight: .bold))
+                    Spacer(minLength: 0)
+                    if showsTheStateOfHaven {
+                        Text("Always awake")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        SmallSwitch(label: "Always awake", isOn: Binding(get: { model.isAlwaysAwake }, set: { model.setAlwaysAwake($0) }))
+                            .disabled(model.settings == nil)
+                    }
+                }
+                .frame(height: 16)
 
                 HStack(spacing: 6) {
                     Circle()
@@ -94,15 +113,14 @@ struct MenuBarPanel: View {
                         .lineLimit(1)
                 }
             }
-
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private var statusColor: Color {
         switch model.status {
         case .connected where model.waitsForTheStateOfHaven: Palette.idle
-        case .connected: model.vpnIsOff ? Palette.warning : Palette.green
+        case .connected: model.vpnIsOff || model.lidProblem == .needsApproval || model.awake?.limit != nil ? Palette.warning : Palette.green
         case .connecting: Palette.idle
         case .offline, .refused: Palette.red
         }
@@ -133,34 +151,48 @@ struct MenuBarPanel: View {
 
     // The user chose a VPN app in the settings. The Mac has no VPN connection now.
     private var vpnProblem: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Icon(.wifiOff, size: 14)
-                Text("The VPN on this Mac is off")
-                    .font(.system(size: 13, weight: .semibold))
-            }
-            .foregroundStyle(Palette.warningText)
-
-            Text(
-                model.listensOnAHomeNetwork
-                    ? "Right now, your devices can only reach this Mac on your home network. Turn on the VPN to reach it when you're away from home."
-                    : "Your devices can't reach this Mac right now. Turn on the VPN to reach it."
-            )
-                .font(.system(size: 12))
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack {
-                Spacer()
-                Button("Open VPN Settings") {
-                    model.openVPNSettings()
-                    close()
-                }
-                .buttonStyle(.havenMain)
-            }
+        WarningBox(
+            icon: .wifiOff,
+            title: "The VPN on this Mac is off",
+            text: model.listensOnAHomeNetwork
+                ? "Right now, your devices can only reach this Mac on your home network. Turn on the VPN to reach it when you're away from home."
+                : "Your devices can't reach this Mac right now. Turn on the VPN to reach it.",
+            buttonTitle: "Open VPN Settings"
+        ) {
+            model.openVPNSettings()
+            close()
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.warningFill, in: .rect(cornerRadius: 8))
+    }
+
+    private var lidApproval: some View {
+        WarningBox(
+            icon: .laptop,
+            title: "Haven needs your approval",
+            text: "To keep this Mac awake with the lid closed, macOS needs your approval, just once. Click Open Login Items, then turn on the switch next to Haven.",
+            buttonTitle: "Open Login Items"
+        ) {
+            model.lidHelper.openLoginItemsSettings()
+            close()
+        }
+    }
+
+    // The user wants the Mac awake with its lid closed. Right now it goes to sleep then.
+    @ViewBuilder
+    private func awakeProblem(_ limit: AwakeLimit) -> some View {
+        switch limit {
+        case .batteryLow:
+            WarningBox(
+                icon: .batteryLow,
+                title: "The battery is below \(AwakeLimit.lowestBattery)%",
+                text: "This Mac now goes to sleep when you close the lid. Once it's connected to power, it stays awake again."
+            )
+        case .tooHot:
+            WarningBox(
+                icon: .thermometer,
+                title: "This Mac is too hot",
+                text: "This Mac now goes to sleep when you close the lid. Once it's cooled down, it stays awake again."
+            )
+        }
     }
 
     private var devices: some View {

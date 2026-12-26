@@ -42,9 +42,10 @@ import HavenLink
 // --panel-window          shows the panel of the menu bar item in a normal window. A program
 //                         cannot open the real panel without a mouse click.
 // --sample-notification <name>
-//                         shows one notification of a session with the texts of the designs
-//                         and with no sound: needs-input, done or no-name. It shows only when
-//                         the user allowed the notifications of Portal.
+//                         shows one notification with the texts of the designs and with no
+//                         sound: needs-input, done or no-name for a session, mac-too-hot or
+//                         mac-battery-low for a Mac that goes to sleep. It shows only when the
+//                         user allowed the notifications of Portal.
 // --silent-notifications  gives no sound to a notification of a real session, for a test
 //                         that must not disturb the user.
 // --sample-haven <name>   adds a paired Haven with this name for a check of the look. No Mac
@@ -90,6 +91,17 @@ enum DebugLaunch {
         case needsInput = "needs-input"
         case done
         case noName = "no-name"
+        case macTooHot = "mac-too-hot"
+        case macBatteryLow = "mac-battery-low"
+
+        // Nil for a notification about a session.
+        var limit: AwakeLimit? {
+            switch self {
+            case .macTooHot: .tooHot
+            case .macBatteryLow: .batteryLow
+            case .needsInput, .done, .noName: nil
+            }
+        }
 
         var kind: SessionNote.Kind {
             self == .done ? .done : .needsInput

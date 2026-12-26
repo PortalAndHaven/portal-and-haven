@@ -387,6 +387,41 @@ struct ProblemBox: View {
     }
 }
 
+// The orange box of the panel for something that the user can want to change.
+struct WarningBox: View {
+    let icon: ImageResource
+    let title: String
+    let text: String
+    var buttonTitle: String?
+    var action: () -> Void = {}
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Icon(icon, size: 14)
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundStyle(Palette.warningText)
+
+            Text(text)
+                .font(.system(size: 12))
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let buttonTitle {
+                HStack {
+                    Spacer()
+                    Button(buttonTitle, action: action)
+                        .buttonStyle(.havenMain)
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.warningFill, in: .rect(cornerRadius: 8))
+    }
+}
+
 // The purple box of the panel about an update that waits for the user, as in the drawing "Menu
 // bar panel · Update available".
 struct WaitingUpdateBox: View {

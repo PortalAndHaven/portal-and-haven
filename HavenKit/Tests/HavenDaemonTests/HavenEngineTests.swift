@@ -271,11 +271,11 @@ struct HavenEngineTests {
         try store.update { $0.addSession(session(in: store, folder: haven.userHome)) }
         let withTheSettingOn = engine.keepsTheMacAwake()
 
-        try engine.changeSettings(to: HavenSettings(keepsMacAwake: false))
+        try engine.changeSettings(to: HavenSettings(awakeTime: .never))
 
         #expect(withTheSettingOn)
         #expect(!engine.keepsTheMacAwake())
-        #expect(haven.storedState()?.settings == HavenSettings(keepsMacAwake: false))
+        #expect(haven.storedState()?.settings == HavenSettings(awakeTime: .never))
     }
 
     @Test func aNewNameOfTheHavenIsInTheStateFileAndTheCallbackGetsIt() throws {

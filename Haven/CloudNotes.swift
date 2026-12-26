@@ -61,11 +61,31 @@ nonisolated struct CloudNoteStore: NoteStore {
         return record
     }
 
+    // The warning uses the record type of the notes and only fields that iCloud knows already. A new
+    // field needs a change of the container in Production.
+    static func record(of warning: SleepWarning) -> CKRecord {
+        let record = CKRecord(recordType: recordType, recordID: recordID(of: warning.id))
+        record["kind"] = SleepWarning.kind
+        record["haven"] = warning.haven.id.uuidString.lowercased()
+        record["havenName"] = warning.haven.name
+        record["time"] = warning.time
+        record[NoteCloud.payloadField] = warning.payload
+        return record
+    }
+
     func save(_ note: SessionNote) async throws {
-        // A second save of the same note replaces the first one. Haven asks again when the first
-        // answer did not arrive.
+        try await save { Self.record(of: note) }
+    }
+
+    func save(_ warning: SleepWarning) async throws {
+        try await save { Self.record(of: warning) }
+    }
+
+    // A second save of the same note replaces the first one. Haven asks again when the first answer
+    // did not arrive.
+    private func save(_ record: @Sendable () -> CKRecord) async throws {
         let results = try await change { database in
-            try await database.modifyRecords(saving: [Self.record(of: note)], deleting: [], savePolicy: .allKeys, atomically: true)
+            try await database.modifyRecords(saving: [record()], deleting: [], savePolicy: .allKeys, atomically: true)
         }
         for result in results.saveResults.values {
             _ = try Self.withoutAccountError { try result.get() }

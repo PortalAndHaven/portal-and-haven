@@ -24,7 +24,7 @@ struct HavenStateTests {
     }
 
     @Test func aNewStateKeepsTheMacAwake() {
-        #expect(state().settings == HavenSettings(keepsMacAwake: true))
+        #expect(state().settings == HavenSettings(awakeTime: .whileBusy, awakeWithLidClosed: false))
     }
 
     @Test func theHavenGetsANewNameWithoutTheSpacesAroundIt() throws {
@@ -87,7 +87,8 @@ struct HavenStateTests {
 
     @Test func theSettingsSurviveTheFile() throws {
         var state = state()
-        state.settings.keepsMacAwake = false
+        state.settings.awakeTime = .always
+        state.settings.awakeWithLidClosed = true
 
         let read = try JSONDecoder().decode(HavenState.self, from: try JSONEncoder().encode(state))
 

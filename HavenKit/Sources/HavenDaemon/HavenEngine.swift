@@ -889,14 +889,18 @@ final class HavenEngine {
         changed(.deviceChanged(id))
     }
 
-    // True when the setting is on and a session works. A session of Claude Code and a program from
-    // the haven tool always work. A terminal works while its shell holds a program, for example a
-    // long build. A terminal that shows only its prompt lets the Mac sleep.
     func keepsTheMacAwake(table: () -> ProcessTable = { .current() }) -> Bool {
-        guard store.state.settings.keepsMacAwake else {
-            return false
+        switch store.state.settings.awakeTime {
+        case .always: true
+        case .whileBusy: aSessionWorks(table: table)
+        case .never: false
         }
+    }
 
+    // A session of Claude Code and a program from the haven tool always work. A terminal works while
+    // its shell holds a program, for example a long build. A terminal that shows only its prompt
+    // does not work.
+    private func aSessionWorks(table: () -> ProcessTable) -> Bool {
         let sessions = store.state.sessions
         guard sessions.allSatisfy({ $0.program == .terminal }) else {
             return true

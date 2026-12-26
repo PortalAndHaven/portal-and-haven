@@ -46,7 +46,7 @@ struct LinkFrameTests {
         .programCheck(ProgramCheck(request: 13, session: id)),
         .renameHaven(RenameHaven(request: 14, name: "Mac in the office")),
         .settingsRequest(SettingsRequest(request: 15)),
-        .changeSettings(ChangeSettings(request: 16, settings: HavenSettings(keepsMacAwake: false))),
+        .changeSettings(ChangeSettings(request: 16, settings: HavenSettings(awakeTime: .never))),
         .changeSettings(ChangeSettings(request: 16, settings: SentSettings(removesFiles: .afterOneHour))),
         .accessRequest(AccessRequest(request: 17)),
         .addGroup(AddGroup(request: 18, project: project.id, name: "PR Reviews")),
@@ -79,10 +79,10 @@ struct LinkFrameTests {
         .folders(LinkFolders(request: 10, path: "/Users/someone/Development", home: "/Users/someone", folders: ["acme", "northwind"])),
         .programChecked(LinkProgramCheck(request: 13, programRuns: true)),
         .havenChanged(HavenInfo(id: UUID(), name: "Mac in the office")),
-        .settings(LinkSettings(request: 15, settings: HavenSettings(keepsMacAwake: true))),
+        .settings(LinkSettings(request: 15, settings: HavenSettings(awakeTime: .always, awakeWithLidClosed: true))),
         .access(LinkAccess(request: 17, canOpenAllFiles: false)),
         .hello(LinkHello(client: .portal, name: "iPhone", device: .iPhone)),
-        .changeSettings(ChangeSettings(request: 18, settings: HavenSettings(keepsMacAwake: true, listensOnHomeNetwork: true, listensOnVPN: true))),
+        .changeSettings(ChangeSettings(request: 18, settings: HavenSettings(awakeTime: .always, awakeWithLidClosed: true, listensOnHomeNetwork: true, listensOnVPN: true))),
         .startPairing(StartPairing(request: 19)),
         .confirmPairing(ConfirmPairing(request: 20, accepted: true)),
         .cancelPairing(CancelPairing(request: 21)),
@@ -543,11 +543,11 @@ struct LinkFrameTests {
     }
 
     @Test func aChangeOfSettingsHasEachSettingOfTheHaven() throws {
-        let settings = HavenSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false, sendsCrashReports: false, removesFiles: .never, mcpAccess: .onlyLook)
+        let settings = HavenSettings(awakeTime: .never, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false, sendsCrashReports: false, removesFiles: .never, mcpAccess: .onlyLook)
 
         let sent = ChangeSettings(request: 1, settings: settings).settings
 
-        #expect(sent == SentSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false, sendsCrashReports: false, removesFiles: .never, mcpAccess: .onlyLook))
+        #expect(sent == SentSettings(keepsMacAwake: false, awakeTime: .never, awakeWithLidClosed: false, listensOnHomeNetwork: true, listensOnVPN: true, sendsNotifications: false, sendsCrashReports: false, removesFiles: .never, mcpAccess: .onlyLook))
         #expect(HavenSettings().changed(by: sent) == settings)
     }
 }

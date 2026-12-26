@@ -85,7 +85,7 @@ package enum TCPSocket {
                     Descriptor.close(fd)
                     throw error
                 }
-                prepare(fd)
+                prepare(fd, .ofHaven)
                 return (fd, NetworkAddress(value: UInt32(bigEndian: socketAddress.sin_addr.s_addr)))
             }
             if errno == EINTR {
@@ -127,7 +127,7 @@ package enum TCPSocket {
             guard fcntl(fd, F_SETFL, flags) >= 0 else {
                 throw SystemError("fcntl")
             }
-            prepare(fd)
+            prepare(fd, .ofPortal)
             return fd
         } catch {
             Descriptor.close(fd)
@@ -160,13 +160,28 @@ package enum TCPSocket {
     // gets it before it has a connection: before the connect, and on the socket that listens. A
     // key of the user must leave at once. So the socket does not collect small writes. A device
     // can go away without a close, for example in a tunnel. Then macOS must find that out.
-    private static func prepare(_ fd: Int32) {
+    private static func prepare(_ fd: Int32, _ check: SilenceCheck) {
         set(SO_NOSIGPIPE, on: fd)
         set(SO_KEEPALIVE, on: fd)
         set(TCP_NODELAY, level: IPPROTO_TCP, on: fd)
-        set(TCP_KEEPALIVE, to: 30, level: IPPROTO_TCP, on: fd)
-        set(TCP_KEEPINTVL, to: 10, level: IPPROTO_TCP, on: fd)
-        set(TCP_KEEPCNT, to: 3, level: IPPROTO_TCP, on: fd)
+        set(TCP_KEEPALIVE, to: check.secondsOfSilence, level: IPPROTO_TCP, on: fd)
+        set(TCP_KEEPINTVL, to: check.secondsBetweenQuestions, level: IPPROTO_TCP, on: fd)
+        set(TCP_KEEPCNT, to: check.questions, level: IPPROTO_TCP, on: fd)
+    }
+
+    // The system asks a silent other side if it is still there. Without an answer to each question,
+    // the connection is lost.
+    private struct SilenceCheck {
+        let secondsOfSilence: Int32
+        let secondsBetweenQuestions: Int32
+        let questions: Int32
+
+        // The user looks at a session and waits. The Mac can have a new address, so a lost
+        // connection must show soon: after about 13 seconds.
+        static let ofPortal = SilenceCheck(secondsOfSilence: 5, secondsBetweenQuestions: 2, questions: 4)
+        // An iPhone that the user locks for a moment gives no answer. It keeps its connection for
+        // about a minute.
+        static let ofHaven = SilenceCheck(secondsOfSilence: 30, secondsBetweenQuestions: 10, questions: 3)
     }
 
     private static func set(_ option: Int32, to value: Int32 = 1, level: Int32 = SOL_SOCKET, on fd: Int32) {

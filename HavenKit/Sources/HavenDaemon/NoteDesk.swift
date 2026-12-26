@@ -57,9 +57,25 @@ struct NoteDesk {
         var waitsForTheAnswer = true
     }
 
+    private enum Content {
+        case session(SessionNote)
+        case sleep(SleepWarning)
+
+        var id: UUID {
+            switch self {
+            case .session(let note): note.id
+            case .sleep(let warning): warning.id
+            }
+        }
+
+        var session: SessionID? {
+            if case .session(let note) = self { note.session } else { nil }
+        }
+    }
+
     // One note that iCloud has, gets or loses.
     private struct Entry {
-        let note: SessionNote
+        let content: Content
         let madeAt: ContinuousClock.Instant
         // False when the note must go: its session left the state, or the note is too old.
         var isWanted = true
@@ -81,6 +97,16 @@ struct NoteDesk {
         var waitsForAnAnswer: Bool {
             asked?.request.waitsForTheAnswer ?? false
         }
+
+        // A closed Mac waits for its warning before it sleeps. So a warning passes each other note.
+        func goesBefore(_ other: Entry) -> Bool {
+            let isFirst = content.session == nil
+            let otherIsFirst = other.content.session == nil
+            if isFirst != otherIsFirst {
+                return isFirst
+            }
+            return (madeAt, content.id.uuidString) < (other.madeAt, other.content.id.uuidString)
+        }
     }
 
     private var isOn: Bool
@@ -91,6 +117,8 @@ struct NoteDesk {
     private var entries: [UUID: Entry] = [:]
     // The note of a session that iCloud must have now.
     private var current: [SessionID: UUID] = [:]
+    // The warning that iCloud must have now.
+    private var sleepWarning: UUID?
     // After a new connection of the app, iCloud loses each note that Haven does not know.
     private var mustClean = false
     private var askedToClean: Asked?
@@ -140,6 +168,35 @@ struct NoteDesk {
         for id in Array(waits.keys) + Array(current.keys) {
             leaveTheState(of: id)
         }
+        sleepIsOver()
+    }
+
+    // MARK: - The sleep of the Mac
+
+    mutating func warn(of limit: AwakeLimit, now: ContinuousClock.Instant, date: Date, haven: HavenInfo) {
+        sleepIsOver()
+        guard isOn else {
+            return
+        }
+        let warning = SleepWarning(haven: haven, limit: limit, time: date)
+        entries[warning.id] = Entry(content: .sleep(warning), madeAt: now)
+        sleepWarning = warning.id
+    }
+
+    // A warning that did not reach iCloud before the sleep is no news after it.
+    mutating func sleepIsOver() {
+        if let sleepWarning {
+            entries[sleepWarning]?.isWanted = false
+        }
+        sleepWarning = nil
+    }
+
+    // True when the Mac has nothing to wait for: iCloud has the warning, or it cannot get it soon.
+    var sleepWarningIsOut: Bool {
+        guard let entry = sleepWarning.flatMap({ entries[$0] }) else {
+            return true
+        }
+        return entry.isWritten || !hasWriter || entry.notBefore != nil
     }
 
     private mutating func leaveTheState(of id: SessionID) {
@@ -217,24 +274,28 @@ struct NoteDesk {
             askedToClean = asked
             cleanNotBefore = nil
             // A note that is still on its way to iCloud stays too.
-            let kept = entries.values.filter(\.isWanted).map(\.note.id).sorted { $0.uuidString < $1.uuidString }
+            let kept = entries.values.filter(\.isWanted).map(\.content.id).sorted { $0.uuidString < $1.uuidString }
             return .keepOnly(request: asked.request, kept)
         }
 
-        let inOrder = entries.values.sorted { ($0.madeAt, $0.note.id.uuidString) < ($1.madeAt, $1.note.id.uuidString) }
+        let inOrder = entries.values.sorted { $0.goesBefore($1) }
         let next = inOrder.first { $0.work != nil && $0.notBefore.map({ now >= $0 }) ?? true }
         guard let next, let work = next.work else {
             return nil
         }
         let asked = Asked(request: nextNumber(), at: now)
-        entries[next.note.id]?.asked = (work, asked)
-        entries[next.note.id]?.notBefore = nil
+        let id = next.content.id
+        entries[id]?.asked = (work, asked)
+        entries[id]?.notBefore = nil
         switch work {
         case .write:
-            entries[next.note.id]?.canBeInICloud = true
-            return .write(request: asked.request, next.note)
+            entries[id]?.canBeInICloud = true
+            return switch next.content {
+            case .session(let note): .write(request: asked.request, note)
+            case .sleep(let warning): .write(request: asked.request, warning)
+            }
         case .delete:
-            return .delete(request: asked.request, next.note.id)
+            return .delete(request: asked.request, id)
         }
     }
 
@@ -284,7 +345,7 @@ struct NoteDesk {
                 continue
             }
             let note = SessionNote(haven: haven, session: id, sessionName: session.name, program: session.program, project: session.project, kind: kind, time: date)
-            entries[note.id] = Entry(note: note, madeAt: now)
+            entries[note.id] = Entry(content: .session(note), madeAt: now)
             current[id] = note.id
         }
     }
@@ -308,8 +369,8 @@ struct NoteDesk {
             // The session can stay in its state for longer. It gets no second note for that state.
             if entry.isWanted, isTooOld || waitedTooLong {
                 entry.isWanted = false
-                if current[entry.note.session] == id {
-                    current[entry.note.session] = nil
+                if let session = entry.content.session, current[session] == id {
+                    current[session] = nil
                 }
             }
             entries[id] = entry

@@ -1,11 +1,10 @@
 import Foundation
 import IOKit.pwr_mgt
 
-// The request to macOS that the Mac does not go to sleep by itself. The display can still go off,
-// and a MacBook still sleeps when the user closes the lid. macOS drops the request when the
-// daemon stops.
+// The request to macOS that the Mac does not go to sleep by itself. The display can still go off.
+// macOS drops the request when the daemon stops. `LidHold` is for a closed lid.
 final class AwakeHold {
-    private static let reason = "Haven has sessions that work"
+    private static let reason = "Haven keeps this Mac awake"
 
     private var assertion: IOPMAssertionID?
 

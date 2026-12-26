@@ -161,7 +161,7 @@ struct SessionFilesTests {
         try test.app.send(.changeSettings(ChangeSettings(request: request, settings: SentSettings(keepsMacAwake: false, sendsNotifications: true, sendsCrashReports: true))))
         _ = try test.app.done(request)
 
-        #expect(test.haven.storedState()?.settings == HavenSettings(keepsMacAwake: false, removesFiles: .afterThirtyDays))
+        #expect(test.haven.storedState()?.settings == HavenSettings(awakeTime: .never, removesFiles: .afterThirtyDays))
     }
 
     @Test func aDeviceCannotChangeTheSetting() throws {
@@ -173,6 +173,6 @@ struct SessionFilesTests {
         try paired.client.send(.changeSettings(ChangeSettings(request: request, settings: SentSettings(keepsMacAwake: false, removesFiles: .rightAway))))
         _ = try paired.client.done(request)
 
-        #expect(test.haven.storedState()?.settings == HavenSettings(keepsMacAwake: false, removesFiles: .afterSevenDays))
+        #expect(test.haven.storedState()?.settings == HavenSettings(awakeTime: .never, removesFiles: .afterSevenDays))
     }
 }

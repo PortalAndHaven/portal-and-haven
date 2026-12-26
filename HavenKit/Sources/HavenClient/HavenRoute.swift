@@ -32,13 +32,17 @@ public enum DeviceRouteError: Error, Equatable, LocalizedError, CustomStringConv
 public struct DeviceRoute: Sendable {
     // Portal tries the addresses in this order.
     public var addresses: [NetworkAddress]
+    // The name of the Mac on the local network. It finds the Mac after its address changed. Nil for
+    // a Haven of before this name.
+    public var localName: String?
     public var port: UInt16
     public var haven: NoisePublicKey
     // The key of this device for this Haven. Portal keeps it in the Keychain.
     public var key: NoisePrivateKey
 
-    public init(addresses: [NetworkAddress], port: UInt16, haven: NoisePublicKey, key: NoisePrivateKey) {
+    public init(addresses: [NetworkAddress], localName: String? = nil, port: UInt16, haven: NoisePublicKey, key: NoisePrivateKey) {
         self.addresses = addresses
+        self.localName = localName
         self.port = port
         self.haven = haven
         self.key = key
@@ -50,10 +54,10 @@ public struct DeviceRoute: Sendable {
 
     // The route to a Haven with the addresses that it sent. The address of the home network
     // comes first. So a connection at home does not go through a VPN.
-    public init(addresses: [HavenAddress], port: UInt16, haven: NoisePublicKey, key: NoisePrivateKey) {
+    public init(addresses: [HavenAddress], localName: String? = nil, port: UInt16, haven: NoisePublicKey, key: NoisePrivateKey) {
         let home = addresses.filter { $0.kind == .homeNetwork }
         let vpn = addresses.filter { $0.kind == .vpn }
-        self.init(addresses: (home + vpn).map(\.address), port: port, haven: haven, key: key)
+        self.init(addresses: (home + vpn).map(\.address), localName: localName, port: port, haven: haven, key: key)
     }
 }
 
@@ -116,14 +120,36 @@ enum SecurePipe {
     }
 
     static func reach(_ route: DeviceRoute, code: [UInt8]? = nil) throws -> (descriptor: Int32, address: NetworkAddress) {
-        try firstThatWorks(route.addresses) { (try open($0, route, code: code), $0) }
+        let lookup = route.localName.map(LocalNameLookup.init)
+        defer { lookup?.cancel() }
+        return try firstThatWorks(route.addresses, addressNow: { lookup?.address(otherThan: $0, waits: $1) }) { address in
+            do {
+                return (try open(address, route, code: code), address)
+            } catch {
+                lookup?.gaveNoConnection(address)
+                throw error
+            }
+        }
     }
 
+    // `addressNow` gives an address that the Mac has at this moment and that had no try yet. It is
+    // newer than a stored address, so it goes before the stored addresses that are left. It only
+    // waits for an answer when no stored address is left.
+    //
     // When no address works, the error says if a Mac answered. "Not accepted" tells the user more
     // than "not reachable".
-    static func firstThatWorks<Result>(_ addresses: [NetworkAddress], _ attempt: (NetworkAddress) throws -> Result) throws -> Result {
+    static func firstThatWorks<Result>(
+        _ addresses: [NetworkAddress],
+        addressNow: (_ tried: Set<NetworkAddress>, _ waits: Bool) -> NetworkAddress? = { _, _ in nil },
+        _ attempt: (NetworkAddress) throws -> Result
+    ) throws -> Result {
         var failure = DeviceRouteError.notReachable
-        for address in addresses {
+        var stored = addresses[...]
+        var tried: Set<NetworkAddress> = []
+        while let address = addressNow(tried, false) ?? stored.popFirst() ?? addressNow(tried, true) {
+            guard tried.insert(address).inserted else {
+                continue
+            }
             do {
                 return try attempt(address)
             } catch let error as DeviceRouteError where error != .notReachable {

@@ -9,6 +9,8 @@ private final class ListOfSubscriptions: NoteSubscriptionStore, @unchecked Senda
     private var kinds: Set<SessionNote.Kind>
     private var failure: (any Error)?
     private var changeCalls = 0
+    private var warningCalls = 0
+    private var warningsFail = false
     private var holdsTheNextRead = false
     private var heldRead: CheckedContinuation<Void, Never>?
 
@@ -30,6 +32,24 @@ private final class ListOfSubscriptions: NoteSubscriptionStore, @unchecked Senda
 
     func fail(with error: (any Error)?) {
         lock.withLock { failure = error }
+    }
+
+    // How many times the subscriber asked for the sleep warnings.
+    var sleepWarnings: Int {
+        lock.withLock { warningCalls }
+    }
+
+    func failTheSleepWarnings(_ fails: Bool) {
+        lock.withLock { warningsFail = fails }
+    }
+
+    func subscribeToSleepWarnings() async throws {
+        try lock.withLock {
+            warningCalls += 1
+            if warningsFail {
+                throw NoteStoreError.noAccount
+            }
+        }
     }
 
     func holdTheNextRead() {
@@ -117,6 +137,21 @@ struct NoteSubscriberTests {
         #expect(wishes == NoteWishes(needsInput: true, done: false))
         #expect(store.subscribed == [.needsInput])
         #expect(memory.load() == NoteWishRecord(wishes: wishes, isSetUp: true))
+    }
+
+    @Test func eachDeviceGetsTheSleepWarningsAlsoWithBothSwitchesOff() async throws {
+        let store = ListOfSubscriptions()
+        let subscriber = NoteSubscriber(store: store, memory: ListMemory(NoteWishRecord(wishes: NoteWishes(needsInput: false, done: false), isSetUp: true)))
+        store.failTheSleepWarnings(true)
+
+        let wishes = try await subscriber.look()
+        store.failTheSleepWarnings(false)
+        try await subscriber.look()
+        try await subscriber.look()
+
+        #expect(wishes == NoteWishes(needsInput: false, done: false))
+        #expect(store.sleepWarnings == 2)
+        #expect(store.subscribed.isEmpty)
     }
 
     @Test func theFirstLookOfASecondDeviceTakesOverTheSubscriptionsOfTheAccount() async throws {

@@ -20,6 +20,8 @@ final class PhoneModel {
     static let retryDelay: TimeInterval = 30
     // The same time for the texts, as in "Trying again every 30 seconds."
     static let retrySeconds = Int(retryDelay)
+    // In the first minute, the user probably waits for a Mac that changed its network.
+    private static let quickTries = QuickTries(delay: 2, time: .seconds(60))
 
     private let paired: PairedHavens
 
@@ -43,6 +45,7 @@ final class PhoneModel {
         paired = PairedHavens(
             device: .iPhone,
             retryDelay: Self.retryDelay,
+            quickTries: Self.quickTries,
             deviceName: { UIDevice.current.name },
             texts: PairedHavens.DeviceTexts(
                 keychainFailed: "This iPhone couldn't save the pairing key in its Keychain.",

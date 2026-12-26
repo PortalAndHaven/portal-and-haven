@@ -6,11 +6,12 @@ import ServiceManagement
 
 // One item of Haven in Login Items of macOS. The daemon item is the launchd job of havend, which
 // the build puts in the app bundle. The login item opens the Haven app at login. The menu bar
-// icon is then there. The daemon starts at login with or without it.
+// icon is then there. The daemon starts at login with or without it. The lid helper keeps a closed
+// MacBook awake. It runs as an administrator, so macOS waits for the approval of the user.
 @Observable
 final class BackgroundService {
     private let service: SMAppService
-    // The name of the launchd job. Only the daemon has one.
+    // The name of the launchd job of the user. Only the daemon has one.
     private let label: String?
 
     private(set) var status: SMAppService.Status
@@ -22,6 +23,10 @@ final class BackgroundService {
 
     static func login() -> BackgroundService {
         BackgroundService(service: .mainApp, label: nil)
+    }
+
+    static func lidHelper() -> BackgroundService {
+        BackgroundService(service: .daemon(plistName: "\(HavenIdentifiers.helper).plist"), label: nil)
     }
 
     private init(service: SMAppService, label: String?) {
@@ -40,7 +45,8 @@ final class BackgroundService {
         status == .enabled
     }
 
-    // The user turned Haven off in Login Items. Only the user can turn it on again.
+    // The user turned Haven off in Login Items, or did not turn on the lid helper yet. Only the user
+    // can do that.
     var needsApproval: Bool {
         status == .requiresApproval
     }

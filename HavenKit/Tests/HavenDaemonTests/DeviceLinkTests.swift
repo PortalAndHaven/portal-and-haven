@@ -266,6 +266,28 @@ struct DeviceLinkTests {
         #expect(addresses.all == [paired.route.addresses[0]])
         #expect(snapshots.last?.devices.map(\.id) == [paired.id])
         #expect(snapshots.last?.port == paired.route.port)
+        #expect(snapshots.last?.localName?.hasSuffix(".local") == true)
+    }
+
+    @Test func aDeviceFindsAMacWithANewAddressByItsLocalName() throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        var route = try test.pair().route
+        let addressNow = try #require(route.addresses.first)
+        route.addresses = [NetworkAddress("240.0.0.1")!]
+        route.localName = "localhost"
+        let connection = HavenConnection(route: route, name: "iPhone", device: .iPhone, retryDelay: 0.2)
+        let snapshots = Recorder<HavenSnapshot>()
+        let addresses = Recorder<NetworkAddress?>()
+        connection.onChange = { snapshots.add($0) }
+        connection.onAddress = { addresses.add($0) }
+        defer { connection.stop() }
+
+        connection.start()
+
+        #expect(try test.haven.wait { snapshots.last?.isLoaded == true })
+        #expect(addresses.all == [addressNow])
+        #expect(snapshots.last?.addresses.map(\.address) == [addressNow])
     }
 
     @Test func aDeviceWithAKeyThatHavenDoesNotKnowGetsNoAnswer() throws {
@@ -518,12 +540,12 @@ struct DeviceLinkTests {
         try paired.client.send(.confirmPairing(ConfirmPairing(request: confirmRequest, accepted: true)))
         let secondRefusal = try paired.client.failure(confirmRequest)
         let settingsRequest = paired.client.nextRequest()
-        try paired.client.send(.changeSettings(ChangeSettings(request: settingsRequest, settings: HavenSettings(keepsMacAwake: false, listensOnHomeNetwork: true, listensOnVPN: true))))
+        try paired.client.send(.changeSettings(ChangeSettings(request: settingsRequest, settings: HavenSettings(awakeTime: .never, listensOnHomeNetwork: true, listensOnVPN: true))))
         _ = try #require(try paired.client.done(settingsRequest))
 
         #expect(refusal?.reason == "A device can only be added at the Mac with Haven.")
         #expect(secondRefusal?.reason == "A device can only be added at the Mac with Haven.")
-        #expect(test.haven.storedState()?.settings == HavenSettings(keepsMacAwake: false, listensOnHomeNetwork: false, listensOnVPN: false))
+        #expect(test.haven.storedState()?.settings == HavenSettings(awakeTime: .never, listensOnHomeNetwork: false, listensOnVPN: false))
     }
 
     @Test func aDeviceOpensASessionAndGetsItsOutput() throws {
@@ -893,6 +915,54 @@ struct DeviceRouteTests {
         _ = try SecurePipe.firstThatWorks([home, vpn]) { tried.add($0) }
 
         #expect(tried.all == [home])
+    }
+
+    @Test func anAddressThatTheMacHasNowGoesBeforeTheStoredAddressesThatAreLeft() throws {
+        let tried = Recorder<NetworkAddress>()
+        let new = NetworkAddress("192.168.1.99")!
+
+        let result = try SecurePipe.firstThatWorks([home, vpn], addressNow: { alreadyTried, _ in
+            alreadyTried.contains(home) && !alreadyTried.contains(new) ? new : nil
+        }) { address -> String in
+            tried.add(address)
+            guard address == new else {
+                throw SystemError("connect", code: ETIMEDOUT)
+            }
+            return "connected"
+        }
+
+        #expect(result == "connected")
+        #expect(tried.all == [home, new])
+    }
+
+    @Test func theSearchForANewAddressWaitsOnlyWhenNoStoredAddressIsLeft() {
+        let waits = Recorder<Bool>()
+        let tried = Recorder<NetworkAddress>()
+
+        #expect(throws: DeviceRouteError.notReachable) {
+            try SecurePipe.firstThatWorks([home, home, vpn], addressNow: { _, waitsNow in
+                waits.add(waitsNow)
+                return nil
+            }) { address -> Void in
+                tried.add(address)
+                throw SystemError("connect", code: ETIMEDOUT)
+            }
+        }
+
+        #expect(tried.all == [home, vpn])
+        #expect(waits.all == [false, false, false, false, true])
+    }
+
+    @Test func aNameThatNoMacHasGivesNoAddress() {
+        let lookup = LocalNameLookup("no-mac-has-this-name-\(UUID().uuidString.prefix(8)).local")
+        defer { lookup.cancel() }
+        let clock = ContinuousClock()
+        let start = clock.now
+
+        #expect(lookup.address(otherThan: [], waits: false) == nil)
+        #expect(start.duration(to: clock.now) < .seconds(1))
+        #expect(lookup.address(otherThan: [], waits: true) == nil)
+        #expect(start.duration(to: clock.now) < .seconds(10))
     }
 
     @Test func withoutAnAddressThatWorksTheErrorSaysIfAMacAnswered() {

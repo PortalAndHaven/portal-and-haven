@@ -327,6 +327,8 @@ private actor SampleNoteSubscriptions: NoteSubscriptionStore {
         kinds.remove(kind)
     }
 
+    func subscribeToSleepWarnings() async throws {}
+
     private func answerAsICloud() async throws {
         try? await Task.sleep(for: .milliseconds(400))
         if fails {

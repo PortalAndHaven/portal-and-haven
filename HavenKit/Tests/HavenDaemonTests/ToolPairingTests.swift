@@ -105,7 +105,7 @@ struct ToolPairingTests {
             }
             return settings
         }
-        #expect(first == HavenSettings(keepsMacAwake: false, mcpAccess: .onlyLook))
+        #expect(first == HavenSettings(awakeTime: .never, mcpAccess: .onlyLook))
         #expect(haven.storedState()?.settings.mcpAccess == .onlyLook)
     }
 }

@@ -74,14 +74,14 @@ struct PortalClientTests {
 
         try await connection.renameHaven(to: "Mac in the office")
         let settingsAtTheStart = try await connection.settings()
-        try await connection.changeSettings(to: HavenSettings(keepsMacAwake: false))
+        try await connection.changeSettings(to: HavenSettings(awakeTime: .never))
         let canOpenAllFiles = try await connection.canOpenAllFiles()
 
         #expect(nameAtTheStart != nil)
         #expect(nameAtTheStart == storedNameAtTheStart)
         #expect(try haven.wait { snapshots.last?.haven?.name == "Mac in the office" })
-        #expect(settingsAtTheStart == HavenSettings(keepsMacAwake: true))
-        #expect(try await connection.settings() == HavenSettings(keepsMacAwake: false))
+        #expect(settingsAtTheStart == HavenSettings(awakeTime: .whileBusy))
+        #expect(try await connection.settings() == HavenSettings(awakeTime: .never))
         #expect(canOpenAllFiles == FileAccess.canOpenAllFiles())
     }
 
@@ -119,6 +119,69 @@ struct PortalClientTests {
         #expect(offline)
         #expect(try haven.wait { if case .connected = statuses.last { true } else { false } })
         #expect(statuses.all.filter { $0 == .connecting }.count == 2)
+    }
+
+    private func connection(to haven: TestHaven, _ quickTries: QuickTries, version: UInt16 = LinkProtocol.version) -> (HavenConnection, Recorder<HavenConnection.Status>, Recorder<Bool>) {
+        let hello = LinkHello(client: .portal, name: "test", version: version)
+        let connection = HavenConnection(route: .local(haven.paths.daemonSocket), hello: hello, retryDelay: 600, quickTries: quickTries)
+        let statuses = Recorder<HavenConnection.Status>()
+        let triesSoon = Recorder<Bool>()
+        connection.onStatus = { statuses.add($0) }
+        connection.onQuickTries = { triesSoon.add($0) }
+        return (connection, statuses, triesSoon)
+    }
+
+    @Test func aHavenThatIsBackSoonAfterALostConnectionGetsAQuickTry() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let (connection, statuses, triesSoon) = connection(to: haven, QuickTries(delay: 0.1, time: .seconds(60)))
+        defer { connection.stop() }
+        connection.start()
+        _ = try haven.wait { if case .connected = statuses.last { true } else { false } }
+
+        haven.stop(daemon)
+        let lost = try haven.wait { if case .offline = statuses.last { true } else { false } }
+        let restarted = try haven.startDaemon()
+        defer { haven.stop(restarted) }
+        let back = try haven.wait { if case .connected = statuses.last { true } else { false } }
+
+        #expect(lost)
+        #expect(back)
+        #expect(triesSoon.all == [true])
+    }
+
+    @Test func theQuickTriesEndWhenHavenStaysAway() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let (connection, statuses, triesSoon) = connection(to: haven, QuickTries(delay: 0.1, time: .milliseconds(500)))
+        defer { connection.stop() }
+
+        connection.start()
+        let ended = try haven.wait { triesSoon.last == false }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        usleep(500_000)
+
+        #expect(ended)
+        #expect(triesSoon.all == [true, false])
+        #expect(statuses.all == [.connecting, .offline(HavenConnection.notRunning)])
+    }
+
+    @Test func aHavenThatRefusesThisClientGetsNoQuickTry() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let (connection, statuses, triesSoon) = connection(to: haven, QuickTries(delay: 0.1, time: .seconds(60)), version: 99)
+        defer { connection.stop() }
+
+        connection.start()
+        let refused = try haven.wait { if case .refused = statuses.last { true } else { false } }
+
+        #expect(refused)
+        #expect(triesSoon.all.isEmpty)
     }
 
     @Test func aTryWithAResultTellsIfHavenAnswers() async throws {

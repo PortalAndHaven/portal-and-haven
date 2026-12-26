@@ -19,6 +19,19 @@ public enum HavenRequestError: Error, Equatable, LocalizedError {
     }
 }
 
+// More tries in the first time after a start and after a lost connection. A Mac that has a new
+// address or a new network is there again after some seconds. A Mac that is off is not. So after
+// this time, a device with a battery waits longer between two tries.
+public struct QuickTries: Sendable {
+    let delay: TimeInterval
+    let time: Duration
+
+    public init(delay: TimeInterval, time: Duration) {
+        self.delay = delay
+        self.time = time
+    }
+}
+
 // The control connection of Portal or of the Haven app to Haven. It follows the projects and the
 // sessions. It sends the requests of the user. When Haven stops, it connects again by itself.
 //
@@ -38,6 +51,9 @@ public final class HavenConnection: @unchecked Sendable {
     public static let notRunning = "Haven isn't running."
 
     public var onStatus: @Sendable (Status) -> Void = { _ in }
+    // True when the next tries come soon, as `QuickTries` says. False when they come after
+    // `retrySeconds`. A change comes before the status of the lost connection.
+    public var onQuickTries: @Sendable (Bool) -> Void = { _ in }
     public var onChange: @Sendable (HavenSnapshot) -> Void = { _ in }
     // What happens in the pairing that this client started with `startPairing`.
     public var onPairingChange: @Sendable (PairingChange) -> Void = { _ in }
@@ -57,6 +73,10 @@ public final class HavenConnection: @unchecked Sendable {
     private var route: HavenRoute
     private let hello: LinkHello
     private let retryDelay: TimeInterval
+    private let quickTries: QuickTries?
+    // The end of the quick tries that run now.
+    private var quickTriesEnd: ContinuousClock.Instant?
+    private var triesSoon = false
     // For the texts, as in "Trying again every 2 seconds."
     public var retrySeconds: Int {
         Int(retryDelay)
@@ -105,20 +125,22 @@ public final class HavenConnection: @unchecked Sendable {
             writesNotes: writesNotes ? true : nil,
             followsColorsAndFont: true,
             followsSettings: isTheHavenApp,
-            showsPairings: isTheHavenApp
+            showsPairings: isTheHavenApp,
+            followsAwake: true
         )
         self.init(route: .local(socket), hello: hello, retryDelay: retryDelay)
     }
     #endif
 
-    public convenience init(route: DeviceRoute, name: String, device: DeviceKind, retryDelay: TimeInterval = 2) {
-        self.init(route: .device(route), hello: LinkHello(client: .portal, name: name, device: device, followsTemplates: true, followsColorsAndFont: true), retryDelay: retryDelay)
+    public convenience init(route: DeviceRoute, name: String, device: DeviceKind, retryDelay: TimeInterval = 2, quickTries: QuickTries? = nil) {
+        self.init(route: .device(route), hello: LinkHello(client: .portal, name: name, device: device, followsTemplates: true, followsColorsAndFont: true, followsAwake: true), retryDelay: retryDelay, quickTries: quickTries)
     }
 
-    package init(route: HavenRoute, hello: LinkHello, retryDelay: TimeInterval, notAcceptedDelay: TimeInterval = 30) {
+    package init(route: HavenRoute, hello: LinkHello, retryDelay: TimeInterval, quickTries: QuickTries? = nil, notAcceptedDelay: TimeInterval = 30) {
         self.route = route
         self.hello = hello
         self.retryDelay = retryDelay
+        self.quickTries = quickTries
         self.notAcceptedDelay = max(retryDelay, notAcceptedDelay)
     }
 
@@ -128,6 +150,7 @@ public final class HavenConnection: @unchecked Sendable {
                 return
             }
             isStarted = true
+            startTheQuickTries()
             // Haven counts each try that it does not accept. So a stop and a start give no new
             // try before the wait is over.
             guard let refusedTry, let wait = waitAfterTheRefusedTry else {
@@ -272,6 +295,7 @@ public final class HavenConnection: @unchecked Sendable {
                 do {
                     handle(try opened.receiveAvailable())
                 } catch {
+                    startTheQuickTries()
                     lose(.offline("Haven closed the connection."))
                 }
             }
@@ -284,7 +308,7 @@ public final class HavenConnection: @unchecked Sendable {
         } catch let error as SystemError where error.code == ENOENT || error.code == ECONNREFUSED {
             lose(.offline(Self.notRunning))
         } catch ConnectionError.refused(let reason) {
-            lose(.refused(reason))
+            lose(.refused(reason), retryAfter: retryDelay)
         } catch DeviceRouteError.notReachable {
             lose(.offline(DeviceRouteError.notReachable.description))
         } catch let error as DeviceRouteError {
@@ -296,15 +320,33 @@ public final class HavenConnection: @unchecked Sendable {
         }
     }
 
+    private func startTheQuickTries() {
+        quickTriesEnd = quickTries.map { .now + $0.time }
+    }
+
+    // The wait before a quick try. Nil when their time is over.
+    private var quickDelay: TimeInterval? {
+        guard let quickTries, let quickTriesEnd, .now < quickTriesEnd else {
+            return nil
+        }
+        return quickTries.delay
+    }
+
+    // Without `delay`, Haven gave no answer. Then the next try can come soon.
     private func lose(_ newStatus: Status, retryAfter delay: TimeInterval? = nil) {
         disconnect()
         guard isStarted else {
             return
         }
+        let soon = delay == nil ? quickDelay : nil
+        if triesSoon != (soon != nil) {
+            triesSoon = soon != nil
+            onQuickTries(triesSoon)
+        }
         report(newStatus)
         plannedTry += 1
         let number = plannedTry
-        queue.asyncAfter(deadline: .now() + (delay ?? retryDelay)) { [self] in
+        queue.asyncAfter(deadline: .now() + (delay ?? soon ?? retryDelay)) { [self] in
             // A stop or a try on request came first. That try plans the next one itself.
             guard number == plannedTry else {
                 return

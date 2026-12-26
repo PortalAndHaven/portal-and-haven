@@ -17,7 +17,7 @@ package struct ClientCheck: Sendable {
     }
 
     package static func ofThisProgram() -> ClientCheck {
-        ClientCheck(team: ownTeam())
+        ClientCheck(team: CodeTeam.ofThisProgram())
     }
 
     // Nil when the client may connect. Otherwise the reason for the client.
@@ -55,22 +55,6 @@ package struct ClientCheck: Sendable {
             return false
         }
         return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
-    }
-
-    private static func ownTeam() -> String? {
-        var code: SecCode?
-        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else {
-            return nil
-        }
-        var staticCode: SecStaticCode?
-        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else {
-            return nil
-        }
-        var information: CFDictionary?
-        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &information) == errSecSuccess else {
-            return nil
-        }
-        return (information as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
     }
 }
 #endif

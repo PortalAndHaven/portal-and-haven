@@ -84,19 +84,41 @@ extension SessionNote.Kind {
 // with no second request to iCloud.
 extension SessionNote {
     public var payload: String? {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .millisecondsSince1970
-        encoder.outputFormatting = [.sortedKeys]
-        return (try? encoder.encode(self)).flatMap { String(data: $0, encoding: .utf8) }
+        NotePayload.text(of: self)
     }
 
     public init?(payload: String) {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .millisecondsSince1970
-        guard let note = try? decoder.decode(SessionNote.self, from: Data(payload.utf8)) else {
+        guard let note = NotePayload.value(Self.self, of: payload) else {
             return nil
         }
         self = note
+    }
+}
+
+enum NotePayload {
+    static func text(of value: some Encodable) -> String? {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .millisecondsSince1970
+        encoder.outputFormatting = [.sortedKeys]
+        return (try? encoder.encode(value)).flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    static func value<Value: Decodable>(_ type: Value.Type, of text: String) -> Value? {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .millisecondsSince1970
+        return try? decoder.decode(type, from: Data(text.utf8))
+    }
+
+    static func value<Value: Decodable>(_ type: Value.Type, recordFields: [String: Any]?) -> Value? {
+        (recordFields?[NoteCloud.payloadField] as? String).flatMap { value(type, of: $0) }
+    }
+
+    // The content of a notification of iCloud, as iOS gives it to the app: the part `ck` has the
+    // part `qry` for a record that a subscription found, and `af` holds the fields.
+    static func recordFields(notification userInfo: [AnyHashable: Any]) -> [String: Any]? {
+        let cloud = userInfo["ck"] as? [String: Any]
+        let found = cloud?["qry"] as? [String: Any]
+        return found?["af"] as? [String: Any]
     }
 }
 
@@ -141,18 +163,14 @@ public enum NoteDeviceSettings {
 // for. Portal and its notification extension read the note from them.
 extension SessionNote {
     public init?(recordFields: [String: Any]?) {
-        guard let payload = recordFields?[NoteCloud.payloadField] as? String else {
+        guard let note = NotePayload.value(Self.self, recordFields: recordFields) else {
             return nil
         }
-        self.init(payload: payload)
+        self = note
     }
 
-    // The content of a notification of iCloud, as iOS gives it to the app: the part `ck` has the
-    // part `qry` for a record that a subscription found, and `af` holds the fields.
     public init?(notification userInfo: [AnyHashable: Any]) {
-        let cloud = userInfo["ck"] as? [String: Any]
-        let found = cloud?["qry"] as? [String: Any]
-        self.init(recordFields: found?["af"] as? [String: Any])
+        self.init(recordFields: NotePayload.recordFields(notification: userInfo))
     }
 }
 

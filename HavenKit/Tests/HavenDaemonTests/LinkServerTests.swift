@@ -163,13 +163,13 @@ struct LinkServerTests {
         }
         let atTheStart = try settings(1)
 
-        try client.send(.changeSettings(ChangeSettings(request: 2, settings: HavenSettings(keepsMacAwake: false))))
+        try client.send(.changeSettings(ChangeSettings(request: 2, settings: HavenSettings(awakeTime: .never))))
         let done = try client.done(2)
 
-        #expect(atTheStart == HavenSettings(keepsMacAwake: true))
+        #expect(atTheStart == HavenSettings(awakeTime: .whileBusy))
         #expect(done != nil)
-        #expect(try settings(3) == HavenSettings(keepsMacAwake: false))
-        #expect(haven.storedState()?.settings == HavenSettings(keepsMacAwake: false))
+        #expect(try settings(3) == HavenSettings(awakeTime: .never))
+        #expect(haven.storedState()?.settings == HavenSettings(awakeTime: .never))
     }
 
     @Test func aClientGetsAnAnswerAboutTheAccessToAllFilesWhileASessionOfTheDaemonRuns() throws {

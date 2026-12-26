@@ -15,6 +15,9 @@ package enum HavenVariable {
     // daemon then does not use the addresses of the settings. A test uses it to listen only on
     // the Mac itself. With port 0, macOS chooses a free port.
     package static let listen = "HAVEN_LISTEN"
+    // A JSON file with the lid, the battery and the heat of a Mac. The daemon then does not read the
+    // real Mac. A test uses it.
+    package static let samplePower = "HAVEN_SAMPLE_POWER"
     // The descriptor on which a new keeper reports "ready" or the reason of a failed start.
     package static let statusDescriptor = "HAVEN_STATUS_FD"
 }

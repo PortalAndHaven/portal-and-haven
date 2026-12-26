@@ -38,6 +38,8 @@
 		0000000000000000000000F2 /* havend in Embed Command Line Tools */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000B2 /* havend */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		0000000000000000000000F3 /* haven-keeper in Embed Command Line Tools */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000B3 /* haven-keeper */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		0000000000000000000000F4 /* haven in Embed Command Line Tools */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000B4 /* haven */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		000000000000000000000BE1 /* HavenHelper in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000000000BD1 /* HavenHelper */; };
+		000000000000000000000BF1 /* haven-helper in Embed Command Line Tools */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000B8 /* haven-helper */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -69,6 +71,13 @@
 			remoteGlobalIDString = 000000000000000000000900;
 			remoteInfo = PortalNotifications;
 		};
+		00000000000000000000070B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000000000B00;
+			remoteInfo = "haven-helper";
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -81,6 +90,7 @@
 				0000000000000000000000F2 /* havend in Embed Command Line Tools */,
 				0000000000000000000000F3 /* haven-keeper in Embed Command Line Tools */,
 				0000000000000000000000F4 /* haven in Embed Command Line Tools */,
+				000000000000000000000BF1 /* haven-helper in Embed Command Line Tools */,
 			);
 			name = "Embed Command Line Tools";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -117,6 +127,8 @@
 		0000000000000000000000CA /* PortalNotifications-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "PortalNotifications-Info.plist"; sourceTree = "<group>"; };
 		0000000000000000000000CB /* Haven-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Haven-Info.plist"; sourceTree = "<group>"; };
 		0000000000000000000000CC /* PortalMac-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "PortalMac-Info.plist"; sourceTree = "<group>"; };
+		0000000000000000000000B8 /* haven-helper */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "haven-helper"; sourceTree = BUILT_PRODUCTS_DIR; };
+		0000000000000000000000CD /* helper.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = helper.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -163,6 +175,11 @@
 		0000000000000000000000A9 /* PortalNotifications */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = PortalNotifications;
+			sourceTree = "<group>";
+		};
+		0000000000000000000000AA /* HavenHelper */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = HavenHelper;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -244,6 +261,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		000000000000000000000B05 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000000000BE1 /* HavenHelper in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -253,6 +278,7 @@
 				0000000000000000000000A1 /* Haven */,
 				0000000000000000000000A2 /* HavenDaemon */,
 				0000000000000000000000A3 /* HavenKeeper */,
+				0000000000000000000000AA /* HavenHelper */,
 				0000000000000000000000A4 /* HavenCLI */,
 				0000000000000000000000A5 /* Portal */,
 				0000000000000000000000A8 /* PortalPhone */,
@@ -271,6 +297,7 @@
 				0000000000000000000000B1 /* Haven.app */,
 				0000000000000000000000B2 /* havend */,
 				0000000000000000000000B3 /* haven-keeper */,
+				0000000000000000000000B8 /* haven-helper */,
 				0000000000000000000000B4 /* haven */,
 				0000000000000000000000B5 /* Portal.app */,
 				0000000000000000000000B6 /* PortalPhone.app */,
@@ -283,6 +310,7 @@
 			isa = PBXGroup;
 			children = (
 				0000000000000000000000C1 /* daemon.plist */,
+				0000000000000000000000CD /* helper.plist */,
 			);
 			path = LaunchServices;
 			sourceTree = "<group>";
@@ -325,6 +353,7 @@
 				000000000000000000000802 /* PBXTargetDependency */,
 				000000000000000000000803 /* PBXTargetDependency */,
 				000000000000000000000804 /* PBXTargetDependency */,
+				00000000000000000000080B /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				0000000000000000000000A1 /* Haven */,
@@ -387,6 +416,28 @@
 			);
 			productName = "haven-keeper";
 			productReference = 0000000000000000000000B3 /* haven-keeper */;
+			productType = "com.apple.product-type.tool";
+		};
+		000000000000000000000B00 /* haven-helper */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000B01 /* Build configuration list for PBXNativeTarget "haven-helper" */;
+			buildPhases = (
+				000000000000000000000B04 /* Sources */,
+				000000000000000000000B05 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0000000000000000000000AA /* HavenHelper */,
+			);
+			name = "haven-helper";
+			packageProductDependencies = (
+				000000000000000000000BD1 /* HavenHelper */,
+			);
+			productName = "haven-helper";
+			productReference = 0000000000000000000000B8 /* haven-helper */;
 			productType = "com.apple.product-type.tool";
 		};
 		000000000000000000000400 /* HavenCLI */ = {
@@ -531,6 +582,9 @@
 					000000000000000000000900 = {
 						CreatedOnToolsVersion = 27.2;
 					};
+					000000000000000000000B00 = {
+						CreatedOnToolsVersion = 27.2;
+					};
 				};
 			};
 			buildConfigurationList = 000000000000000000000010 /* Build configuration list for PBXProject "PortalAndHaven" */;
@@ -555,6 +609,7 @@
 				000000000000000000000100 /* Haven */,
 				000000000000000000000200 /* havend */,
 				000000000000000000000300 /* haven-keeper */,
+				000000000000000000000B00 /* haven-helper */,
 				000000000000000000000400 /* HavenCLI */,
 				000000000000000000000500 /* Portal */,
 				000000000000000000000600 /* PortalPhone */,
@@ -606,6 +661,7 @@
 			inputPaths = (
 				"$(SRCROOT)/Config/launchd-jobs.sh",
 				"$(SRCROOT)/LaunchServices/daemon.plist",
+				"$(SRCROOT)/LaunchServices/helper.plist",
 			);
 			name = "Write the launchd job";
 			outputFileListPaths = (
@@ -730,6 +786,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		000000000000000000000B04 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -752,6 +815,11 @@
 			isa = PBXTargetDependency;
 			target = 000000000000000000000900 /* PortalNotifications */;
 			targetProxy = 000000000000000000000709 /* PBXContainerItemProxy */;
+		};
+		00000000000000000000080B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 000000000000000000000B00 /* haven-helper */;
+			targetProxy = 00000000000000000000070B /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1178,6 +1246,28 @@
 			};
 			name = Release;
 		};
+		000000000000000000000B02 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HAVEN_BUNDLE_ID).helper";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		000000000000000000000B03 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HAVEN_BUNDLE_ID).helper";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1249,6 +1339,15 @@
 			buildConfigurations = (
 				000000000000000000000902 /* Debug */,
 				000000000000000000000903 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000B01 /* Build configuration list for PBXNativeTarget "haven-helper" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000B02 /* Debug */,
+				000000000000000000000B03 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -1393,6 +1492,10 @@
 		0000000000000000000006D7 /* HavenCrashReports */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = HavenCrashReports;
+		};
+		000000000000000000000BD1 /* HavenHelper */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HavenHelper;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

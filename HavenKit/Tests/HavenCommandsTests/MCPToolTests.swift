@@ -77,7 +77,7 @@ struct MCPToolTests {
 
         #expect(try server.value("change_setting", ["name": "keep-mac-awake", "value": "off"])["done"] == "Changed keep-mac-awake to off.")
         let settings = try server.value("list_settings")
-        #expect(settings["items"]?.array?.first { $0["name"] == "keep-mac-awake" }?["value"] == "off")
+        #expect(settings["items"]?.array?.first { $0["name"] == "keep-mac-awake" }?["value"] == "never")
         #expect(settings["note"]?.text?.hasPrefix("Portal isn't open") == true)
     }
 

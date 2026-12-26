@@ -8,8 +8,13 @@ import Testing
 private final class ListStore: NoteStore, @unchecked Sendable {
     private let lock = NSLock()
     private var kept: [UUID: SessionNote] = [:]
+    private var keptWarnings: [UUID: SleepWarning] = [:]
     private var deleteCalls: [[UUID]] = []
     private var failure: (any Error)?
+
+    var warnings: [UUID: SleepWarning] {
+        lock.withLock { keptWarnings }
+    }
 
     var notes: [UUID: SessionNote] {
         lock.withLock { kept }
@@ -29,6 +34,15 @@ private final class ListStore: NoteStore, @unchecked Sendable {
                 throw failure
             }
             kept[note.id] = note
+        }
+    }
+
+    func save(_ warning: SleepWarning) async throws {
+        try lock.withLock {
+            if let failure {
+                throw failure
+            }
+            keptWarnings[warning.id] = warning
         }
     }
 
@@ -92,6 +106,17 @@ struct NoteWriterTests {
         #expect(answer == NoteAnswer(request: 1, result: .written))
         #expect(store.notes == [note.id: note])
         #expect(ledger.load() == [note.id])
+    }
+
+    @Test func aWriteSavesTheWarningThatTheMacSleeps() async {
+        let writer = NoteWriter(store: store, ledger: ledger)
+        let warning = SleepWarning(haven: HavenInfo(id: UUID(), name: "MacBook Pro"), limit: .tooHot, time: .now)
+
+        let answer = await writer.answer(to: .write(request: 1, warning))
+
+        #expect(answer == NoteAnswer(request: 1, result: .written))
+        #expect(store.warnings == [warning.id: warning])
+        #expect(ledger.load() == [warning.id])
     }
 
     @Test func aDeleteRemovesTheNote() async {
