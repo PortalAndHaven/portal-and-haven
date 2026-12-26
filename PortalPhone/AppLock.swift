@@ -96,9 +96,10 @@ final class AppLock {
 
     @ObservationIgnored private let settings: PhoneSettings
     @ObservationIgnored private let model: PhoneModel
-    // The window of the lock screen. It lies over each screen, sheet and question of Portal. A
-    // view in the window of Portal lies below a sheet.
-    @ObservationIgnored private var cover: UIWindow?
+    // The windows of the lock screen: one for each window of Portal, because the iPad can show more
+    // of them. A cover lies over each screen, sheet and question of its window. A view in the
+    // window itself lies below a sheet.
+    @ObservationIgnored private var covers: [UIWindow] = []
     // True until Portal asked for the unlock by itself, one time after each move to the front.
     // The question of iOS makes the app inactive and active again. That must not ask again.
     @ObservationIgnored private var asksAtTheFront: Bool
@@ -119,14 +120,18 @@ final class AppLock {
             model.setInUse(true)
         }
 
-        observe(UIScene.willConnectNotification) { lock, scene in
-            if lock.isLocked {
-                lock.showCover(in: scene)
-            }
-        }
+        observe(UIScene.willConnectNotification) { lock, scene in lock.coverWhileLocked(scene) }
+        observe(UIScene.didActivateNotification) { lock, scene in lock.coverWhileLocked(scene) }
+        observe(UIScene.didEnterBackgroundNotification) { lock, scene in lock.cover(scene) }
+        observe(UIScene.willEnterForegroundNotification) { lock, scene in lock.uncoverWhileOpen(scene) }
+        observe(UIScene.didDisconnectNotification) { lock, scene in lock.uncover(scene) }
         observe(UIApplication.didEnterBackgroundNotification) { lock, _ in lock.wentToTheBackground() }
         observe(UIApplication.willEnterForegroundNotification) { lock, _ in lock.comesToTheFront() }
         observe(UIApplication.didBecomeActiveNotification) { lock, _ in lock.becameActive() }
+    }
+
+    private static var scenes: [UIWindowScene] {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     }
 
     // Without a paired Haven, Portal has nothing to lock. An iPhone without a passcode cannot
@@ -171,7 +176,8 @@ final class AppLock {
                 return
             }
             isLocked = false
-            hideCover()
+            // The cover of a window in the background stays for the picture of iOS.
+            Self.scenes.filter { $0.activationState != .background }.forEach(uncover)
             model.setInUse(true)
         }
         return true
@@ -188,23 +194,22 @@ final class AppLock {
         }
     }
 
-    // The cover also shows without the lock. The picture of iOS for the app switcher then has
-    // no text of a session.
+    // Portal is in the background when its last window is there.
     private func wentToTheBackground() {
         backgroundCount += 1
         if Self.locks(settings, model) {
             isLocked = true
         }
-        showCover()
+        Self.scenes.forEach(cover)
+        // A cover from before the lock shows the icon only. The picture of iOS needs the lock screen.
+        covers.forEach { $0.layoutIfNeeded() }
         model.setInUse(false)
     }
 
     private func comesToTheFront() {
-        guard isLocked else {
-            hideCover()
-            return
+        if isLocked {
+            asksAtTheFront = true
         }
-        asksAtTheFront = true
     }
 
     // A question of iOS makes the app inactive for a moment. The question about the local
@@ -215,24 +220,35 @@ final class AppLock {
             model.setInUse(true)
             return
         }
-        showCover()
+        Self.scenes.forEach(cover)
         askAtTheFront()
     }
 
+    private func coverWhileLocked(_ scene: UIWindowScene?) {
+        if isLocked {
+            cover(scene)
+        }
+    }
+
+    private func uncoverWhileOpen(_ scene: UIWindowScene?) {
+        if !isLocked {
+            uncover(scene)
+        }
+    }
+
+    // A window in the background also gets a cover without the lock. The picture of iOS for the
+    // app switcher then has no text of a session.
+    //
     // The cover is the key window. The window of Portal then has no keyboard. A key of a
     // hardware keyboard reaches no session and no shortcut of Portal. At the start of the app,
     // the window of Portal becomes the key window after the cover. So each call makes the
     // cover the key window again.
-    private func showCover(in newScene: UIWindowScene? = nil) {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        // iOS can give the app a new scene. A cover in the old scene then covers nothing.
-        if let cover, let scene = cover.windowScene, scenes.contains(scene), newScene == nil || newScene === scene {
-            cover.makeKey()
+    private func cover(_ scene: UIWindowScene?) {
+        guard let scene else {
             return
         }
-        cover?.isHidden = true
-        cover = nil
-        guard let scene = newScene ?? scenes.first else {
+        if let cover = covers.first(where: { $0.windowScene === scene }) {
+            cover.makeKey()
             return
         }
         let window = UIWindow(windowScene: scene)
@@ -242,49 +258,50 @@ final class AppLock {
         window.accessibilityViewIsModal = true
         window.makeKeyAndVisible()
         window.layoutIfNeeded()
-        cover = window
+        covers.append(window)
     }
 
-    private func hideCover() {
-        guard let window = cover else {
+    private func uncover(_ scene: UIWindowScene?) {
+        guard let scene, let index = covers.firstIndex(where: { $0.windowScene === scene }) else {
             return
         }
-        cover = nil
+        let window = covers.remove(at: index)
         window.isHidden = true
-        window.windowScene?.windows.first { $0 !== window && !$0.isHidden }?.makeKey()
+        scene.windows.first { $0 !== window && !$0.isHidden }?.makeKey()
     }
 }
 
-// The lock screen, as in the design "Lock · iPhone". The same screen covers Portal in the app
-// switcher of iOS. Without the lock, it then shows the icon only.
+// The lock screen, as in the designs "Lock · iPhone" and "Lock · iPad". The same screen covers
+// Portal in the app switcher of iOS. Without the lock, it then shows the icon only.
 struct LockScreen: View {
     let lock: AppLock
     @Environment(\.isOnItsSide) private var isOnItsSide
+    @Environment(\.isAWideWindowOfTheIPad) private var isLarge
 
     var body: some View {
         let check = OwnerCheck.ofThisIPhone
 
-        VStack(spacing: 26) {
-            AppIconImage(name: "PortalIcon", size: 88)
+        VStack(spacing: isLarge ? 28 : 26) {
+            AppIconImage(name: "PortalIcon", size: isLarge ? 96 : 88)
             if lock.isLocked {
                 VStack(spacing: 6) {
                     Text("Portal is locked")
-                        .font(.system(size: 26, weight: .bold))
+                        .font(.system(size: isLarge ? 30 : 26, weight: .bold))
                     Text("Unlock Portal to see your sessions.")
-                        .font(.system(size: 16))
+                        .font(.system(size: isLarge ? 17 : 16))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
-                MainButton(title: "Unlock with \(check.name)", icon: check.icon, iconSize: 19) {
+                MainButton(title: "Unlock with \(check.name)", icon: check.icon, iconSize: isLarge ? 20 : 19, isLarge: isLarge) {
                     lock.unlock()
                 }
             }
         }
-        .frame(maxWidth: 520)
+        .frame(maxWidth: isLarge ? 360 : 520)
         .padding(.horizontal, 32)
-        // The design puts the content 30 points above the center of an upright screen. A screen
-        // on its side has no room for that.
-        .padding(.bottom, isOnItsSide ? 0 : 60)
+        // The design puts the content 30 points above the center of an upright iPhone. A screen on
+        // its side has no room for that, and on the iPad the content is in the center.
+        .padding(.bottom, isOnItsSide || isLarge ? 0 : 60)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.listBackground)
         .designTextColors()

@@ -566,7 +566,9 @@ final class PhoneTerminalController: UIViewController {
             }
             controls.keyboardIsOpen = isOpen
             controls.newViewOpensKeyboard = isOpen
-            if !isOpen {
+            if isOpen {
+                PadKeyboard.shared.keyRow = terminalView.keyRow
+            } else {
                 controls.showsTitleBarOnRequest = false
             }
         }
@@ -821,9 +823,6 @@ final class PhoneTerminalController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if insets != nil {
-            PadKeyboard.shared.keyRow = terminalView.keyRow
-        }
         if controls.newViewOpensKeyboard {
             openKeyboard()
         }

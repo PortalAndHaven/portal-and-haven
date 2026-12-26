@@ -113,7 +113,7 @@ struct HavenSection: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .contextMenu {
+        .rowMenu {
             HavenMenuItems(portal: portal, newSession: { newSession(nil) }, addProject: addProject, showDetails: showDetails)
         }
         .accessibilityHint(isCollapsed ? "Shows the projects" : "Hides the projects")
@@ -185,7 +185,7 @@ struct ProjectMenuItems: View {
         if !project.isHomeFolder {
             Divider()
             Button(role: .destructive, action: remove) {
-                Label("Remove", icon: .circleMinus, size: 19)
+                Label("Remove", icon: .circleMinus, size: 19, color: Palette.red)
             }
         }
     }
@@ -228,7 +228,7 @@ private struct ProjectSection: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .contextMenu {
+            .rowMenu {
                 ProjectMenuItems(
                     project: project,
                     knowsGroups: portal.knowsGroups,
@@ -270,7 +270,7 @@ private struct ProjectSection: View {
                                 GroupRow(group: group, sessions: portal.sessions(of: group, in: project))
                             }
                             .buttonStyle(.plain)
-                            .contextMenu {
+                            .rowMenu {
                                 GroupMenuItems(
                                     newSession: { groupActions.newSession(project.id, group.id) },
                                     rename: { groupActions.rename(project, group) },

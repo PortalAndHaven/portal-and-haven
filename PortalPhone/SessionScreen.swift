@@ -11,8 +11,11 @@ struct SessionScreen: View {
     @Environment(\.isOnItsSide) private var isOnItsSide
     @Environment(\.sideSafeArea) private var sideSafeArea
     @Environment(\.isNextToTheSidebar) private var isNextToTheSidebar
+    @Environment(\.widthOfTheWindowButtons) private var widthOfTheWindowButtons
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     let portal: PortalModel
-    let id: SessionID
+    let route: SessionRoute
     // Shows the sidebar of the iPad that hides next to this session. Nil while the sidebar shows.
     let showSidebar: (() -> Void)?
     // Closes this screen next to the sidebar of the iPad. Nil for a screen that iOS closes itself.
@@ -44,16 +47,20 @@ struct SessionScreen: View {
     // The room around the text of the terminal has the color of the terminal on the iPad.
     @State private var terminalBackground = Color.black
 
-    init(portal: PortalModel, id: SessionID, showSidebar: (() -> Void)? = nil, leave: (() -> Void)? = nil, showContinued: @escaping (SessionID) -> Void) {
+    init(portal: PortalModel, route: SessionRoute, showSidebar: (() -> Void)? = nil, leave: (() -> Void)? = nil, showContinued: @escaping (SessionID) -> Void) {
         self.portal = portal
-        self.id = id
+        self.route = route
         self.showSidebar = showSidebar
         self.leave = leave
         self.showContinued = showContinued
-        let session = portal.snapshot.session(id)
+        let session = portal.snapshot.session(route.session)
         _lastKnown = State(initialValue: session)
-        _wasListed = State(initialValue: portal.snapshot.listsSession(id))
+        _wasListed = State(initialValue: portal.snapshot.listsSession(route.session))
         _hasScreen = State(initialValue: session?.isEnded != true)
+    }
+
+    private var id: SessionID {
+        route.session
     }
 
     private var session: SessionSummary? {
@@ -122,7 +129,7 @@ struct SessionScreen: View {
                 imageMenu
                 menu
             }
-            .padding(.leading, showSidebar == nil ? 16 : 8)
+            .padding(.leading, max(showSidebar == nil ? 16 : 8, widthOfTheWindowButtons - PadSize.edge))
             .padding(.trailing, 8)
             .frame(height: 64)
 
@@ -185,10 +192,11 @@ struct SessionScreen: View {
                         }
                     }
             } else {
+                // Next to the sidebar, `PadRoot` makes the room for the keyboard.
                 onTheWholeScreen
+                    .ignoresSafeArea(.keyboard)
             }
         }
-        .ignoresSafeArea(.keyboard)
         // The user can read a session for a long time with no touch. The lock screen of Portal
         // hides the session, so the iPhone then goes to sleep as always.
         .keepsTheScreenOn(while: runs && model.isInUse)
@@ -579,13 +587,24 @@ struct SessionScreen: View {
             }
             TextSizeMenu(canChange: settings.canChangeTextSize, change: controls.changeTextSize)
                 .disabled(isEnded)
+            // Only the iPad has more windows. An ended session has no text for a new window.
+            if supportsMultipleWindows {
+                Button {
+                    openWindow(value: SessionWindow(route))
+                } label: {
+                    Label("Open in new window", icon: .appWindow, size: 19)
+                }
+                .disabled(isEnded)
+            }
             Divider()
+            // iOS makes only the text of an item that is off lighter.
+            let canEnd = portal.isConnected && !isEnded
             Button(role: .destructive) {
                 asksToEnd = true
             } label: {
-                Label("End session", icon: .circleX, size: 19)
+                Label("End session", icon: .circleX, size: 19, color: canEnd ? Palette.red : nil)
             }
-            .disabled(!portal.isConnected || isEnded)
+            .disabled(!canEnd)
         } label: {
             barIcon("Session", icon: .ellipsis)
         }

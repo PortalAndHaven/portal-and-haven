@@ -99,12 +99,21 @@ extension View {
     func textColorInTheAlerts() -> some View {
         tint(Palette.label)
     }
+
+    // The menu after a long press on a row. iOS gives its icons the tint of the row, and the
+    // drawings have them in the color of the text.
+    func rowMenu(@ViewBuilder _ items: () -> some View) -> some View {
+        contextMenu(menuItems: items)
+            .tint(Palette.label)
+    }
 }
 
 struct MainButton: View {
     let title: String
     var icon: ImageResource?
     var iconSize: CGFloat = 18
+    // The size of the drawings for a screen of the iPad without the sidebar.
+    var isLarge = false
     let action: () -> Void
 
     var body: some View {
@@ -114,11 +123,11 @@ struct MainButton: View {
                     Icon(icon, size: iconSize)
                 }
                 Text(title)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: isLarge ? 18 : 17, weight: .semibold))
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
+            .frame(height: isLarge ? 54 : 52)
             .background(Palette.primaryButton, in: Capsule())
         }
         .buttonStyle(.plain)
@@ -127,25 +136,27 @@ struct MainButton: View {
 
 struct NumberedSteps: View {
     let steps: [String]
+    // The size of the drawings for a screen of the iPad without the sidebar.
+    var isLarge = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: isLarge ? 16 : 14) {
             ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                 HStack(spacing: 12) {
                     Text("\(index + 1)")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(size: isLarge ? 15 : 14, weight: .bold))
                         .foregroundStyle(Palette.accent)
-                        .frame(width: 26, height: 26)
+                        .frame(width: isLarge ? 28 : 26, height: isLarge ? 28 : 26)
                         .background(Palette.selectedRow, in: Circle())
                     Text(step)
-                        .font(.system(size: 16))
+                        .font(.system(size: isLarge ? 17 : 16))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
-        .padding(18)
-        .background(Palette.listCard, in: RoundedRectangle(cornerRadius: 16))
+        .padding(isLarge ? 22 : 18)
+        .background(Palette.listCard, in: RoundedRectangle(cornerRadius: isLarge ? 18 : 16))
     }
 }
 

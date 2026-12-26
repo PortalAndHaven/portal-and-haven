@@ -95,12 +95,13 @@ extension Image {
 }
 
 extension Label where Title == Text, Icon == Image {
-    // The label of an item in a menu or in a bar of the system.
-    init(_ title: LocalizedStringKey, icon: ImageResource, size: CGFloat) {
+    // The label of an item in a menu or in a bar of the system. Without a color, the icon gets the
+    // tint of the menu or of the bar.
+    init(_ title: LocalizedStringKey, icon: ImageResource, size: CGFloat, color: Color? = nil) {
         self.init {
             Text(title)
         } icon: {
-            Image.icon(icon, size: size)
+            color.map { Image.icon(icon, size: size, color: $0) } ?? Image.icon(icon, size: size)
         }
     }
 }

@@ -8,8 +8,11 @@ import SwiftUI
 // the label "Projects". With more Havens each Haven has a row, and its projects are below it. The
 // search shows only the sessions that it finds, with their projects and groups.
 struct PadSidebar: View {
+    private static let sidePadding: CGFloat = 12
+
     @Environment(PhoneModel.self) private var model
     @Environment(PadDrag.self) private var drag
+    @Environment(\.widthOfTheWindowButtons) private var widthOfTheWindowButtons
     let navigation: PhoneNavigation
     let questions: ListQuestions
     @Binding var searchText: String
@@ -28,7 +31,7 @@ struct PadSidebar: View {
             PadBottomBar(navigation: navigation)
         }
         .padding(.top, 16)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, Self.sidePadding)
         .padding(.bottom, 10)
         .background(Palette.sidebarBackground)
         .clipShape(.rect(cornerRadius: PadSize.sidebarRadius))
@@ -83,7 +86,8 @@ struct PadSidebar: View {
             .opacity(model.havenForANewSession == nil ? 0.4 : 1)
             .accessibilityLabel("New session")
         }
-        .padding(.horizontal, 4)
+        .padding(.leading, max(4, widthOfTheWindowButtons - PadSize.edge - Self.sidePadding))
+        .padding(.trailing, 4)
         .frame(height: 31)
     }
 
@@ -221,7 +225,7 @@ private struct PadProjectList: View {
                 isCollapsed: isCollapsed(project.id),
                 toggle: { toggle(project.id) }
             )
-            .contextMenu {
+            .rowMenu {
                 if portal.isConnected {
                     ProjectMenuItems(
                         project: project,
@@ -254,7 +258,7 @@ private struct PadProjectList: View {
                         isCollapsed: isCollapsed(group.id),
                         toggle: { toggle(group.id) }
                     )
-                    .contextMenu {
+                    .rowMenu {
                         if portal.isConnected {
                             GroupMenuItems(
                                 newSession: { questions.newSession = NewSessionRequest(haven: haven, project: project.id, group: group.id) },
@@ -351,7 +355,7 @@ private struct PadHavenRow: View {
         }
         .buttonStyle(.plain)
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: PadRowSize.radius))
-        .contextMenu {
+        .rowMenu {
             HavenMenuItems(
                 portal: portal,
                 newSession: { questions.newSession = NewSessionRequest(haven: haven.id) },

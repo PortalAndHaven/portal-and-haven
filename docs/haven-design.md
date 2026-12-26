@@ -1184,20 +1184,29 @@ secondary label color, as in the drawing. A menu of iOS draws a template image i
 its text. So the image has its color itself, for the light and for the dark look
 (`Image.icon(_:size:color:)` for iOS).
 
-**Portal for the iPad.** Portal for the iPad does not exist yet. The target PortalPhone is for
-the iPhone only (`TARGETED_DEVICE_FAMILY = 1`). An iPad runs it as an iPhone app and shows the
-list of the iPhone. So these parts of the drawings have no view yet:
+**Portal for the iPad.** The target PortalPhone is the app for the iPhone and for the iPad. The
+views that only the iPad has are in `PortalPhone/Pad`.
 
-- The drag of a group of the drawing "Group · iPad · Drag to position". Tim decided on 2026-12-20
-  that the iPad gets it.
-- The three drags of a session of the drawings "Session · iPad · Drag to project", "· Drag to
-  group" and "· Drag to position".
-- "New group…" in the menu and the sheet of the drawings "Session · iPad · Move menu" and
-  "Project · iPad · New group".
-
-The sidebar of the iPad must show `HavenSnapshot.rows` and use the rules of `SidebarDrop`. Then
-the iPad and the Mac have the same rule for each drop, with the same tests. A Haven with no
-`listOrder` gets no drag of a group there.
+- A wide window shows `PadRoot`: the sidebar, and next to it Overview, a session, the Havens or the
+  settings. A narrow window shows the tabs of the iPhone. Both use the same `PhoneNavigation` and
+  `ListQuestions`. So a window that gets narrow or wide shows the same session after the change.
+- A session has the sidebar next to it in a window of 1100 points or more. In a smaller window the
+  sidebar opens over the session. The user can also hide the sidebar next to a session: with "Hide
+  sidebar" in the menu "…", with a swipe to the left, or with Ctrl+Cmd+S.
+- The sidebar shows `HavenSnapshot.rows` and uses the rules of `SidebarDrop`. So the iPad and the Mac
+  have the same rule for each drop, with the same tests. A Haven with no `listOrder` gets no drag of a
+  group. `PadDrag` keeps the dragged row and the place below the finger.
+- The drags need iPadOS 27. An older iPadOS does not tell when a drag ends with no drop, and the
+  dragged row would stay half clear. "Move to" works on each version.
+- A Haven moves with a drag too. Portal keeps that order on the iPad.
+- A row of 11 keys is above the keyboard for a new install (`ReadyKey.standardOnTheIPad`).
+- iPadOS decides the orientation of each window. So the settings of the iPad have no "Screen
+  orientation".
+- "Open in new window" in the menu of a session opens a second window with that session. Each window
+  has its own place in the app, its own sheets and its own menu commands. Two windows can show the
+  same session. For Haven these are two views of it, as on two devices.
+- iPadOS puts three buttons at the top left of a window that is not full screen. The first row of the
+  window starts after them (`widthOfTheWindowButtons`).
 
 A check on 2026-12-21 ran Portal Dev in the simulator of an iPhone, with taps of a test and no
 real finger. With the sample sessions it showed the list with a session above a group and the list

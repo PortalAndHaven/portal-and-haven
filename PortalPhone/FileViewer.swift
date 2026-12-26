@@ -21,6 +21,7 @@ struct FileViewer: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isNextToTheSidebar) private var isNextToTheSidebar
+    @Environment(\.widthOfTheWindowButtons) private var widthOfTheWindowButtons
     @Environment(PhoneSettings.self) private var settings
     let shown: ShownFile
     // Closes the viewer that is in the place of the terminal on the iPad. Nil for a viewer that iOS
@@ -117,7 +118,8 @@ struct FileViewer: View {
                 }
                 buttons
             }
-            .padding(.horizontal, 8)
+            .padding(.leading, max(8, widthOfTheWindowButtons - PadSize.edge))
+            .padding(.trailing, 8)
             .frame(height: 64)
             area
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

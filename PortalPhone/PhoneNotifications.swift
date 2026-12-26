@@ -55,8 +55,8 @@ final class PhoneNotifications {
     @ObservationIgnored private let subscriber: NoteSubscriber
     // False for the sample states of a debug build. Portal then asks iOS and iCloud nothing.
     @ObservationIgnored private let usesTheSystem: Bool
-    // The session that the screen shows now.
-    @ObservationIgnored private var shownSession: SessionRoute?
+    // The session of each window that shows one now. Two windows of the iPad can show the same one.
+    @ObservationIgnored private var shownSessions: [SessionRoute] = []
     @ObservationIgnored private var asksTheUser = false
 
     // A build with no shared settings keeps the choice in the settings of the app. Such a build
@@ -95,9 +95,7 @@ final class PhoneNotifications {
         }
         // The screen of a session does not open again when Portal comes back to the front. So
         // the notifications that came for that session in the background leave the list here.
-        if let shownSession {
-            removeTheNotifications(of: shownSession)
-        }
+        Set(shownSessions).forEach(removeTheNotifications)
         #if DEBUG
         // The sample Haven of a debug build is no pairing. So it gives no question of iOS, which
         // would lie over the screen that a look check or a tap test needs.
@@ -204,12 +202,12 @@ final class PhoneNotifications {
 
     // A note for the session on the screen needs no banner: the user sees that session.
     func isOnTheScreen(_ note: SessionNote) -> Bool {
-        shownSession == SessionRoute(haven: note.haven.id, session: note.session)
+        shownSessions.contains(SessionRoute(haven: note.haven.id, session: note.session))
     }
 
     // The screen of a session opened. Its notifications leave the list of iOS.
     func sessionOpened(_ route: SessionRoute) {
-        shownSession = route
+        shownSessions.append(route)
         guard usesTheSystem else {
             return
         }
@@ -227,8 +225,8 @@ final class PhoneNotifications {
     }
 
     func sessionClosed(_ route: SessionRoute) {
-        if shownSession == route {
-            shownSession = nil
+        if let index = shownSessions.firstIndex(of: route) {
+            shownSessions.remove(at: index)
         }
     }
 }
@@ -241,6 +239,9 @@ extension PhoneAppDelegate: UNUserNotificationCenterDelegate {
         // Apple sends the notifications of iCloud only to an app that asked for remote
         // notifications. This call asks the user nothing.
         application.registerForRemoteNotifications()
+        if ThisDevice.isAnIPad {
+            _ = PadKeyboard.shared
+        }
         return true
     }
 

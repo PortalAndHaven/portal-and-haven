@@ -144,6 +144,31 @@ struct RowKeysTests {
         #expect(RowKeys().storedOwnKeys.isEmpty)
     }
 
+    @Test func aNewInstallOnTheIPadHasTheKeysOfTheIPad() {
+        let keys = RowKeys(standard: ReadyKey.standardOnTheIPad)
+
+        #expect(keys.inTheRow == ReadyKey.standardOnTheIPad.map(RowKey.ready))
+        #expect(keys.more.contains(.ready(.tab)))
+        #expect(Set(ReadyKey.standardOnTheIPad).count == ReadyKey.standardOnTheIPad.count)
+    }
+
+    @Test func theRowOfTheUserStaysOnTheIPad() {
+        var keys = RowKeys(standard: ReadyKey.standardOnTheIPad)
+        keys.remove(.ready(.pipe))
+        keys.save(stop)
+        let again = RowKeys(storedRow: keys.storedRow, storedOwnKeys: keys.storedOwnKeys, standard: ReadyKey.standardOnTheIPad)
+
+        #expect(again == keys)
+        #expect(!again.inTheRow.contains(.ready(.pipe)))
+        #expect(again.inTheRow.last == .own(stop))
+    }
+
+    @Test func aDamagedRowOnTheIPadGivesTheKeysOfTheIPad() {
+        let keys = RowKeys(storedRow: ["no such key"], standard: ReadyKey.standardOnTheIPad)
+
+        #expect(keys.inTheRow == ReadyKey.standardOnTheIPad.map(RowKey.ready))
+    }
+
     @Test func aNewKeyComesAtTheEndOfTheRow() {
         var keys = RowKeys()
         keys.save(stop)

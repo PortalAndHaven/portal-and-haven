@@ -39,6 +39,8 @@ struct PadRoot: View {
     @AppStorage(PadSize.sidebarIsHiddenKey) private var sidebarIsHidden = false
     @State private var sidebarIsOverTheSession = false
     private let keyboard = PadKeyboard.shared
+    @State private var coveredByTheKeyboard: CGFloat = 0
+    @State private var window = PadWindow()
     @State private var windowWidth: CGFloat = 0
     @State private var searchText = ""
 
@@ -51,26 +53,28 @@ struct PadRoot: View {
     }
 
     private var roomAtTheBottom: CGFloat {
-        PadSize.edge + keyboard.covered
+        PadSize.edge + coveredByTheKeyboard
     }
 
     var body: some View {
         // SwiftUI moves a screen up when the keyboard opens and the screen does not fit above it. The
         // reader keeps the layout at the top of the window, and the layout makes room itself.
         GeometryReader { window in
-            layout
-                .frame(width: window.size.width, height: window.size.height, alignment: .topLeading)
-        }
+            layout(widthOfTheWindowButtons: window.containerCornerInsets.topLeading.width)
+                .frame(width: window.size.width, height: window.size.height, alignment: .topLeading)        }
         // In two steps, the safe area of the home indicator comes back while the keyboard shows.
         .ignoresSafeArea(.all, edges: [.horizontal, .bottom])
         .background(Palette.windowBackground)
+        .background(PadWindowReader(found: window, onWindow: measureTheKeyboard))
         .environment(\.isNextToTheSidebar, true)
         .environment(drag)
-        .onGeometryChange(for: CGFloat.self) { window in
-            window.size.width
-        } action: { width in
-            windowWidth = width
+        .onGeometryChange(for: CGSize.self) { window in
+            window.size
+        } action: { size in
+            windowWidth = size.width
+            keyboard.measureAgain()
         }
+        .onChange(of: keyboard.changes, measureTheKeyboard)
         .onChange(of: navigation.shownSession) {
             sidebarIsOverTheSession = false
         }
@@ -80,13 +84,21 @@ struct PadRoot: View {
         .animation(.snappy(duration: 0.25), value: sidebarIsOverTheSession)
     }
 
-    private var layout: some View {
+    private func measureTheKeyboard() {
+        let now = keyboard.height(in: window.window)
+        if now != coveredByTheKeyboard {
+            coveredByTheKeyboard = now
+        }
+    }
+
+    private func layout(widthOfTheWindowButtons: CGFloat) -> some View {
         HStack(alignment: .top, spacing: 0) {
             if sidebarIsNextToTheScreen {
                 sidebar
                     .padding(.bottom, roomAtTheBottom)
             }
             screen
+                .environment(\.widthOfTheWindowButtons, sidebarIsNextToTheScreen ? 0 : widthOfTheWindowButtons)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(.top, PadSize.top)
@@ -96,6 +108,7 @@ struct PadRoot: View {
                 sidebarOverTheSession
             }
         }
+        .environment(\.widthOfTheWindowButtons, widthOfTheWindowButtons)
     }
 
     private var sidebar: some View {
@@ -153,7 +166,7 @@ struct PadRoot: View {
     }
 
     private func session(_ route: SessionRoute, in portal: PortalModel) -> some View {
-        SessionScreen(portal: portal, id: route.session, showSidebar: showSidebar, leave: { navigation.showTheList() }, showContinued: { continued in
+        SessionScreen(portal: portal, route: route, showSidebar: showSidebar, leave: { navigation.showTheList() }, showContinued: { continued in
             navigation.showContinued(SessionRoute(haven: route.haven, session: continued), inPlaceOf: route)
         })
         .id(route)

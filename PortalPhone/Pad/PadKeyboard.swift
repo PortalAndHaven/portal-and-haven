@@ -1,15 +1,20 @@
 import Observation
+import SwiftUI
 import UIKit
 
-// The part of the window that the keyboard and the row of keys cover. The sidebar and the session
+// The part of a window that the keyboard and the row of keys cover. The sidebar and the session
 // end above it, as in the drawing "Session · iPad · Keyboard". With a hardware keyboard, iOS shows
 // only the row of keys, and that row counts too.
+//
+// iOS tells the place of the keyboard only when it changes. A wide window can open while the
+// keyboard is there, so the app follows the keyboard from its start.
 @Observable
 final class PadKeyboard {
     static let shared = PadKeyboard()
 
-    private(set) var covered: CGFloat = 0
-    // The row of keys of the terminal on the screen. iOS puts it at the top of the keyboard.
+    // One more for each change of the keyboard. A window then measures again.
+    private(set) var changes = 0
+    // The row of keys of the terminal that has the keyboard. iOS puts it at the top of the keyboard.
     @ObservationIgnored weak var keyRow: UIView?
     @ObservationIgnored private var announced: CGRect?
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
@@ -25,51 +30,101 @@ final class PadKeyboard {
                 let hides = name == UIResponder.keyboardWillHideNotification
                 let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
                 MainActor.assumeIsolated {
-                    self?.announced = hides ? nil : frame
-                    self?.check()
-                    self?.checkAfterTheAnimation()
+                    self?.changed(to: hides ? nil : frame)
                 }
             }
         }
     }
 
-    // The row of keys has its final parent only after the animation.
-    private func checkAfterTheAnimation() {
+    private func changed(to frame: CGRect?) {
+        announced = frame
+        measureAgain()
+    }
+
+    // The row of keys has its final parent only after the animation. A window that gets a new size
+    // also moves the keyboard.
+    func measureAgain() {
+        changes += 1
         for wait in [0.1, 0.6] {
             DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
-                self?.check()
+                self?.changes += 1
             }
         }
     }
 
-    private func check() {
-        let now = announced.map(height) ?? 0
-        #if DEBUG
-        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
-        DebugLog.write("pad keyboard: announced \(announced.map { "\($0)" } ?? "none"), covered \(now), row's parent \(keyRow?.superview.map { "\($0.bounds)" } ?? "none"), window \(window.map { "\($0.bounds) safe area \($0.safeAreaInsets)" } ?? "none"), root \(window?.rootViewController.map { "\($0.view.frame) safe area \($0.view.safeAreaInsets)" } ?? "none")")
-        #endif
-        if now != covered {
-            covered = now
+    // The points at the bottom of the window that the keyboard covers.
+    func height(in window: UIWindow?) -> CGFloat {
+        guard let window else {
+            return 0
         }
+        let row = frameOfTheKeyRow(in: window)
+        let keyboard = announced.map { window.convert($0, from: window.screen.coordinateSpace) }
+        #if DEBUG
+        DebugLog.write("pad keyboard: row \(row.map { "\($0)" } ?? "none"), keyboard \(keyboard.map { "\($0)" } ?? "none"), window \(window.bounds)")
+        #endif
+        if let row {
+            return height(coveredBy: row, in: window)
+        }
+        // A text field has no row of keys.
+        guard let keyboard, keyboard.maxY >= window.bounds.maxY - 1 else {
+            return 0
+        }
+        return height(coveredBy: keyboard, in: window)
     }
 
     // The user can move the small keyboard of the iPad to each place. It then covers a part of the
     // window and pushes nothing away.
-    private func height(coveredBy frame: CGRect) -> CGFloat {
-        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else {
+    private func height(coveredBy frame: CGRect, in window: UIWindow) -> CGFloat {
+        guard frame.width >= window.bounds.width - 1 else {
             return 0
         }
-        let inTheWindow = window.convert(frame, from: window.screen.coordinateSpace)
-        guard inTheWindow.maxY >= window.bounds.maxY - 1, inTheWindow.width >= window.bounds.width - 1 else {
-            return 0
+        return max(0, window.bounds.maxY - max(frame.minY, 0))
+    }
+
+    // The frame that iOS tells has some empty points above the row of keys. With only the row on the
+    // screen, that frame can have no height. So the place of the row itself decides. Nil while the
+    // row is outside the window, for example during an animation.
+    private func frameOfTheKeyRow(in window: UIWindow) -> CGRect? {
+        guard let keyRow, let itsWindow = keyRow.window else {
+            return nil
         }
-        let announcedHeight = max(0, window.bounds.maxY - inTheWindow.minY)
-        // The frame of iOS has some empty points above the row of keys. The parent of the row is as
-        // high as the row and the keyboard together.
-        guard let keyRow, keyRow.window != nil, let keyboard = keyRow.superview, keyboard.bounds.height >= keyRow.bounds.height else {
-            return announcedHeight
+        let onTheScreen = itsWindow.convert(keyRow.convert(keyRow.bounds, to: nil), to: window.screen.coordinateSpace)
+        let frame = window.convert(onTheScreen, from: window.screen.coordinateSpace)
+        return frame.minY > 0 && frame.minY < window.bounds.maxY ? frame : nil
+    }
+}
+
+// The window that shows a view. The view belongs to the window, so it must not keep the window.
+final class PadWindow {
+    fileprivate(set) weak var window: UIWindow?
+}
+
+struct PadWindowReader: UIViewRepresentable {
+    let found: PadWindow
+    let onWindow: () -> Void
+
+    func makeUIView(context: Context) -> PadWindowReaderView {
+        let view = PadWindowReaderView()
+        view.onWindow = { window in
+            found.window = window
+            onWindow()
         }
-        return min(announcedHeight, keyboard.bounds.height)
+        return view
+    }
+
+    func updateUIView(_ view: PadWindowReaderView, context: Context) {}
+}
+
+final class PadWindowReaderView: UIView {
+    var onWindow: (UIWindow?) -> Void = { _ in }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // SwiftUI does not permit a change of its state during this call.
+        DispatchQueue.main.async { [weak self] in
+            if let self {
+                onWindow(window)
+            }
+        }
     }
 }

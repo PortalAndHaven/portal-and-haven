@@ -14,9 +14,16 @@ enum ThisDevice {
 }
 
 extension EnvironmentValues {
-    // True for the screens next to the sidebar of the iPad. A narrow window of the iPad shows the
-    // screens of the iPhone (decision of 2026-12-03).
+    // A narrow window of the iPad shows the screens of the iPhone (decision of 2026-12-03).
+    var isAWideWindowOfTheIPad: Bool {
+        ThisDevice.isAnIPad && horizontalSizeClass == .regular
+    }
+
+    // True for the screens next to the sidebar of the iPad.
     @Entry var isNextToTheSidebar = false
+    // The width at the top left that the buttons of iPadOS cover in a window that is not full screen.
+    // Zero for a screen that has the sidebar at its left.
+    @Entry var widthOfTheWindowButtons: CGFloat = 0
     // The color of a card. The iPad has its cards on a white screen, and the iPhone on a gray one.
     @Entry var cardFill = Palette.listCard
 }

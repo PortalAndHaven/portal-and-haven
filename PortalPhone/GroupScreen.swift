@@ -48,7 +48,7 @@ struct GroupMenuItems: View {
         }
         Divider()
         Button(role: .destructive, action: remove) {
-            Label("Remove", icon: .circleMinus, size: 19)
+            Label("Remove", icon: .circleMinus, size: 19, color: Palette.red)
         }
     }
 }
@@ -90,7 +90,7 @@ struct GroupScreen: View {
                             .font(.system(size: 34, weight: .bold))
                             .accessibilityAddTraits(.isHeader)
                     }
-                    .contextMenu {
+                    .rowMenu {
                         GroupMenuItems(
                             newSession: { actions.newSession(project.id, group.id) },
                             rename: { actions.rename(project, group) },

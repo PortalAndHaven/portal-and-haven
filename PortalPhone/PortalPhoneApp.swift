@@ -9,8 +9,6 @@ struct PortalPhoneApp: App {
     @UIApplicationDelegateAdaptor(PhoneAppDelegate.self) private var appDelegate
     @State private var model: PhoneModel
     @State private var settings: PhoneSettings
-    @State private var navigation = PhoneNavigation()
-    @State private var questions = ListQuestions()
     // The lock starts and stops the connections of the model. The app keeps it for that work.
     private let lock: AppLock
 
@@ -28,8 +26,8 @@ struct PortalPhoneApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
-            RootView(navigation: navigation, questions: questions)
+        WindowGroup(for: SessionWindow.self) { $window in
+            RootView(sessionOfTheWindow: window?.route)
                 .environment(model)
                 .environment(settings)
                 .environment(PhoneNotifications.shared)
@@ -39,7 +37,7 @@ struct PortalPhoneApp: App {
             orientation.turnTheScreen()
         }
         .commands {
-            PadCommands(model: model, navigation: navigation, questions: questions, lock: lock)
+            PadCommands(model: model, lock: lock)
         }
     }
 }
@@ -78,9 +76,13 @@ struct RootView: View {
     @Environment(PhoneSettings.self) private var settings
     @State private var fileOfTheLaunchArguments: ShownFile?
     #endif
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Bindable var navigation: PhoneNavigation
-    let questions: ListQuestions
+    @Environment(\.isAWideWindowOfTheIPad) private var isAWideWindowOfTheIPad
+    @Environment(\.scenePhase) private var scenePhase
+    // Nil for a window that opens at the list.
+    let sessionOfTheWindow: SessionRoute?
+    @State private var hasOpenedTheSession = false
+    @State private var navigation = PhoneNavigation()
+    @State private var questions = ListQuestions()
     @State private var showsPairing = false
     @State private var sideSafeArea: CGFloat = 0
 
@@ -91,7 +93,7 @@ struct RootView: View {
                     showsPairing = true
                 }
                 .designTextColors()
-            } else if ThisDevice.isAnIPad, horizontalSizeClass == .regular {
+            } else if isAWideWindowOfTheIPad {
                 PadRoot(model: model, navigation: navigation, questions: questions) {
                     showsPairing = true
                 }
@@ -143,20 +145,25 @@ struct RootView: View {
         }
         // The user tapped a notification. Its session opens, also while Portal still connects: the
         // screen of a session can show before Haven listed the session.
-        .onChange(of: notifications.openRequest, initial: true) { _, request in
-            guard let request else {
-                return
-            }
-            navigation.open(theNotification: request, in: model)
-            Task {
-                notifications.openRequest = nil
-            }
+        .onChange(of: notifications.openRequest, initial: true) {
+            openTheNotification()
         }
-        .onChange(of: navigation.theNotificationIsListed(in: model)) { _, isListed in
+        .onChange(of: scenePhase) {
+            openTheNotification()
+        }
+        .onChange(of: navigation.theOpenedSessionIsListed(in: model)) { _, isListed in
             if let isListed {
-                navigation.closeTheNotification(isListed: isListed)
+                navigation.checkedTheOpenedSession(isListed: isListed)
             }
         }
+        .onAppear {
+            if let sessionOfTheWindow, !hasOpenedTheSession {
+                navigation.open(sessionOfTheWindow, in: model)
+            }
+            hasOpenedTheSession = true
+        }
+        .focusedSceneValue(navigation)
+        .focusedSceneValue(questions)
         #if DEBUG
         .fullScreenCover(item: $fileOfTheLaunchArguments) { FileViewer(shown: $0) }
         .task {
@@ -182,6 +189,16 @@ struct RootView: View {
             await turnTheScreenOfTheLaunchArguments()
         }
         #endif
+    }
+
+    // The iPad can have more windows. The first one that the user can see opens the session, and the
+    // others then find no request.
+    private func openTheNotification() {
+        guard scenePhase != .background, let request = notifications.openRequest else {
+            return
+        }
+        notifications.openRequest = nil
+        navigation.open(request, in: model)
     }
 }
 

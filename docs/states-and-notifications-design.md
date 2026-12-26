@@ -286,7 +286,7 @@ Haven deletes the note when the session leaves that state, and each note after 2
 
 ### What Portal does
 
-Built for the iPhone and for the Mac on 2026-12-13. Portal for iPad comes later. Portal for the Mac has a section of its own below.
+Built for the iPhone and for the Mac on 2026-12-13, and for the iPad on 2026-12-26. The iPad has the app of the iPhone, so each rule for the iPhone below also applies to the iPad. Portal for the Mac has a section of its own below.
 
 - Portal for the iPhone asks iOS for notifications one time: directly after the first Haven is paired, so the user knows what they are for. An install that has a Haven already gets the question at its next start.
 - Portal makes a subscription in iCloud for each kind of note that the user wants: one for "needs input" and one for "done". Apple then sends a notification for each new note of that kind, also when Portal is closed. The names of the two subscriptions are fixed (`session-notes-needs_input` and `session-notes-done`).
@@ -564,7 +564,7 @@ No decision is open.
 - The notification extension makes the text of a notification. When iOS does not start it, the user sees the simple text of iCloud: the same title, and the second line with no name of a Haven. A note of a Haven of before the field `shownName` has an empty name in that simple text.
 - Portal for the iPhone cannot make its subscription before the first note of a Haven with the field `shownName` is in the Development environment of iCloud. It tries again each time it comes to the front. A released build needs that field in the production schema.
 - A change of a switch needs iCloud at that moment. Without a network the switch goes back, and Portal says so.
-- Portal for iPad does not exist yet.
+- Portal for the iPad is the same app as Portal for the iPhone, with the same notifications. A tap on a notification opens the session in the first window that the user can see.
 - Portal for the Mac shows a notification only while it runs, with or without its window. A session that starts to wait while Portal has no connection to Haven gets no notification on the Mac.
 - Portal for the Mac has no switches for its notifications until phase 4. A notification for "done" and the name of the Haven are off until then.
 - Portal for the Mac counts only itself as a look at a session. A session that the user watches in a terminal with `haven attach` still gives a notification on the Mac. A window of Portal that the user can see behind a different app does too.

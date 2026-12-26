@@ -4,9 +4,22 @@ import HavenLink
 import Observation
 import SwiftUI
 
-struct SessionRoute: Hashable {
+struct SessionRoute: Hashable, Codable {
     let haven: UUID
     let session: SessionID
+}
+
+// A window of the iPad that "Open in new window" opens. The id makes each one a new window:
+// iPadOS shows an open window with the same value again, and that window can show a different
+// session now.
+struct SessionWindow: Hashable, Codable {
+    let id: UUID
+    let route: SessionRoute
+
+    init(_ route: SessionRoute) {
+        id = UUID()
+        self.route = route
+    }
 }
 
 // A group of a project, on its own screen (decision of 2026-12-03).
@@ -28,16 +41,17 @@ enum AppTab: String {
     case settings
 }
 
-// The place where the user is in Portal. The tabs of the iPhone and the sidebar of the iPad share
-// it. So a window of the iPad that gets narrow or wide shows the same session after the change.
+// The place where the user is in one window of Portal. The tabs of the iPhone and the sidebar of the
+// iPad share it. So a window of the iPad that gets narrow or wide shows the same session after the
+// change.
 @Observable
 final class PhoneNavigation {
     var tab = AppTab.sessions
     var path: [ListRoute] = []
     // The Haven that the tab Havens shows. The menu of a Haven in the list of sessions sets it.
     var shownHavens: [UUID] = []
-    // The session of a notification that opened before Haven listed its sessions.
-    private var sessionOfANotification: SessionRoute?
+    // The session that opened before Haven listed its sessions.
+    private var sessionToCheck: SessionRoute?
 
     // The session on the screen. Nil for the list, for the screen of a group and for a different tab.
     var shownSession: SessionRoute? {
@@ -84,14 +98,14 @@ final class PhoneNavigation {
         }
     }
 
-    // MARK: - The session of a notification
+    // MARK: - The session of a notification or of a new window
 
-    // A notification can stay in the list of iOS after Haven removed its session. The screen of
-    // a session shows a session that Portal does not know as a session that runs. So a session
-    // that Haven does not list gets no screen.
-    func open(theNotification route: SessionRoute, in model: PhoneModel) {
+    // A notification can stay in the list of iOS after Haven removed its session. iPadOS can also
+    // open a window again after that. The screen of a session shows a session that Portal does not
+    // know as a session that runs. So a session that Haven does not list gets no screen.
+    func open(_ route: SessionRoute, in model: PhoneModel) {
         tab = .sessions
-        // A note of a Haven that this device is not paired with has nothing to open. A locked
+        // A session of a Haven that this device is not paired with has nothing to open. A locked
         // Portal has no connection yet, so the list of Havens decides.
         guard model.havens.contains(where: { $0.id == route.haven }) else {
             return
@@ -105,22 +119,22 @@ final class PhoneNavigation {
         // Portal still connects. The screen opens now. It closes again when the sessions arrive
         // without this one.
         show(route)
-        sessionOfANotification = route
+        sessionToCheck = route
     }
 
     // Nil until Haven listed the sessions of this connection.
-    func theNotificationIsListed(in model: PhoneModel) -> Bool? {
-        guard let route = sessionOfANotification, let portal = model.portals[route.haven], portal.knowsTheSessions else {
+    func theOpenedSessionIsListed(in model: PhoneModel) -> Bool? {
+        guard let route = sessionToCheck, let portal = model.portals[route.haven], portal.knowsTheSessions else {
             return nil
         }
         return portal.snapshot.listsSession(route.session)
     }
 
-    func closeTheNotification(isListed: Bool) {
-        guard let route = sessionOfANotification else {
+    func checkedTheOpenedSession(isListed: Bool) {
+        guard let route = sessionToCheck else {
             return
         }
-        sessionOfANotification = nil
+        sessionToCheck = nil
         if !isListed, path == [.session(route)] {
             path = []
         }

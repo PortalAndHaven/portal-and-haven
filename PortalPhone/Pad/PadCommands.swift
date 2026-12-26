@@ -3,36 +3,37 @@ import HavenCore
 import SwiftUI
 
 // The menu bar of iPadOS and the keys of a hardware keyboard. The keys are those of Portal for the
-// Mac. A locked Portal gets none of them: the lock screen covers its window, but not the menu bar.
+// Mac. A locked Portal gets none of them: the lock screen covers its windows, but not the menu bar.
 struct PadCommands: Commands {
     let model: PhoneModel
-    let navigation: PhoneNavigation
-    let questions: ListQuestions
     let lock: AppLock
+    // The window that has the keyboard. Nil while Portal has no such window.
+    @FocusedValue(PhoneNavigation.self) private var navigation
+    @FocusedValue(ListQuestions.self) private var questions
     @AppStorage(PadSize.sidebarIsHiddenKey) private var sidebarIsHidden = false
 
     private var isOff: Bool {
-        lock.isLocked || model.havens.isEmpty
+        lock.isLocked || model.havens.isEmpty || navigation == nil
     }
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Session…") {
-                questions.newSession = model.havenForANewSession.map { NewSessionRequest(haven: $0) }
+                questions?.newSession = model.havenForANewSession.map { NewSessionRequest(haven: $0) }
             }
             .keyboardShortcut("n")
             .disabled(isOff || model.havenForANewSession == nil)
         }
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") {
-                navigation.tab = .settings
+                navigation?.tab = .settings
             }
             .keyboardShortcut(",")
             .disabled(isOff)
         }
         CommandGroup(replacing: .sidebar) {
             Button("Overview") {
-                navigation.showTheList()
+                navigation?.showTheList()
             }
             .keyboardShortcut("0")
             .disabled(isOff)
@@ -40,7 +41,7 @@ struct PadCommands: Commands {
                 sidebarIsHidden.toggle()
             }
             .keyboardShortcut("s", modifiers: [.command, .control])
-            .disabled(isOff || navigation.shownSession == nil)
+            .disabled(isOff || navigation?.shownSession == nil)
         }
         CommandGroup(before: .windowArrangement) {
             Button("Show Next Session") { show(.next) }
@@ -63,9 +64,9 @@ struct PadCommands: Commands {
                 return (haven: haven.id, sessions: portal.snapshot.sidebarSessions(collapsed: portal.collapsedProjects))
             }
         )
-        let current = navigation.shownSession.map { SidebarRows<UUID>.Row(haven: $0.haven, session: $0.session) }
+        let current = navigation?.shownSession.map { SidebarRows<UUID>.Row(haven: $0.haven, session: $0.session) }
         if let row = rows.row(step, from: current) {
-            navigation.show(SessionRoute(haven: row.haven, session: row.session))
+            navigation?.show(SessionRoute(haven: row.haven, session: row.session))
         }
     }
 }

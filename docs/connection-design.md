@@ -284,11 +284,15 @@ reach Haven on the home Wi-Fi. The text of that question is part of the design o
 - A locked Portal has no connection to a Haven. The connections start after the unlock.
 - The lock screen is a window of its own above the window of Portal. So it also covers a sheet
   and a question. It is the key window. So no key reaches a session below it.
+- The iPad can show more windows of Portal. Each one gets its own lock screen, also a window that
+  opens while Portal is locked. One check of the owner opens all of them. Portal locks itself when
+  its last window goes to the background.
 - Portal does not lock while it is paired with no Haven. It also does not lock on an iPhone
   without a passcode, because nothing could open the lock there.
 - iOS keeps a picture of each app for the app switcher. Portal puts the cover over its screens
   before iOS takes that picture: the lock screen, or only the icon of Portal without the lock.
-  So the picture has no text of a session (security rule 7).
+  So the picture has no text of a session (security rule 7). On the iPad, a window that goes to the
+  background alone gets the cover too, while Portal stays open in a different window.
 - The screen of a Haven lists the devices of that Haven, with this iPhone first. "Remove" has
   three steps. Portal asks the user. Then iOS checks the owner. Then Portal asks Haven to
   remove the device. It works only with a connection to that Haven. On an iPhone without a
