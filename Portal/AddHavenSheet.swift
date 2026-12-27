@@ -92,6 +92,7 @@ final class AddHavenModel {
         searchNumber += 1
         let number = searchNumber
         let code = digits
+        let guesses = tries.left
         stage = .searching
         #if DEBUG
         let fixed = DebugLaunch.pairingAddress
@@ -99,9 +100,9 @@ final class AddHavenModel {
         // The search waits for the network for up to 10 seconds. So it has a thread of its own.
         Thread.detachNewThread { [weak self] in
             #if DEBUG
-            let result = fixed.map { Self.exchange(with: $0, code: code) } ?? Result { try CodePairingSearch().invitation(code: code) }
+            let result = fixed.map { Self.exchange(with: $0, code: code) } ?? Result { try CodePairingSearch().invitation(code: code, mostGuesses: guesses) }
             #else
-            let result = Result { try CodePairingSearch().invitation(code: code) }
+            let result = Result { try CodePairingSearch().invitation(code: code, mostGuesses: guesses) }
             #endif
             Task { @MainActor in self?.searched(number, result) }
         }
@@ -117,7 +118,7 @@ final class AddHavenModel {
             } catch CodePairingRouteError.notReachable {
                 throw CodePairingSearchError.noHaven
             } catch {
-                throw CodePairingSearchError.wrongCode
+                throw CodePairingSearchError.wrongCode(guesses: 1)
             }
         }
     }
@@ -131,8 +132,8 @@ final class AddHavenModel {
         case .success(let invitation):
             paired.pair(with: invitation)
             follow(number)
-        case .failure(CodePairingSearchError.wrongCode):
-            tries.wrongCode()
+        case .failure(CodePairingSearchError.wrongCode(let guesses)):
+            tries.wrongCode(guesses: guesses)
             stage = tries.isStopped ? .tooManyWrongCodes : .wrongCode
         case .failure(CodePairingSearchError.notAllowed):
             stage = .noLocalNetwork

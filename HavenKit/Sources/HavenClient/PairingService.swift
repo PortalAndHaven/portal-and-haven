@@ -192,8 +192,9 @@ public enum CodePairingSearchError: Error, Equatable {
     // No Haven showed up in the search time. The cause can be a different network or a closed
     // "Add a device".
     case noHaven
-    // A Haven showed up and it does not take this code.
-    case wrongCode
+    // A Haven showed up and it does not take this code. `guesses` is the number of Havens that got the
+    // proof of the code, see `CodePairingRouteError.wrongCode`.
+    case wrongCode(guesses: Int)
     // The user did not allow the local network for Portal.
     case notAllowed
 }
@@ -241,7 +242,10 @@ public struct CodePairingSearch: Sendable {
 
     // Waits until a Haven has the code or the search time is over. The pairing of a new device
     // with the result must start at once: Haven keeps its pairing code for one minute.
-    public func invitation(code: String) throws -> PairingInvitation {
+    //
+    // Each Haven that gets the proof of the code can check one guess with it. A false Haven can show up
+    // many times, so the search stops after `mostGuesses`.
+    public func invitation(code: String, mostGuesses: Int = CodeTries.limit) throws -> PairingInvitation {
         let events = EventBox()
         let search = directory.search(type: type) { events.add($0) }
         defer { search.cancel() }
@@ -251,20 +255,26 @@ public struct CodePairingSearch: Sendable {
         var tried: Set<FoundHaven> = []
         var retries: [FoundHaven: ContinuousClock.Instant] = [:]
         var wasRefused = false
+        var guesses = 0
+        var noInvitation: CodePairingSearchError {
+            wasRefused ? .wrongCode(guesses: guesses) : .noHaven
+        }
 
         func attempt(_ haven: FoundHaven) -> PairingInvitation? {
             do {
                 return try pair(haven, code)
             } catch CodePairingRouteError.notReachable {
                 retries[haven] = clock.now + retryWait
-            } catch {
-                wasRefused = true
-                end = min(end, clock.now + timeAfterARefusal)
-            }
+                return nil
+            } catch CodePairingRouteError.wrongCode {
+                guesses += 1
+            } catch {}
+            wasRefused = true
+            end = min(end, clock.now + timeAfterARefusal)
             return nil
         }
 
-        while clock.now < end {
+        while clock.now < end, guesses < mostGuesses {
             let nextRetry = retries.values.min().map { min($0, end) } ?? end
             guard let event = events.next(until: nextRetry, clock: clock) else {
                 guard let due = retries.first(where: { clock.now >= $0.value })?.key else {
@@ -280,7 +290,7 @@ public struct CodePairingSearch: Sendable {
             case .notAllowed:
                 throw CodePairingSearchError.notAllowed
             case .failed:
-                throw wasRefused ? CodePairingSearchError.wrongCode : CodePairingSearchError.noHaven
+                throw noInvitation
             case .found(let haven):
                 // A false answer of Bonjour must not send Portal to an address of the internet.
                 guard haven.address.isPrivate, tried.insert(haven).inserted else {
@@ -291,7 +301,7 @@ public struct CodePairingSearch: Sendable {
                 }
             }
         }
-        throw wasRefused ? CodePairingSearchError.wrongCode : CodePairingSearchError.noHaven
+        throw noInvitation
     }
 }
 

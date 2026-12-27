@@ -472,7 +472,7 @@ Each message has its length before it, as each message of `SecureLink`. The firs
 - The limit for an address stays: 10 connections with no result in one minute. An exchange that passed is a result. An exchange that stopped halfway or that got no answer is none.
 - A program on the network can keep the one exchange open for 10 seconds, again and again. A Mac then cannot pair in that time. The program learns nothing from it. The limit for an address does not stop this: only 6 such tries fit in one minute. This is a known limit.
 - After a wrong code, Portal shows the text of the drawing "Pair · Mac · Wrong code" and keeps nothing. Portal shows the same text when Haven closed for a different reason, for example an old code. Haven tells a device no reason.
-- A false Haven costs the real Haven no try. After three wrong codes in a row, Portal stops and the user must open the sheet again. So a false Haven cannot collect guesses without end.
+- A false Haven costs the real Haven no try. After three wrong codes in a row, Portal stops and the user must open the sheet again. So a false Haven cannot collect guesses without end. Each Haven that got the third message counts as one of the three, also when the connection breaks after it: that message tells the other side if its own code is the same. Portal stops its search at once after the third.
 - The user confirms the Mac in Haven, in the step "Confirm" of today: the name of the Mac shows there. Until the click, the Mac gets no answer to its `hello` and no data.
 
 ### The messages and the older versions

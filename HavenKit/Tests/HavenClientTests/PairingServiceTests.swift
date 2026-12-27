@@ -316,14 +316,73 @@ struct PairingServiceTests {
         let clock = ContinuousClock()
         let start = clock.now
 
-        #expect(throws: CodePairingSearchError.wrongCode) {
+        #expect(throws: CodePairingSearchError.wrongCode(guesses: 1)) {
             _ = try search(in: directory, seconds: 5, afterARefusal: 0.1) { _, _ in
-                throw CodePairingRouteError.notAccepted
+                throw CodePairingRouteError.wrongCode
             }.invitation(code: "000000")
         }
 
         #expect(clock.now - start < .seconds(2))
         #expect(directory.runningSearches == 0)
+    }
+
+    // Each of them can check one guess of the code.
+    @Test func theSearchStopsAfterThreeHavensThatGotTheProof() {
+        let directory = MemoryDirectory()
+        let havens = (5000..<5020).map { FoundHaven(address: Self.home, port: $0) }
+        directory.showToEachSearch(havens, type: Self.type)
+        let tries = Tries()
+        let search = search(in: directory, seconds: 3, afterARefusal: 3) { haven, _ in
+            tries.add(haven)
+            throw CodePairingRouteError.wrongCode
+        }
+
+        #expect(throws: CodePairingSearchError.wrongCode(guesses: 3)) {
+            _ = try search.invitation(code: "482936")
+        }
+        #expect(tries.all.count == 3)
+        #expect(throws: CodePairingSearchError.wrongCode(guesses: 1)) {
+            _ = try search.invitation(code: "482936", mostGuesses: 1)
+        }
+        #expect(tries.all.count == 4)
+    }
+
+    // The proof tells the other side if its guess is right. So a connection that breaks after it is no
+    // Haven that Portal could not reach.
+    @Test func aConnectionThatBreaksAfterTheProofCountsAsAWrongCode() throws {
+        let thisMac = NetworkAddress("127.0.0.1")!
+        let listener = try TCPSocket.listen(on: thisMac, port: 0)
+        defer { Descriptor.close(listener) }
+        let port = try TCPSocket.port(of: listener)
+        Thread.detachNewThread {
+            guard Descriptor.waitUntilReadable(listener, milliseconds: 5000), let network = try? TCPSocket.accept(listener)?.descriptor else {
+                return
+            }
+            defer { Descriptor.close(network) }
+            guard let opening = Self.message(from: network), let server = try? CodePairingServer(opening: opening, code: "000000") else {
+                return
+            }
+            try? Descriptor.writeAll(network, server.offer)
+            _ = Self.message(from: network)
+            var resets = linger(l_onoff: 1, l_linger: 0)
+            setsockopt(network, SOL_SOCKET, SO_LINGER, &resets, socklen_t(MemoryLayout<linger>.size))
+        }
+
+        #expect(throws: CodePairingRouteError.wrongCode) {
+            _ = try CodePairingRoute.invitation(address: thisMac, port: port, code: "482936")
+        }
+    }
+
+    private static func message(from network: Int32) -> [UInt8]? {
+        var bytes: [UInt8] = []
+        while bytes.count < NoiseFrame.lengthBytes || bytes.count < NoiseFrame.lengthBytes + Int(bytes[0]) << 8 + Int(bytes[1]) {
+            var buffer = [UInt8](repeating: 0, count: 256)
+            guard Descriptor.waitUntilReadable(network, milliseconds: 5000), case .bytes(let count) = Descriptor.read(network, into: &buffer) else {
+                return nil
+            }
+            bytes += buffer[..<count]
+        }
+        return Array(bytes.dropFirst(NoiseFrame.lengthBytes))
     }
 
     @Test func withNoHavenTheSearchEndsAfterItsTime() {

@@ -127,7 +127,7 @@ struct CodePairingLinkTests {
         announcer.announce(port: pairing.invitation.port)
         let search = try search(for: pairing, in: directory)
 
-        #expect(throws: CodePairingSearchError.wrongCode) {
+        #expect(throws: CodePairingSearchError.wrongCode(guesses: 1)) {
             _ = try search.invitation(code: wrongCode(for: pairing))
         }
         let withTheCode = try search.invitation(code: code)
@@ -175,7 +175,7 @@ struct CodePairingLinkTests {
         let code = try #require(pairing.macCode)
 
         for _ in 0..<Pairing.mostWrongTries {
-            #expect(throws: CodePairingRouteError.notAccepted) {
+            #expect(throws: CodePairingRouteError.wrongCode) {
                 _ = try invitation(from: pairing, code: wrongCode(for: pairing))
             }
         }

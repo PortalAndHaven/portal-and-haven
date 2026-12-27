@@ -60,8 +60,9 @@ public struct PairedHavenStore {
 
 // The wrong codes of 6 numbers in one open sheet "Add a Haven". A false Haven on the network can
 // say "wrong code" for each code. Without a limit it would collect guesses for ever. So Portal
-// stops after three, and the user must open the sheet again. A search that found no Haven does
-// not count, and it does not start the count again: a false Haven could otherwise mix the two.
+// stops after three, and the user must open the sheet again. One search can meet more than one Haven
+// that gets a guess, and each one counts. A search that found no Haven does not count, and it does
+// not start the count again: a false Haven could otherwise mix the two.
 public struct CodeTries: Equatable, Sendable {
     public static let limit = 3
 
@@ -73,7 +74,11 @@ public struct CodeTries: Equatable, Sendable {
         wrongCodes >= Self.limit
     }
 
-    public mutating func wrongCode() {
-        wrongCodes += 1
+    public var left: Int {
+        max(0, Self.limit - wrongCodes)
+    }
+
+    public mutating func wrongCode(guesses: Int) {
+        wrongCodes += max(1, guesses)
     }
 }

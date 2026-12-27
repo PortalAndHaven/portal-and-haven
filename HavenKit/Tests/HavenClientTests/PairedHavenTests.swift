@@ -58,13 +58,24 @@ struct PairedHavenTests {
     @Test func threeWrongCodesStopThePairing() {
         var tries = CodeTries()
 
-        tries.wrongCode()
-        tries.wrongCode()
+        tries.wrongCode(guesses: 1)
+        tries.wrongCode(guesses: 0)
         let afterTwo = tries.isStopped
-        tries.wrongCode()
+        let leftAfterTwo = tries.left
+        tries.wrongCode(guesses: 1)
 
         #expect(!afterTwo)
+        #expect(leftAfterTwo == 1)
         #expect(tries.isStopped)
+    }
+
+    @Test func aSearchThatGaveThreeGuessesStopsThePairing() {
+        var tries = CodeTries()
+
+        tries.wrongCode(guesses: 3)
+
+        #expect(tries.isStopped)
+        #expect(tries.left == 0)
     }
 
     private func id(_ text: String) -> SessionID {

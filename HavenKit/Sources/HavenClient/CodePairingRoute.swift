@@ -6,13 +6,15 @@ import HavenNoise
 import HavenWire
 
 public enum CodePairingRouteError: Error, Equatable {
-    // No Mac took the connection, or the connection broke.
+    // No Mac took the connection, or the connection broke before Portal sent its proof of the code.
     case notReachable
-    // The Mac closed the connection without an answer. No code works there now, or the code that
-    // the user typed is not the code that Haven shows.
+    // The Mac closed the connection before the proof. No code works there now.
     case notAccepted
-    // The Mac that answered does not have the code. It is not the Haven that shows the code.
+    // The Mac that answered does not follow the exchange. It is not the Haven that shows the code.
     case notTheHaven
+    // The Mac got the proof and gave no invitation. The proof tells that Mac if its own code is the
+    // same. So each end after the proof counts as a wrong code, also a connection that broke.
+    case wrongCode
 }
 
 // The way of a Mac to a Haven on a different Mac, with the code of 6 numbers of "Add a device".
@@ -24,7 +26,7 @@ public enum CodePairingRoute {
     // iPhone. The pairing of a new device with that result must start at once: Haven keeps its
     // pairing code for one minute and for one connection.
     //
-    // A wrong code gives `notAccepted`. Haven tells a Mac no reason.
+    // Haven tells a Mac no reason.
     public static func invitation(address: NetworkAddress, port: UInt16, code: String) throws -> PairingInvitation {
         let network: Int32
         do {
@@ -35,15 +37,20 @@ public enum CodePairingRoute {
         defer { Descriptor.close(network) }
 
         var client = CodePairingClient(code: code)
+        let proof: [UInt8]
         do {
             try write(try client.opening(), to: network)
-            let offer = try message(from: network, length: CodePairing.offerLength)
-            try write(try client.answer(offer: offer), to: network)
-            return try client.invitation(result: try message(from: network, length: nil))
+            proof = try client.answer(offer: try message(from: network, length: CodePairing.offerLength))
         } catch let error as CodePairingRouteError {
             throw error
         } catch {
             throw CodePairingRouteError.notTheHaven
+        }
+        do {
+            try write(proof, to: network)
+            return try client.invitation(result: try message(from: network, length: nil))
+        } catch {
+            throw CodePairingRouteError.wrongCode
         }
     }
 
