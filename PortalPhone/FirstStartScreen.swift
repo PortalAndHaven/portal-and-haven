@@ -50,6 +50,7 @@ struct FirstStartScreen: View {
                         SwitchRow(label: "Send crash reports", isOn: $settings.sendsCrashReports)
                     }
                     GroupHint(text: "A crash report helps to fix a problem. It contains no text from your sessions.")
+                        .padding(.horizontal, 16)
                 }
             }
             .frame(maxWidth: isLarge ? 480 : nil)
