@@ -72,5 +72,8 @@ struct FirstStartScreen: View {
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(WindowDragArea())
+        .onAppear {
+            settings.knowsAboutCrashReports = true
+        }
     }
 }

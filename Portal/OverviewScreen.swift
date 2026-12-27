@@ -9,6 +9,7 @@ struct OverviewScreen: View {
     static let opacityWithoutConnection = 0.45
 
     @Environment(MacModel.self) private var mac
+    private let settings = MacSettings.shared
 
     // One session with its Haven.
     struct Item: Identifiable {
@@ -80,12 +81,20 @@ struct OverviewScreen: View {
                 .padding(.bottom, 60)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if blocks.count == 0, havensWithAnAlert.isEmpty {
+                if !settings.knowsAboutCrashReports {
+                    CrashReportBox()
+                        .padding(.top, 8)
+                        .padding(.horizontal, 22)
+                }
                 NoSessions()
                     .padding(.bottom, 60)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
+                        if !settings.knowsAboutCrashReports {
+                            CrashReportBox()
+                        }
                         if !havensWithAnAlert.isEmpty {
                             VStack(spacing: 8) {
                                 ForEach(havensWithAnAlert, id: \.self) { slot in
@@ -296,6 +305,36 @@ private struct SessionTableRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { open() }
+    }
+}
+
+// The box of the drawing "Home · Mac · Crash reports". Portal shows it until the user clicks "OK". A Mac
+// with Haven never shows the first start, which has the same switch.
+private struct CrashReportBox: View {
+    var body: some View {
+        @Bindable var settings = MacSettings.shared
+
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(settings.sendsCrashReports ? "Crash reports are on" : "Crash reports are off")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("A crash report helps to fix a problem. It contains no text from your sessions. You can change this later in Portal's settings.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            SettingsSwitch(label: "Send crash reports", isOn: $settings.sendsCrashReports)
+            Button("OK") {
+                settings.knowsAboutCrashReports = true
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Palette.accent)
+            .buttonStyle(.plain)
+        }
+        .padding(.vertical, 11)
+        .padding(.horizontal, 14)
+        .background(Palette.groupBackground, in: RoundedRectangle(cornerRadius: 10))
     }
 }
 

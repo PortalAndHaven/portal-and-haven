@@ -50,9 +50,10 @@ public enum DaemonTool {
         }
     }
 
-    // Runs until SIGTERM. The stop changes nothing: each keeper continues, and the next start of
-    // the daemon finds it again.
+    // Runs until SIGTERM, or until an update replaced its file. The stop changes nothing: each keeper
+    // continues, and the next start of the daemon finds it again.
     static func run(environment: [String: String], crashReports: DaemonCrashReports = .none) throws {
+        var ownFile = OwnProgramFile()
         let signals = try Signals.pipe()
         try Signals.watch(SIGTERM)
         // The daemon starts each keeper and never waits for its end. With this, macOS keeps no
@@ -122,6 +123,11 @@ public enum DaemonTool {
                 nextClean = clock.now + cleanTime
             }
             if clock.now >= nextNetworkCheck {
+                if ownFile?.isReplaced() == true {
+                    report("Haven was updated. This older havend stops, so macOS starts the new one.")
+                    attempt { try engine.save() }
+                    return
+                }
                 // An address of the Mac comes and goes, for example with a VPN.
                 server.listenForDevices()
                 nextNetworkCheck = clock.now + networkCheckTime

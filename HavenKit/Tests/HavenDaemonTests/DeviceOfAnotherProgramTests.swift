@@ -56,7 +56,7 @@ struct DeviceOfAnotherProgramTests {
         let port = try port(of: app)
 
         #expect(shown.devices.map(\.id) == [paired.id])
-        #expect(shown.blockedDevices == ["Not mine"])
+        #expect(shown.blockedDevices?.map(\.name) == ["Not mine"])
         #expect(shownInPortal.blockedDevices == nil)
         #expect(test.haven.storedState()?.devices.map(\.id) == [paired.id])
         #expect(!connects(paired.route, key: key, to: test.haven, port: port))

@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import HavenCore
 import Synchronization
 
 // An update of Haven replaces the file of the haven tool while an agent uses its MCP server. The
@@ -18,29 +19,11 @@ package final class MCPRestart: Sendable {
         package var isOfThisProcess = true
     }
 
-    struct File: Equatable, Sendable {
-        let device: Int32
-        let number: UInt64
-        let changedAt: Int
-        let changedAtNanoseconds: Int
-
-        init?(path: String) {
-            var info = stat()
-            guard stat(path, &info) == 0 else {
-                return nil
-            }
-            device = info.st_dev
-            number = info.st_ino
-            changedAt = info.st_mtimespec.tv_sec
-            changedAtNanoseconds = info.st_mtimespec.tv_nsec
-        }
-    }
-
     private let path: String
     private let start: @Sendable (_ path: String, _ unread: Data) -> Void
     // The file of this process. A new file that did not start takes its place, so it gets no
     // second try.
-    private let known: Mutex<File>
+    private let known: Mutex<ProgramFile>
 
     // Nil when the program does not know its file.
     package convenience init?() {
@@ -51,7 +34,7 @@ package final class MCPRestart: Sendable {
     }
 
     init?(path: String, start: @escaping @Sendable (_ path: String, _ unread: Data) -> Void) {
-        guard let file = File(path: path) else {
+        guard let file = ProgramFile(path: path) else {
             return nil
         }
         self.path = path
@@ -59,10 +42,9 @@ package final class MCPRestart: Sendable {
         known = Mutex(file)
     }
 
-    // An update can move the old app away before it puts the new one in place. A file that is
-    // gone is no new build.
+    // A file that is gone is no new build.
     var isNeeded: Bool {
-        guard let file = File(path: path) else {
+        guard let file = ProgramFile(path: path) else {
             return false
         }
         return known.withLock { $0 != file }
@@ -70,7 +52,7 @@ package final class MCPRestart: Sendable {
 
     // Returns only when the new build did not start.
     func run(unread: Data) {
-        let file = File(path: path)
+        let file = ProgramFile(path: path)
         start(path, unread)
         if let file {
             known.withLock { $0 = file }

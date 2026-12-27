@@ -141,6 +141,17 @@ package enum UnixSocket {
         return PeerProcess(token: withUnsafeBytes(of: &token) { Array($0.bindMemory(to: UInt32.self)) })
     }
 
+    // Only to compare with a process that this program knows, such as its parent. For access, use
+    // `peerProcess`.
+    package static func peerProcessID(_ fd: Int32) -> pid_t? {
+        var process: pid_t = 0
+        var length = socklen_t(MemoryLayout<pid_t>.size)
+        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &process, &length) == 0 else {
+            return nil
+        }
+        return process
+    }
+
     // Two connected sockets in this process. What goes into one comes out of the other.
     package static func pair() throws -> (Int32, Int32) {
         var ends: [Int32] = [-1, -1]

@@ -92,8 +92,9 @@ final class LinkServer {
     private var pairingOwner: LinkClient?
     private var candidate: Candidate?
     private var candidateCount = 0
-    // The names of the devices that a different program added to the list, since the start of the daemon.
-    private var blockedDevices: [String] = []
+    // Those since the start of the daemon.
+    private var blockedDevices: [BlockedDevice] = []
+    private static let mostBlockedDevices = 20
     // The loop of the daemon sets this. It runs after a client changed the settings.
     var onSettingsChange: () -> Void = {}
     private var listener: Int32
@@ -950,14 +951,19 @@ final class LinkServer {
         }
         let strange = engine.state.devices.filter { !known.contains($0.publicKey) }
         for device in strange {
-            log("The key of the device \"\(device.name)\" is not with the keys of Haven. The device is removed.")
             attempt { try engine.removeDevice(device.id) }
-            if !access.hasANewKey {
-                blockedDevices.append(PlainText.name(device.name, longest: 64))
-            }
+        }
+        // A device that Haven could not remove from its file has no access. The next check tries again.
+        let removed = strange.filter { device in !engine.state.devices.contains { $0.id == device.id } }
+        for device in removed {
+            log("The key of the device \"\(device.name)\" is not with the keys of Haven. The device is removed.")
+        }
+        if !access.hasANewKey {
+            let new = removed.map { BlockedDevice(name: PlainText.name($0.name, longest: Device.longestName)) }
+            blockedDevices = Array((blockedDevices + new).suffix(Self.mostBlockedDevices))
         }
         access.forgetEachDevice(except: pairedKeys)
-        if !strange.isEmpty {
+        if !removed.isEmpty {
             for client in clients where client.app == .havenApp && client.isWatching && client.endpoint.isOpen {
                 client.send(.state(state(for: client)))
             }

@@ -32,6 +32,7 @@ package final class Keeper {
     // Made at the start of the keeper. The app of the keeper can be gone or updated later, while the
     // session still runs.
     private let check: ClientCheck
+    private var olderHavend = OlderHavend()
     private let log: EventLog
     private let clock = ContinuousClock()
     private let startedAt = Date.now
@@ -578,6 +579,9 @@ package final class Keeper {
             let refusal = check.refusal(for: descriptor)
             if let refusal {
                 log.write("refused a program: \(refusal)")
+                if olderHavend.stop(at: descriptor) {
+                    log.write("stopped the havend of before an update, so macOS starts the new one")
+                }
             }
             lastClientNumber += 1
             clients.append(KeeperClient(descriptor: descriptor, number: lastClientNumber, refusal: refusal))

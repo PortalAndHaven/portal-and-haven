@@ -163,9 +163,8 @@ public struct LinkState: Codable, Equatable, Sendable {
     public var templates: TemplateList?
     // How the Mac stays awake. Nil from a Haven of before this value.
     public var awake: AwakeState?
-    // The names of the devices that a different program added to the list of Haven. Haven removed them.
     // Only the Haven app gets it.
-    public var blockedDevices: [String]?
+    public var blockedDevices: [BlockedDevice]?
 
     public init(
         projects: [Project],
@@ -175,7 +174,7 @@ public struct LinkState: Codable, Equatable, Sendable {
         localPortal: LocalPortal? = nil,
         templates: TemplateList? = nil,
         awake: AwakeState? = nil,
-        blockedDevices: [String]? = nil
+        blockedDevices: [BlockedDevice]? = nil
     ) {
         self.projects = projects
         self.sessions = sessions

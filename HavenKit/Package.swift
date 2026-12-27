@@ -62,7 +62,7 @@ let package = Package(
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
         ]),
         // The protocol of an MCP server. It knows nothing of Haven.
-        .target(name: "HavenMCP"),
+        .target(name: "HavenMCP", dependencies: ["HavenCore"]),
         .executableTarget(name: "haven", dependencies: ["HavenCommands"]),
         .target(name: "HavenKeeperTool", dependencies: [
             "HavenCore",

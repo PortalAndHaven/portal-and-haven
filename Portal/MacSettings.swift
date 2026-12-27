@@ -17,6 +17,7 @@ final class MacSettings {
         static let locksPortal = "locksPortal"
         static let letsTheToolReachOtherMacsWhileLocked = "letsTheToolReachOtherMacsWhileLocked"
         static let newSessionChoice = "newSessionChoice"
+        static let knowsAboutCrashReports = "knowsAboutCrashReports"
     }
 
     // The setting "New session". Nil for "Ask every time".
@@ -68,6 +69,14 @@ final class MacSettings {
         }
     }
 
+    // True after the user saw that Portal sends crash reports: on the first start, or in the box of the
+    // screen Overview.
+    var knowsAboutCrashReports: Bool {
+        didSet {
+            UserDefaults.standard.set(knowsAboutCrashReports, forKey: Key.knowsAboutCrashReports)
+        }
+    }
+
     // A user without a value gets the standard of the designs: Portal asks for each new session, a
     // notification for "needs input", none for "done", no name of the Haven, the lock on, no other Macs
     // for the haven tool while locked, and crash reports.
@@ -80,6 +89,8 @@ final class MacSettings {
         locksPortal = defaults.object(forKey: Key.locksPortal) as? Bool ?? true
         letsTheToolReachOtherMacsWhileLocked = defaults.bool(forKey: Key.letsTheToolReachOtherMacsWhileLocked)
         sendsCrashReports = CrashReports.isOn(for: .portalForMac, in: defaults)
+        let choseBefore = defaults.object(forKey: CrashReports.setting) != nil
+        knowsAboutCrashReports = defaults.bool(forKey: Key.knowsAboutCrashReports) || choseBefore
     }
 
     var wishes: NoteWishes {

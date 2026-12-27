@@ -265,6 +265,20 @@ public struct Device: Codable, Equatable, Sendable, Identifiable {
     }
 }
 
+// A device that a different program added to the list of Haven. Haven removed it, and no device connects
+// with it.
+public struct BlockedDevice: Codable, Equatable, Sendable, Identifiable {
+    // Haven makes the id at the moment that it removes the device. The id in the list came from the
+    // other program.
+    public var id: UUID
+    public var name: String
+
+    public init(id: UUID = UUID(), name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
 // Portal on the Mac with Haven. It needs no pairing. So it is not in the list of devices.
 public struct LocalPortal: Codable, Equatable, Sendable {
     public var isConnected: Bool

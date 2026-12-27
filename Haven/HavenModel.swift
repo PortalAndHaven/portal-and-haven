@@ -16,6 +16,7 @@ final class HavenModel {
     static let firstRunDoneKey = "firstRunDone"
     static let firstRunArgument = "--first-run"
     private static let earlierAwakeChoiceKey = "awakeChoiceBeforeAlwaysAwake"
+    private static let blockedDeviceNoticeKey = "blockedDeviceNotice"
 
     private static let log = Logger(subsystem: HavenIdentifiers.haven, category: "app")
 
@@ -90,9 +91,13 @@ final class HavenModel {
     private(set) var requestsForTheDevicesTab = 0
     // True until the settings window shows that tab.
     var wantsTheDevicesTab = false
-    // The blocked devices that the user saw in the tab "Devices" and closed.
-    private var closedBlockedDevices = 0
-    private var toldBlockedDevices = 0
+    private var blockedDeviceNotice = HavenModel.storedBlockedDeviceNotice() {
+        didSet {
+            if blockedDeviceNotice != oldValue {
+                saveTheBlockedDeviceNotice()
+            }
+        }
+    }
     var problem: String?
 
     private static let codesWithoutAClick = 3
@@ -746,29 +751,39 @@ final class HavenModel {
     // The devices that a different program added to the list of Haven, and that Haven removed. The box
     // of the tab "Devices" stays until the user closes it.
     var blockedDevices: [String] {
-        #if DEBUG
-        if let sample = DebugLaunch.sampleBlockedDevice {
-            return closedBlockedDevices == 0 ? [sample] : []
-        }
-        #endif
-        return Array(snapshot.blockedDevices.dropFirst(closedBlockedDevices))
+        blockedDeviceNotice.open.map(\.name)
     }
 
     func closeTheBlockedDevices() {
-        closedBlockedDevices += blockedDevices.count
+        blockedDeviceNotice.close()
     }
 
-    // The list of the daemon starts empty at each start of the daemon and only grows after that.
     private func followTheBlockedDevices() {
-        let blocked = snapshot.blockedDevices
-        if blocked.count < toldBlockedDevices {
-            toldBlockedDevices = 0
-            closedBlockedDevices = 0
+        if let newest = blockedDeviceNotice.add(snapshot.blockedDevices).last {
+            notifications.tellThatADeviceWasBlocked(name: newest.name)
         }
-        if blocked.count > toldBlockedDevices, let name = blocked.last {
-            toldBlockedDevices = blocked.count
-            notifications.tellThatADeviceWasBlocked(name: name)
+    }
+
+    // A sample of a debug build is not for the settings.
+    private static func storedBlockedDeviceNotice() -> BlockedDeviceNotice {
+        #if DEBUG
+        if let sample = DebugLaunch.sampleBlockedDevice {
+            var notice = BlockedDeviceNotice()
+            _ = notice.add([BlockedDevice(name: sample)])
+            return notice
         }
+        #endif
+        return UserDefaults.standard.data(forKey: blockedDeviceNoticeKey)
+            .flatMap { try? JSONDecoder().decode(BlockedDeviceNotice.self, from: $0) } ?? BlockedDeviceNotice()
+    }
+
+    private func saveTheBlockedDeviceNotice() {
+        #if DEBUG
+        guard DebugLaunch.sampleBlockedDevice == nil else {
+            return
+        }
+        #endif
+        UserDefaults.standard.set(try? JSONEncoder().encode(blockedDeviceNotice), forKey: Self.blockedDeviceNoticeKey)
     }
 
     // MARK: - Add a device
@@ -1076,7 +1091,7 @@ final class HavenModel {
         followTheVPN()
         followTheLidHelper()
         followTheBlockedDevices()
-        CrashReports.remember(names: newSnapshot.privateNames)
+        CrashReports.remember(names: newSnapshot.privateNames.union(blockedDevices))
     }
 
     // Runs a request. A failure shows its reason to the user.

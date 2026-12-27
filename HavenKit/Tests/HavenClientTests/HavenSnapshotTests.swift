@@ -442,13 +442,14 @@ struct HavenSnapshotTests {
 
     @Test func theBlockedDevicesComeWithTheStateAndTheirNamesArePrivate() {
         var snapshot = HavenSnapshot()
+        let device = BlockedDevice(name: "Not mine")
 
-        snapshot.apply(.state(LinkState(projects: [home], sessions: [], blockedDevices: ["Not mine"])))
+        snapshot.apply(.state(LinkState(projects: [home], sessions: [], blockedDevices: [device])))
         let blocked = snapshot.blockedDevices
         let privateNames = snapshot.privateNames
         snapshot.apply(.state(LinkState(projects: [home], sessions: [])))
 
-        #expect(blocked == ["Not mine"])
+        #expect(blocked == [device])
         #expect(privateNames.contains("Not mine"))
         #expect(snapshot.blockedDevices.isEmpty)
     }

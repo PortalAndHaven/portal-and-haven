@@ -39,9 +39,8 @@ public struct HavenSnapshot: Equatable, Sendable {
     public private(set) var networks: [HavenNetwork] = []
     // Portal on the Mac with Haven. Only the Haven app gets it, from a Haven that tells it.
     public private(set) var localPortal: LocalPortal?
-    // The names of the devices that a different program added to the list of Haven and that Haven
-    // removed, since the start of its background program. Only the Haven app gets them.
-    public private(set) var blockedDevices: [String] = []
+    // Those since the start of the background program of Haven. Only the Haven app gets them.
+    public private(set) var blockedDevices: [BlockedDevice] = []
     // The templates of the user. Nil until the first `state`, and from a Haven of before the
     // templates. Portal then shows only the two fixed templates.
     public private(set) var templates: TemplateList?
@@ -62,7 +61,7 @@ public struct HavenSnapshot: Equatable, Sendable {
         var names = Set(projects.flatMap(\.privateNames))
         names.formUnion(sessions.flatMap(\.privateNames))
         names.formUnion(devices.map(\.name))
-        names.formUnion(blockedDevices)
+        names.formUnion(blockedDevices.map(\.name))
         names.formUnion(templates?.templates.map(\.name) ?? [])
         if let haven {
             names.insert(haven.name)

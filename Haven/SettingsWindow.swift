@@ -762,7 +762,7 @@ private extension AwakeTime {
 private extension MCPAccess {
     var hint: String {
         switch self {
-        case .off: "AI tools can't use Haven's MCP server, and AI tools on your other Macs can't reach this Mac. Portal can still tell you when a session is working, needs you or is done."
+        case .off: "AI tools can't use Haven's MCP server. AI tools on your other Macs can't reach this Mac either, once Haven is up to date there. Portal can still tell you when a session is working, needs you or is done."
         case .onlyLook: "Through Haven's MCP server, the AI tools you turn on can see your sessions, templates, devices and settings, and read what's in a session. They can't change anything."
         case .lookAndChange: "Through Haven's MCP server, the AI tools you turn on can read your sessions, start new ones, type in them, and change templates and settings. Haven doesn't let them end a session or remove anything. But a command they run in a terminal can still do that, just like a command you type yourself."
         case .lookChangeAndRemove: "Through Haven's MCP server, the AI tools you turn on can do what you can do in Haven, including ending a session or removing a device. Only you can allow a new device."
