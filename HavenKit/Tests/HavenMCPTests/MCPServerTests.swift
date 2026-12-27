@@ -181,13 +181,35 @@ struct MCPServerTests {
         #expect(!restart.isNeeded)
     }
 
-    @Test func theUnreadInputComesFromTheEnvironment() {
-        #expect(MCPRestart.unreadInput(environment: [:]).isEmpty)
-        #expect(MCPRestart.unreadInput(environment: [MCPRestart.variable: Data("abc".utf8).base64EncodedString()]) == Data("abc".utf8))
+    @Test func theUnreadInputComesFromTheEnvironmentOfTheSameProcess() {
+        let bytes = Data("abc".utf8)
+        let value = MCPRestart.value(for: bytes, process: 12)
+
+        #expect(MCPRestart.unreadInput(environment: [:]) == .init())
+        #expect(MCPRestart.unreadInput(environment: [MCPRestart.variable: value], process: 12) == .init(bytes: bytes, isOfThisProcess: true))
+        #expect(MCPRestart.unreadInput(environment: [MCPRestart.variable: value], process: 13) == .init(bytes: bytes, isOfThisProcess: false))
+        // A build of before 0.6.1 gives no id.
+        #expect(MCPRestart.unreadInput(environment: [MCPRestart.variable: bytes.base64EncodedString()], process: 12) == .init(bytes: bytes, isOfThisProcess: false))
+    }
+
+    // The variable can also come from a program that sets the environment of the agent.
+    @Test func aCallThatDoesNotComeFromTheAgentForSureDoesNotRun() async {
+        let call = { (id: Int) in #"{"jsonrpc":"2.0","id":\#(id),"method":"tools/call","params":{"name":"look","arguments":{"value":"x"}}}"# + "\n" }
+        let sent = Sent()
+        let input = MCPInput(unread: .init(bytes: Data((call(1) + #"{"jsonrpc":"2.0","id":2,"method":"ping"}"# + "\n").utf8), isOfThisProcess: false))
+        input.add(Array(call(3).utf8))
+        input.add([])
+
+        await server(sent).serve(input)
+
+        #expect(sent.answer(1)?["result"]?["isError"] == true)
+        #expect(sent.answer(1)?["result"]?["content"]?.array?.first?["text"]?.text == MCPServer.callAgain)
+        #expect(sent.answer(2)?["result"] != nil)
+        #expect(sent.answer(3)?["result"]?["isError"] == false)
     }
 
     @Test func aLineThatArrivesInPiecesIsOneMessage() async {
-        let input = MCPInput(unread: Data("on".utf8))
+        let input = MCPInput(unread: .init(bytes: Data("on".utf8)))
         let line = Task { await input.nextLine() }
         input.add(Array("e\ntw".utf8))
         #expect(await line.value == "one")

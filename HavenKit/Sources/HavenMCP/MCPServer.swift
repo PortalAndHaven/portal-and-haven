@@ -70,15 +70,17 @@ package actor MCPServer {
             if running.isEmpty, let restart, restart.isNeeded {
                 input.withUnread { restart.run(unread: $0) }
             }
+            let isDoubtful = input.openLineIsDoubtful
             input.release()
-            await receive(line)
+            await receive(line, callsTools: !isDoubtful)
         }
         while let task = running.values.first {
             await task.value
         }
     }
 
-    package func receive(_ line: String) async {
+    // Without `callsTools`, the agent gets the answer to call the tool again.
+    package func receive(_ line: String, callsTools: Bool = true) async {
         guard !line.allSatisfy(\.isWhitespace) else {
             return
         }
@@ -113,7 +115,7 @@ package actor MCPServer {
         running[id] = Task {
             let outcome: Result<JSONValue, MCPError>
             do {
-                outcome = .success(try await self.answer(method, params))
+                outcome = .success(try await self.answer(method, params, callsTools: callsTools))
             } catch let error as MCPError {
                 outcome = .failure(error)
             } catch {
@@ -134,7 +136,9 @@ package actor MCPServer {
         running[id] = nil
     }
 
-    private func answer(_ method: String, _ params: [String: JSONValue]) async throws -> JSONValue {
+    static let callAgain = "Haven was updated just now. Call this tool again."
+
+    private func answer(_ method: String, _ params: [String: JSONValue], callsTools: Bool) async throws -> JSONValue {
         if method == "initialize" {
             return await initialize(params)
         }
@@ -166,7 +170,8 @@ package actor MCPServer {
             guard handler.knows(name) else {
                 throw MCPError(code: MCPError.invalidParams, message: "Unknown tool: \(name)")
             }
-            result = await handler.call(name, arguments: params["arguments"]?.object ?? [:]).json.object ?? [:]
+            let given = callsTools ? await handler.call(name, arguments: params["arguments"]?.object ?? [:]) : .error(Self.callAgain)
+            result = given.json.object ?? [:]
         default:
             throw MCPError(code: MCPError.methodNotFound, message: "Method not found: \(method)")
         }

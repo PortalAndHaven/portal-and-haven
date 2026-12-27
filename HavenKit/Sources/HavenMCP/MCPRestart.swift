@@ -7,8 +7,16 @@ import Synchronization
 // file. When a new file is there, the new build takes the place of this process. The input and the
 // output stay open, so the agent keeps its connection.
 package final class MCPRestart: Sendable {
-    // The input that the old process read and did not handle.
+    // The input that the build before this one read and did not handle, after the id of its process. A
+    // new build has the same id, because it takes the place of that process. So a different program that
+    // sets this variable for a new server does not know the id.
     package static let variable = "HAVEN_MCP_INPUT"
+
+    package struct Unread: Equatable, Sendable {
+        package var bytes = Data()
+        // False for a variable with no id, which a build of before 0.6.1 sets, and with a wrong id.
+        package var isOfThisProcess = true
+    }
 
     struct File: Equatable, Sendable {
         let device: Int32
@@ -69,14 +77,22 @@ package final class MCPRestart: Sendable {
         }
     }
 
-    // The bytes that the process before this one did not handle.
-    package static func unreadInput(environment: [String: String] = ProcessInfo.processInfo.environment) -> Data {
-        environment[variable].flatMap { Data(base64Encoded: $0) } ?? Data()
+    package static func unreadInput(environment: [String: String] = ProcessInfo.processInfo.environment, process: Int32 = getpid()) -> Unread {
+        guard let value = environment[variable] else {
+            return Unread()
+        }
+        let parts = value.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        let bytes = parts.last.flatMap { Data(base64Encoded: String($0)) } ?? Data()
+        return Unread(bytes: bytes, isOfThisProcess: parts.count == 2 && parts[0] == String(process))
+    }
+
+    static func value(for unread: Data, process: Int32 = getpid()) -> String {
+        "\(process):\(unread.base64EncodedString())"
     }
 
     private static func becomeTheNewBuild(at path: String, unread: Data) {
         var environment = ProcessInfo.processInfo.environment
-        environment[variable] = unread.base64EncodedString()
+        environment[variable] = value(for: unread)
 
         let arguments = CommandLine.arguments.map { strdup($0) } + [nil]
         let variables = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]

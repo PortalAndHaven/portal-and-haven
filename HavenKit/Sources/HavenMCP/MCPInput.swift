@@ -12,9 +12,18 @@ package final class MCPInput: Sendable {
         var waiter: CheckedContinuation<Void, Never>?
         // The line that the server works on.
         var open: [UInt8]?
+        // The bytes at the start that did not come from the agent for sure.
+        var doubtful = 0
+        var openIsDoubtful = false
+
+        mutating func openNextLine() {
+            open = takeLine()
+            openIsDoubtful = open != nil && doubtful > 0
+            doubtful = max(0, doubtful - (open.map { $0.count + 1 } ?? 0))
+        }
 
         // A last line without a line end counts too.
-        mutating func takeLine() -> [UInt8]? {
+        private mutating func takeLine() -> [UInt8]? {
             if let end = bytes.firstIndex(of: 0x0A) {
                 let line = Array(bytes[..<end])
                 bytes.removeSubrange(...end)
@@ -30,12 +39,12 @@ package final class MCPInput: Sendable {
 
     private let buffer: Mutex<Buffer>
 
-    package init(unread: Data = Data()) {
-        buffer = Mutex(Buffer(bytes: Array(unread)))
+    package init(unread: MCPRestart.Unread = .init()) {
+        buffer = Mutex(Buffer(bytes: Array(unread.bytes), doubtful: unread.isOfThisProcess ? 0 : unread.bytes.count))
     }
 
     // A thread reads the input, because a read waits until the agent writes.
-    package static func read(from descriptor: Int32 = STDIN_FILENO, unread: Data = Data()) -> MCPInput {
+    package static func read(from descriptor: Int32 = STDIN_FILENO, unread: MCPRestart.Unread = .init()) -> MCPInput {
         let input = MCPInput(unread: unread)
         Thread.detachNewThread { input.read(from: descriptor) }
         return input
@@ -45,7 +54,7 @@ package final class MCPInput: Sendable {
     package func nextLine() async -> String? {
         while true {
             let (line, ended) = buffer.withLock { buffer in
-                buffer.open = buffer.takeLine()
+                buffer.openNextLine()
                 return (buffer.open, buffer.ended)
             }
             if let line {
@@ -67,6 +76,11 @@ package final class MCPInput: Sendable {
                 }
             }
         }
+    }
+
+    // True for an open line that did not come from the agent for sure, see `MCPRestart.Unread`.
+    var openLineIsDoubtful: Bool {
+        buffer.withLock { $0.openIsDoubtful }
     }
 
     func release() {
