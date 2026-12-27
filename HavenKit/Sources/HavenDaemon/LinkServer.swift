@@ -51,10 +51,13 @@ final class LinkServer {
         static let deviceClients = 32
         // The connections over the network that did not send a first message that fits.
         static let strangers = 16
-        // Of one address. So one computer on the network cannot take all those places.
-        static let strangersOfOneAddress = 4
         // The time that a connection over the network has for the handshake and its first message.
         static let greetingTime = Duration.seconds(10)
+        // So many connections of one address can take that time. Each other one of that address gets the
+        // short time, so one computer on the network cannot keep all the places. A paired Mac can open
+        // more at the same moment, for example after a restart of Haven. It needs much less time.
+        static let slowStrangersOfOneAddress = 4
+        static let shortGreetingTime = Duration.seconds(2)
     }
 
     private enum Polled {
@@ -391,22 +394,17 @@ final class LinkServer {
 
             let deviceClients = clients.filter { $0.network != nil }
             let strangers = deviceClients.filter { !$0.hasGreeted }
-            // A paired device opens some sessions at the same moment. It has its control connection then.
-            let hasAPairedDevice = deviceClients.contains { $0.device != nil && $0.network?.peer == connection.peer }
-            let ofThisAddress = strangers.count { $0.network?.peer == connection.peer }
-            guard
-                deviceClients.count < Limits.deviceClients,
-                strangers.count < Limits.strangers,
-                hasAPairedDevice || ofThisAddress < Limits.strangersOfOneAddress
-            else {
+            guard deviceClients.count < Limits.deviceClients, strangers.count < Limits.strangers else {
                 Descriptor.close(connection.descriptor)
                 continue
             }
+            let ofThisAddress = strangers.count { $0.network?.peer == connection.peer }
+            let time = ofThisAddress < Limits.slowStrangersOfOneAddress ? Limits.greetingTime : Limits.shortGreetingTime
             clients.append(LinkClient(
                 descriptor: connection.descriptor,
                 peer: connection.peer,
                 address: connection.address,
-                greetingDeadline: now + Limits.greetingTime
+                greetingDeadline: now + time
             ))
         }
     }

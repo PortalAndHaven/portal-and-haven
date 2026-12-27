@@ -382,7 +382,9 @@ struct DeviceLinkTests {
         #expect(test.haven.storedState()?.devices.map(\.name) == ["mine"])
     }
 
-    @Test func oneAddressHasFourConnectionsBeforeTheirFirstMessage() throws {
+    // The others close much earlier than the first four. A device that sends its first message at once
+    // can always connect, for example a Mac with many open sessions after a restart of Haven.
+    @Test func fourConnectionsOfOneAddressCanWaitLongWithTheirFirstMessage() throws {
         let test = try DeviceTestHaven()
         defer { test.cleanUp() }
         let invitation = try test.startPairing().invitation
@@ -390,18 +392,21 @@ struct DeviceLinkTests {
         var open: [Int32] = []
         defer { open.forEach(Descriptor.close) }
 
-        for _ in 0..<4 {
+        for _ in 0..<6 {
             open.append(try TCPSocket.connect(to: address, port: invitation.port, milliseconds: 2000))
         }
-        usleep(200_000)
-        let fifth = try TCPSocket.connect(to: address, port: invitation.port, milliseconds: 2000)
-        defer { Descriptor.close(fifth) }
-        var buffer = [UInt8](repeating: 0, count: 8)
-        let fifthHasAnEvent = Descriptor.waitUntilReadable(fifth, milliseconds: 3000)
+        let waiting = test.pairing(with: invitation, name: "mine")
+        _ = try #require(try test.pairingChange(.waitsForConfirmation))
+        _ = try #require(try test.confirm(true))
+        _ = try #require(try waiting.value())
+        let hasAnEvent = [open[4], open[5]].map { Descriptor.waitUntilReadable($0, milliseconds: 5000) }
 
-        #expect(fifthHasAnEvent)
-        #expect(Descriptor.read(fifth, into: &buffer) == .closed)
-        #expect(!Descriptor.waitUntilReadable(open[0], milliseconds: 0))
+        var buffer = [UInt8](repeating: 0, count: 8)
+        #expect(hasAnEvent == [true, true])
+        #expect(Descriptor.read(open[4], into: &buffer) == .closed)
+        #expect(Descriptor.read(open[5], into: &buffer) == .closed)
+        #expect(open[..<4].allSatisfy { !Descriptor.waitUntilReadable($0, milliseconds: 0) })
+        #expect(test.haven.storedState()?.devices.map(\.name) == ["mine"])
     }
 
     @Test func aDeviceConnectsToNoAddressOfTheInternet() throws {

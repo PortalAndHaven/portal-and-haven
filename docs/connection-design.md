@@ -315,8 +315,8 @@ to click "Allow". This was found with Haven Dev on 2026-12-08.
 - The private key of a device never leaves that device. Haven stores only public keys.
 - Haven limits how often one address can try a handshake: after 10 failed tries in one minute,
   the address must wait. Haven keeps a maximum of 32 connections of devices, and a maximum of 16
-  connections that did not send a first message that fits. One address can have 4 of those 16, or
-  more while a paired device at that address is connected.
+  connections that did not send a first message that fits. Four of one address can
+  take 10 seconds for that message, and each other one of that address gets 2 seconds.
 - Portal connects only to a private address, also when a link or a Haven gives a different one.
 - A message that somebody changed, sent again or sent in a different order closes the connection.
 - A program in a session runs as the user of the Mac. It can do what the user can do in a
