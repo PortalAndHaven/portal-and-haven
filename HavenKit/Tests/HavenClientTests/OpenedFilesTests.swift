@@ -28,6 +28,21 @@ struct OpenedFilesTests {
         #expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
     }
 
+    #if os(macOS)
+    @Test func aCopyHasTheMarkOfADownload() throws {
+        let files = OpenedFiles(folder: folder)
+        defer { files.removeAll() }
+
+        var part = try files.start(piece("one", size: 3, isLast: true))
+        try part.add(piece("one", size: 3, isLast: true))
+        let file = try part.finish()
+        file.makeReadOnly()
+
+        #expect(try file.url.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
+        #expect(try String(contentsOf: file.url, encoding: .utf8) == "one")
+    }
+    #endif
+
     @Test func twoFilesWithTheSameNameStayApart() throws {
         let files = OpenedFiles(folder: folder)
         defer { files.removeAll() }
@@ -88,6 +103,7 @@ struct OpenedFilesTests {
 
     @Test(arguments: [
         ("User.php", "User.php"), (".env", ".env"), ("plan (2).md", "plan (2).md"), ("../../x", "....x"), ("..", "file"), (".", "file"), ("", "file"), ("a\nb\0.txt", "ab.txt"),
+        ("invoice\u{202E}fdp.app", "invoicefdp.app"),
     ])
     func theNameStaysInItsFolder(given: String, name: String) {
         #expect(OpenedFiles.safeName(given) == name)

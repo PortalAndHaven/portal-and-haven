@@ -1,4 +1,8 @@
+#if os(macOS)
+import CoreServices
+#endif
 import Foundation
+import HavenCore
 import HavenWire
 
 // Why Portal cannot open a file of the Mac with Haven, for the reasons that this device finds. The
@@ -98,6 +102,9 @@ public struct OpenedFiles: Sendable {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try Data().write(to: url, options: .withoutOverwriting)
+            #if os(macOS)
+            try Self.markAsDownloaded(url)
+            #endif
             return Part(file: OpenedFile(id: id, url: url, size: piece.size), version: piece.version, handle: try FileHandle(forWritingTo: url))
         } catch {
             try? FileManager.default.removeItem(at: folder)
@@ -105,9 +112,21 @@ public struct OpenedFiles: Sendable {
         }
     }
 
-    // The name comes from a different device. It must stay inside the folder of the file.
+    #if os(macOS)
+    // The mark that a browser gives to a download. macOS then checks a program in the file before it
+    // starts, and asks the user. Portal has no sandbox, so macOS does not give the mark by itself.
+    private static func markAsDownloaded(_ file: URL) throws {
+        var file = file
+        var values = URLResourceValues()
+        values.quarantineProperties = [kLSQuarantineTypeKey as String: kLSQuarantineTypeOtherDownload as String]
+        try file.setResourceValues(values)
+    }
+    #endif
+
+    // The name comes from a different device. It must stay inside the folder of the file. A character
+    // that changes the direction of the text can hide the real ending of the name in Finder.
     static func safeName(_ given: String) -> String {
-        let scalars = given.unicodeScalars.filter { $0 != "/" && $0.properties.generalCategory != .control }
+        let scalars = given.unicodeScalars.filter { $0 != "/" && $0.properties.generalCategory != .control && !PlainText.changesTheDirection($0) }
         let name = String(String.UnicodeScalarView(scalars))
         return ["", ".", ".."].contains(name) ? "file" : name
     }
