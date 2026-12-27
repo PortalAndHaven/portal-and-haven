@@ -735,7 +735,7 @@ private extension MCPAccess {
     var hint: String {
         switch self {
         case .onlyLook: "Through Haven's MCP server, the AI tools you turn on can see your sessions, templates, devices and settings, and read what's in a session. They can't change anything."
-        case .lookAndChange: "Through Haven's MCP server, the AI tools you turn on can read your sessions, start new ones, type in them, and change templates and settings. They can't end a session or remove anything."
+        case .lookAndChange: "Through Haven's MCP server, the AI tools you turn on can read your sessions, start new ones, type in them, and change templates and settings. The tools that end a session or remove something are off. But an AI tool that types in a terminal can run any command there, just like you."
         case .lookChangeAndRemove: "Through Haven's MCP server, the AI tools you turn on can do what you can do in Haven, including ending a session or removing a device. Only you can allow a new device."
         }
     }

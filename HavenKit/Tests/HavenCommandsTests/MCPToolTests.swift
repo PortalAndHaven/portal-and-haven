@@ -73,7 +73,7 @@ struct MCPToolTests {
         let server = try ToolServer(haven)
         defer { _ = server.close() }
 
-        #expect(try server.error("change_setting", ["name": "mcp-access", "value": "look-change-and-remove"])?.hasPrefix("Only the user") == true)
+        #expect(try server.error("change_setting", ["name": "mcp-access", "value": "look-change-and-remove"])?.hasPrefix("The user decides this") == true)
 
         #expect(try server.value("change_setting", ["name": "keep-mac-awake", "value": "off"])["done"] == "Changed keep-mac-awake to off.")
         let settings = try server.value("list_settings")

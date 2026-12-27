@@ -58,7 +58,7 @@ struct HavenToolbox: MCPHandler {
         let place = "The user can change this in Haven's settings, under AI tools > MCP access."
         return switch access {
         case .onlyLook: "You can only look. You can't start a session, type in one or change something. \(place)"
-        case .lookAndChange: "You can look and change, but you can't end a session or remove something. \(place)"
+        case .lookAndChange: "You can look and change, but you don't have the tools that end a session or remove something. Don't do that in a different way, such as with a command in a session. Ask the user. \(place)"
         case .lookChangeAndRemove: ""
         }
     }
@@ -165,7 +165,7 @@ struct HavenToolbox: MCPHandler {
         case "change_setting":
             let (name, value) = (try arguments.required("name"), try arguments.required("value"))
             guard name != HavenSetting.mcpAccess.rawValue else {
-                return .error("Only the user can change this, in Haven's settings, under AI tools > MCP access.")
+                return .error("The user decides this, in Haven's settings, under AI tools > MCP access. Don't change it in a different way.")
             }
             try await work.change(name, to: value)
             return try .value(Done(done: "Changed \(name) to \(value)."))

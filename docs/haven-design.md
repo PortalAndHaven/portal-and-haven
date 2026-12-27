@@ -1834,6 +1834,11 @@ for each AI tool on the Mac.
 - The server checks the access at each call, so a change counts at once.
 - The access of the Haven on the Mac of the agent counts, also for a call to a Haven on a different Mac.
 - An agent cannot change "MCP access" through the server. The command `haven settings mcp-access` can.
+- The access decides which tools an agent gets. It is no limit for what a program in a terminal can do.
+  An agent that types in a session can run each command there, also `haven end`. The text of the setting
+  and the instructions for the agent say that.
+- Each tool has the hints of MCP. `destructiveHint` is true for a tool that types, starts a program,
+  removes something, or changes a setting or a template. An AI tool can use it to ask the user first.
 
 **The plugin.** The switch "Claude Code" adds the plugin of Haven to Claude Code. The plugin has the
 file `.mcp.json`, which starts `haven mcp`. Haven writes the full path of the tool in the copy of the
