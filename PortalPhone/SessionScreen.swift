@@ -290,6 +290,9 @@ struct SessionScreen: View {
                 openAgainWhenHavenIsReady()
             }
         }
+        .onChange(of: controls.returns) {
+            openAgainWhenHavenIsReady()
+        }
         .onAppear {
             navigation.appeared(parts)
         }
@@ -640,20 +643,25 @@ struct SessionScreen: View {
         }
     }
 
+    // The controls belong to the parts, and this screen holds the parts. So a closure that holds the screen
+    // would keep all of them in memory after the session closed.
     private func connectTheControls() {
-        controls.sendFiles = { files, paste in
+        controls.sendFiles = { [sender, portal, id] files, paste in
             sender.send(files, for: id, to: portal, paste: paste)
         }
-        controls.isSendingFiles = { sender.isSending }
+        controls.isSendingFiles = { [sender] in sender.isSending }
         sender.onEnd = { [weak controls] in controls?.filesEnded() }
-        controls.onReturn = openAgainWhenHavenIsReady
-        controls.onRefusedCamera = {
+        controls.onRefusedCamera = { [portal] in
             portal.problem = "Camera access is off for Portal. To allow it, turn on Camera for Portal in Settings."
         }
-        controls.openFile = { link in
+        controls.openFile = { [opener, portal, id, weak parts] link in
             opener.open(link.path, of: id, in: portal) { file in
-                controls.viewerOpens()
-                shownFile = ShownFile(file: file, line: link.line)
+                guard let parts else {
+                    file.remove()
+                    return
+                }
+                parts.controls.viewerOpens()
+                parts.shownFile = ShownFile(file: file, line: link.line)
             }
         }
     }

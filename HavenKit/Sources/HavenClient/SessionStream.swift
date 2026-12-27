@@ -17,6 +17,10 @@ public final class SessionStream: @unchecked Sendable {
         case connectionLost
     }
 
+    // The most bytes that one call of `onOutput` gives. The first output is the screen of the session, and a
+    // long one comes in pieces of this size.
+    public static let largestOutput = WireFrame.largestOutputPiece
+
     // The bytes for the engine.
     public var onOutput: @Sendable (Data) -> Void = { _ in }
     // Not after `leave`.

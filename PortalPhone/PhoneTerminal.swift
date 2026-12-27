@@ -4,6 +4,7 @@ import HavenCore
 import HavenWire
 import Observation
 import SwiftUI
+import Synchronization
 import UIKit
 import UniformTypeIdentifiers
 
@@ -37,8 +38,9 @@ final class TerminalControls {
     // A new connection or a new config came while the window was in the background.
     @ObservationIgnored private var mustOpenAgain = false
     @ObservationIgnored fileprivate(set) var isInTheBackground = false
-    // The window of the terminal is back in the front, and the session needs a new terminal view.
-    @ObservationIgnored var onReturn: () -> Void = {}
+    // One more each time that the window of the terminal is back in the front and the session needs a new
+    // terminal view. The screen of the session makes it.
+    private(set) var returns = 0
     // The files on their way still need the terminal.
     @ObservationIgnored var isSendingFiles: () -> Bool = { false }
     // The picker that the user chose in the menu "Add image". The screen of the session shows it.
@@ -71,6 +73,10 @@ final class TerminalControls {
     // A new terminal view drops the files that are still on their way. So it waits for them.
     fileprivate var needsANewView: Bool {
         isBehind || (mustOpenAgain && !isSendingFiles())
+    }
+
+    fileprivate func returned() {
+        returns += 1
     }
 
     // The new terminal view connects by itself.
@@ -110,7 +116,7 @@ final class TerminalControls {
             if isInTheBackground {
                 terminal?.leaveTheSession()
             } else if mustOpenAgain {
-                onReturn()
+                returned()
             }
         }
     }
@@ -165,14 +171,15 @@ final class TerminalControls {
         }
     }
 
-    // The files can arrive in the middle of that change. Their paths wait for the new terminal.
+    // The files can arrive in the middle of that change, or after the terminal lost its session. Their
+    // paths wait for the new terminal.
     fileprivate func pasteTheWaitingPaths() {
-        guard let terminal, terminal.takesText else {
+        guard let terminal, terminal.takesText, !waitingPaths.isEmpty else {
             return
         }
-        let paths = waitingPaths
+        let paths = waitingPaths.joined(separator: " ")
         waitingPaths = []
-        paths.forEach(terminal.paste)
+        terminal.paste(paths)
     }
 
     func useTextSizeOfTheSetting() {
@@ -443,7 +450,26 @@ private final class KeyRowInputView: UIInputView, UIInputViewAudioFeedback {
     var enableInputClicksWhenVisible: Bool { true }
 }
 
+// Haven sends the screen of the session before all other output. The screen of a session with a long history
+// comes in pieces, and only the last piece is smaller than the largest one. The output comes on the queue of
+// the stream.
+private nonisolated final class FirstScreen: Sendable {
+    private let isComplete = Atomic<Bool>(false)
+
+    func ends(with output: Data) -> Bool {
+        output.count < SessionStream.largestOutput && !isComplete.exchange(true, ordering: .relaxed)
+    }
+}
+
 final class PhoneTerminalController: UIViewController {
+    // The connection of this terminal to its session. A closed one does not open again: the session then
+    // gets a new terminal.
+    private enum Connection {
+        case opens
+        case open
+        case closed
+    }
+
     private let terminalView = PhoneTerminalView(frame: .zero)
     private let stream: SessionStream
     private let terminalSession: InMemoryTerminalSession
@@ -455,8 +481,7 @@ final class PhoneTerminalController: UIViewController {
     private let onSize: (TerminalSize) -> Void
     private var keyRowHost: UIViewController?
     private var isGoingAway = false
-    // False until the engine has its first grid.
-    fileprivate private(set) var takesText = false
+    private var connection = Connection.opens
     private var windowObservers: [any NSObjectProtocol] = []
     private var activeObserver: (any NSObjectProtocol)?
     private var aboveTheKeyboard: NSLayoutConstraint?
@@ -511,17 +536,24 @@ final class PhoneTerminalController: UIViewController {
         super.init(nibName: nil, bundle: nil)
 
         let terminalSession = terminalSession
-        stream.onOutput = { data in
+        let firstScreen = FirstScreen()
+        stream.onOutput = { [weak self] data in
             #if DEBUG
             DebugLog.write("output \(data.count) bytes")
             #endif
             terminalSession.receive(data)
+            if firstScreen.ends(with: data) {
+                Task { @MainActor in await self?.theScreenArrived() }
+            }
         }
-        stream.onEnd = { end in
+        stream.onEnd = { [weak self] end in
             #if DEBUG
             DebugLog.write("end \(end)")
             #endif
-            Task { @MainActor in onEnd(end) }
+            Task { @MainActor in
+                self?.connection = .closed
+                onEnd(end)
+            }
         }
         #if DEBUG
         DebugLog.write("--- new terminal view for \(session.rawValue)")
@@ -1001,7 +1033,7 @@ final class PhoneTerminalController: UIViewController {
 
     private func wentToTheBackground() {
         guard controls.terminal === self else {
-            stream.leave()
+            closeTheConnection()
             return
         }
         controls.isInTheBackground = true
@@ -1011,7 +1043,7 @@ final class PhoneTerminalController: UIViewController {
     }
 
     fileprivate func leaveTheSession() {
-        stream.leave()
+        closeTheConnection()
         if controls.terminal === self {
             controls.lostTheSession()
         }
@@ -1027,11 +1059,16 @@ final class PhoneTerminalController: UIViewController {
             stream.userIsHere()
             return
         }
-        controls.onReturn()
+        controls.returned()
+    }
+
+    private func closeTheConnection() {
+        connection = .closed
+        stream.leave()
     }
 
     func leave() {
-        stream.leave()
+        closeTheConnection()
         windowObservers.forEach(NotificationCenter.default.removeObserver)
         windowObservers = []
         keyboardObservers.forEach(NotificationCenter.default.removeObserver)
@@ -1047,15 +1084,21 @@ final class PhoneTerminalController: UIViewController {
         terminalView.pasteWithProtection(text: paths)
     }
 
-    // The engine reports its grid in the middle of its own work. So the paste comes after that.
-    private func engineIsReady() {
-        guard !takesText else {
+    fileprivate var takesText: Bool {
+        connection == .open
+    }
+
+    // The screen of the session has the modes of its program. One mode asks for marks around a paste, and
+    // without them the program takes a paste as typed keys. The engine reads the screen on its own thread.
+    private func theScreenArrived() async {
+        await Task.detached { [terminalSession] in
+            _ = terminalSession.waitForPendingOutput()
+        }.value
+        guard connection == .opens else {
             return
         }
-        takesText = true
-        DispatchQueue.main.async { [weak self] in
-            self?.controls.pasteTheWaitingPaths()
-        }
+        connection = .open
+        controls.pasteTheWaitingPaths()
     }
 
     // The engine takes a drop with an interaction of its own, which cannot be changed. This
@@ -1337,7 +1380,6 @@ extension PhoneTerminalController: TerminalSurfaceGridResizeDelegate, TerminalSu
         // The fitter passes on the size of this iPhone at its normal text size. The grid of a
         // smaller text is no size of this iPhone.
         fitter.engineReported(terminalSize, widthInPixels: size.widthPixels)
-        engineIsReady()
     }
 
     // True when Portal took the link. The engine opens a file that it wrote itself, such as the
