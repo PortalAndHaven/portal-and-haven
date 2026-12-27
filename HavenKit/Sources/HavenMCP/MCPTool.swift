@@ -7,18 +7,20 @@ package struct MCPTool: Sendable, Equatable {
     package let inputSchema: JSONValue
     package let readOnly: Bool
     package let destructive: Bool
+    package let openWorld: Bool
 
-    package init(name: String, title: String, description: String, inputSchema: JSONValue, readOnly: Bool, destructive: Bool) {
+    package init(name: String, title: String, description: String, inputSchema: JSONValue, readOnly: Bool, destructive: Bool, openWorld: Bool) {
         self.name = name
         self.title = title
         self.description = description
         self.inputSchema = inputSchema
         self.readOnly = readOnly
         self.destructive = destructive
+        self.openWorld = openWorld
     }
 
     var definition: JSONValue {
-        var annotations: [String: JSONValue] = ["title": .string(title), "readOnlyHint": .bool(readOnly), "openWorldHint": false]
+        var annotations: [String: JSONValue] = ["title": .string(title), "readOnlyHint": .bool(readOnly), "openWorldHint": .bool(openWorld)]
         if !readOnly {
             annotations["destructiveHint"] = .bool(destructive)
         }

@@ -153,6 +153,20 @@ struct MCPToolTests {
         #expect(try server.error("pair_device") == "To add a device, open the Haven app on this Mac first. You confirm the device there.")
     }
 
+    // An AI tool decides with these hints if it asks the user first.
+    @Test func aToolThatTypesOrRemovesSaysThatItCanDoDamage() {
+        let tools = HavenToolList.all.map(\.tool)
+        let destructive = Set(tools.filter(\.destructive).map(\.name))
+        let openWorld = Set(tools.filter(\.openWorld).map(\.name))
+
+        #expect(destructive == [
+            "start_session", "send_text", "press_keys", "save_template", "change_setting",
+            "end_session", "remove_project", "remove_group", "remove_template", "remove_device",
+        ])
+        #expect(openWorld == ["start_session", "send_text", "press_keys", "list_sessions", "read_session", "wait_for_session"])
+        #expect(tools.filter(\.readOnly).allSatisfy { !$0.destructive })
+    }
+
     @Test func eachToolHasTextsAnAgentCanUse() {
         for spec in HavenToolList.all {
             #expect(!spec.description.isEmpty)

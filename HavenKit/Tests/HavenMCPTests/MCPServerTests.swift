@@ -10,8 +10,8 @@ private struct TestHandler: MCPHandler {
 
     func tools() async -> [MCPTool] {
         [
-            MCPTool(name: "look", title: "Look", description: "Looks.", inputSchema: ["type": "object"], readOnly: true, destructive: false),
-            MCPTool(name: "remove", title: "Remove", description: "Removes.", inputSchema: ["type": "object"], readOnly: false, destructive: true),
+            MCPTool(name: "look", title: "Look", description: "Looks.", inputSchema: ["type": "object"], readOnly: true, destructive: false, openWorld: false),
+            MCPTool(name: "remove", title: "Remove", description: "Removes.", inputSchema: ["type": "object"], readOnly: false, destructive: true, openWorld: true),
         ]
     }
 
@@ -87,7 +87,7 @@ struct MCPServerTests {
         let tools = sent.answer(1)?["result"]?["tools"]?.array ?? []
         #expect(tools.map { $0["name"]?.text } == ["look", "remove"])
         #expect(tools.first?["annotations"] == ["title": "Look", "readOnlyHint": true, "openWorldHint": false])
-        #expect(tools.last?["annotations"]?["destructiveHint"] == true)
+        #expect(tools.last?["annotations"] == ["title": "Remove", "readOnlyHint": false, "destructiveHint": true, "openWorldHint": true])
         #expect(sent.answer(1)?["result"]?["resultType"] == nil)
     }
 

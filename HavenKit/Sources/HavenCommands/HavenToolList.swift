@@ -11,6 +11,12 @@ struct HavenToolSpec: Sendable {
     let title: String
     let access: MCPAccess
     let description: String
+    // True for a tool that can change or remove something for good, also through the program that it
+    // types in. Many AI tools ask the user before such a tool.
+    var canDoDamage = false
+    // True for a tool that gives a text to a program in a session, or gets one from it. That program
+    // can be connected to anything.
+    var reachesPrograms = false
     var properties: [String: JSONValue] = [:]
     var required: [String] = []
 
@@ -19,7 +25,15 @@ struct HavenToolSpec: Sendable {
         if !required.isEmpty {
             schema["required"] = .array(required.map(JSONValue.string))
         }
-        return MCPTool(name: name, title: title, description: description, inputSchema: .object(schema), readOnly: access == .onlyLook, destructive: access == .lookChangeAndRemove)
+        return MCPTool(
+            name: name,
+            title: title,
+            description: description,
+            inputSchema: .object(schema),
+            readOnly: access == .onlyLook,
+            destructive: canDoDamage || access == .lookChangeAndRemove,
+            openWorld: reachesPrograms
+        )
     }
 }
 
@@ -68,6 +82,7 @@ enum HavenToolList {
             title: "List sessions",
             access: .onlyLook,
             description: "The sessions with their state, project, group and folder. The state is working, needs_you (the program waits for the user, `question` says for what), done (an AI tool finished its answer), idle (a terminal, or an AI tool with no prompt yet), ended_with_error or lost.",
+            reachesPrograms: true,
             properties: ["haven": haven]
         ),
         HavenToolSpec(
@@ -75,6 +90,7 @@ enum HavenToolList {
             title: "Read a session",
             access: .onlyLook,
             description: "The last lines of the terminal of a session as plain text, such as the answer of Claude Code or the output of a command. A program that draws the whole window itself has no earlier lines: `isOnlyTheWindow` is then true.",
+            reachesPrograms: true,
             properties: ["session": session, "lines": number(1...mostLines, "The number of lines. The default is 100."), "haven": haven],
             required: ["session"]
         ),
@@ -83,6 +99,7 @@ enum HavenToolList {
             title: "Wait for a session",
             access: .onlyLook,
             description: "Waits until a session is done, needs the user or ended. In a terminal it waits until the command is over. Then call read_session for the output. When `isFinished` is false, the time was over first. Call it again to wait longer.",
+            reachesPrograms: true,
             properties: ["session": session, "seconds": number(1...longestWait, "The longest wait. The default is \(standardWait)."), "haven": haven],
             required: ["session"]
         ),
@@ -121,6 +138,8 @@ enum HavenToolList {
             title: "Start a session",
             access: .lookAndChange,
             description: "Starts a session that the user can open in Portal. Give a `prompt` for Claude Code, a `command` for a terminal, or a `template` with its `values`. It returns when Haven typed the text. Then use wait_for_session and read_session for the result. Without a project, the session starts next to the session or in the project where you run.",
+            canDoDamage: true,
+            reachesPrograms: true,
             properties: [
                 "prompt": text("Start Claude Code with this prompt."),
                 "command": text("Start a terminal and run this command line in it."),
@@ -138,6 +157,8 @@ enum HavenToolList {
             title: "Type in a session",
             access: .lookAndChange,
             description: "Types a text in a session and presses Enter: a prompt for Claude Code, or a command in a terminal. For a question with choices, use press_keys.",
+            canDoDamage: true,
+            reachesPrograms: true,
             properties: ["session": session, "text": text("The text to type."), "press_enter": flag("Press Enter after the text. The default is true."), "haven": haven],
             required: ["session", "text"]
         ),
@@ -146,6 +167,8 @@ enum HavenToolList {
             title: "Press keys in a session",
             access: .lookAndChange,
             description: "Presses keys in a session, one after the other. Use it to answer a question with choices, to stop a program with ctrl+c, or to stop Claude Code with escape. Call read_session first to see what the session asks.",
+            canDoDamage: true,
+            reachesPrograms: true,
             properties: [
                 "session": session,
                 "keys": ["type": "array", "items": ["type": "string"], "minItems": 1, "maxItems": .int(Typing.mostKeys), "description": .string("The keys: \(KeyPress.examples).")],
@@ -206,6 +229,7 @@ enum HavenToolList {
             title: "Add or change a template",
             access: .lookAndChange,
             description: "Adds a template, or changes one when you give `template`. What you don't give stays as it is. A mark such as {1} in the text is a value that the user gives at the start.",
+            canDoDamage: true,
             properties: [
                 "template": text("The name or the id of the template to change. Leave it out to add a new one."),
                 "name": text("The name of the template."),
@@ -236,6 +260,7 @@ enum HavenToolList {
             title: "Change a setting",
             access: .lookAndChange,
             description: "Changes a setting of Haven or of Portal on this Mac. list_settings gives the names and what each one can be.",
+            canDoDamage: true,
             properties: ["name": text("The name of the setting."), "value": text("The new value."), "haven": haven],
             required: ["name", "value"]
         ),
