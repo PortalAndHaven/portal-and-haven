@@ -756,7 +756,7 @@ final class HavenEngine {
 
         let sessionEnvironment = SessionEnvironment.make(from: environment, terminfoFolder: terminfoFolder)
         let shell = sessionEnvironment["SHELL"] ?? SessionEnvironment.fallbackShell
-        let command = [shell, "-l", "-i", "-c", text]
+        let command = LoginShellCommand.make(text, shell: shell)
         let new = SessionID.random()
         let request = LaunchRequest(
             id: new,

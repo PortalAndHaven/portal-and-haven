@@ -56,6 +56,7 @@ struct MCPToolTests {
         #expect(started["state"] == "working")
         #expect(waited["isFinished"] == true)
         #expect(waited["session"]?["state"] == "done")
+        #expect(try haven.run("list").output.contains(" claude "))
         #expect(read["text"]?.text?.contains("prompt: Fix the \"tests\"") == true)
     }
 

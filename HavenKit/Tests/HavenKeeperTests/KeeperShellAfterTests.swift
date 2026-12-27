@@ -52,19 +52,19 @@ struct KeeperShellAfterTests {
         #expect(terminal.waitForText("folder-/private/tmp-of-the-shell"))
     }
 
-    // Only the program knows the prompt: no client gets it, and the shell after the program does not.
-    @Test func theProgramGetsThePromptAsItsLastArgument() throws {
-        let command = ["/bin/sh", "-c", "echo \"got-$1-and-[$HAVEN_PROMPT]\"; read line", "sh"]
+    // Only the command knows the prompt: no client gets it, and the shell after the program does not.
+    @Test func theCommandGetsThePromptAndTheShellAfterItDoesNot() throws {
+        let command = ["/bin/sh", "-c", "echo \"got-[$HAVEN_PROMPT]\"; read line"]
         let session = try TestSession(command: command, prompt: "it's a prompt", environment: ["SHELL": "/bin/sh"], shellAfterTheCommand: true)
         defer { session.end() }
         let terminal = try TestTerminal(session)
-        #expect(terminal.waitForText("got-it's a prompt-and-[]"))
+        #expect(terminal.waitForText("got-[it's a prompt]"))
         #expect(session.info?.command == command)
 
         try endTheProgram(of: session, in: terminal)
-        try terminal.type("echo \"after-$#-[$HAVEN_PROMPT]\"\r")
+        try terminal.type("echo \"after-$((1+1))-[$HAVEN_PROMPT]\"\r")
 
-        #expect(terminal.waitForText("after-0-[]"))
+        #expect(terminal.waitForText("after-2-[]"))
     }
 
     // A session with no command runs the shell of the user, also when the variable has a value.
@@ -73,9 +73,9 @@ struct KeeperShellAfterTests {
         defer { session.end() }
         let terminal = try TestTerminal(session)
 
-        try terminal.type("echo runs-$((1+1))\r")
+        try terminal.type("echo \"runs-$((1+1))-[$HAVEN_PROMPT]\"\r")
 
-        #expect(terminal.waitForText("runs-2"))
+        #expect(terminal.waitForText("runs-2-[]"))
     }
 
     @Test func aWatcherHearsThatTheShellTookThePlaceOfTheProgram() throws {

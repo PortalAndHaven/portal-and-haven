@@ -89,9 +89,9 @@ struct SessionEnvironmentTests {
         #expect(SessionProgram.claudeCode.command(shell: "/opt/homebrew/bin/fish") == ["/opt/homebrew/bin/fish", "-l", "-i", "-c", "claude"])
     }
 
-    @Test func theShellPassesThePromptOnToClaude() {
-        #expect(SessionProgram.claudeCode.commandWithAPrompt(shell: "/bin/zsh") == ["/bin/zsh", "-l", "-i", "-c", "claude -- \"$1\"", "zsh"])
-        #expect(SessionProgram.claudeCode.commandWithAPrompt(shell: "/opt/homebrew/bin/fish") == ["/opt/homebrew/bin/fish", "-l", "-i", "-c", "claude -- $argv[1]", "--"])
+    @Test func theShellGivesThePromptToClaude() {
+        #expect(SessionProgram.claudeCode.commandWithAPrompt(shell: "/bin/zsh") == ["/bin/zsh", "-l", "-i", "-c", "HAVEN_PROMPT= claude -- \"$HAVEN_PROMPT\""])
+        #expect(SessionProgram.claudeCode.commandWithAPrompt(shell: "/opt/homebrew/bin/fish") == ["/opt/homebrew/bin/fish", "-l", "-i", "-c", "set -l prompt $HAVEN_PROMPT; set -e HAVEN_PROMPT; claude -- $prompt"])
         #expect(SessionProgram.claudeCode.commandWithAPrompt(shell: "/opt/homebrew/bin/nu") == nil)
         #expect(SessionProgram.terminal.commandWithAPrompt(shell: "/bin/zsh") == nil)
     }

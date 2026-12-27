@@ -20,7 +20,8 @@ package enum HavenVariable {
     package static let samplePower = "HAVEN_SAMPLE_POWER"
     // The descriptor on which a new keeper reports "ready" or the reason of a failed start.
     package static let statusDescriptor = "HAVEN_STATUS_FD"
-    // The prompt with which a new keeper starts the AI tool of its session. The tool does not get
-    // this variable: it gets the prompt as an argument.
+    // The prompt with which an AI tool starts. The launcher gives it to the keeper, and the keeper only
+    // to the command of the session. That command makes it an argument of the tool, see
+    // `LoginShellCommand`.
     package static let prompt = "HAVEN_PROMPT"
 }

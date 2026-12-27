@@ -144,8 +144,10 @@ struct TemplateEngineTests {
 
         """
         try haven.makeProgram("\(tools)/claude", script: script)
-        for startFile in [".profile", ".zprofile"] {
-            try Data("PATH=\(tools):$PATH\n".utf8).write(to: URL(filePath: "\(haven.userHome)/\(startFile)"))
+        // A start file of the user can look at the arguments of the shell and change them.
+        for startFile in [".profile", ".zprofile", ".zshrc"] {
+            let text = "echo \"$*\" >> '\(running)-seen-by-a-start-file'\nset -- other\nshift\nPATH=\(tools):$PATH\n"
+            try Data(text.utf8).write(to: URL(filePath: "\(haven.userHome)/\(startFile)"))
         }
     }
 
@@ -168,10 +170,11 @@ struct TemplateEngineTests {
         #expect(try haven.wait { FileManager.default.fileExists(atPath: running) })
 
         #expect(haven.text(in: "\(running)-arguments") == "--|\(prompt)|")
-        #expect(haven.text(in: "\(running)-variables")?.contains(HavenVariable.prompt) == false)
+        #expect(haven.text(in: "\(running)-variables")?.contains("FCT-415") == false)
+        #expect(haven.text(in: "\(running)-seen-by-a-start-file") == "")
         // Each client and the state file get the command.
-        #expect(engine.session(id)?.stored.command.last == URL(filePath: shell).lastPathComponent)
-        #expect(engine.session(id)?.live?.command.contains { $0.contains("FCT-415") } == false)
+        #expect(engine.session(id)?.live?.command == SessionProgram.claudeCode.commandWithAPrompt(shell: shell))
+        #expect(engine.session(id)?.stored.command == engine.session(id)?.live?.command)
         let state = try String(contentsOf: haven.paths.support.appending(path: "state.json"), encoding: .utf8)
         #expect(!state.contains("FCT-415"))
     }

@@ -12,7 +12,7 @@ import HavenCore
 // time is longer.
 //
 // An AI tool starts with its prompt as an argument, so it gets no typed text. One case is left: a
-// shell for which Haven does not know how it passes on an argument. The text then waits for the
+// shell that Haven does not know, see `LoginShellCommand`. The text then waits for the
 // first sign. Before its start, an AI tool can ask the user a question, for example if they trust
 // the folder. The text and the Enter key would answer it.
 struct StartText {

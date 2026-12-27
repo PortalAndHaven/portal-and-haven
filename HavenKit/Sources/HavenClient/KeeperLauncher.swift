@@ -25,8 +25,9 @@ package struct LaunchRequest: Sendable {
     package var id: SessionID
     package var name: String?
     package var command: [String]
-    // The prompt of the user for an AI tool. The keeper adds it to the command as its last argument.
-    // It is no part of `command`, because each client and the file with the state of Haven get that.
+    // The prompt of the user for an AI tool. The command reads it from its variable, see
+    // `LoginShellCommand`. It is no part of `command`, because each client and the file with the state
+    // of Haven get that.
     package var prompt: String?
     package var workingDirectory: String
     package var size: TerminalSize

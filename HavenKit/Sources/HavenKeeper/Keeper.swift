@@ -134,8 +134,8 @@ package final class Keeper {
         try Signals.watch(SIGINT)
         try Signals.watch(SIGCHLD)
 
-        let environment = options.programEnvironment
-        let programCommand = try ProgramCommand.resolve(options.commandWithThePrompt, environment: environment, workingDirectory: options.workingDirectory)
+        let environment = options.commandEnvironment
+        let programCommand = try ProgramCommand.resolve(command, environment: environment, workingDirectory: options.workingDirectory)
 
         let screen = try ScreenCopy(columns: sessionSize.columns, rows: sessionSize.rows, scrollbackBytes: options.scrollbackBytes)
         screen.resize(columns: sessionSize.columns, rows: sessionSize.rows, cellWidth: sessionSize.cellWidth, cellHeight: sessionSize.cellHeight)

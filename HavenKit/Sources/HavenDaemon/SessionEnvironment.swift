@@ -86,28 +86,16 @@ extension SessionProgram {
     func command(shell: String) -> [String]? {
         switch self {
         case .terminal: []
-        case .claudeCode: [shell, "-l", "-i", "-c", "claude"]
+        case .claudeCode: LoginShellCommand.make("claude", shell: shell)
         case .other: nil
         }
     }
 
-    // The same command for a start with a prompt. The keeper adds the prompt as the last argument,
-    // and the shell passes it on to `claude`. So the prompt needs no quotes for the shell. After
-    // "--", a prompt that starts with "-" is no option. Claude Code gets no typed text and no Enter
-    // key then. So the prompt can never answer a question that Claude Code asks first, such as the
-    // question about a new folder. Nil means that Haven does not know how this shell passes on an
-    // argument.
+    // The same command for a start with a prompt. Claude Code gets no typed text and no Enter key
+    // then. So the prompt can never answer a question that Claude Code asks first, such as the
+    // question about a new folder. Nil when Haven does not know this shell.
     func commandWithAPrompt(shell: String) -> [String]? {
-        guard self == .claudeCode else {
-            return nil
-        }
-        let name = URL(filePath: shell).lastPathComponent
-        return switch name {
-        // The first argument after the command is the name that the shell gives itself.
-        case "zsh", "bash", "sh", "dash", "ksh": [shell, "-l", "-i", "-c", #"claude -- "$1""#, name]
-        case "fish": [shell, "-l", "-i", "-c", "claude -- $argv[1]", "--"]
-        default: nil
-        }
+        self == .claudeCode ? LoginShellCommand.makeWithThePrompt("claude", shell: shell) : nil
     }
 
     // The prompt as an argument. `claude` also has commands, such as `claude update`, and it runs one
