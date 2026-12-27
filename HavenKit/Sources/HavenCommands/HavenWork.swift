@@ -334,8 +334,8 @@ struct HavenWork: Sendable {
         snapshot.devices.map(DeviceView.init)
     }
 
-    func startPairing() async throws -> LinkPairing {
-        try await connection.startPairing()
+    func startPairing(keepsAnOpenPairing: Bool = false) async throws -> LinkPairing {
+        try await connection.startPairing(keepsAnOpenPairing: keepsAnOpenPairing)
     }
 
     func remove(_ device: Device) async throws {

@@ -6,6 +6,7 @@ import Testing
 @testable import HavenCore
 @testable import HavenLink
 @testable import HavenMCP
+@testable import HavenWire
 
 struct MCPToolTests {
     @Test func anAgentRunsACommandInASessionAndReadsItsOutput() throws {
@@ -160,6 +161,29 @@ struct MCPToolTests {
         defer { _ = server.close() }
 
         #expect(try server.error("pair_device") == "To add a device, open the Haven app on this Mac first. You confirm the device there.")
+    }
+
+    // The user sees the code in the window of the Haven app. A person who types the command gets it too.
+    @Test func anAgentGetsNoCodeOfANewDevice() throws {
+        let haven = try ToolHaven()
+        defer { haven.cleanUp() }
+        let app = try DaemonConnection.open(socket: haven.paths.daemonSocket, hello: LinkHello(client: .havenApp, name: "Haven app", showsPairings: true))
+        let server = try ToolServer(haven)
+        defer { _ = server.close() }
+
+        let given = try server.value("pair_device")
+        let shown = try app.waitFor(timeout: 5000) { message -> LinkPairing? in
+            guard case .pairingStarted(let pairing) = message else {
+                return nil
+            }
+            return pairing
+        }
+        let code = try #require(shown.macCode)
+
+        #expect(given.object?.keys.sorted() == ["next"])
+        #expect(given["next"]?.text?.contains(code) == false)
+        #expect(try server.error("pair_device")?.hasPrefix("The window \"Add a device\" is already open") == true)
+        #expect(try haven.json(haven.run("device", "add", "--json"))["codeForAMac"]?.text?.count == 6)
     }
 
     // An AI tool decides with these hints if it asks the user first.

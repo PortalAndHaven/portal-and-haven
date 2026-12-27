@@ -10,12 +10,14 @@ enum PairingError: Error, Equatable, CustomStringConvertible {
     case noDeviceWaits
     case noAppToConfirm
     case aDeviceWaits
+    case aPairingIsOpen
 
     var description: String {
         switch self {
         case .noDeviceWaits: "No device is waiting to be confirmed."
         case .noAppToConfirm: "To add a device, open the Haven app on this Mac first. You confirm the device there."
         case .aDeviceWaits: "A device is already waiting to be confirmed in the Haven app on this Mac."
+        case .aPairingIsOpen: "The window \"Add a device\" is already open in Haven on this Mac. The user can add the device there."
         }
     }
 }
@@ -1026,6 +1028,9 @@ final class LinkServer {
             }
             guard candidate == nil else {
                 throw PairingError.aDeviceWaits
+            }
+            guard request.keepsAnOpenPairing != true || pairingOwner == nil else {
+                throw PairingError.aPairingIsOpen
             }
             owner = app
         }

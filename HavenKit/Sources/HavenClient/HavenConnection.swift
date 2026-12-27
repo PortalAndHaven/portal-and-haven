@@ -602,8 +602,8 @@ extension HavenConnection {
 
     // Asks Haven for a new code for "Add a device". The code before it stops. Only a client on the
     // Mac with Haven can ask.
-    public func startPairing() async throws -> LinkPairing {
-        guard case .pairing(let pairing) = try await perform({ .startPairing(StartPairing(request: $0)) }) else {
+    public func startPairing(keepsAnOpenPairing: Bool = false) async throws -> LinkPairing {
+        guard case .pairing(let pairing) = try await perform({ .startPairing(StartPairing(request: $0, keepsAnOpenPairing: keepsAnOpenPairing ? true : nil)) }) else {
             throw HavenRequestError.failed("Haven gave an unexpected answer.")
         }
         return pairing

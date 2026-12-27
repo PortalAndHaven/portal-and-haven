@@ -268,7 +268,7 @@ enum HavenToolList {
             name: "pair_device",
             title: "Add a device",
             access: .lookAndChange,
-            description: "Opens the window \"Add a device\" of Haven on this Mac and gives its code. The user connects the device with it and then confirms the device in that window. You can't confirm it."
+            description: "Opens the window \"Add a device\" of Haven on this Mac. The user finds the code there, connects the device with it and then confirms the device in that window. You don't get the code, and you can't confirm the device."
         ),
 
         // MARK: Look, change and remove

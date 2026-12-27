@@ -188,6 +188,11 @@ struct PairingView: Encodable, Sendable {
     }
 }
 
+// What an AI tool gets for a new pairing. The code is only for the user, who sees it in the window.
+struct OpenedPairingView: Encodable, Sendable {
+    var next = "Haven shows the window \"Add a device\" with the code on this Mac. The code is only for the user. The user chooses \"Add a Haven\" in Portal on the new device. An iPhone or an iPad then scans the QR code in that window. On a Mac, the user types the code from the window. The user then clicks Confirm in that window."
+}
+
 struct SettingView: Encodable, Sendable {
     var name: String
     var value: String

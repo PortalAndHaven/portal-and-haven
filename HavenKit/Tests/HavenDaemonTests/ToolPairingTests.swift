@@ -70,6 +70,55 @@ struct ToolPairingTests {
         #expect(haven.storedState()?.devices.map(\.id) == [id])
     }
 
+    @Test func aPairingThatIsOpenStaysForAnAITool() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon(forDevices: true)
+        defer { haven.stop(daemon) }
+        let app = try app(haven)
+        let tool = try haven.client("haven", app: .tool)
+        try app.send(.startPairing(StartPairing(request: 1)))
+        let ofTheUser = try app.waitFor(timeout: 5000) { message -> LinkPairing? in
+            guard case .pairing(let pairing) = message else {
+                return nil
+            }
+            return pairing
+        }
+
+        let refused = tool.nextRequest()
+        try tool.send(.startPairing(StartPairing(request: refused, keepsAnOpenPairing: true)))
+        let reason = try tool.failure(refused)?.reason
+        // The code of the user still works.
+        Thread.detachNewThread {
+            _ = try? DaemonConnection.pair(with: ofTheUser.invitation, key: .init(), name: "iPhone", device: .iPhone, timeout: 10_000)
+        }
+        let waits = try app.waitFor(timeout: 10_000) { message -> Bool? in
+            guard case .pairingChanged(let change) = message else {
+                return nil
+            }
+            return change.state == .waitsForConfirmation
+        }
+        try app.send(.cancelPairing(CancelPairing(request: 2)))
+        _ = try app.waitFor(timeout: 5000) { message -> Bool? in
+            guard case .done(let done) = message, done.request == 2 else {
+                return nil
+            }
+            return true
+        }
+        let opened = tool.nextRequest()
+        try tool.send(.startPairing(StartPairing(request: opened, keepsAnOpenPairing: true)))
+        let shown = try app.waitFor(timeout: 5000) { message -> LinkPairing? in
+            guard case .pairingStarted(let pairing) = message else {
+                return nil
+            }
+            return pairing
+        }
+
+        #expect(reason == PairingError.aPairingIsOpen.description)
+        #expect(waits)
+        #expect(shown.invitation != ofTheUser.invitation)
+    }
+
     @Test func withoutAnAppThatShowsThePairingTheToolGetsTheReason() throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }
@@ -124,7 +173,7 @@ struct ToolPairingTests {
         let refusal = try other.failure(more)
         let afterTheRefusal = haven.storedState()?.settings
         try app.send(.changeSettings(ChangeSettings(request: 1, settings: SentSettings(mcpAccess: .lookChangeAndRemove))))
-        try app.waitFor(timeout: 5000) { message -> Bool? in
+        _ = try app.waitFor(timeout: 5000) { message -> Bool? in
             guard case .done(let done) = message, done.request == 1 else {
                 return nil
             }

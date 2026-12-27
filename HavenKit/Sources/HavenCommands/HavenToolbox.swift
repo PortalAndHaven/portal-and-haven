@@ -175,7 +175,8 @@ struct HavenToolbox: MCPHandler {
             try await work.change(name, to: value)
             return try .value(Done(done: "Changed \(name) to \(value)."))
         case "pair_device":
-            return try .value(PairingView(await work.startPairing()))
+            _ = try await work.startPairing(keepsAnOpenPairing: true)
+            return try .value(OpenedPairingView())
 
         case "end_session":
             let session = try work.session(arguments.required("session"))

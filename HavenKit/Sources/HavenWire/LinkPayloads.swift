@@ -954,9 +954,13 @@ public struct PairingInvitation: Codable, Equatable, Sendable {
 // pairing then belongs to the Haven app, which gets `pairing started` and opens its window.
 public struct StartPairing: Codable, Equatable, Sendable {
     public var request: Int
+    // True for an AI tool. While "Add a device" is open already, Haven then refuses the request, so the
+    // code that the user looks at stays.
+    public var keepsAnOpenPairing: Bool?
 
-    public init(request: Int) {
+    public init(request: Int, keepsAnOpenPairing: Bool? = nil) {
         self.request = request
+        self.keepsAnOpenPairing = keepsAnOpenPairing
     }
 }
 
