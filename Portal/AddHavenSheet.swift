@@ -67,7 +67,7 @@ final class AddHavenModel {
         #if DEBUG
         // The digits first: a change of the digits takes a refusal away.
         if let step = DebugLaunch.pairingStep {
-            digits = step == .code ? "4829" : step == .noHaven ? "482936" : "482915"
+            digits = step == .code ? "4829" : step == .noHaven ? "482936" : ""
             stage = step
         }
         #endif
@@ -134,6 +134,9 @@ final class AddHavenModel {
             follow(number)
         case .failure(CodePairingSearchError.wrongCode(let guesses)):
             tries.wrongCode(guesses: guesses)
+            // The user types the code again from the start. The digits go first, because a change of the
+            // digits takes a refusal away.
+            digits = ""
             stage = tries.isStopped ? .tooManyWrongCodes : .wrongCode
         case .failure(CodePairingSearchError.notAllowed):
             stage = .noLocalNetwork
@@ -311,6 +314,13 @@ private struct CodeStage: View {
         .padding(20)
         .onAppear {
             hasTheKeyboard = true
+        }
+        // The field loses the keyboard while Portal looks for the Haven, because it is locked then. It
+        // can take the keyboard again only after this change is on the screen.
+        .onChange(of: model.codeIsLocked) { _, isLocked in
+            if !isLocked {
+                Task { hasTheKeyboard = true }
+            }
         }
     }
 

@@ -13,6 +13,7 @@ struct AddDeviceWindow: View {
 
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(HavenModel.self) private var model
+    @State private var window: NSWindow?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,6 +39,10 @@ struct AddDeviceWindow: View {
         }
         .onDisappear {
             model.cancelPairing()
+        }
+        .background(WindowReader(window: $window))
+        .onChange(of: model.pairing?.waitsForTheUser == true) { _, waits in
+            stayInFront(waits)
         }
         // The user can allow the local network in System Settings and come back.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -96,6 +101,22 @@ struct AddDeviceWindow: View {
 
     private func close() {
         dismissWindow(id: Self.id)
+    }
+
+    // A device that waits needs a click here, and Portal on the same Mac can cover this window. So the
+    // window stays above all windows until that click. It does not take the keyboard: a key that the
+    // user types somewhere else must not confirm a device.
+    private func stayInFront(_ waits: Bool) {
+        guard let window else {
+            return
+        }
+        window.level = waits ? .floating : .normal
+        guard waits else {
+            return
+        }
+        window.collectionBehavior.formUnion([.moveToActiveSpace, .fullScreenAuxiliary])
+        window.deminiaturize(nil)
+        window.orderFrontRegardless()
     }
 
     private func confirm(name: String, kind: DeviceKind) -> some View {
