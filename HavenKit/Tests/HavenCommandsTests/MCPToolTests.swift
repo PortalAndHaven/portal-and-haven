@@ -61,7 +61,12 @@ struct MCPToolTests {
         #expect(try server.tools() == HavenToolList.all.filter { $0.access == .onlyLook }.map(\.name))
         #expect(try server.error("send_text", ["session": .string(id), "text": "ls"])?.hasPrefix("You can only look.") == true)
 
-        #expect(try haven.run("settings", "mcp-access", "look-change-and-remove").code == 0)
+        let refused = try haven.run("settings", "mcp-access", "look-change-and-remove")
+        #expect(refused.code == 1)
+        #expect(refused.errors == "haven: AI tools can only get more access in the Haven app, in its settings under AI tools > MCP access.\n")
+        #expect(try server.tools() == HavenToolList.all.filter { $0.access == .onlyLook }.map(\.name))
+
+        try haven.chooseInTheApp(.lookChangeAndRemove)
         #expect(try server.tools() == HavenToolList.all.map(\.name))
         #expect(try server.value("end_session", ["session": .string(id)])["done"] == "Ended the session work.")
         #expect(haven.wait { SessionDirectory(paths: haven.paths).sessions().isEmpty })
@@ -84,7 +89,7 @@ struct MCPToolTests {
     @Test func anAgentMakesAProjectAGroupAndATemplateAndRemovesThem() throws {
         let haven = try ToolHaven()
         defer { haven.cleanUp() }
-        try haven.run("settings", "mcp-access", "look-change-and-remove")
+        try haven.chooseInTheApp(.lookChangeAndRemove)
         let server = try ToolServer(haven)
         defer { _ = server.close() }
 

@@ -108,4 +108,36 @@ struct ToolPairingTests {
         #expect(first == HavenSettings(awakeTime: .never, mcpAccess: .onlyLook))
         #expect(haven.storedState()?.settings.mcpAccess == .onlyLook)
     }
+
+    // An AI tool with a terminal can run the haven tool.
+    @Test(arguments: [ClientApp.tool, .portal])
+    func onlyTheHavenAppGivesTheAIToolsMoreAccess(client: ClientApp) throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let app = try app(haven)
+        let other = try haven.client("other", app: client)
+
+        let more = other.nextRequest()
+        try other.send(.changeSettings(ChangeSettings(request: more, settings: SentSettings(keepsMacAwake: false, mcpAccess: .lookChangeAndRemove))))
+        let refusal = try other.failure(more)
+        let afterTheRefusal = haven.storedState()?.settings
+        try app.send(.changeSettings(ChangeSettings(request: 1, settings: SentSettings(mcpAccess: .lookChangeAndRemove))))
+        try app.waitFor(timeout: 5000) { message -> Bool? in
+            guard case .done(let done) = message, done.request == 1 else {
+                return nil
+            }
+            return true
+        }
+        let less = other.nextRequest()
+        try other.send(.changeSettings(ChangeSettings(request: less, settings: SentSettings(mcpAccess: .lookAndChange))))
+        let changed = try other.done(less)
+
+        #expect(refusal?.reason == SettingsError.onlyTheAppGivesMoreAccess.description)
+        #expect(afterTheRefusal?.mcpAccess ?? .lookAndChange == .lookAndChange)
+        #expect(afterTheRefusal?.awakeTime != .never)
+        #expect(changed != nil)
+        #expect(haven.storedState()?.settings.mcpAccess == .lookAndChange)
+    }
 }

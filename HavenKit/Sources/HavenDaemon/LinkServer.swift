@@ -20,6 +20,16 @@ enum PairingError: Error, Equatable, CustomStringConvertible {
     }
 }
 
+enum SettingsError: Error, Equatable, CustomStringConvertible {
+    case onlyTheAppGivesMoreAccess
+
+    var description: String {
+        switch self {
+        case .onlyTheAppGivesMoreAccess: "AI tools can only get more access in the Haven app, in its settings under AI tools > MCP access."
+        }
+    }
+}
+
 // The part of the daemon that serves the clients on its socket: Portal, the Haven app and the
 // haven tool. It works on the thread of the loop of the daemon, as the engine does.
 final class LinkServer {
@@ -732,7 +742,7 @@ final class LinkServer {
         case (.control, .changeSettings(let request)):
             answer(client, request.request) {
                 let earlier = engine.state.settings
-                try engine.changeSettings(to: settings(request.settings, from: client))
+                try engine.changeSettings(to: try settings(request.settings, from: client))
                 // The client that asked knows its own change.
                 if engine.state.settings != earlier {
                     broadcast(.settingsChanged(engine.state.settings)) { $0.followsSettings && $0 !== client }
@@ -959,7 +969,13 @@ final class LinkServer {
     // The user chooses at the Mac on which networks Haven listens, if Haven sends notifications
     // and crash reports, when it removes files and what the AI tools on the Mac may do. A device
     // cannot change that. Haven keeps its own value for each setting that a request has no value for.
-    private func settings(_ sent: SentSettings, from client: LinkClient) -> HavenSettings {
+    //
+    // An AI tool with a terminal can run the haven tool. So only the Haven app can give the AI tools
+    // more access. Less access is no risk, so each client on the Mac can choose that.
+    private func settings(_ sent: SentSettings, from client: LinkClient) throws -> HavenSettings {
+        if client.isLocal, client.app != .havenApp, let access = sent.mcpAccess, access > engine.state.settings.mcpAccess {
+            throw SettingsError.onlyTheAppGivesMoreAccess
+        }
         var allowed = sent
         if !client.isLocal {
             allowed.listensOnHomeNetwork = nil

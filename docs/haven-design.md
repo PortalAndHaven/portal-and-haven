@@ -1833,7 +1833,9 @@ for each AI tool on the Mac.
   that a build does not know counts as "Only look".
 - The server checks the access at each call, so a change counts at once.
 - The access of the Haven on the Mac of the agent counts, also for a call to a Haven on a different Mac.
-- An agent cannot change "MCP access" through the server. The command `haven settings mcp-access` can.
+- An agent cannot change "MCP access" through the server. The command `haven settings mcp-access` can
+  only make it less. The daemon takes a higher choice only from the Haven app (Tim, 2026-12-27). This is
+  no hard limit: a program of the same user can still change the file with the state of Haven.
 - The access decides which tools an agent gets. It is no limit for what a program in a terminal can do.
   An agent that types in a session can run each command there, also `haven end`. The text of the setting
   and the instructions for the agent say that.

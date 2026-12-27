@@ -4,6 +4,7 @@ import HavenTestSupport
 import Testing
 @testable import HavenClient
 @testable import HavenCore
+@testable import HavenLink
 @testable import HavenMCP
 @testable import HavenWire
 
@@ -85,6 +86,18 @@ final class ToolHaven {
         let errorData = errors.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         return Result(output: String(decoding: outputData, as: UTF8.self), errors: String(decoding: errorData, as: UTF8.self), code: process.terminationStatus)
+    }
+
+    // As the user does it in the settings of the Haven app. The haven tool cannot give more access.
+    func chooseInTheApp(_ access: MCPAccess) throws {
+        let app = try DaemonConnection.open(socket: paths.daemonSocket, hello: LinkHello(client: .havenApp, name: "Haven app"))
+        try app.send(.changeSettings(ChangeSettings(request: 1, settings: SentSettings(mcpAccess: access))))
+        _ = try app.waitFor(timeout: 5000) { message -> Bool? in
+            guard case .done(let done) = message else {
+                return nil
+            }
+            return done.request == 1
+        }
     }
 
     func json(_ result: Result) throws -> JSONValue {
