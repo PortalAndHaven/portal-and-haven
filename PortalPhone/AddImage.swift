@@ -4,8 +4,8 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-// Where the user gets an image or a file for a session: the menu of the drawing "Session · iPhone ·
-// Image menu".
+// Where the user gets an image or a file for a session: the menu of the drawing "Session · iPad ·
+// Image menu", and the top row of the drawing "Session · iPhone · Menu".
 enum ImageSource: String, Identifiable {
     case photoLibrary
     case camera
@@ -14,26 +14,29 @@ enum ImageSource: String, Identifiable {
     var id: String { rawValue }
 }
 
-// The items of the menu. The button in the title bar and the key "Add image" have the same menu.
+// The items of the menu. The button in the title bar of the iPad and the key "Add image" have the same
+// menu.
 struct AddImageItems: View {
+    // The row at the top of the menu "…" has room for one word below each icon.
+    var isARow = false
     let choose: (ImageSource) -> Void
 
     var body: some View {
         Button {
             choose(.photoLibrary)
         } label: {
-            Label("Photo library", icon: .images, size: 19)
+            Label(isARow ? "Photos" : "Photo library", icon: .images, size: 19)
         }
         Button {
             choose(.camera)
         } label: {
-            Label("Take photo", icon: .camera, size: 19)
+            Label(isARow ? "Camera" : "Take photo", icon: .camera, size: 19)
         }
         .disabled(!CameraPicker.isAvailable)
         Button {
             choose(.file)
         } label: {
-            Label("Choose file", icon: .file, size: 19)
+            Label(isARow ? "File" : "Choose file", icon: .file, size: 19)
         }
     }
 }

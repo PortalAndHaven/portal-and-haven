@@ -236,10 +236,6 @@ struct SessionScreen: View {
                 title
             }
             ToolbarItem(placement: .topBarTrailing) {
-                imageMenu
-            }
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItem(placement: .topBarTrailing) {
                 menu
             }
         }
@@ -503,9 +499,8 @@ struct SessionScreen: View {
         .fixedSize(horizontal: isOnItsSide, vertical: false)
     }
 
-    // The design has 602 points for the title on a screen of 852 points, where the safe areas
-    // leave 734.
-    private static let roomOfTheBarButtons: CGFloat = 132
+    // One button at each side, with the same room between it and the title.
+    private static let roomOfTheBarButtons: CGFloat = 112
     // Between the note "Sending image…" and the row of keys, or the home indicator.
     private static let roomBelowTheNote: CGFloat = 14
 
@@ -535,22 +530,14 @@ struct SessionScreen: View {
         return project.isEmpty ? portal.havenName : "\(portal.havenName) › \(project)"
     }
 
-    // See the menu "More" of the list of sessions for the reason of the color in the bar of iOS.
-    @ViewBuilder private func barIcon(_ title: LocalizedStringKey, icon: ImageResource) -> some View {
-        if isNextToTheSidebar {
-            PadBarIcon(icon: icon)
-        } else {
-            Label(title, icon: icon, size: 18)
-                .foregroundStyle(Color.primary)
-        }
-    }
-
+    // The title bar next to the sidebar of the iPad has room for this button. In the narrow bar, the
+    // menu "…" has these items, so the name of the session has more room.
     private var imageMenu: some View {
-        Steady(for: isNextToTheSidebar) { _ in
+        Steady(for: ObjectIdentifier(controls)) { _ in
             Menu {
                 AddImageItems(choose: controls.chooseImage)
             } label: {
-                barIcon("Add image", icon: .imagePlus)
+                PadBarIcon(icon: .imagePlus)
             }
         }
         .tint(.primary)
@@ -563,7 +550,14 @@ struct SessionScreen: View {
             Menu {
                 items(of: value)
             } label: {
-                barIcon("Session", icon: .ellipsis)
+                if value.isNextToTheSidebar {
+                    PadBarIcon(icon: .ellipsis)
+                } else {
+                    // See the menu "More" of the list of sessions for the reason of the color in the bar
+                    // of iOS.
+                    Label("Session", icon: .ellipsis, size: 18)
+                        .foregroundStyle(Color.primary)
+                }
             }
         }
         .tint(.primary)
@@ -574,6 +568,12 @@ struct SessionScreen: View {
     // Without a connection the button stays at full strength. Only the items that need Haven
     // are off. An ended session can only move.
     @ViewBuilder private func items(of value: SessionMenuValue) -> some View {
+        if !value.isNextToTheSidebar {
+            ControlGroup {
+                AddImageItems(isARow: true, choose: controls.chooseImage)
+            }
+            .disabled(!value.canChange)
+        }
         Button {
             showsRename = true
         } label: {

@@ -627,18 +627,20 @@ item "Show files in Finder". The drawing is "Session · Mac · Menu · Files".
 The message, the folder on the Mac with Haven and its rules are in the section "A file for a
 session" of `docs/connection-design.md`.
 
-Portal for the iPhone sends each file this way, because its sessions always run on a Mac. A session
-has the button "Add image" in its title bar, left of the button "…". Its menu has "Photo library",
-"Take photo" and "Choose file". The key "Add image" in the setting "Keys above the keyboard" opens
-the same menu. It helps on an iPhone on its side, where the title bar hides while the keyboard is
+Portal for the iPhone sends each file this way, because its sessions always run on a Mac. The menu "…"
+of a session has a row of three icons at its top: "Photos", "Camera" and "File". So the title bar has
+more room for the name of the session. On the iPad, the title bar has the button "Add image", left of
+the button "…". Its menu has "Photo library", "Take photo" and "Choose file". The key "Add image" in
+the setting "Keys above the keyboard" opens the same menu, on the iPhone too. It helps on an iPhone on its side, where the title bar hides while the keyboard is
 open. A paste and a drop of an image or a file go the same way. The rules:
 
-- The button is off for an ended session and without a connection.
+- The button and the row are off for an ended session and without a connection.
 - The user can choose 10 photos at one time. Their paths come in the order of the choice.
 - A HEIC photo becomes a JPEG, because Claude Code reads only PNG, JPEG, GIF and WebP.
 - An image wins from a web link next to it on the clipboard. Each other text goes as text.
 - The keyboard comes back after a picker, when it was open before.
-- The drawings are "Session · iPhone · Image menu" and "Session · iPhone · Sending an image".
+- The drawings are "Session · iPhone · Menu", "Session · iPad · Image menu" and "Session · iPhone ·
+  Sending an image".
 
 A window of a session waits 10 seconds for the first answer of the keeper. When there is no answer, or
 when the connection fails, it tries 2 more times. Only then Portal shows "The connection to this
