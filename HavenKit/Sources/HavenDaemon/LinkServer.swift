@@ -27,7 +27,7 @@ enum SettingsError: Error, Equatable, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .onlyTheAppGivesMoreAccess: "AI tools can only get more access in the Haven app, in its settings under AI tools > MCP access."
+        case .onlyTheAppGivesMoreAccess: "You can give AI tools more access only in Haven's settings, under AI tools > MCP access."
         }
     }
 }

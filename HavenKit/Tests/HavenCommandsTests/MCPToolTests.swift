@@ -95,7 +95,7 @@ struct MCPToolTests {
 
         let refused = try haven.run("settings", "mcp-access", "look-change-and-remove")
         #expect(refused.code == 1)
-        #expect(refused.errors == "haven: AI tools can only get more access in the Haven app, in its settings under AI tools > MCP access.\n")
+        #expect(refused.errors == "haven: You can give AI tools more access only in Haven's settings, under AI tools > MCP access.\n")
         #expect(try server.tools() == HavenToolList.all.filter { $0.access == .onlyLook }.map(\.name))
 
         try haven.chooseInTheApp(.lookChangeAndRemove)

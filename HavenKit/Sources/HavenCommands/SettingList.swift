@@ -36,7 +36,7 @@ enum HavenSetting: String, CaseIterable, Sendable {
         case .removeFiles: "When Haven removes the files that Portal sent for a session, after its end."
         case .homeNetwork: "Devices can connect on the home network."
         case .vpn: "Devices can connect through a VPN."
-        case .mcpAccess: "What AI tools can do through the MCP server of Haven. You can only give them more access in the Haven app."
+        case .mcpAccess: "What AI tools can do through the MCP server of Haven. To give them more access, use Haven's settings."
         case .colorsAndFont: "The colors and the font of the terminals in Portal: the Ghostty config of the Mac, or a theme of Portal."
         }
     }
