@@ -34,6 +34,13 @@ struct HavenCommand: ParsableCommand {
     }
 }
 
+// Each command prints with this function and not with the one of Swift, because this one has the same
+// name in this module. A name can come from a Haven on a different Mac or from an older Haven, and
+// the terminal of the user must not follow a control character in it.
+func print(_ text: String) {
+    Swift.print(PlainText.forATerminal(text))
+}
+
 struct CommandFailure: Error, CustomStringConvertible {
     let description: String
 
@@ -67,7 +74,7 @@ enum Report {
     }
 
     static func tell(_ line: String) {
-        FileHandle.standardError.write(Data("haven: \(line)\n".utf8))
+        FileHandle.standardError.write(Data("haven: \(PlainText.forATerminal(line))\n".utf8))
     }
 
     static func text(of error: any Error) -> String {

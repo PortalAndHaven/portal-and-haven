@@ -260,7 +260,8 @@ final class HavenEngine {
                     startedAt: info.startedAt
                 )
                 // The user gave this name to the haven tool, so it is a name of the user.
-                if let name = info.name, !name.isEmpty {
+                let name = PlainText.name(info.name ?? "", longest: SessionSummary.longestName)
+                if !name.isEmpty {
                     session.rename(to: name)
                 }
                 projectWithANewOrder = try state.addToolSession(session, at: place, ended: endedInTheLists)
@@ -486,7 +487,7 @@ final class HavenEngine {
     }
 
     func renameSession(_ id: SessionID, to name: String) throws {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = PlainText.name(name, longest: SessionSummary.longestName)
         guard !name.isEmpty else {
             throw EngineError.emptySessionName
         }

@@ -3,6 +3,7 @@ import Testing
 @testable import HavenCore
 @testable import HavenDaemon
 @testable import HavenLink
+@testable import HavenNoise
 
 struct HavenStateTests {
     private func state() -> HavenState {
@@ -104,6 +105,26 @@ struct HavenStateTests {
         #expect(project.name == "Shop")
         #expect(project.folder == "/Users/someone/Code/shop")
         #expect(!project.isHomeFolder)
+    }
+
+    @Test func eachNameIsOneLineWithAMaximumLength() throws {
+        var state = state()
+        let long = "one\u{1B}[31m\n" + String(repeating: "a", count: 10_000)
+
+        let project = try state.addProject(name: long, folder: "/Users/someone/Code", folderExists: { _ in true })
+        let device = state.addDevice(name: long, kind: .mac, publicKey: NoisePrivateKey().publicKey, at: .now)
+        var session = StoredSession(id: .random(), project: project.id, program: .terminal, command: [], folder: "/", startedAt: .now)
+        session.setTitle(long)
+
+        #expect(project.name.hasPrefix("one[31m aaa"))
+        #expect(project.name.count == Project.longestName)
+        #expect(device.name.count == Device.longestName)
+        #expect(session.name == String(project.name.prefix(SessionSummary.longestName)))
+        #expect(throws: StateError.emptyName) {
+            try state.renameProject(project.id, to: "\u{1B}\n")
+        }
+        session.setTitle("\u{7}")
+        #expect(session.name == nil)
     }
 
     @Test func aProjectNeedsANameAndAFolderThatExists() {

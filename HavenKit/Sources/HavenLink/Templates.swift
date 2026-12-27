@@ -1,4 +1,5 @@
 import Foundation
+import HavenCore
 
 // A template starts a session with a text that Haven types into the program of the session. The
 // user makes the templates in Portal. Haven stores them. The templates Terminal and Claude Code
@@ -59,7 +60,7 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
     // The template as Haven stores it. The variables follow the text. A number that left the
     // text loses its variable. A new number gets a variable that asks for a text.
     public func cleaned() throws -> Template {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = PlainText.name(name, longest: Self.longestName)
         guard !name.isEmpty else {
             throw TemplateError.emptyName
         }
@@ -72,7 +73,7 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
         }
 
         var cleaned = self
-        cleaned.name = String(name.prefix(Self.longestName))
+        cleaned.name = name
         cleaned.icon = Self.isIconName(icon) ? icon : ""
         cleaned.text = text
         cleaned.variables = Self.variables(for: text, from: variables).map { $0.cleaned() }

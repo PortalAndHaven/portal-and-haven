@@ -906,7 +906,7 @@ public struct SessionReport: Codable, Equatable, Sendable {
 
         var scalars = String.UnicodeScalarView()
         for scalar in text.unicodeScalars where scalar.properties.generalCategory != .control || scalar.properties.isWhitespace {
-            if !directionChanges.contains(scalar.value) {
+            if !PlainText.changesTheDirection(scalar) {
                 scalars.append(scalar)
             }
         }
@@ -916,9 +916,6 @@ public struct SessionReport: Codable, Equatable, Sendable {
         }
         return line.isEmpty ? nil : line
     }
-
-    // The characters of Unicode that set or change the direction of the text around them.
-    private static let directionChanges: Set<UInt32> = Set(0x202A...0x202E).union(0x2066...0x2069).union([0x200E, 0x200F, 0x061C])
 }
 
 // MARK: - Devices

@@ -115,7 +115,7 @@ struct MCPToolTests {
     @Test func theInstructionsNameTheSessionOfTheAgent() throws {
         let haven = try ToolHaven()
         defer { haven.cleanUp() }
-        let id = try haven.startTerminal("work")
+        let id = try haven.startTerminal("invoices")
         let inside = try ToolServer(haven, inside: id)
         defer { _ = inside.close() }
         let outside = try ToolServer(haven)
@@ -124,7 +124,11 @@ struct MCPToolTests {
         let instructions = try inside.ask("initialize", ["protocolVersion": "2025-11-25"])["instructions"]?.text
         let started = try inside.value("start_session", ["command": "sleep 30"])
 
-        #expect(instructions?.contains("You run in the session work (\(id)) of the project Shop.") == true)
+        #expect(instructions?.contains("You run in the session \(id).") == true)
+        // A program can choose the name of its session.
+        #expect(instructions?.contains("invoices") == false)
+        #expect(instructions?.contains("Shop") == false)
+        #expect(instructions?.contains(HavenToolbox.aboutTheTextOfASession) == true)
         #expect(started["project"] == "Shop")
         #expect(try outside.ask("initialize")["instructions"]?.text?.contains("You run in the session") == false)
     }
@@ -165,6 +169,12 @@ struct MCPToolTests {
         ])
         #expect(openWorld == ["start_session", "send_text", "press_keys", "list_sessions", "read_session", "wait_for_session"])
         #expect(tools.filter(\.readOnly).allSatisfy { !$0.destructive })
+    }
+
+    @Test func aToolThatGivesTheTextOfASessionSaysThatItIsData() {
+        let tools = HavenToolList.all.filter { $0.description.contains(HavenToolbox.aboutTheTextOfASession) }
+
+        #expect(tools.map(\.name) == ["list_sessions", "read_session", "wait_for_session"])
     }
 
     @Test func eachToolHasTextsAnAgentCanUse() {

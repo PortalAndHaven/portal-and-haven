@@ -99,11 +99,11 @@ struct HavenState: Codable, Equatable {
     // MARK: - The Haven
 
     mutating func renameHaven(to name: String) throws {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = PlainText.name(name, longest: HavenInfo.longestName)
         guard !name.isEmpty else {
             throw StateError.emptyHavenName
         }
-        haven.name = String(name.prefix(HavenInfo.longestName))
+        haven.name = name
     }
 
     // MARK: - Projects
@@ -551,7 +551,7 @@ struct HavenState: Codable, Equatable {
     // MARK: - Checks
 
     private static func checked(_ name: String) throws -> String {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = PlainText.name(name, longest: Project.longestName)
         guard !name.isEmpty else {
             throw StateError.emptyName
         }
@@ -559,11 +559,11 @@ struct HavenState: Codable, Equatable {
     }
 
     private static func checkedGroupName(_ name: String) throws -> String {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = PlainText.name(name, longest: ProjectGroup.longestName)
         guard !name.isEmpty else {
             throw StateError.emptyGroupName
         }
-        return String(name.prefix(ProjectGroup.longestName))
+        return name
     }
 
     // One form for each folder, so two ways to write the same folder are equal: no link in the

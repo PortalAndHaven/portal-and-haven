@@ -123,7 +123,8 @@ struct StoredSession: Codable, Equatable, Sendable {
     }
 
     mutating func setTitle(_ newTitle: String?) {
-        let newTitle = newTitle.flatMap { $0.isEmpty ? nil : $0 }
+        let line = newTitle.map { PlainText.name($0, longest: SessionSummary.longestName) }
+        let newTitle = line?.isEmpty == true ? nil : line
         if hasTheTitleOfTheEndedSession == true {
             guard newTitle != nil else {
                 return

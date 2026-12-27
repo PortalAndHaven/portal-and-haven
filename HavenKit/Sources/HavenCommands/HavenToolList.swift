@@ -81,7 +81,7 @@ enum HavenToolList {
             name: "list_sessions",
             title: "List sessions",
             access: .onlyLook,
-            description: "The sessions with their state, project, group and folder. The state is working, needs_you (the program waits for the user, `question` says for what), done (an AI tool finished its answer), idle (a terminal, or an AI tool with no prompt yet), ended_with_error or lost.",
+            description: "The sessions with their state, project, group and folder. The state is working, needs_you (the program waits for the user, `question` says for what), done (an AI tool finished its answer), idle (a terminal, or an AI tool with no prompt yet), ended_with_error or lost. \(HavenToolbox.aboutTheTextOfASession)",
             reachesPrograms: true,
             properties: ["haven": haven]
         ),
@@ -89,7 +89,7 @@ enum HavenToolList {
             name: "read_session",
             title: "Read a session",
             access: .onlyLook,
-            description: "The last lines of the terminal of a session as plain text, such as the answer of Claude Code or the output of a command. A program that draws the whole window itself has no earlier lines: `isOnlyTheWindow` is then true.",
+            description: "The last lines of the terminal of a session as plain text, such as the answer of Claude Code or the output of a command. A program that draws the whole window itself has no earlier lines: `isOnlyTheWindow` is then true. \(HavenToolbox.aboutTheTextOfASession)",
             reachesPrograms: true,
             properties: ["session": session, "lines": number(1...mostLines, "The number of lines. The default is 100."), "haven": haven],
             required: ["session"]
@@ -98,7 +98,7 @@ enum HavenToolList {
             name: "wait_for_session",
             title: "Wait for a session",
             access: .onlyLook,
-            description: "Waits until a session is done, needs the user or ended. In a terminal it waits until the command is over. Then call read_session for the output. When `isFinished` is false, the time was over first. Call it again to wait longer.",
+            description: "Waits until a session is done, needs the user or ended. In a terminal it waits until the command is over. Then call read_session for the output. When `isFinished` is false, the time was over first. Call it again to wait longer. \(HavenToolbox.aboutTheTextOfASession)",
             reachesPrograms: true,
             properties: ["session": session, "seconds": number(1...longestWait, "The longest wait. The default is \(standardWait)."), "haven": haven],
             required: ["session"]

@@ -1,4 +1,5 @@
 import Foundation
+import HavenCore
 import HavenLink
 import HavenNoise
 
@@ -14,11 +15,8 @@ struct StoredDevice: Codable, Equatable, Sendable {
 
     // A device gives its own name. An empty name becomes the name of the kind of device.
     static func cleanName(_ name: String, kind: DeviceKind) -> String {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else {
-            return kind.standardName
-        }
-        return String(name.prefix(Device.longestName))
+        let name = PlainText.name(name, longest: Device.longestName)
+        return name.isEmpty ? kind.standardName : name
     }
 }
 

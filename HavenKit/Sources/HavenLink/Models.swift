@@ -314,6 +314,10 @@ public struct HavenAddress: Codable, Equatable, Sendable {
 
 // A project is a folder with a name. A new session of the project starts in that folder.
 public struct Project: Codable, Equatable, Sendable, Identifiable {
+    // The daemon cuts a longer name. The name can be the one of the folder, so it has more room than
+    // the name of a group.
+    public static let longestName = 200
+
     public var id: UUID
     public var name: String
     public var folder: String
@@ -513,6 +517,9 @@ public enum SessionState: Sendable {
 
 // One session as a client sees it: what Haven stores and what the keeper reports now.
 public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
+    // The daemon cuts a longer name. The name can be the title that the program gave.
+    public static let longestName = 200
+
     public var id: SessionID
     public var project: UUID
     // The group of the session in its project. Nil for a session directly in its project, and
