@@ -14,8 +14,8 @@ Free and open source, under the MIT license.
 ## Status
 
 This project is in early development, and it works. Haven and Portal for the Mac are under
-[Releases](https://github.com/PortalAndHaven/portal-and-haven/releases). Portal for the iPhone isn't
-in the App Store yet, so you build it yourself. Portal for the iPad isn't there yet.
+[Releases](https://github.com/PortalAndHaven/portal-and-haven/releases). Portal for the iPhone and the
+iPad isn't in the App Store yet, so you build it yourself.
 
 ## What the session keeper does
 
