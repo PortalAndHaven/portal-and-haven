@@ -168,7 +168,7 @@ private final class BonjourSearch: ServiceHandle, @unchecked Sendable {
             guard let self, !isCancelled, error == kDNSServiceErr_NoError else {
                 return
             }
-            address(of: host, interface: interface, port: port)
+            address(of: host, interface: interface, port: port, service: name)
         }
         let error = DNSServiceResolve(&call.reference, 0, interface, name, type, domain, { _, _, interface, error, _, host, port, _, _, context in
             BonjourCall.from(context)?.onResolved?(error, interface, host.map { String(cString: $0) } ?? "", UInt16(bigEndian: port))
@@ -176,13 +176,13 @@ private final class BonjourSearch: ServiceHandle, @unchecked Sendable {
         start(call, error)
     }
 
-    private func address(of host: String, interface: UInt32, port: UInt16) {
+    private func address(of host: String, interface: UInt32, port: UInt16, service: String) {
         let call = BonjourCall()
         call.onAddress = { [weak self] _, found in
             guard let self, !isCancelled, let found else {
                 return
             }
-            onEvent(.found(FoundHaven(address: found.address, port: port)))
+            onEvent(.found(FoundHaven(address: found.address, port: port), service: service))
         }
         start(call, call.askForTheAddresses(of: host, interface: interface))
     }

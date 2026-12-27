@@ -33,7 +33,7 @@ package final class MemoryDirectory: ServiceDirectory, @unchecked Sendable {
     private var lastNumber = 0
     private var answer = ServiceAnswer.registered
     private var searchAnswer: SearchEvent?
-    private var shownToEachSearch: [(type: String, haven: FoundHaven)] = []
+    private var shownToEachSearch: [(type: String, haven: FoundHaven, service: String)] = []
     private var address: NetworkAddress
 
     package init(address: NetworkAddress = NetworkAddress("192.168.1.20")!) {
@@ -51,9 +51,14 @@ package final class MemoryDirectory: ServiceDirectory, @unchecked Sendable {
     }
 
     // Gives these Havens to each new search of this type at its start. A test then does not
-    // have to wait for the start of the search, which takes long on a busy machine.
-    package func showToEachSearch(_ havens: [FoundHaven], type: String) {
-        lock.withLock { shownToEachSearch += havens.map { (type, $0) } }
+    // have to wait for the start of the search, which takes long on a busy machine. With a name of a
+    // service, they are the addresses of one Mac. Without it, each one is a Mac of its own.
+    package func showToEachSearch(_ havens: [FoundHaven], type: String, service: String? = nil) {
+        lock.withLock { shownToEachSearch += havens.map { (type, $0, service ?? Self.service(of: $0)) } }
+    }
+
+    private static func service(of haven: FoundHaven) -> String {
+        "\(haven.address):\(haven.port)"
     }
 
     package var registered: [Service] {
@@ -70,7 +75,7 @@ package final class MemoryDirectory: ServiceDirectory, @unchecked Sendable {
         let listeners = lock.withLock { searches.values.filter { $0.type == type }.map(\.onEvent) }
         queue.async {
             for listener in listeners {
-                listener(.found(haven))
+                listener(.found(haven, service: Self.service(of: haven)))
             }
         }
     }
@@ -91,7 +96,7 @@ package final class MemoryDirectory: ServiceDirectory, @unchecked Sendable {
         queue.async {
             onAnswer(answer)
             for listener in listeners {
-                listener(.found(FoundHaven(address: address, port: port)))
+                listener(.found(FoundHaven(address: address, port: port), service: name))
             }
         }
         return Handle { [weak self] in
@@ -100,18 +105,19 @@ package final class MemoryDirectory: ServiceDirectory, @unchecked Sendable {
     }
 
     package func search(type: String, onEvent: @escaping @Sendable (SearchEvent) -> Void) -> any ServiceHandle {
-        let (number, first, found) = lock.withLock { () -> (Int, SearchEvent?, [FoundHaven]) in
+        let (number, first, found) = lock.withLock { () -> (Int, SearchEvent?, [SearchEvent]) in
             lastNumber += 1
             searches[lastNumber] = (type, onEvent)
-            let registeredHavens = services.values.filter { $0.type == type }.map { FoundHaven(address: address, port: $0.port) }
-            return (lastNumber, searchAnswer, shownToEachSearch.filter { $0.type == type }.map(\.haven) + registeredHavens)
+            let shown = shownToEachSearch.filter { $0.type == type }.map { SearchEvent.found($0.haven, service: $0.service) }
+            let registered = services.values.filter { $0.type == type }.map { SearchEvent.found(FoundHaven(address: address, port: $0.port), service: $0.name) }
+            return (lastNumber, searchAnswer, shown + registered)
         }
         queue.async {
             if let first {
                 onEvent(first)
             }
-            for haven in found {
-                onEvent(.found(haven))
+            for event in found {
+                onEvent(event)
             }
         }
         return Handle { [weak self] in

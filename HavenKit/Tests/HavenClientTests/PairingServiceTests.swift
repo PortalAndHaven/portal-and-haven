@@ -347,6 +347,39 @@ struct PairingServiceTests {
         #expect(tries.all.count == 4)
     }
 
+    // A Mac on Wi-Fi and on a cable has two addresses. One wrong code of the user is one guess.
+    @Test func aMacWithMoreAddressesGetsOneProof() throws {
+        let directory = MemoryDirectory()
+        let addresses = ["192.168.1.20", "192.168.1.21", "10.0.0.5"].map { FoundHaven(address: NetworkAddress($0)!, port: 5000) }
+        directory.showToEachSearch(addresses, type: Self.type, service: "one Mac")
+        let tries = Tries()
+        let wrong = search(in: directory, seconds: 3, afterARefusal: 0.5) { haven, _ in
+            tries.add(haven)
+            throw CodePairingRouteError.wrongCode
+        }
+
+        #expect(throws: CodePairingSearchError.wrongCode(guesses: 1)) {
+            _ = try wrong.invitation(code: "482936")
+        }
+        #expect(tries.all == [addresses[0]])
+    }
+
+    @Test func aMacGetsTheProofAtTheAddressThatWorks() {
+        let directory = MemoryDirectory()
+        let addresses = ["192.168.1.20", "192.168.1.21"].map { FoundHaven(address: NetworkAddress($0)!, port: 5000) }
+        directory.showToEachSearch(addresses, type: Self.type, service: "one Mac")
+        let tries = Tries()
+        let search = search(in: directory, seconds: 3, afterARefusal: 0.5) { haven, _ in
+            tries.add(haven)
+            throw haven == addresses[0] ? CodePairingRouteError.notReachable : CodePairingRouteError.wrongCode
+        }
+
+        #expect(throws: CodePairingSearchError.wrongCode(guesses: 1)) {
+            _ = try search.invitation(code: "482936")
+        }
+        #expect(tries.all == addresses)
+    }
+
     // The proof tells the other side if its guess is right. So a connection that breaks after it is no
     // Haven that Portal could not reach.
     @Test func aConnectionThatBreaksAfterTheProofCountsAsAWrongCode() throws {
@@ -424,7 +457,7 @@ struct PairingServiceTests {
         }
         defer { service.cancel() }
         let search = directory.search(type: Self.type) { event in
-            if case .found(let haven) = event {
+            if case .found(let haven, _) = event {
                 found.withLock { $0.append(haven) }
             }
         }

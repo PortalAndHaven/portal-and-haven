@@ -43,7 +43,9 @@ package enum ServiceAnswer: Equatable, Sendable {
 }
 
 package enum SearchEvent: Equatable, Sendable {
-    case found(FoundHaven)
+    // `service` is the name of the Bonjour service. A Mac with more networks gives one service with
+    // more addresses.
+    case found(FoundHaven, service: String)
     // The user did not allow the local network for this app.
     case notAllowed
     case failed
@@ -244,7 +246,8 @@ public struct CodePairingSearch: Sendable {
     // with the result must start at once: Haven keeps its pairing code for one minute.
     //
     // Each Haven that gets the proof of the code can check one guess with it. A false Haven can show up
-    // many times, so the search stops after `mostGuesses`.
+    // many times, so the search stops after `mostGuesses`. A Haven that did not have the code gets no
+    // second proof at a different address of its Mac. So one wrong code of the user counts one time.
     public func invitation(code: String, mostGuesses: Int = CodeTries.limit) throws -> PairingInvitation {
         let events = EventBox()
         let search = directory.search(type: type) { events.add($0) }
@@ -252,7 +255,9 @@ public struct CodePairingSearch: Sendable {
 
         let clock = ContinuousClock()
         var end = clock.now + searchTime
-        var tried: Set<FoundHaven> = []
+        // Each Haven that showed up, with the name of its service.
+        var services: [FoundHaven: String] = [:]
+        var servicesWithoutTheCode: Set<String> = []
         var retries: [FoundHaven: ContinuousClock.Instant] = [:]
         var wasRefused = false
         var guesses = 0
@@ -261,6 +266,9 @@ public struct CodePairingSearch: Sendable {
         }
 
         func attempt(_ haven: FoundHaven) -> PairingInvitation? {
+            guard let service = services[haven], !servicesWithoutTheCode.contains(service) else {
+                return nil
+            }
             do {
                 return try pair(haven, code)
             } catch CodePairingRouteError.notReachable {
@@ -268,6 +276,7 @@ public struct CodePairingSearch: Sendable {
                 return nil
             } catch CodePairingRouteError.wrongCode {
                 guesses += 1
+                servicesWithoutTheCode.insert(service)
             } catch {}
             wasRefused = true
             end = min(end, clock.now + timeAfterARefusal)
@@ -291,11 +300,12 @@ public struct CodePairingSearch: Sendable {
                 throw CodePairingSearchError.notAllowed
             case .failed:
                 throw noInvitation
-            case .found(let haven):
+            case .found(let haven, let service):
                 // A false answer of Bonjour must not send Portal to an address of the internet.
-                guard haven.address.isPrivate, tried.insert(haven).inserted else {
+                guard haven.address.isPrivate, services[haven] == nil else {
                     continue
                 }
+                services[haven] = service
                 if let invitation = attempt(haven) {
                     return invitation
                 }
