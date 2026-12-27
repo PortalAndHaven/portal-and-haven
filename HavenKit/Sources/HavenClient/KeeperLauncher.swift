@@ -25,6 +25,9 @@ package struct LaunchRequest: Sendable {
     package var id: SessionID
     package var name: String?
     package var command: [String]
+    // The prompt of the user for an AI tool. The keeper adds it to the command as its last argument.
+    // It is no part of `command`, because each client and the file with the state of Haven get that.
+    package var prompt: String?
     package var workingDirectory: String
     package var size: TerminalSize
     package var environment: [String: String]
@@ -39,6 +42,7 @@ package struct LaunchRequest: Sendable {
         id: SessionID,
         name: String?,
         command: [String],
+        prompt: String? = nil,
         workingDirectory: String,
         size: TerminalSize,
         environment: [String: String],
@@ -48,6 +52,7 @@ package struct LaunchRequest: Sendable {
         self.id = id
         self.name = name
         self.command = command
+        self.prompt = prompt
         self.workingDirectory = workingDirectory
         self.size = size
         self.environment = environment
@@ -72,6 +77,7 @@ package enum KeeperLauncher {
 
         var environment = request.environment
         environment[HavenVariable.statusDescriptor] = String(status[1])
+        environment[HavenVariable.prompt] = request.prompt
         if paths != HavenPaths.standard(environment: request.environment) {
             environment[HavenVariable.home] = paths.home.path(percentEncoded: false)
         }

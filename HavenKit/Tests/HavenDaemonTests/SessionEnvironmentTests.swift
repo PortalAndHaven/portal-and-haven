@@ -89,6 +89,21 @@ struct SessionEnvironmentTests {
         #expect(SessionProgram.claudeCode.command(shell: "/opt/homebrew/bin/fish") == ["/opt/homebrew/bin/fish", "-l", "-i", "-c", "claude"])
     }
 
+    @Test func theShellPassesThePromptOnToClaude() {
+        #expect(SessionProgram.claudeCode.commandWithAPrompt(shell: "/bin/zsh") == ["/bin/zsh", "-l", "-i", "-c", "claude -- \"$1\"", "zsh"])
+        #expect(SessionProgram.claudeCode.commandWithAPrompt(shell: "/opt/homebrew/bin/fish") == ["/opt/homebrew/bin/fish", "-l", "-i", "-c", "claude -- $argv[1]", "--"])
+        #expect(SessionProgram.claudeCode.commandWithAPrompt(shell: "/opt/homebrew/bin/nu") == nil)
+        #expect(SessionProgram.terminal.commandWithAPrompt(shell: "/bin/zsh") == nil)
+    }
+
+    // `claude update` is a command and no prompt.
+    @Test func oneWordIsNoCommandOfClaude() {
+        #expect(SessionProgram.argument(forPrompt: "update") == "update ")
+        #expect(SessionProgram.argument(forPrompt: "/review") == "/review ")
+        #expect(SessionProgram.argument(forPrompt: "update the readme") == "update the readme")
+        #expect(SessionProgram.argument(forPrompt: "update\nthe readme") == "update\nthe readme")
+    }
+
     @Test func theDaemonHasNoCommandForAnotherProgram() {
         #expect(SessionProgram.other.command(shell: "/bin/zsh") == nil)
     }

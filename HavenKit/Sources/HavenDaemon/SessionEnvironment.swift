@@ -80,14 +80,40 @@ extension SessionProgram {
     // The command for the keeper. An empty command gives the login shell of the user. Claude Code
     // starts through that shell too, so it gets the same environment as in a new terminal window.
     // The shell reads `claude` as the user types it. So an alias or a function with that name
-    // works too. Haven adds no argument to `claude`. That shell ends with Claude Code. The keeper
-    // then starts a new login shell when Claude Code ended with no error, so the session keeps a
-    // terminal. Nil means that the daemon cannot start this program.
+    // works too. That shell ends with Claude Code. The keeper then starts a new login shell when
+    // Claude Code ended with no error, so the session keeps a terminal. Nil means that the daemon
+    // cannot start this program.
     func command(shell: String) -> [String]? {
         switch self {
         case .terminal: []
         case .claudeCode: [shell, "-l", "-i", "-c", "claude"]
         case .other: nil
         }
+    }
+
+    // The same command for a start with a prompt. The keeper adds the prompt as the last argument,
+    // and the shell passes it on to `claude`. So the prompt needs no quotes for the shell. After
+    // "--", a prompt that starts with "-" is no option. Claude Code gets no typed text and no Enter
+    // key then. So the prompt can never answer a question that Claude Code asks first, such as the
+    // question about a new folder. Nil means that Haven does not know how this shell passes on an
+    // argument.
+    func commandWithAPrompt(shell: String) -> [String]? {
+        guard self == .claudeCode else {
+            return nil
+        }
+        let name = URL(filePath: shell).lastPathComponent
+        return switch name {
+        // The first argument after the command is the name that the shell gives itself.
+        case "zsh", "bash", "sh", "dash", "ksh": [shell, "-l", "-i", "-c", #"claude -- "$1""#, name]
+        case "fish": [shell, "-l", "-i", "-c", "claude -- $argv[1]", "--"]
+        default: nil
+        }
+    }
+
+    // The prompt as an argument. `claude` also has commands, such as `claude update`, and it runs one
+    // when the argument is exactly its name, also after "--". A space at the end makes one word a
+    // prompt. Claude Code ignores that space.
+    static func argument(forPrompt prompt: String) -> String {
+        prompt.contains(where: \.isWhitespace) ? prompt : "\(prompt) "
     }
 }

@@ -28,6 +28,37 @@ struct MCPToolTests {
         #expect(server.close() == 0)
     }
 
+    // An AI tool needs a moment to start. The answer comes when it works on the prompt, so a wait after
+    // it does not see a tool with nothing to do.
+    @Test func anAgentStartsClaudeCodeWithAPromptAndWaitsForIt() throws {
+        let haven = try ToolHaven()
+        defer { haven.cleanUp() }
+        try haven.addShop()
+        let script = """
+        #!/bin/sh
+        sleep 1
+        "$HAVEN_TOOL" report started --tool claude-code
+        "$HAVEN_TOOL" report working --tool claude-code
+        echo "prompt: $2"
+        sleep 2
+        "$HAVEN_TOOL" report done --tool claude-code
+        exec sleep 60
+
+        """
+        try haven.makeClaude(script)
+        let server = try ToolServer(haven)
+        defer { _ = server.close() }
+
+        let started = try server.value("start_session", ["prompt": "Fix the \"tests\"", "project": "Shop", "name": "fix"])
+        let waited = try server.value("wait_for_session", ["session": "fix", "seconds": 20])
+        let read = try server.value("read_session", ["session": "fix", "lines": 5])
+
+        #expect(started["state"] == "working")
+        #expect(waited["isFinished"] == true)
+        #expect(waited["session"]?["state"] == "done")
+        #expect(read["text"]?.text?.contains("prompt: Fix the \"tests\"") == true)
+    }
+
     @Test func anAgentTypesAndPressesKeys() throws {
         let haven = try ToolHaven()
         defer { haven.cleanUp() }

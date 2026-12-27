@@ -222,7 +222,7 @@ struct HavenToolbox: MCPHandler {
 
         let session = try await work.start(order)
         if order.hasAText {
-            try await work.waitUntilTheStartTextIsTyped(in: session)
+            try await work.waitUntilTheProgramHasTheStartText(in: session)
         }
         return view(of: session, work.link)
     }

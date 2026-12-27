@@ -61,6 +61,7 @@ struct KeeperCommand: ParsableCommand {
             id: sessionID,
             name: name,
             command: command,
+            prompt: environment[HavenVariable.prompt],
             workingDirectory: directory,
             size: TerminalSize(columns: columns, rows: rows, cellWidth: cellWidth, cellHeight: cellHeight),
             environment: environment,

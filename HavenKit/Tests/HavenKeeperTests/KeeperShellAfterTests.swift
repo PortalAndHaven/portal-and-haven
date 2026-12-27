@@ -52,6 +52,32 @@ struct KeeperShellAfterTests {
         #expect(terminal.waitForText("folder-/private/tmp-of-the-shell"))
     }
 
+    // Only the program knows the prompt: no client gets it, and the shell after the program does not.
+    @Test func theProgramGetsThePromptAsItsLastArgument() throws {
+        let command = ["/bin/sh", "-c", "echo \"got-$1-and-[$HAVEN_PROMPT]\"; read line", "sh"]
+        let session = try TestSession(command: command, prompt: "it's a prompt", environment: ["SHELL": "/bin/sh"], shellAfterTheCommand: true)
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+        #expect(terminal.waitForText("got-it's a prompt-and-[]"))
+        #expect(session.info?.command == command)
+
+        try endTheProgram(of: session, in: terminal)
+        try terminal.type("echo \"after-$#-[$HAVEN_PROMPT]\"\r")
+
+        #expect(terminal.waitForText("after-0-[]"))
+    }
+
+    // A session with no command runs the shell of the user, also when the variable has a value.
+    @Test func aPromptWithoutACommandStartsTheShell() throws {
+        let session = try TestSession(command: [], prompt: "exit", environment: ["SHELL": "/bin/sh"])
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+
+        try terminal.type("echo runs-$((1+1))\r")
+
+        #expect(terminal.waitForText("runs-2"))
+    }
+
     @Test func aWatcherHearsThatTheShellTookThePlaceOfTheProgram() throws {
         let session = try session("read line")
         defer { session.end() }

@@ -374,7 +374,8 @@ Haven stores the templates, and each Portal of that Haven shows the same ones (d
 - The templates Terminal and Claude Code are fixed. The user cannot change or delete them.
 - The list shows the fixed templates first. The user sorts the other ones by name or by hand.
 - Portal asks for each value and shows the final text. Portal sends that text with the start of the session.
-- Haven types the text when the program is ready: after the report `started` for a tool with an adapter, and after the shell is idle for a terminal. Without a report, Haven waits until the session gave no output for 2 seconds.
+- Claude Code starts with the text as its prompt, as an argument of `claude`. Haven types nothing and presses no key there. Tim decided this on 2026-12-27, see "The prompt of Claude Code" below.
+- In a terminal, Haven types the text when the shell is idle. Without that sign, Haven waits until the session gave no output for 2 seconds.
 - Haven types the text and the Enter key as two parts with a short wait between them. The test of 2026-12-12 showed that Claude Code takes a fast text with its Enter as a paste.
 - The field "Group" of a template waits for the groups of phase 4.
 
@@ -383,7 +384,11 @@ The build added these points:
 - A template has an icon. The user chooses one of 12 icons. Tim decided this on 2026-12-13.
 - The keeper of a session types the text. The background program does not. The keeper sees the output of the session and it has the clock.
 - The background program gives the text to the keeper directly after the start of the session, with the keeper message `start text`. It tells the keeper about the report `started` with the keeper message `program is ready`. The keeper takes the two messages only from the background program, and not from a window of the session.
-- The keeper types the text in one of three cases. In the first case, the tool reported `started` and the session gave no output for 0.5 seconds. In the second case, the shell of a terminal session has the keyboard and the session gave no output for 0.5 seconds. In the third case, the program wrote to the screen and the session gave no output for 2 seconds.
+- The prompt of Claude Code. The daemon starts `claude -- "$1"` in the login shell of the user, and the keeper adds the prompt as the last argument. So the prompt needs no quotes for the shell. fish gets `claude -- $argv[1]`. When Claude Code asks a question first, for example if the user trusts the folder, the question stays until the user answers it. Claude Code then works on the prompt. A prompt of one word gets a space at its end, because `claude update` is a command and no prompt.
+- The keeper gets the prompt in the variable `HAVEN_PROMPT` and removes it from the environment of the program. The command of the session does not have the prompt. So the prompt is not in the state file of Haven, and no client gets it. As each argument of a program, it is visible in the list of processes of the Mac.
+- For a login shell other than zsh, bash, sh, ksh, dash and fish, Haven does not know how the shell passes on an argument. The keeper then types the text, and only after the report `started`. Claude Code reports it after its first questions. Without the plugin of Haven, Claude Code gets no text there.
+- `haven start --detached` and the MCP tool `start_session` return when Claude Code works on its prompt. When it reports nothing, they return after 15 seconds.
+- The keeper types a text in one of three cases. In the first case, the tool reported `started` and the session gave no output for 0.5 seconds. In the second case, the shell of a terminal session has the keyboard and the session gave no output for 0.5 seconds. In the third case, the program of a terminal session wrote to the screen and the session gave no output for 2 seconds.
 - A session of an AI tool starts through the login shell of the user. The output of that shell before the tool runs does not count. The keeper uses three signs that the tool runs: the program file of the process changed, a different process group has the keyboard, or 10 seconds passed. An interactive shell also gives the keyboard to each command of its start files. So the second sign counts only while the same group keeps the keyboard. When that group leaves, its output does not count. After 10 seconds with no sign, the output of before counts too.
 - In a terminal session the text is for the prompt of the shell. So it waits while a command of the start files of the shell has the keyboard, for a maximum of 10 seconds. After that time the command can be a program that stays, such as a terminal multiplexer.
 - The Enter key comes 0.25 seconds after the text. It waits longer while the program did not read the text yet. A program that does not read the text for 60 seconds gets no Enter key.
@@ -546,12 +551,12 @@ No decision is open.
 - A terminal in which the user started the tool continues as a session of the tool. When the user leaves the tool, the new session ends. It does not go back to a shell.
 - Portal knows that a file of a conversation is gone only from its next connection. Until then the panel can still show "Continue session". Haven then starts nothing, and Portal shows the reason.
 - A program that writes nothing to the screen gets no text of a template. The keeper waits for output first. After 60 seconds the text is gone.
-- A command of the start files of the shell that asks a question can get the text of a template. In a session of an AI tool with no report of its start, this occurs after 2 seconds with no output. In a terminal session with zsh the text waits 10 seconds for such a command. bash does not show the keeper that a command of its start files has the keyboard.
+- A command of the start files of the shell that asks a question can get the text of a template. In a terminal session with zsh the text waits 10 seconds for such a command. bash does not show the keeper that a command of its start files has the keyboard.
 - With `/bin/sh` as the login shell, macOS starts a different shell in its place. The keeper takes that change as the start of the tool. So the output of the start files counts as output of the tool.
 - When one device saves a template at the moment at which a different device deletes it, Haven adds the template again. Portal sends no save for a template that it knows is gone.
 - Each change of a template sends the complete list of the templates to each Portal. With 100 templates of 10,000 characters that is more than 1 MB for each change.
 - A change in the window "Templates" of the Mac in the last 0.4 seconds before Portal quits can get lost.
-- The keeper cannot see what a program asks. When Claude Code asks at its start if the user trusts the folder, the text of the template can go to that question.
+- Haven cannot see that Claude Code asks at its start if the user trusts the folder. The session then shows no state until the user answers.
 - A template has no field "Group", on its own screen and in "New session", until the groups of phase 4. The frames show the field.
 - The settings of Haven have four of the six tabs of the frames: General, AI tools, Devices and Network. The tabs Updates and Advanced have no code until phase 6.
 - No device gets a notification while the Haven app does not run, for example after "Quit Haven". The sessions continue. The app starts at login when "Start Haven at login" is on. A note that waited more than 15 minutes for the app is dropped.

@@ -8,6 +8,9 @@ package struct KeeperOptions: Sendable {
     package var name: String?
     // The command as the user gave it. Empty means the login shell of the user.
     package var command: [String]
+    // The prompt of the user for an AI tool: the last argument of the command. The keeper tells it
+    // to no client.
+    package var prompt: String?
     package var workingDirectory: String
     package var size: TerminalSize
     package var environment: [String: String]
@@ -28,6 +31,7 @@ package struct KeeperOptions: Sendable {
         id: SessionID,
         name: String? = nil,
         command: [String],
+        prompt: String? = nil,
         workingDirectory: String,
         size: TerminalSize,
         environment: [String: String],
@@ -40,6 +44,7 @@ package struct KeeperOptions: Sendable {
         self.id = id
         self.name = name
         self.command = command
+        self.prompt = prompt
         self.workingDirectory = workingDirectory
         self.size = size
         self.environment = environment
@@ -50,12 +55,21 @@ package struct KeeperOptions: Sendable {
         self.nextTo = nextTo
     }
 
+    // What the keeper starts. A session with no command has no program that can take a prompt.
+    var commandWithThePrompt: [String] {
+        guard !command.isEmpty, let prompt else {
+            return command
+        }
+        return command + [prompt]
+    }
+
     // The program gets the environment of the terminal that started the session. So it sees the
     // same terminal as in a direct start. HAVEN_SESSION tells a tool that it runs inside a session.
     // HAVEN_TOOL never keeps the value of that terminal, which can be the tool of a different Haven.
     var programEnvironment: [String: String] {
         var result = environment
         result[HavenVariable.statusDescriptor] = nil
+        result[HavenVariable.prompt] = nil
         result[HavenVariable.session] = id.rawValue
         result[HavenVariable.tool] = toolPath
         return result

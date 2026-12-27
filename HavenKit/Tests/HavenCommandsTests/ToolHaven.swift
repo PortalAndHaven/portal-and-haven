@@ -100,6 +100,16 @@ final class ToolHaven {
         }
     }
 
+    // A program with the name of Claude Code, for the sessions of this Haven.
+    func makeClaude(_ script: String) throws {
+        let tools = paths.home.appending(path: "tools", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
+        let claude = tools.appending(path: "claude", directoryHint: .notDirectory)
+        try Data(script.utf8).write(to: claude)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: claude.path(percentEncoded: false))
+        try Data("PATH=\(tools.path(percentEncoded: false)):$PATH\n".utf8).write(to: URL(filePath: "\(userHome)/.profile"))
+    }
+
     func json(_ result: Result) throws -> JSONValue {
         try JSONDecoder().decode(JSONValue.self, from: Data(result.output.utf8))
     }

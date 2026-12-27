@@ -298,8 +298,9 @@ public struct StartSession: Codable, Equatable, Sendable {
     public var program: SessionProgram
     // The size of the terminal view of the client. The program gets it at once.
     public var size: TerminalSize
-    // The text of a template with its values. Haven types it into the program when the program
-    // is ready for it, and then the Enter key. Nil for a session that starts empty.
+    // The text of a template with its values. An AI tool starts with it as its prompt. For a
+    // terminal, Haven types it when the shell is ready for it, and then the Enter key. Nil for a
+    // session that starts empty.
     public var text: String?
     // A group of the project. A Haven of before the groups starts the session directly in the
     // project.

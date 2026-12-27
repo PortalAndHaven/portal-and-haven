@@ -50,7 +50,7 @@ package final class Keeper {
     private var killSent = false
     private var programExit: ProgramExit?
     private var signals = SignalActivity()
-    private var startText = StartText()
+    private var startText: StartText
     private var typing = TypingQueue()
     // The time of a clear of the output that a window asked for and that is not done yet. The
     // bytes of the clear can go into the output only between two sequences of the program.
@@ -94,6 +94,8 @@ package final class Keeper {
         self.options = options
         self.paths = paths
         command = options.command
+        // Haven asks for the shell after the command only for an AI tool.
+        startText = StartText(isForAnAITool: options.shellAfterTheCommand)
         sessionSize = options.size.isUsable ? options.size : .fallback
         try? paths.prepare()
         log = EventLog(url: paths.log(for: options.id))
@@ -133,7 +135,7 @@ package final class Keeper {
         try Signals.watch(SIGCHLD)
 
         let environment = options.programEnvironment
-        let programCommand = try ProgramCommand.resolve(command, environment: environment, workingDirectory: options.workingDirectory)
+        let programCommand = try ProgramCommand.resolve(options.commandWithThePrompt, environment: environment, workingDirectory: options.workingDirectory)
 
         let screen = try ScreenCopy(columns: sessionSize.columns, rows: sessionSize.rows, scrollbackBytes: options.scrollbackBytes)
         screen.resize(columns: sessionSize.columns, rows: sessionSize.rows, cellWidth: sessionSize.cellWidth, cellHeight: sessionSize.cellHeight)

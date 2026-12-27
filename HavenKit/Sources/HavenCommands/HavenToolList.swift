@@ -137,7 +137,7 @@ enum HavenToolList {
             name: "start_session",
             title: "Start a session",
             access: .lookAndChange,
-            description: "Starts a session that the user can open in Portal. Give a `prompt` for Claude Code, a `command` for a terminal, or a `template` with its `values`. It returns when Haven typed the text. Then use wait_for_session and read_session for the result. Without a project, the session starts next to the session or in the project where you run.",
+            description: "Starts a session that the user can open in Portal. Give a `prompt` for Claude Code, a `command` for a terminal, or a `template` with its `values`. It returns when the program has the text. Then use wait_for_session and read_session for the result. Without a project, the session starts next to the session or in the project where you run.",
             canDoDamage: true,
             reachesPrograms: true,
             properties: [

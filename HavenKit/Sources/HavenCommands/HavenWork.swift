@@ -9,7 +9,7 @@ struct SessionOrder: Sendable {
     enum Program: Sendable {
         // The shell of the user. With a command, Haven types it.
         case terminal(command: String?)
-        // Claude Code. With a prompt, Haven types it.
+        // Claude Code. With a prompt, it starts to work on it at once.
         case claudeCode(prompt: String?)
         case template(String, values: [Int: String])
     }
@@ -42,6 +42,8 @@ struct HavenWork: Sendable {
     private var snapshot: HavenSnapshot { link.snapshot }
 
     private static let longestStart = Duration.seconds(20)
+    // Claude Code needs some seconds to start, more with many MCP servers.
+    private static let longestStartOfATool = Duration.seconds(15)
     // Claude Code reports a prompt within a second.
     private static let timeForAReport = Duration.seconds(3)
 
@@ -103,15 +105,30 @@ struct HavenWork: Sendable {
         return session
     }
 
-    // Returns when Haven typed the command or the prompt of a new session, and an AI tool started
-    // to work on it. So a wait after this does not see the state of before it.
-    func waitUntilTheStartTextIsTyped(in session: SessionSummary) async throws {
+    // Returns when a new session has its command or its prompt, and an AI tool started to work on
+    // it. So a wait after this does not see the state of before it.
+    //
+    // Haven types a command in a terminal. An AI tool starts with its prompt. It reports nothing
+    // while it still starts, while it asks the user if they trust the folder, and without the
+    // plugin of Haven.
+    func waitUntilTheProgramHasTheStartText(in session: SessionSummary) async throws {
         do {
             try await SessionTalk(session.id, of: link).type(Typing())
         } catch {
             throw CommandFailure("The session \(session.id.rawValue) started, but its text wasn't typed. \(Report.text(of: error))")
         }
-        try await waitForTheReport(of: session.id)
+        guard session.isOfAnAITool else {
+            return
+        }
+        let started = try await link.wait(for: Self.longestStartOfATool) { snapshot -> Bool? in
+            guard let current = snapshot.session(session.id), !current.isEnded else {
+                return true
+            }
+            return current.tool != nil || current.activity != nil ? true : nil
+        }
+        if started != nil {
+            try await waitForTheReport(of: session.id)
+        }
     }
 
     private static func text(of template: Template, with values: [Int: String]) throws -> String {

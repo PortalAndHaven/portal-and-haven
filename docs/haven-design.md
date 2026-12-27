@@ -188,7 +188,7 @@ folder. The state file keeps its version, because the new field of a session is 
 So the daemon starts each program through the login shell of the user, as a terminal app does for a
 new window. The program then finds the same tools as in a terminal. For Terminal, the program is
 the login shell itself. For Claude Code, the login shell runs `claude`. It is the unmodified
-program, and Haven adds no argument.
+program. Haven adds only the prompt of the user, when the session starts with one.
 
 **The terminal after Claude Code.** A session of Claude Code keeps a terminal after Claude Code
 leaves it. Tim decided this on 2026-12-20. He expected the terminal that a terminal session shows

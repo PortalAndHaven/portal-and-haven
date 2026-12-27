@@ -112,8 +112,8 @@ number. Portal will use the same messages in a later phase.
 | client | `resize` | new columns and rows |
 | client | `detach` | the client leaves, the session continues |
 | client | `info request`, `end program`, `detach clients` | for `haven list`, `haven end`, `haven detach` and a watcher |
-| client | `start text` | the text of a template, from the background program: the keeper types it one time when the program is ready, and then the Enter key |
-| client | `program is ready` | the AI tool of the session reported its start, from the background program: the start text waits no longer for the tool |
+| client | `start text` | the text of a template for a terminal, from the background program: the keeper types it one time when the program is ready, and then the Enter key. An AI tool starts with its prompt as an argument, see "The prompt of Claude Code" in `docs/states-and-notifications-design.md` |
+| client | `program is ready` | the AI tool of the session reported its start, from the background program: a start text for the tool waits for this |
 | client | `clear screen` | the user pressed the clear key in a window: the keeper clears the output of the session (see "The clear key of a window"). Only for a keeper whose `welcome` has `clearsTheScreen` |
 | client | `text request`, `typing` | the last lines of the session, and a text and keys to type, for the `haven` tool (see "The text of a session and typing for the haven tool"). Only for a keeper whose `welcome` has `givesTextAndTypes` |
 | keeper | `welcome` | version and the data of the session, `clearsTheScreen` for a window and `givesTextAndTypes` for a control client |

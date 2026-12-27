@@ -16,7 +16,11 @@ struct StartTextRuleTests {
     // The check macro of a test takes no call that changes a value. So the rules are behind a
     // class here.
     private final class Rules {
-        private var startText = StartText()
+        private var startText: StartText
+
+        init(isForAnAITool: Bool = false) {
+            startText = StartText(isForAnAITool: isForAnAITool)
+        }
 
         var isWaiting: Bool { startText.isWaiting }
         var loss: StartText.Loss? { startText.loss }
@@ -119,6 +123,17 @@ struct StartTextRuleTests {
 
         #expect(startText.next(now: after(1.4), shellIsIdle: false) == nil)
         #expect(startText.next(now: after(1.5), shellIsIdle: false) == .text(text))
+    }
+
+    // The tool can ask the user a question before its start. The text would answer it.
+    @Test func anAIToolGetsNoTextBeforeTheReportOfItsStart() {
+        let startText = Rules(isForAnAITool: true)
+        startText.take(text, now: start)
+        startText.theSessionWrote(now: after(1), programRuns: true)
+
+        #expect(startText.next(now: after(30), shellIsIdle: false) == nil)
+        startText.theToolReportedItsStart()
+        #expect(startText.next(now: after(30), shellIsIdle: false) == .text(text))
     }
 
     @Test func theOutputOfTheLoginShellBeforeTheProgramDoesNotCount() {

@@ -166,7 +166,7 @@ struct StartCommand: ParsableCommand {
                 let view = SessionView(session, in: work.link.snapshot)
                 print(json ? try Output.json(view) : "Started the session \(view.label).")
                 if order.hasAText {
-                    try await work.waitUntilTheStartTextIsTyped(in: session)
+                    try await work.waitUntilTheProgramHasTheStartText(in: session)
                 }
             }
             return (session.id, work.link.place.isThisMac ? nil : work.link.route)

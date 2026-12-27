@@ -128,15 +128,55 @@ struct TemplateEngineTests {
         #expect(try haven.wait { haven.text(in: "\(project.folder)/proof.txt") == "typed-42" })
     }
 
-    // A program with the name of Claude Code. It shows a prompt, marks that it runs, reads one
-    // line and keeps that line.
+    // A program with the name of Claude Code. It keeps its arguments and its variables, shows a
+    // prompt, marks that it runs, reads one line and keeps that line.
     private func makeClaude(in haven: TestHaven, running: String, proof: String) throws {
         let tools = try haven.folder("tools")
-        try haven.makeProgram("\(tools)/claude", script: "#!/bin/sh\nprintf 'claude> '\ntouch '\(running)'\nread line\necho \"$line\" > '\(proof)'\nexec sleep 60\n")
-        try Data("PATH=\(tools):$PATH\n".utf8).write(to: URL(filePath: "\(haven.userHome)/.profile"))
+        let script = """
+        #!/bin/sh
+        printf '%s|' "$@" > '\(running)-arguments'
+        env > '\(running)-variables'
+        printf 'claude> '
+        touch '\(running)'
+        read line
+        echo "$line" > '\(proof)'
+        exec sleep 60
+
+        """
+        try haven.makeProgram("\(tools)/claude", script: script)
+        for startFile in [".profile", ".zprofile"] {
+            try Data("PATH=\(tools):$PATH\n".utf8).write(to: URL(filePath: "\(haven.userHome)/\(startFile)"))
+        }
     }
 
-    @Test func theTextOfATemplateIsTypedIntoAnAIToolSoonAfterItsReportOfTheStart() throws {
+    private func engine(_ store: HavenStore, of haven: TestHaven, shell: String) throws -> HavenEngine {
+        try HavenEngine(store: store, paths: haven.paths, environment: haven.environment.merging(["SHELL": shell]) { $1 }, terminfoFolder: nil)
+    }
+
+    @Test(arguments: ["/bin/sh", "/bin/zsh", "/bin/bash", "/bin/ksh", "/bin/dash"])
+    func anAIToolStartsWithTheTextOfATemplateAsItsPrompt(shell: String) throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let engine = try engine(store, of: haven, shell: shell)
+        let project = try engine.addProject(name: "Shop", folder: haven.folder("user/shop"))
+        let running = haven.file("claude-runs")
+        try makeClaude(in: haven, running: running, proof: haven.file("claude-got"))
+        let prompt = "-it's \"FCT-415\" $HOME `id` $(id) \\ * !!\n\tsecond line; exit"
+
+        let id = try engine.startSession(project: project.id, program: .claudeCode, size: haven.size, text: prompt)
+        #expect(try haven.wait { FileManager.default.fileExists(atPath: running) })
+
+        #expect(haven.text(in: "\(running)-arguments") == "--|\(prompt)|")
+        #expect(haven.text(in: "\(running)-variables")?.contains(HavenVariable.prompt) == false)
+        // Each client and the state file get the command.
+        #expect(engine.session(id)?.stored.command.last == URL(filePath: shell).lastPathComponent)
+        #expect(engine.session(id)?.live?.command.contains { $0.contains("FCT-415") } == false)
+        let state = try String(contentsOf: haven.paths.support.appending(path: "state.json"), encoding: .utf8)
+        #expect(!state.contains("FCT-415"))
+    }
+
+    @Test func anAIToolThatAsksAQuestionFirstGetsNoTypedText() throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }
         let store = try haven.store()
@@ -148,26 +188,50 @@ struct TemplateEngineTests {
 
         let id = try engine.startSession(project: project.id, program: .claudeCode, size: haven.size, text: "/jira-auto FCT-415")
         #expect(try haven.wait { FileManager.default.fileExists(atPath: running) })
-        try engine.report(SessionReport(request: 0, session: id, state: .started, tool: "claude-code", at: .now))
 
-        #expect(try haven.wait(seconds: 1.7) { haven.text(in: proof) == "/jira-auto FCT-415" })
+        #expect(try !haven.wait(seconds: 3) { haven.text(in: proof) != nil })
+        try engine.report(SessionReport(request: 0, session: id, state: .started, tool: "claude-code", at: .now))
+        #expect(try !haven.wait(seconds: 1.5) { haven.text(in: proof) != nil })
+        try haven.type("answer\r", in: id)
+        #expect(try haven.wait { haven.text(in: proof) == "answer" })
     }
 
-    @Test func withoutAReportTheTextIsTypedAfterTwoSecondsWithNoOutput() throws {
+    @Test func theLongestTextFitsAsAPrompt() throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }
         let store = try haven.store()
         let engine = try haven.engine(store)
         let project = try engine.addProject(name: "Shop", folder: haven.folder("user/shop"))
         let running = haven.file("claude-runs")
+        try makeClaude(in: haven, running: running, proof: haven.file("claude-got"))
+        let longest = String(repeating: "word ", count: HavenEngine.longestStartText / 5) + "ab"
+
+        try engine.startSession(project: project.id, program: .claudeCode, size: haven.size, text: longest)
+
+        #expect(longest.utf8.count == HavenEngine.longestStartText)
+        #expect(try haven.wait { FileManager.default.fileExists(atPath: running) })
+        #expect(haven.text(in: "\(running)-arguments") == "--|\(longest)|")
+    }
+
+    // Haven does not know how this shell passes on an argument.
+    @Test func inADifferentShellTheTextIsTypedOnlyAfterTheReportOfTheStart() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let store = try haven.store()
+        let shell = "\(try haven.folder("shells"))/different"
+        try haven.makeProgram(shell, script: "#!/bin/sh\nexec /bin/sh \"$@\"\n")
+        let engine = try engine(store, of: haven, shell: shell)
+        let project = try engine.addProject(name: "Shop", folder: haven.folder("user/shop"))
+        let running = haven.file("claude-runs")
         let proof = haven.file("claude-got")
         try makeClaude(in: haven, running: running, proof: proof)
 
-        try engine.startSession(project: project.id, program: .claudeCode, size: haven.size, text: "/jira-auto FCT-415")
+        let id = try engine.startSession(project: project.id, program: .claudeCode, size: haven.size, text: "/jira-auto FCT-415")
         #expect(try haven.wait { FileManager.default.fileExists(atPath: running) })
 
-        #expect(try !haven.wait(seconds: 1.5) { haven.text(in: proof) != nil })
-        #expect(try haven.wait(seconds: 15) { haven.text(in: proof) == "/jira-auto FCT-415" })
+        #expect(try !haven.wait(seconds: 3) { haven.text(in: proof) != nil })
+        try engine.report(SessionReport(request: 0, session: id, state: .started, tool: "claude-code", at: .now))
+        #expect(try haven.wait(seconds: 1.7) { haven.text(in: proof) == "/jira-auto FCT-415" })
     }
 
     @Test func aTextThatIsTooLongStartsNoSession() throws {

@@ -1,8 +1,8 @@
 import HavenCore
 
-// The text of a template. The daemon gives it directly after the start of the session. The keeper
-// types it into the program one time, when the program is ready to read the keyboard. Then it
-// types the Enter key.
+// The text of a template for a terminal. The daemon gives it directly after the start of the
+// session. The keeper types it into the program one time, when the program is ready to read the
+// keyboard. Then it types the Enter key.
 //
 // The keeper cannot ask a program if it is ready. So it uses three signs:
 // 1. The AI tool of the session reported its start to Haven.
@@ -10,6 +10,11 @@ import HavenCore
 // 3. The program wrote to the screen.
 // With the first or the second sign, a short time with no output is enough. Without them, the
 // time is longer.
+//
+// An AI tool starts with its prompt as an argument, so it gets no typed text. One case is left: a
+// shell for which Haven does not know how it passes on an argument. The text then waits for the
+// first sign. Before its start, an AI tool can ask the user a question, for example if they trust
+// the folder. The text and the Enter key would answer it.
 struct StartText {
     enum Step: Equatable {
         case text([UInt8])
@@ -42,6 +47,7 @@ struct StartText {
         case textIsTooLong
     }
 
+    private let isForAnAITool: Bool
     private(set) var loss: Loss?
     // Only the first text counts.
     private var hasAText = false
@@ -49,6 +55,10 @@ struct StartText {
     private var toolReported = false
     private var lastOutput: ContinuousClock.Instant?
     private var programWroteAfterItsStart = false
+
+    init(isForAnAITool: Bool = false) {
+        self.isForAnAITool = isForAnAITool
+    }
 
     // True while the text waits for the program.
     var isWaiting: Bool {
@@ -172,7 +182,7 @@ struct StartText {
         if toolReported {
             return now >= lastOutput + Self.quietTime
         }
-        guard programWroteAfterItsStart else {
+        guard !isForAnAITool, programWroteAfterItsStart else {
             return false
         }
         return now >= lastOutput + (shellIsIdle ? Self.quietTime : Self.quietTimeWithoutASign)

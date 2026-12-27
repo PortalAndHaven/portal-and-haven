@@ -362,8 +362,9 @@ final class HavenEngine {
 
     // MARK: - Sessions
 
-    // With a text, the keeper types that text into the program when the program is ready for
-    // it, and then the Enter key. A template of Portal gives the text.
+    // The text is the text of a template of Portal, or what the haven tool or an AI tool gave. For a
+    // terminal, the keeper types it when the shell is ready, and then the Enter key. Claude Code
+    // starts with it as its prompt, see `commandWithAPrompt`.
     // A group that a different device removed a moment before does not stop the start: the session
     // then starts directly in the project.
     @discardableResult
@@ -378,7 +379,9 @@ final class HavenEngine {
         let startText = try Self.startText(text)
 
         let sessionEnvironment = SessionEnvironment.make(from: environment, terminfoFolder: terminfoFolder)
-        guard let command = program.command(shell: sessionEnvironment["SHELL"] ?? SessionEnvironment.fallbackShell) else {
+        let shell = sessionEnvironment["SHELL"] ?? SessionEnvironment.fallbackShell
+        let withAPrompt = startText == nil ? nil : program.commandWithAPrompt(shell: shell)
+        guard let command = withAPrompt ?? program.command(shell: shell) else {
             throw EngineError.cannotStartProgram
         }
 
@@ -388,6 +391,7 @@ final class HavenEngine {
             id: id,
             name: nil,
             command: command,
+            prompt: withAPrompt == nil ? nil : startText.map(SessionProgram.argument(forPrompt:)),
             workingDirectory: project.folder,
             size: size,
             environment: sessionEnvironment,
@@ -405,7 +409,7 @@ final class HavenEngine {
             stopKeeperWithoutASession(id)
             throw error
         }
-        if let startText {
+        if let startText, withAPrompt == nil {
             startTexts[id] = startText
             if program != .terminal {
                 waitForTheirTool.insert(id)
