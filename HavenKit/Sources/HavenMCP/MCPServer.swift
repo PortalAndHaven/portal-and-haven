@@ -64,13 +64,15 @@ package actor MCPServer {
     // Reads messages until the input ends. A client can close the input after its last request, so
     // the open requests still get their answer.
     //
-    // A new build starts only while no request runs. A request that runs keeps the old process.
+    // A new build starts only while no request runs. A request that runs keeps the old process. A line
+    // that did not come from the agent for sure gets its answer here: the new build would trust it,
+    // because it comes from its own process.
     package func serve(_ input: MCPInput, restart: MCPRestart? = nil) async {
         while let line = await input.nextLine() {
-            if running.isEmpty, let restart, restart.isNeeded {
+            let isDoubtful = input.openLineIsDoubtful
+            if !isDoubtful, running.isEmpty, let restart, restart.isNeeded {
                 input.withUnread { restart.run(unread: $0) }
             }
-            let isDoubtful = input.openLineIsDoubtful
             input.release()
             await receive(line, callsTools: !isDoubtful)
         }

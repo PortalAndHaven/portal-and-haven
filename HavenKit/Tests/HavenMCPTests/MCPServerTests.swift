@@ -208,6 +208,28 @@ struct MCPServerTests {
         #expect(sent.answer(3)?["result"]?["isError"] == false)
     }
 
+    // The new build trusts what this process gives it.
+    @Test func aNewBuildDoesNotGetACallThatDoesNotComeFromTheAgentForSure() async throws {
+        let file = try file()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let given = Mutex<[Data]>([])
+        let restart = try #require(MCPRestart(path: file.path(percentEncoded: false)) { _, unread in given.withLock { $0.append(unread) } })
+        try FileManager.default.removeItem(at: file)
+        try Data("new".utf8).write(to: file)
+        let call = Data((#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"look"}}"# + "\n").utf8)
+        let ping = Data((#"{"jsonrpc":"2.0","id":2,"method":"ping"}"# + "\n").utf8)
+        let sent = Sent()
+        let input = MCPInput(unread: .init(bytes: call, isOfThisProcess: false))
+        input.add(Array(ping))
+        input.add([])
+
+        await server(sent).serve(input, restart: restart)
+
+        #expect(!given.withLock { $0 }.contains { $0.range(of: call) != nil })
+        #expect(sent.answer(1)?["result"]?["isError"] == true)
+        #expect(sent.answer(2)?["result"] != nil)
+    }
+
     @Test func aLineThatArrivesInPiecesIsOneMessage() async {
         let input = MCPInput(unread: .init(bytes: Data("on".utf8)))
         let line = Task { await input.nextLine() }
