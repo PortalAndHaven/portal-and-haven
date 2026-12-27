@@ -59,6 +59,15 @@ if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
     exit 1
 fi
 
+# The tests and the builds take some minutes, and they read the files of this folder. The tag of the
+# release names the commit of the start. So a change of the folder in that time stops the release.
+stop_after_a_change() {
+    if [ "$(git -C "$ROOT" rev-parse HEAD)" != "$COMMIT" ] || [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
+        echo "The folder changed during the release. Nothing is published. Start again with commit ${COMMIT:0:7}."
+        exit 1
+    fi
+}
+
 if [ "$MODE" != "--test" ]; then
     git -C "$ROOT" fetch --quiet origin
     if ! git -C "$ROOT" merge-base --is-ancestor "$COMMIT" origin/main; then
@@ -137,6 +146,7 @@ update_list() {
         "$folder"
 }
 
+stop_after_a_change
 disk_image Haven
 disk_image Portal
 update_list Haven haven-appcast.xml
@@ -161,6 +171,8 @@ if [ -n "$SENTRY_TOKEN" ] && command -v sentry-cli > /dev/null; then
 else
     echo "Warning: no upload of the debug symbols to Sentry. Install sentry-cli and add the Keychain item $SENTRY_TOKEN_ITEM."
 fi
+
+stop_after_a_change
 
 # gh gives the four files to GitHub before it publishes the release. After that moment the
 # release cannot change anymore.

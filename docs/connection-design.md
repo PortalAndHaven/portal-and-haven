@@ -88,7 +88,8 @@ device and passes it on to the keeper. It encrypts each byte of the keeper for t
    used and does not work again.
 
 A pairing code is 32 random bytes. It works for 5 minutes. After 5 minutes Haven shows a new code,
-two times (decision of 2026-12-05). After five wrong tries a code stops at once. A code is for one
+two times (decision of 2026-12-05). After five wrong tries with the code of 6 numbers that is next to
+it, the code stops too. A code is for one
 device: while a device waits for the confirmation, a second device with the same code gets no
 answer. The code also stops when the user closes "Add a device" or does not confirm the device.
 
