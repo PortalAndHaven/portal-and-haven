@@ -49,6 +49,8 @@ final class LinkServer {
         static let deviceClients = 32
         // The connections over the network that did not send a first message that fits.
         static let strangers = 16
+        // Of one address. So one computer on the network cannot take all those places.
+        static let strangersOfOneAddress = 4
         // The time that a connection over the network has for the handshake and its first message.
         static let greetingTime = Duration.seconds(10)
     }
@@ -323,7 +325,11 @@ final class LinkServer {
         }
         if client === candidate?.client {
             candidate = nil
-            pairingOwner?.send(.pairingChanged(PairingChange(state: .waitsForDevice)))
+            if access.pairingHasTooManyWrongTries {
+                stopTheCodeAfterTooManyWrongTries(now: now)
+            } else {
+                pairingOwner?.send(.pairingChanged(PairingChange(state: .waitsForDevice)))
+            }
         }
         if let device = client.device, client.hasGreeted, !isConnected(device) {
             attempt { try engine.deviceLeft(device) }
@@ -383,7 +389,14 @@ final class LinkServer {
 
             let deviceClients = clients.filter { $0.network != nil }
             let strangers = deviceClients.filter { !$0.hasGreeted }
-            guard deviceClients.count < Limits.deviceClients, strangers.count < Limits.strangers else {
+            // A paired device opens some sessions at the same moment. It has its control connection then.
+            let hasAPairedDevice = deviceClients.contains { $0.device != nil && $0.network?.peer == connection.peer }
+            let ofThisAddress = strangers.count { $0.network?.peer == connection.peer }
+            guard
+                deviceClients.count < Limits.deviceClients,
+                strangers.count < Limits.strangers,
+                hasAPairedDevice || ofThisAddress < Limits.strangersOfOneAddress
+            else {
                 Descriptor.close(connection.descriptor)
                 continue
             }
@@ -479,8 +492,10 @@ final class LinkServer {
         client.endpoint.finish(now: now)
     }
 
+    // A device that waits for the click of the user had the code already. The wrong tries of a different
+    // device must not refuse it. The code itself accepts no device anymore.
     private func stopTheCodeAfterTooManyWrongTries(now: ContinuousClock.Instant) {
-        guard access.pairingHasTooManyWrongTries else {
+        guard access.pairingHasTooManyWrongTries, candidate == nil else {
             return
         }
         log("The code of \"Add a device\" got too many wrong tries. It stops.")

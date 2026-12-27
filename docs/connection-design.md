@@ -314,7 +314,9 @@ to click "Allow". This was found with Haven Dev on 2026-12-08.
 - The private key of a device never leaves that device. Haven stores only public keys.
 - Haven limits how often one address can try a handshake: after 10 failed tries in one minute,
   the address must wait. Haven keeps a maximum of 32 connections of devices, and a maximum of 16
-  connections that did not send a first message that fits.
+  connections that did not send a first message that fits. One address can have 4 of those 16, or
+  more while a paired device at that address is connected.
+- Portal connects only to a private address, also when a link or a Haven gives a different one.
 - A message that somebody changed, sent again or sent in a different order closes the connection.
 - A program in a session runs as the user of the Mac. It can do what the user can do in a
   terminal. This design does not change that.
@@ -463,7 +465,7 @@ Each message has its length before it, as each message of `SecureLink`. The firs
 ### The limits
 
 - The code of 6 numbers lives as long as the QR code next to it: 5 minutes. Haven shows a new code two times by itself, as now.
-- The code of 6 numbers and the QR code share the count of wrong tries. After five wrong tries the code stops at once. Haven then shows its text of today: "A device tried a wrong code five times. For your safety, Haven stopped showing codes."
+- After five wrong tries with the code of 6 numbers, this code and the QR code next to it stop at once. A message with a wrong QR code is no wrong try: nobody can guess its 32 random bytes, and each program on the network could stop the pairing that way. A device that waits for the click of the user stays when the code stops. Haven then shows its text of today: "A device tried a wrong code five times. For your safety, Haven stopped showing codes."
 - So a person on the home network gets a maximum of 15 guesses while "Add a device" is open. That is 15 in one million, or about 1 in 66000.
 - A code is for one Mac. After one exchange that passed, Haven refuses each new exchange for that code. The pairing code from the exchange works for one connection and for 60 seconds.
 - Haven does one exchange at a time. An exchange that takes more than 10 seconds closes.

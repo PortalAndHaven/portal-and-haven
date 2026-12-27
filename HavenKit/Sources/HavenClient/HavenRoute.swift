@@ -162,6 +162,9 @@ enum SecurePipe {
     }
 
     private static func open(_ address: NetworkAddress, _ route: DeviceRoute, code: [UInt8]?) throws -> Int32 {
+        guard address.canBeOfAHaven else {
+            throw DeviceRouteError.notReachable
+        }
         let network = try TCPSocket.connect(to: address, port: route.port, milliseconds: connectTime)
         do {
             var client = try SecureLinkClient(key: route.key, haven: route.haven, code: code)

@@ -51,7 +51,7 @@ extension PairingInvitation {
         }
 
         let addresses = items.compactMap { item -> HavenAddress? in
-            guard let kind = ["home": AddressKind.homeNetwork, "vpn": AddressKind.vpn][item.name], let address = item.value.flatMap(NetworkAddress.init) else {
+            guard let kind = ["home": AddressKind.homeNetwork, "vpn": AddressKind.vpn][item.name], let address = item.value.flatMap(NetworkAddress.init), address.canBeOfAHaven else {
                 return nil
             }
             return HavenAddress(kind: kind, address: address)

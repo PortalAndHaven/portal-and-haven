@@ -242,7 +242,8 @@ final class DeviceAccess {
                 pairing?.useExchangedCode()
                 return admission(&handshake, isNew: true)
             }
-            pairing?.countWrongTry()
+            // This is no wrong try. Nobody can guess 32 random bytes, and each program on the network
+            // could stop the code with some messages that fit nothing.
             return nil
         }
     }

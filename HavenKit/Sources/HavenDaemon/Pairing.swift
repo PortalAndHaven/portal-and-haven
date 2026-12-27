@@ -2,11 +2,11 @@ import HavenCore
 import HavenWire
 
 // One code of "Add a device". The user starts it at the Mac. The code works for 5 minutes. A new
-// device must know it to connect. The code stops after five wrong tries. So nobody can try each
-// code.
+// device must know it to connect.
 //
 // The code has two forms. The QR code holds 32 random bytes for an iPhone. A Mac has no camera
-// for it, so the user types a code of 6 numbers there. The two forms share the wrong tries.
+// for it, so the user types a code of 6 numbers there. Both forms stop after five wrong tries with 6
+// numbers. So nobody can try each code.
 struct Pairing {
     static let lifetime = Duration.seconds(5 * 60)
     static let mostWrongTries = 5

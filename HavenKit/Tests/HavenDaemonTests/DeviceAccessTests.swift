@@ -319,17 +319,18 @@ struct DeviceAccessTests {
         #expect(fixture.access.admit(try fixture.opening(of: NoisePrivateKey(), code: second), isPaired: { _ in false }, now: start) != nil)
     }
 
-    @Test func fiveWrongCodesStopTheCode() throws {
+    // Nobody can guess the code of a QR code. So these messages must not stop the pairing of the user.
+    @Test func wrongCodesOfAQRCodeDoNotStopTheCode() throws {
         let fixture = try Fixture()
         let start = clock.now
         let code = try fixture.code(of: try fixture.access.startPairing(haven: haven, now: start))
 
-        for _ in 0..<Pairing.mostWrongTries {
-            _ = fixture.access.admit(try fixture.opening(of: NoisePrivateKey(), code: SecureLink.newCode()), isPaired: { _ in false }, now: start)
+        for _ in 0..<Pairing.mostWrongTries * 2 {
+            #expect(fixture.access.admit(try fixture.opening(of: NoisePrivateKey(), code: SecureLink.newCode()), isPaired: { _ in false }, now: start) == nil)
         }
 
-        #expect(fixture.access.pairingHasTooManyWrongTries)
-        #expect(fixture.access.admit(try fixture.opening(of: NoisePrivateKey(), code: code), isPaired: { _ in false }, now: start) == nil)
+        #expect(!fixture.access.pairingHasTooManyWrongTries)
+        #expect(fixture.access.admit(try fixture.opening(of: NoisePrivateKey(), code: code), isPaired: { _ in false }, now: start) != nil)
     }
 
     @Test func anEndedPairingAcceptsNoDevice() throws {
@@ -438,17 +439,14 @@ struct DeviceAccessTests {
         #expect(try fixture.exchange(code: code, haven: haven, now: start) == nil)
     }
 
-    @Test func theCodeOfSixNumbersAndTheQRCodeShareTheWrongTries() throws {
+    @Test func wrongCodesOfSixNumbersAlsoStopTheQRCode() throws {
         let fixture = try Fixture()
         let start = clock.now
         let invitation = try fixture.access.startPairing(haven: haven, now: start)
         let code = try #require(fixture.access.macCode)
 
-        for _ in 0..<3 {
+        for _ in 0..<Pairing.mostWrongTries {
             _ = try fixture.exchange(code: try fixture.wrongCode(), haven: haven, now: start)
-        }
-        for _ in 0..<2 {
-            _ = fixture.access.admit(try fixture.opening(of: NoisePrivateKey(), code: SecureLink.newCode()), isPaired: { _ in false }, now: start)
         }
 
         #expect(fixture.access.pairingHasTooManyWrongTries)

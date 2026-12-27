@@ -66,6 +66,18 @@ struct PairingLinkTests {
         #expect(PairingInvitation(link: try #require(parts.url), variant: .release) == nil)
     }
 
+    // A link can come from a web page. Haven listens only on a private address.
+    @Test func aLinkGivesOnlyThePrivateAddresses() throws {
+        var invitation = invitation()
+        let onTheInternet = HavenAddress(kind: .homeNetwork, address: NetworkAddress("8.8.8.8")!)
+        let private_ = invitation.addresses
+
+        invitation.addresses = [onTheInternet] + private_
+        #expect(PairingInvitation(link: invitation.link(variant: .release), variant: .release)?.addresses == private_)
+        invitation.addresses = [onTheInternet]
+        #expect(PairingInvitation(link: invitation.link(variant: .release), variant: .release) == nil)
+    }
+
     @Test func aLinkWithACodeOfTheWrongLengthIsNoInvitation() {
         let link = invitation(code: [1, 2, 3]).link(variant: .release)
 

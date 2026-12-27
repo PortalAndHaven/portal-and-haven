@@ -340,7 +340,7 @@ struct DeviceLinkTests {
         }
     }
 
-    @Test func fiveWrongCodesStopTheCode() throws {
+    @Test func wrongCodesOfAQRCodeDoNotStopThePairingOfTheUser() throws {
         let test = try DeviceTestHaven()
         defer { test.cleanUp() }
         let invitation = try test.startPairing().invitation
@@ -350,12 +350,70 @@ struct DeviceLinkTests {
                 _ = try TestClient(pairingWith: test.withAWrongCode(invitation), key: NoisePrivateKey(), name: "iPhone")
             }
         }
-        let stopped = try test.pairingChange(.stopped)
+        let waiting = test.pairing(with: invitation, name: "mine")
+        _ = try #require(try test.pairingChange(.waitsForConfirmation))
+        _ = try #require(try test.confirm(true))
+        _ = try #require(try waiting.value())
 
-        #expect(stopped != nil)
-        #expect(throws: DeviceRouteError.notAccepted) {
-            _ = try TestClient(pairingWith: invitation, key: NoisePrivateKey(), name: "iPhone")
+        #expect(test.haven.storedState()?.devices.map(\.name) == ["mine"])
+    }
+
+    // The code stops, and the device that had the code already still waits for the click.
+    @Test func wrongCodesOfSixNumbersDoNotRefuseADeviceThatWaits() throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        let pairing = try test.startPairing()
+        let address = try #require(pairing.invitation.addresses.first?.address)
+        let wrongCode = pairing.macCode == "000000" ? "000001" : "000000"
+        let waiting = test.pairing(with: pairing.invitation, name: "mine")
+        _ = try #require(try test.pairingChange(.waitsForConfirmation))
+
+        for _ in 0..<Pairing.mostWrongTries {
+            #expect(throws: CodePairingRouteError.wrongCode) {
+                _ = try CodePairingRoute.invitation(address: address, port: pairing.invitation.port, code: wrongCode)
+            }
         }
+        #expect(throws: DeviceRouteError.notAccepted) {
+            _ = try TestClient(pairingWith: pairing.invitation, key: NoisePrivateKey(), name: "second")
+        }
+        _ = try #require(try test.confirm(true))
+        _ = try #require(try waiting.value())
+
+        #expect(test.haven.storedState()?.devices.map(\.name) == ["mine"])
+    }
+
+    @Test func oneAddressHasFourConnectionsBeforeTheirFirstMessage() throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        let invitation = try test.startPairing().invitation
+        let address = try #require(invitation.addresses.first?.address)
+        var open: [Int32] = []
+        defer { open.forEach(Descriptor.close) }
+
+        for _ in 0..<4 {
+            open.append(try TCPSocket.connect(to: address, port: invitation.port, milliseconds: 2000))
+        }
+        usleep(200_000)
+        let fifth = try TCPSocket.connect(to: address, port: invitation.port, milliseconds: 2000)
+        defer { Descriptor.close(fifth) }
+        var buffer = [UInt8](repeating: 0, count: 8)
+        let fifthHasAnEvent = Descriptor.waitUntilReadable(fifth, milliseconds: 3000)
+
+        #expect(fifthHasAnEvent)
+        #expect(Descriptor.read(fifth, into: &buffer) == .closed)
+        #expect(!Descriptor.waitUntilReadable(open[0], milliseconds: 0))
+    }
+
+    @Test func aDeviceConnectsToNoAddressOfTheInternet() throws {
+        let route = DeviceRoute(addresses: [NetworkAddress("8.8.8.8")!], localName: nil, port: 42836, haven: NoisePrivateKey().publicKey, key: NoisePrivateKey())
+        let clock = ContinuousClock()
+        let start = clock.now
+
+        #expect(throws: DeviceRouteError.notReachable) {
+            _ = try HavenRoute.device(route).open()
+        }
+        // Without a try, there is no wait for an answer.
+        #expect(clock.now - start < .seconds(1))
     }
 
     @Test func aCodeWorksForOneDevice() throws {

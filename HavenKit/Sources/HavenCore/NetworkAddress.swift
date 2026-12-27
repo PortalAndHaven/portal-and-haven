@@ -45,6 +45,12 @@ public struct NetworkAddress: Hashable, Sendable, Codable, CustomStringConvertib
         isIn(0x0A00_0000, bits: 8) || isIn(0xAC10_0000, bits: 12) || isIn(0xC0A8_0000, bits: 16) || isIn(0x6440_0000, bits: 10)
     }
 
+    // Haven listens only on a private address, and in a test on the Mac itself. So Portal connects to no
+    // other address, also when a link or a Haven gives one.
+    package var canBeOfAHaven: Bool {
+        isPrivate || isLoopback
+    }
+
     private func isIn(_ network: UInt32, bits: UInt32) -> Bool {
         let mask = UInt32.max << (32 - bits)
         return value & mask == network
