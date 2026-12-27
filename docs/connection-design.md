@@ -335,7 +335,7 @@ to click "Allow". This was found with Haven Dev on 2026-12-08.
 | macOS does not show the firewall question for a release build, because that build has the signature "Developer ID". | At the first install of a release build of phase 2. | The step Connection keeps its line about the question. |
 | iOS does not ask for the local network when Portal reaches Haven through a VPN. | Step 7. | The text of the question also names the VPN. |
 | Bonjour shows Haven only on the home network and not on the VPN. | Step 4. | Portal asks the user for the new address. |
-| The lowest iOS version for Portal. The iPhone simulators on this Mac have iOS 26. | Portal builds for iOS 26.0 since step 5. Tim did not review this. | Tim chooses between iOS 26 and iOS 27. |
+| The lowest iOS version for Portal. | Decided on 2026-12-27: iOS 27 and iPadOS 27, as macOS 27 for the Mac apps. | - |
 | The scan of a QR code with the camera, and the question of iOS about the local network. | The first install on a real iPhone. The simulator has no camera and does not ask. | The pairing through the camera app of iOS stays possible. |
 
 ## Not in this design

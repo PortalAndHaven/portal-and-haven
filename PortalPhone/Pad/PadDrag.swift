@@ -241,9 +241,7 @@ private struct PadDragSource<DragImage: View>: ViewModifier {
     let image: DragImage
 
     func body(content: Content) -> some View {
-        // iPadOS 26 does not tell when a drag ends with no drop. The dragged rows would stay half
-        // clear. So the drags need iPadOS 27, and "Move to" of a session works on each iPad.
-        if #available(iOS 27, *), isOn {
+        if isOn {
             content.onDrag {
                 // The model has the dragged row. The data only gives the drag its type.
                 let provider = NSItemProvider()

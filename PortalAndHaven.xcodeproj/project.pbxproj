@@ -1148,7 +1148,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				CODE_SIGN_ENTITLEMENTS = "$(PORTAL_PHONE_ENTITLEMENTS)";
 				PORTAL_APS_ENVIRONMENT = development;
@@ -1184,7 +1184,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				CODE_SIGN_ENTITLEMENTS = "$(PORTAL_PHONE_ENTITLEMENTS)";
 				PORTAL_APS_ENVIRONMENT = production;
@@ -1211,7 +1211,7 @@
 				INFOPLIST_FILE = "Config/PortalNotifications-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(PORTAL_APP_NAME)";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Rood Fruit B.V.";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(PORTAL_BUNDLE_ID).notifications";
 				PRODUCT_MODULE_NAME = "$(TARGET_NAME)";
@@ -1233,7 +1233,7 @@
 				INFOPLIST_FILE = "Config/PortalNotifications-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(PORTAL_APP_NAME)";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Rood Fruit B.V.";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(PORTAL_BUNDLE_ID).notifications";
 				PRODUCT_MODULE_NAME = "$(TARGET_NAME)";

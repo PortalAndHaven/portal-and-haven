@@ -1199,8 +1199,6 @@ views that only the iPad has are in `PortalPhone/Pad`.
 - The sidebar shows `HavenSnapshot.rows` and uses the rules of `SidebarDrop`. So the iPad and the Mac
   have the same rule for each drop, with the same tests. A Haven with no `listOrder` gets no drag of a
   group. `PadDrag` keeps the dragged row and the place below the finger.
-- The drags need iPadOS 27. An older iPadOS does not tell when a drag ends with no drop, and the
-  dragged row would stay half clear. "Move to" works on each version.
 - A Haven moves with a drag too. Portal keeps that order on the iPad.
 - A row of 11 keys is above the keyboard for a new install (`ReadyKey.standardOnTheIPad`).
 - An app cannot turn a window of iPadOS. It can ask iPadOS to keep a window that fills the screen as it

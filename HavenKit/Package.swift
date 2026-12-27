@@ -6,7 +6,7 @@ let package = Package(
     name: "HavenKit",
     platforms: [
         .macOS("27.0"),
-        .iOS("26.0"),
+        .iOS("27.0"),
     ],
     products: [
         .library(name: "HavenCore", targets: ["HavenCore"]),
