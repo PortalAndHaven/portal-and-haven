@@ -6,13 +6,15 @@ import UniformTypeIdentifiers
 // the rule for a file that would then run.
 @MainActor
 enum FileInItsApp {
-    static func open(_ path: String, line: Int?) throws {
+    // `isACopy` is true for the copy of a file of a different Mac.
+    static func open(_ path: String, line: Int?, isACopy: Bool) throws {
         guard let file = FileOnAMac(at: path) else {
             throw FileOpenError.notFound
         }
         let workspace = NSWorkspace.shared
         let defaultApp = workspace.urlForApplication(toOpen: file.url)
-        switch file.way(defaultApp: defaultApp.map(appInfo)) {
+        let info = defaultApp.map(appInfo)
+        switch isACopy ? file.way(ofACopyWithDefaultApp: info) : file.way(defaultApp: info) {
         case .defaultApp:
             if let link = file.link(toLine: line, inAppWithID: defaultApp.flatMap(Bundle.init(url:))?.bundleIdentifier) {
                 workspace.open(link)

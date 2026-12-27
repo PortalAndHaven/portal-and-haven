@@ -92,6 +92,17 @@ public struct FileOnAMac: Equatable, Sendable {
         }
     }
 
+    // For the copy of a file of a different Mac. The user did not have that file on this Mac before. So
+    // only a kind that a person reads, looks at or listens to opens at once. A different text opens as a
+    // plain text, because its own app could do something with it. Each other file shows in Finder.
+    public func way(ofACopyWithDefaultApp app: App?) -> Way {
+        let way = way(defaultApp: app)
+        guard way == .defaultApp, !isOfAKindToLookAt else {
+            return way
+        }
+        return content == .text ? .textApp : .onlyShow
+    }
+
     // MARK: - The bytes
 
     private static let checkedBytes = 8192
@@ -130,6 +141,23 @@ public struct FileOnAMac: Equatable, Sendable {
             return true
         }
         return type.map { type in Self.dangerousTypes.contains(where: type.conforms) } ?? false
+    }
+
+    // The documents of Microsoft Office, of OpenDocument and of iWork. A kind that can hold macros has
+    // an extension of its own, such as "docm", and is not here.
+    private static let officeExtensions: Set<String> = [
+        "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "pages", "numbers", "key",
+    ]
+
+    private var isOfAKindToLookAt: Bool {
+        guard !isFolder else {
+            return false
+        }
+        guard !Self.officeExtensions.contains(url.pathExtension.lowercased()) else {
+            return true
+        }
+        let kinds: [UTType] = [.image, .pdf, .audiovisualContent] + (content == .text ? [.text] : [])
+        return type.map { type in kinds.contains(where: type.conforms) } ?? false
     }
 
     private var hasAKnownKind: Bool {

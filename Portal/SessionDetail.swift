@@ -148,14 +148,14 @@ struct SessionDetail: View {
                 } else {
                     try await model.connection.fullPath(of: link.path, in: session.id)
                 }
-                try FileInItsApp.open(path, line: link.line)
+                try FileInItsApp.open(path, line: link.line, isACopy: false)
             }
             return
         }
         opener.open(link.path, of: session.id, in: model) { [model] file in
             file.makeReadOnly()
             do {
-                try FileInItsApp.open(file.url.path(percentEncoded: false), line: link.line)
+                try FileInItsApp.open(file.url.path(percentEncoded: false), line: link.line, isACopy: true)
             } catch {
                 model.problem = error.localizedDescription
             }

@@ -91,6 +91,36 @@ struct FileOnAMacTests {
         #expect(try way(try file("image.png", picture, permissions: 0o777), editor) == .defaultApp)
     }
 
+    private func wayOfACopy(_ path: String, _ app: FileOnAMac.App?) throws -> FileOnAMac.Way {
+        try #require(FileOnAMac(at: path)).way(ofACopyWithDefaultApp: app)
+    }
+
+    @Test func aCopyOfAKnownKindOpensInItsApp() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        for name in ["User.php", "notes.md", "data.json", "data.csv", "page.html", "drawing.svg"] {
+            #expect(try wayOfACopy(try file(name), editor) == .defaultApp, "\(name)")
+        }
+        for name in ["image.png", "photo.heic", "report.pdf", "sound.mp3", "film.mov", "letter.docx", "table.xlsx", "talk.key"] {
+            #expect(try wayOfACopy(try file(name, Data([0, 1, 2])), editor) == .defaultApp, "\(name)")
+        }
+    }
+
+    @Test func aCopyOfADifferentKindDoesNotOpenInItsApp() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        for name in ["build.zip", "letter.docm", "data.sqlite", "data.xyz", "notes.txt", "a.dmg"] {
+            #expect(try wayOfACopy(try file(name, Data([0, 1, 2])), editor) == .onlyShow, "\(name)")
+        }
+        #expect(try wayOfACopy(try file("image.png", program), editor) == .onlyShow)
+        #expect(try wayOfACopy(try file("image.png", picture), terminal) == .onlyShow)
+        #expect(try wayOfACopy(try file("computer.rdp-test"), editor) == .textApp)
+        #expect(try wayOfACopy(try file("Makefile"), editor) == .textApp)
+        #expect(try wayOfACopy(try file("run.command"), editor) == .textApp)
+        // A file of this Mac itself opens as a double click in Finder does.
+        #expect(try way(try file("build.zip", Data([0, 1, 2])), editor) == .defaultApp)
+    }
+
     @Test func aPlaceWithNoFileGivesNothing() {
         #expect(FileOnAMac(at: "/nothing/here.txt") == nil)
     }
