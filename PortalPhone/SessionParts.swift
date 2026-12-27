@@ -12,6 +12,8 @@ final class SessionParts {
     let sender = FileSender()
     let opener = FileOpener()
     var shownFile: ShownFile?
+    // The screens that show the session with these parts: two of them for a moment during a change.
+    @ObservationIgnored var screens = 0
 
     init(of route: SessionRoute) {
         self.route = route

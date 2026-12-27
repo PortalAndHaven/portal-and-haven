@@ -296,7 +296,12 @@ struct SessionScreen: View {
         .onDisappear {
             navigation.disappeared(parts)
         }
-        .fullScreenCover(item: fileOnTheWholeScreen, onDismiss: controls.viewerClosed) { shown in
+        .fullScreenCover(item: fileOnTheWholeScreen) {
+            // In a window that got wide, the file still shows next to the sidebar.
+            if shownFile == nil {
+                controls.viewerClosed()
+            }
+        } content: { shown in
             FileViewer(shown: shown)
                 .onDisappear { parts.viewerDisappeared(of: shown) }
         }

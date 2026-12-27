@@ -50,6 +50,7 @@ final class TerminalControls {
     // Opens a file of the Mac with Haven. The screen of the session shows it.
     @ObservationIgnored var openFile: (FileLink) -> Void = { _ in }
     @ObservationIgnored private var opensTheKeyboardAgain = false
+    @ObservationIgnored private var waitingPaths: [String] = []
 
     // On an iPhone on its side, the title bar hides while the keyboard is open. The terminal
     // then shows about 9 lines in place of 6.
@@ -159,8 +160,19 @@ final class TerminalControls {
             return
         }
         sendFiles(files) { [weak self] paths in
-            self?.terminal?.paste(paths)
+            self?.waitingPaths.append(paths)
+            self?.pasteTheWaitingPaths()
         }
+    }
+
+    // The files can arrive in the middle of that change. Their paths wait for the new terminal.
+    fileprivate func pasteTheWaitingPaths() {
+        guard let terminal, terminal.takesText else {
+            return
+        }
+        let paths = waitingPaths
+        waitingPaths = []
+        paths.forEach(terminal.paste)
     }
 
     func useTextSizeOfTheSetting() {
@@ -442,6 +454,9 @@ final class PhoneTerminalController: UIViewController {
     private let stickyKeys = StickyKeys()
     private let onSize: (TerminalSize) -> Void
     private var keyRowHost: UIViewController?
+    private var isGoingAway = false
+    // False until the engine has its first grid.
+    fileprivate private(set) var takesText = false
     private var windowObservers: [any NSObjectProtocol] = []
     private var activeObserver: (any NSObjectProtocol)?
     private var aboveTheKeyboard: NSLayoutConstraint?
@@ -511,9 +526,20 @@ final class PhoneTerminalController: UIViewController {
         #if DEBUG
         DebugLog.write("--- new terminal view for \(session.rawValue)")
         #endif
+        takeTheControls()
+        followTheSizeOfTheSession()
+    }
+
+    // SwiftUI can make two terminals for one change of the window and throw one of them away, also the
+    // last one. So the terminal that appears takes the controls again.
+    private func takeTheControls() {
+        guard controls.terminal !== self else {
+            return
+        }
         controls.terminal = self
         controls.opensAgain()
-        followTheSizeOfTheSession()
+        controls.pasteTheWaitingPaths()
+        viewIfLoaded?.setNeedsLayout()
     }
 
     // MARK: - A session that is wider than this iPhone
@@ -625,7 +651,11 @@ final class PhoneTerminalController: UIViewController {
                 return
             }
             controls.keyboardIsOpen = isOpen
-            controls.newViewOpensKeyboard = isOpen
+            if isOpen {
+                controls.newViewOpensKeyboard = true
+            } else {
+                rememberThatTheUserClosedTheKeyboard()
+            }
             PadKeyboard.shared.terminal(terminalView, hasTheKeyboardWith: isOpen ? terminalView.keyRow : nil)
             if !isOpen {
                 controls.showsTitleBarOnRequest = false
@@ -880,8 +910,32 @@ final class PhoneTerminalController: UIViewController {
     }
     #endif
 
+    // A terminal that goes away loses its keyboard too, for example because the window gets narrow. The
+    // user did not close it then, and the next terminal opens it again. iOS tells about the keyboard
+    // before it tells that the view goes away. So the answer comes a moment later.
+    private func rememberThatTheUserClosedTheKeyboard() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, controls.terminal === self, !isGoingAway, view.window != nil, !terminalView.isFirstResponder else {
+                return
+            }
+            controls.newViewOpensKeyboard = false
+        }
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        isGoingAway = false
+        takeTheControls()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        isGoingAway = true
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        takeTheControls()
         if controls.newViewOpensKeyboard {
             openKeyboard()
         }
@@ -935,9 +989,13 @@ final class PhoneTerminalController: UIViewController {
                 }
             },
         ]
-        // A session that continues an ended one gets its terminal also in a window in the background.
+        // A session that continues an ended one gets its terminal also in a window in the background. A
+        // window can also get narrow or wide on its way back to the front. The new terminal is then the
+        // one that must see the return.
         if scene?.activationState == .background {
             wentToTheBackground()
+        } else {
+            cameBackToTheFront()
         }
     }
 
@@ -987,6 +1045,17 @@ final class PhoneTerminalController: UIViewController {
 
     func paste(_ paths: String) {
         terminalView.pasteWithProtection(text: paths)
+    }
+
+    // The engine reports its grid in the middle of its own work. So the paste comes after that.
+    private func engineIsReady() {
+        guard !takesText else {
+            return
+        }
+        takesText = true
+        DispatchQueue.main.async { [weak self] in
+            self?.controls.pasteTheWaitingPaths()
+        }
     }
 
     // The engine takes a drop with an interaction of its own, which cannot be changed. This
@@ -1268,6 +1337,7 @@ extension PhoneTerminalController: TerminalSurfaceGridResizeDelegate, TerminalSu
         // The fitter passes on the size of this iPhone at its normal text size. The grid of a
         // smaller text is no size of this iPhone.
         fitter.engineReported(terminalSize, widthInPixels: size.widthPixels)
+        engineIsReady()
     }
 
     // True when Portal took the link. The engine opens a file that it wrote itself, such as the

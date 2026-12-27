@@ -117,12 +117,28 @@ final class PhoneNavigation {
     }
 
     func appeared(_ parts: SessionParts) {
+        parts.screens += 1
         partsOnTheScreen = parts
     }
 
-    // After a change between narrow and wide, the window still shows the session on its new screen.
     func disappeared(_ parts: SessionParts) {
-        guard shownSession != parts.route else {
+        parts.screens -= 1
+        guard shownSession == parts.route else {
+            stopWithoutAScreen(parts)
+            return
+        }
+        // After a change between narrow and wide, the new screen can appear after the old one is gone.
+        // For a window that closed, no new screen comes.
+        Task {
+            try? await Task.sleep(for: Self.waitForTheNewScreen)
+            stopWithoutAScreen(parts)
+        }
+    }
+
+    private static let waitForTheNewScreen = Duration.seconds(1)
+
+    private func stopWithoutAScreen(_ parts: SessionParts) {
+        guard parts.screens == 0 else {
             return
         }
         parts.stop()

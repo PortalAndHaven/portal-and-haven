@@ -93,7 +93,9 @@ final class PadKeyboard {
         if let row {
             return height(coveredBy: row, in: window)
         }
-        guard let keyboard else {
+        // The keyboard can close during a turn. Its frame is then the one of the old orientation, and in
+        // portrait it is wider than the screen.
+        guard let keyboard, keyboard.width <= window.screen.bounds.width + 1 else {
             return 0
         }
         // A text field has no row of keys. After the small keyboard closed, iOS still gives the frame of
