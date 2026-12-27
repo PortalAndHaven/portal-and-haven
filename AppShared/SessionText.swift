@@ -12,7 +12,12 @@ extension SessionSummary {
         tool == "claude-code" ? "Claude Code" : programName
     }
 
-    // A session that runs with no report has no state of its own. So it shows what runs in it.
+    // False for a session that runs with no report.
+    var hasAStateOfItsOwn: Bool {
+        state != .terminal
+    }
+
+    // In a list, a session with no state of its own shows what runs in it.
     var stateLabel: String {
         switch state {
         case .working: "Working"

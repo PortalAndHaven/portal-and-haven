@@ -522,8 +522,12 @@ struct SessionScreen: View {
         if model.havens.count > 1 {
             return project.isEmpty ? portal.havenName : "\(portal.havenName) › \(project)"
         }
+        let place = project.isEmpty ? portal.havenName : project
+        guard portal.isOffline || session.hasAStateOfItsOwn else {
+            return place
+        }
         let state = portal.isOffline ? "Offline" : session.stateLabel
-        return project.isEmpty ? state : "\(project) · \(state)"
+        return project.isEmpty ? state : "\(place) · \(state)"
     }
 
     // The line below the name on the iPad. The badge at the right shows the state.
