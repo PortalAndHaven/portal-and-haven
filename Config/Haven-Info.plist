@@ -16,7 +16,11 @@
 	<string>https://github.com/PortalAndHaven/portal-and-haven/releases/latest/download/haven-appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>$(UPDATE_PUBLIC_KEY)</string>
+	<key>SURequireSignedFeed</key>
+	<true/>
 	<key>SUScheduledCheckInterval</key>
 	<integer>3600</integer>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 </dict>
 </plist>

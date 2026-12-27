@@ -144,6 +144,13 @@ update_list() {
         --embed-release-notes \
         -o "$WORK/release/$list" \
         "$folder"
+
+    # The app asks for a signature of its list (SURequireSignedFeed). Without one, no installed app
+    # could update anymore.
+    if ! grep -q "^edSignature: ." "$WORK/release/$list"; then
+        echo "$list has no signature. Nothing is published."
+        exit 1
+    fi
 }
 
 stop_after_a_change
