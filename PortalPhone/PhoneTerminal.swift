@@ -532,7 +532,7 @@ final class PhoneTerminalController: UIViewController {
         )
         // Without a theme of its own, the engine uses the colors of the config file.
         let noTheme = TerminalTheme(light: TerminalConfiguration(), dark: TerminalConfiguration())
-        engine = TerminalController(configFilePath: configFile, theme: noTheme)
+        engine = TerminalController(configFilePath: configFile ?? EngineConfig.fileWithNoLook, theme: noTheme)
         super.init(nibName: nil, bundle: nil)
 
         let terminalSession = terminalSession

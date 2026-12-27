@@ -1,20 +1,14 @@
 import Foundation
+import HavenClient
 
 // The lines of the Ghostty config of the user that Portal gives to its engine: the font, the
 // theme, the colors and the cursor. Also three settings that change how the keyboard and the mouse
 // work in the terminal. Portal can run on a different device. So Haven sends the lines. The lines
 // of a theme file take the place of the theme name.
 //
-// The window settings and the key bindings stay out. Portal sets its own key bindings.
+// The window settings and the key bindings stay out. Portal sets its own key bindings. `EngineLines`
+// has the list of the settings that go to Portal.
 struct GhosttyAppearance {
-    private static let keptKeys = [
-        "font-", "theme", "background", "foreground", "palette", "cursor-", "selection-",
-        "bold-is-bright", "minimum-contrast", "adjust-", "faint-opacity", "alpha-blending",
-        "window-padding-", "macos-option-as-alt", "copy-on-select", "mouse-hide-while-typing",
-    ]
-    // The window of Portal is not transparent.
-    private static let droppedKeys: Set<String> = ["background-opacity", "background-blur", "background-blur-radius"]
-
     let configFiles: [URL]
     let themeFolders: [URL]
 
@@ -42,8 +36,7 @@ struct GhosttyAppearance {
             .flatMap(Self.settings)
 
         let theme = settings.last { $0.key == "theme" }.flatMap { themeLines(for: $0.value) } ?? []
-        let rest = settings.filter { $0.key != "theme" && Self.isKept($0.key) }.map(\.line)
-        return theme + rest
+        return theme + settings.filter(\.isOfTheLook).map(\.line)
     }
 
     // Ghostty also accepts the value in double quotes.
@@ -52,7 +45,7 @@ struct GhosttyAppearance {
         guard let file = themeFile(for: Self.darkTheme(in: unquoted)), let text = try? String(contentsOf: file, encoding: .utf8) else {
             return nil
         }
-        return Self.settings(in: text).filter { $0.key != "theme" && Self.isKept($0.key) }.map(\.line)
+        return Self.settings(in: text).filter(\.isOfTheLook).map(\.line)
     }
 
     private func themeFile(for name: String) -> URL? {
@@ -75,22 +68,7 @@ struct GhosttyAppearance {
         return String(dark[dark.index(after: colon)...])
     }
 
-    private static func isKept(_ key: String) -> Bool {
-        guard !droppedKeys.contains(key) else {
-            return false
-        }
-        return keptKeys.contains { $0.hasSuffix("-") ? key.hasPrefix($0) : key == $0 }
-    }
-
-    private static func settings(in text: String) -> [(key: String, value: String, line: String)] {
-        text.split(whereSeparator: \.isNewline).compactMap { rawLine in
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            guard !line.hasPrefix("#"), let equals = line.firstIndex(of: "=") else {
-                return nil
-            }
-            let key = line[..<equals].trimmingCharacters(in: .whitespaces)
-            let value = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)
-            return (key, value, "\(key) = \(value)")
-        }
+    private static func settings(in text: String) -> [EngineLines.Setting] {
+        text.split(whereSeparator: \.isNewline).compactMap { EngineLines.Setting($0) }
     }
 }

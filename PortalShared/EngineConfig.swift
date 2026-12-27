@@ -3,11 +3,13 @@ import HavenClient
 import HavenCore
 import HavenLink
 
-// The config file of the terminal engine: the lines of the Ghostty config that Haven sends, and
-// the key bindings that Portal removes from the engine (`EngineKeys`).
+// The config file of the terminal engine: the look that Haven sends, and the lines of Portal itself
+// (`EngineLines`).
 enum EngineConfig {
     private static let textSizeKey = "font-size"
     private static let backgroundKey = "background"
+    // For a terminal of a Haven that did not send its look yet.
+    static let fileWithNoLook = write([], toFileNamed: "ghostty-no-look.conf")?.path
 
     private static func file(named name: String) -> URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -15,9 +17,24 @@ enum EngineConfig {
             .appending(path: name, directoryHint: .notDirectory)
     }
 
+    // The file of an earlier start. An older Portal wrote each line that it got, so each line gets the
+    // check again. Nil when there is no file.
     static func existingFile(named name: String) -> String? {
-        let path = file(named: name).path(percentEncoded: false)
-        return FileManager.default.fileExists(atPath: path) ? path : nil
+        guard let lines = lines(inFileAt: file(named: name).path(percentEncoded: false)) else {
+            return nil
+        }
+        guard let written = write(lines, toFileNamed: name) else {
+            removeFile(named: name)
+            return nil
+        }
+        return written.path
+    }
+
+    private static func lines(inFileAt path: String?) -> [String]? {
+        guard let path, let text = try? String(contentsOfFile: path, encoding: .utf8) else {
+            return nil
+        }
+        return text.split(whereSeparator: \.isNewline).map(String.init)
     }
 
     static func removeFile(named name: String) {
@@ -33,8 +50,11 @@ enum EngineConfig {
     // Nil when the file cannot be written. The colors of a theme of Portal come after the lines of
     // Haven, so they win.
     static func write(lines: [String], colors: ColorsAndFont?, toFileNamed name: String) -> Written? {
-        let all = lines + (colors?.engineLines ?? []) + EngineKeys.configLines
-        let text = all.joined(separator: "\n") + "\n"
+        write(lines + (colors?.engineLines ?? []), toFileNamed: name)
+    }
+
+    private static func write(_ look: [String], toFileNamed name: String) -> Written? {
+        let text = EngineLines.file(look: look)
         let file = file(named: name)
         let path = file.path(percentEncoded: false)
         guard (try? String(contentsOf: file, encoding: .utf8)) != text else {
@@ -51,14 +71,10 @@ enum EngineConfig {
 
     #if DEBUG
     // The lines of Haven in a file that this enum wrote: each line before the colors of a theme
-    // of Portal and the key bindings.
+    // of Portal and the lines of Portal itself.
     static func linesOfHaven(inFileAt path: String?) -> [String] {
-        guard let path, let text = try? String(contentsOfFile: path, encoding: .utf8) else {
-            return []
-        }
-        let lines = text.split(whereSeparator: \.isNewline).map(String.init)
-        let added = Set(ColorsAndFont.allCases.flatMap(\.engineLines))
-        return lines.filter { !$0.hasPrefix("keybind = ") && !added.contains($0) }
+        let added = Set(ColorsAndFont.allCases.flatMap(\.engineLines) + EngineLines.ofPortal)
+        return (lines(inFileAt: path) ?? []).filter { !added.contains($0) }
     }
     #endif
 

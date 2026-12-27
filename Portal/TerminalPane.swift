@@ -98,7 +98,7 @@ final class TerminalHost: NSView {
         )
         // Without a theme of its own, the engine uses the colors of the config file.
         let noTheme = TerminalTheme(light: TerminalConfiguration(), dark: TerminalConfiguration())
-        controller = TerminalController(configFilePath: configFile, theme: noTheme)
+        controller = TerminalController(configFilePath: configFile ?? EngineConfig.fileWithNoLook, theme: noTheme)
         super.init(frame: .zero)
 
         let terminalSession = terminalSession
