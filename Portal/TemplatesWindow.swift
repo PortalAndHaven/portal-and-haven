@@ -816,7 +816,9 @@ private struct ChoiceRow: View {
                         .buttonStyle(.plain)
                         .menuTargetRing(cornerRadius: 10.5)
                         .contextMenu {
-                            Button("Remove") { remove(index) }
+                            Steady(for: index) { index in
+                                Button("Remove") { remove(index) }
+                            }
                         }
                         .accessibilityHint("Changes this choice")
                     }

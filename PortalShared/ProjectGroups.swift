@@ -2,6 +2,7 @@ import Foundation
 import HavenClient
 import HavenCore
 import HavenLink
+import SwiftUI
 
 // A Haven of before the groups closes the connection at a request about a group. So Portal hides
 // each item about a group for such a Haven, and this is the reason of a request that comes anyway.
@@ -231,5 +232,42 @@ enum GroupQuestion {
             return "No sessions"
         }
         return working > 0 ? "\(count) · \(working) working" : count
+    }
+}
+
+// One row of the menu "Move to".
+struct MoveRow: Equatable, Identifiable {
+    enum Kind {
+        case homeFolder
+        case project
+        case group
+    }
+
+    let id: MovePlace
+    let name: String
+    let kind: Kind
+
+    func label(size: CGFloat) -> some View {
+        Label {
+            Text(name)
+        } icon: {
+            switch kind {
+            case .homeFolder: Image.icon(.house, size: size, color: Palette.accent)
+            case .project: Image.icon(.folder, size: size, color: Palette.accent)
+            case .group: Image.icon(.layers, size: size, color: Palette.secondaryLabel)
+            }
+        }
+    }
+}
+
+extension PortalModel {
+    // Each project with its groups below it, in the order of the lists.
+    var moveRows: [MoveRow] {
+        snapshot.projects.flatMap { project in
+            [MoveRow(id: MovePlace(project: project.id, group: nil), name: project.name, kind: project.isHomeFolder ? .homeFolder : .project)]
+                + snapshot.groups(of: project.id).map { group in
+                    MoveRow(id: MovePlace(project: project.id, group: group.id), name: group.name, kind: .group)
+                }
+        }
     }
 }

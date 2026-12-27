@@ -214,16 +214,7 @@ private struct ProjectList: View {
             }
             .menuTargetRing()
             .contextMenu {
-                NewSessionItem(slot: slot, project: project.id)
-                if model.knowsGroups {
-                    Button("New group…") { model.sheet = .newGroup(project: project.id) }
-                }
-                Divider()
-                Button("Rename…") { model.sheet = .renameProject(project) }
-                if !project.isHomeFolder {
-                    Divider()
-                    Button("Remove…", role: .destructive) { model.sheet = .removeProject(project) }
-                }
+                ProjectMenuItems(slot: slot, project: project)
             }
             .sidebarDrag(of: .project(project.id), in: slot, isOn: model.canOrderProjects && mac.search.isEmpty) {
                 ProjectDragImage(project: project)
@@ -242,10 +233,13 @@ private struct ProjectList: View {
                     .menuTargetRing()
                     .contextMenu {
                         NewSessionItem(slot: slot, project: project.id, group: group.id)
-                        Divider()
-                        Button("Rename…") { model.sheet = .renameGroup(project, group) }
-                        Divider()
-                        Button("Remove…", role: .destructive) { model.askToRemove(group, of: project) }
+                        // The actions use the project with its groups.
+                        Steady(for: project) { project in
+                            Divider()
+                            Button("Rename…") { model.sheet = .renameGroup(project, project.group(group.id) ?? group) }
+                            Divider()
+                            Button("Remove…", role: .destructive) { model.askToRemove(group, of: project) }
+                        }
                     }
                     // A Haven of before the one order cannot move a group.
                     .sidebarDrag(of: .group(group.id), in: slot, isOn: model.keepsOneOrder) {
@@ -551,18 +545,22 @@ private struct HavenRow: View {
         .contextMenu {
             // As in the drawing "Haven · Mac · Sidebar menu · Offline". The user can hide the alert
             // with the same button.
-            if isOffline, model.refusal == nil {
-                Button("Retry now") { model.connection.retryNow() }
-                Divider()
+            Steady(for: isOffline && model.refusal == nil) { canRetry in
+                if canRetry {
+                    Button("Retry now") { model.connection.retryNow() }
+                    Divider()
+                }
             }
             NewSessionItem(slot: slot)
                 .disabled(!model.isConnected)
-            Button("Add project…") { model.sheet = .addProject }
-                .disabled(!model.isConnected)
-            Divider()
-            Button("Show details") {
-                mac.chosenOnTheHavensScreen = slot
-                mac.screen = .havens
+            Steady(for: model.isConnected) { isConnected in
+                Button("Add project…") { model.sheet = .addProject }
+                    .disabled(!isConnected)
+                Divider()
+                Button("Show details") {
+                    mac.chosenOnTheHavensScreen = slot
+                    mac.screen = .havens
+                }
             }
         }
     }
@@ -645,6 +643,32 @@ private struct SessionRow: View {
     }
 }
 
+private struct ProjectMenuItems: View {
+    @Environment(PortalModel.self) private var model
+    let slot: HavenSlot
+    let project: Project
+
+    private struct Value: Equatable {
+        let project: Project
+        let knowsGroups: Bool
+    }
+
+    var body: some View {
+        NewSessionItem(slot: slot, project: project.id)
+        Steady(for: Value(project: project, knowsGroups: model.knowsGroups)) { value in
+            if value.knowsGroups {
+                Button("New group…") { model.sheet = .newGroup(project: value.project.id) }
+            }
+            Divider()
+            Button("Rename…") { model.sheet = .renameProject(value.project) }
+            if !value.project.isHomeFolder {
+                Divider()
+                Button("Remove…", role: .destructive) { model.sheet = .removeProject(value.project) }
+            }
+        }
+    }
+}
+
 // The items of the menu of a session, in the sidebar and in the toolbar. A Haven with no connection
 // takes no new name, no move and no end, so these items are off then.
 struct SessionMenuItems: View {
@@ -652,32 +676,61 @@ struct SessionMenuItems: View {
     @Environment(PortalModel.self) private var model
     let session: SessionSummary
 
+    private struct Value: Equatable {
+        let session: SessionID
+        let isEnded: Bool
+        let isConnected: Bool
+        let isShown: Bool
+        let hasAChosenTextSize: Bool
+        // Nil for a session on a different Mac: its files are not on this Mac.
+        let folder: String?
+    }
+
+    private var value: Value {
+        Value(
+            session: session.id,
+            isEnded: session.isEnded,
+            isConnected: model.isConnected,
+            isShown: isShown,
+            hasAChosenTextSize: model.textSize.chosen != nil,
+            folder: model.route.leadsToADifferentMac ? nil : session.filesFolder
+        )
+    }
+
     var body: some View {
-        Button("Rename…") { model.sheet = .renameSession(session) }
-            .disabled(session.isEnded || !model.isConnected)
+        Steady(for: value) { value in
+            Button("Rename…") { model.sheet = .renameSession(current) }
+                .disabled(value.isEnded || !value.isConnected)
+        }
         MoveMenu(title: "Move to", sessions: [session], projectOfANewGroup: session.project)
-        // The text size is the size of the terminal in the window. So only the session that the
-        // window shows has these items.
-        if isShown, !session.isEnded {
-            Menu("Text size") {
-                Button("Larger") { model.changeTextSize(.larger) }
-                Button("Smaller") { model.changeTextSize(.smaller) }
-                Button("Reset text size") { model.changeTextSize(.reset) }
-                    .disabled(model.textSize.chosen == nil)
+        Steady(for: value) { value in
+            // The text size is the size of the terminal in the window. So only the session that the
+            // window shows has these items.
+            if value.isShown, !value.isEnded {
+                Menu("Text size") {
+                    Button("Larger") { model.changeTextSize(.larger) }
+                    Button("Smaller") { model.changeTextSize(.smaller) }
+                    Button("Reset text size") { model.changeTextSize(.reset) }
+                        .disabled(!value.hasAChosenTextSize)
+                }
+            }
+            if let folder = value.folder {
+                Button("Show files in Finder") { show(folder) }
+            }
+            if value.isEnded {
+                Button("Close") { model.close(current) }
+                    .disabled(!value.isConnected)
+            } else {
+                Divider()
+                Button("End session…", role: .destructive) { model.sheet = .endSession(current) }
+                    .disabled(!value.isConnected)
             }
         }
-        // The files of a session on a different Mac are not on this Mac.
-        if let folder = session.filesFolder, !model.route.leadsToADifferentMac {
-            Button("Show files in Finder") { show(folder) }
-        }
-        if session.isEnded {
-            Button("Close") { model.close(session) }
-                .disabled(!model.isConnected)
-        } else {
-            Divider()
-            Button("End session…", role: .destructive) { model.sheet = .endSession(session) }
-                .disabled(!model.isConnected)
-        }
+    }
+
+    // The session at the moment of the click. The menu can be of before its last change.
+    private var current: SessionSummary {
+        model.snapshot.session(session.id) ?? session
     }
 
     private var isShown: Bool {
@@ -703,61 +756,73 @@ struct MoveMenu: View {
     let sessions: [SessionSummary]
     let projectOfANewGroup: UUID
 
+    private struct Value: Equatable {
+        let title: String
+        let sessions: [SessionID]
+        let projectOfANewGroup: UUID
+        let isConnected: Bool
+        let rows: [MoveRow]
+        let place: MovePlace?
+    }
+
+    private var value: Value {
+        let places = Set(sessions.map { MovePlace($0, in: model) })
+        return Value(
+            title: title,
+            sessions: sessions.map(\.id),
+            projectOfANewGroup: projectOfANewGroup,
+            isConnected: model.isConnected,
+            rows: model.moveRows,
+            place: places.count == 1 ? places.first : nil
+        )
+    }
+
     var body: some View {
-        if model.knowsGroups, !model.isConnected {
-            // A `Menu` that is off still opens, with each of its items off.
-            Button(title) {}
-                .disabled(true)
-        } else if model.knowsGroups {
-            Menu(title) {
-                Picker(title, selection: Binding(get: { currentPlace }, set: move)) {
-                    ForEach(model.snapshot.projects) { project in
-                        Label {
-                            Text(project.name)
-                        } icon: {
-                            Image.icon(project.isHomeFolder ? .house : .folder, size: 13, color: Palette.accent)
-                        }
-                        .tag(MovePlace?.some(MovePlace(project: project.id, group: nil)))
-                        ForEach(model.snapshot.groups(of: project.id)) { group in
-                            Label {
-                                Text(group.name)
-                            } icon: {
-                                Image.icon(.layers, size: 13, color: Palette.secondaryLabel)
-                            }
-                            .tag(MovePlace?.some(MovePlace(project: project.id, group: group.id)))
-                        }
-                    }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-                Divider()
-                // The sheet "New group" for the project of the session. The sessions go into the
-                // new group.
-                Button {
-                    model.sheet = .newGroup(project: projectOfANewGroup, taking: sessions)
-                } label: {
-                    Label {
-                        Text("New group…")
-                    } icon: {
-                        Image.icon(.plus, size: 13, color: Palette.secondaryLabel)
-                    }
-                    // A button in a menu of macOS shows only its title without this.
-                    .labelStyle(.titleAndIcon)
+        if model.knowsGroups {
+            Steady(for: value) { value in
+                if value.isConnected {
+                    menu(of: value)
+                } else {
+                    // A `Menu` that is off still opens, with each of its items off.
+                    Button(value.title) {}
+                        .disabled(true)
                 }
             }
         }
     }
 
-    private var currentPlace: MovePlace? {
-        let places = Set(sessions.map { MovePlace($0, in: model) })
-        return places.count == 1 ? places.first : nil
+    private func menu(of value: Value) -> some View {
+        Menu(value.title) {
+            Picker(value.title, selection: Binding(get: { value.place }, set: { move(value.sessions, to: $0) })) {
+                ForEach(value.rows) { row in
+                    row.label(size: 13)
+                        .tag(MovePlace?.some(row.id))
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            Divider()
+            // The sheet "New group" for the project of the session. The sessions go into the
+            // new group.
+            Button {
+                model.sheet = .newGroup(project: value.projectOfANewGroup, taking: value.sessions.compactMap(model.snapshot.session))
+            } label: {
+                Label {
+                    Text("New group…")
+                } icon: {
+                    Image.icon(.plus, size: 13, color: Palette.secondaryLabel)
+                }
+                // A button in a menu of macOS shows only its title without this.
+                .labelStyle(.titleAndIcon)
+            }
+        }
     }
 
-    private func move(to place: MovePlace?) {
+    private func move(_ sessions: [SessionID], to place: MovePlace?) {
         guard let place else {
             return
         }
-        model.move(sessions, to: place.project, group: place.group)
-        mac.selectionWasUsed(for: sessions.map(\.id))
+        model.move(sessions.compactMap(model.snapshot.session), to: place.project, group: place.group)
+        mac.selectionWasUsed(for: sessions)
     }
 }

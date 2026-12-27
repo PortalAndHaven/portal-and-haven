@@ -87,11 +87,13 @@ struct NewSessionItem: View {
     var group: UUID?
 
     var body: some View {
-        if mac.startsANewSessionAtOnce(in: slot) {
-            Button("New session") { mac.newSession(in: slot, project: project, group: group) }
-                .modifierKeyAlternate(.option) { asksItem }
-        } else {
-            asksItem
+        Steady(for: mac.startsANewSessionAtOnce(in: slot)) { startsAtOnce in
+            if startsAtOnce {
+                Button("New session") { mac.newSession(in: slot, project: project, group: group) }
+                    .modifierKeyAlternate(.option) { asksItem }
+            } else {
+                asksItem
+            }
         }
     }
 

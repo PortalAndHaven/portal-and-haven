@@ -577,17 +577,9 @@ struct SessionScreen: View {
         if let place = value.place {
             Menu {
                 Picker("Move to", selection: Binding(get: { place }, set: move)) {
-                    ForEach(value.places) { place in
-                        Label {
-                            Text(place.name)
-                        } icon: {
-                            switch place.kind {
-                            case .homeFolder: Image.icon(.house, size: 19, color: Palette.accent)
-                            case .project: Image.icon(.folder, size: 19, color: Palette.accent)
-                            case .group: Image.icon(.layers, size: 19, color: Palette.secondaryLabel)
-                            }
-                        }
-                        .tag(place.id)
+                    ForEach(value.moveRows) { row in
+                        row.label(size: 19)
+                            .tag(row.id)
                     }
                 }
                 Divider()
@@ -896,24 +888,12 @@ struct RenameSessionSheet: View {
 
 // What the menu of a session shows.
 private struct SessionMenuValue: Equatable {
-    struct Place: Equatable, Identifiable {
-        enum Kind {
-            case homeFolder
-            case project
-            case group
-        }
-
-        let id: MovePlace
-        let name: String
-        let kind: Kind
-    }
-
     let portal: ObjectIdentifier
     let isConnected: Bool
     let isEnded: Bool
     // Nil for a Haven of before the groups, which can move no session.
     let place: MovePlace?
-    let places: [Place]
+    let moveRows: [MoveRow]
     let canOpenAWindow: Bool
     let isNextToTheSidebar: Bool
 
@@ -922,12 +902,7 @@ private struct SessionMenuValue: Equatable {
         isConnected = portal.isConnected
         isEnded = session?.isEnded == true
         place = portal.knowsGroups ? session.map { MovePlace($0, in: portal) } : nil
-        places = portal.snapshot.projects.flatMap { project in
-            [Place(id: MovePlace(project: project.id, group: nil), name: project.name, kind: project.isHomeFolder ? .homeFolder : .project)]
-                + portal.snapshot.groups(of: project.id).map { group in
-                    Place(id: MovePlace(project: project.id, group: group.id), name: group.name, kind: .group)
-                }
-        }
+        moveRows = portal.moveRows
         self.canOpenAWindow = canOpenAWindow
         self.isNextToTheSidebar = isNextToTheSidebar
     }

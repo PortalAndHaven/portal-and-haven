@@ -71,21 +71,38 @@ struct SelectedSessionsMenuItems: View {
     let session: SessionSummary
     let sessions: [SessionSummary]
 
+    private struct Value: Equatable {
+        let sessions: [SessionID]
+        let running: [SessionID]
+        let closeTitle: String?
+        let endTitle: String?
+        let isConnected: Bool
+    }
+
     var body: some View {
         let menu = SelectedSessionsMenu(sessions)
+        let value = Value(
+            sessions: sessions.map(\.id),
+            running: menu.running.map(\.id),
+            closeTitle: menu.closeTitle,
+            endTitle: menu.endTitle,
+            isConnected: model.isConnected
+        )
 
         MoveMenu(title: menu.moveTitle, sessions: sessions, projectOfANewGroup: session.project)
-        if let title = menu.closeTitle {
-            Button(title) {
-                model.close(menu.ended)
-                mac.selectionWasUsed(for: sessions.map(\.id))
+        Steady(for: value) { value in
+            if let title = value.closeTitle {
+                Button(title) {
+                    model.close(SelectedSessionsMenu(value.sessions.compactMap(model.snapshot.session)).ended)
+                    mac.selectionWasUsed(for: value.sessions)
+                }
+                .disabled(!value.isConnected)
             }
-            .disabled(!model.isConnected)
-        }
-        if let title = menu.endTitle {
-            Divider()
-            Button(title, role: .destructive) { model.sheet = .endSessions(menu.running.map(\.id)) }
-                .disabled(!model.isConnected)
+            if let title = value.endTitle {
+                Divider()
+                Button(title, role: .destructive) { model.sheet = .endSessions(value.running) }
+                    .disabled(!value.isConnected)
+            }
         }
     }
 }

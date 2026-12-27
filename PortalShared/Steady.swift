@@ -3,9 +3,12 @@ import SwiftUI
 
 // A menu that updates only when its value changes.
 //
-// Each change in Haven updates the screens of Portal. SwiftUI then updates their menus too. For a menu
-// that is open, iOS shows a new menu in its place, and a tap at that moment does nothing. With a busy
-// session, no item with a submenu opens at all. The menu after a long press does not have this problem.
+// Each change in Haven updates the screens of Portal. SwiftUI then updates their menus too, also a menu
+// that is open. iOS then shows a new menu in its place, and a tap at that moment does nothing. macOS puts
+// new items in the menu, and the highlighted item is not highlighted anymore. With a busy session, no item
+// with a submenu opens at all. Only the menu after a long press on iOS does not have this problem.
+//
+// On iOS, the `Menu` itself must be in the content. In a `contextMenu` of macOS, the items are enough.
 //
 // The content must take what it shows from the value. When it reads the snapshot of a Haven itself,
 // SwiftUI updates it at each change again. An action can read each model.
