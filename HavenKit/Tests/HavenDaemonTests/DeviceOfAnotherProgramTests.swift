@@ -63,6 +63,23 @@ struct DeviceOfAnotherProgramTests {
         #expect(connects(paired.route, key: paired.route.key, to: test.haven, port: port))
     }
 
+    @Test func aHavenWithANewKeyBlamesNoProgramForTheDevicesOfBefore() throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        _ = try test.pair()
+        test.haven.stop(test.daemon)
+        try FileManager.default.removeItem(at: test.haven.paths.support.appending(path: "connection-keys"))
+
+        let daemon = try test.haven.startDaemon(forDevices: true)
+        defer { test.haven.stop(daemon) }
+        let app = try test.haven.client("Haven app", app: .havenApp)
+        try app.send(.watch)
+        let shown = try #require(try app.state())
+
+        #expect(shown.devices.isEmpty)
+        #expect(shown.blockedDevices == nil)
+    }
+
     @Test func aRemovedDeviceDoesNotComeBackWithAnOlderFile() throws {
         let test = try DeviceTestHaven()
         defer { test.cleanUp() }

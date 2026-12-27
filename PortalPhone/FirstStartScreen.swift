@@ -8,8 +8,11 @@ struct FirstStartScreen: View {
     @Environment(\.openURL) private var openURL
     // The sizes of the drawing "Home · iPad · First start".
     @Environment(\.isAWideWindowOfTheIPad) private var isLarge
+    @Environment(PhoneSettings.self) private var settings
 
     var body: some View {
+        @Bindable var settings = settings
+
         CenteredScroll {
             VStack(spacing: isLarge ? 26 : 24) {
                 AppIconImage(name: "PortalIcon", size: isLarge ? 96 : 84)
@@ -40,6 +43,13 @@ struct FirstStartScreen: View {
                     .font(.system(size: isLarge ? 17 : 16, weight: .medium))
                     .foregroundStyle(Palette.accent)
                     .buttonStyle(.plain)
+                }
+
+                VStack(spacing: 8) {
+                    ListCard {
+                        SwitchRow(label: "Send crash reports", isOn: $settings.sendsCrashReports)
+                    }
+                    GroupHint(text: "A crash report helps to fix a problem. It contains no text from your sessions.")
                 }
             }
             .frame(maxWidth: isLarge ? 480 : nil)

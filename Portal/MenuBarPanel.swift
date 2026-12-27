@@ -33,7 +33,7 @@ struct MenuBarLabel: View {
     }
 }
 
-// The panel of the designs "Menu bar · Mac", "· Two Havens" and "· Two Havens · One offline".
+// The panel of the designs "Menu bar · Mac", "· Locked", "· Two Havens" and "· Two Havens · One offline".
 struct MenuBarPanel: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
@@ -72,7 +72,9 @@ struct MenuBarPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if portals.contains(where: { $0.portal.knowsTheSessions }) {
+            if mac.lock.isLocked {
+                locked
+            } else if portals.contains(where: { $0.portal.knowsTheSessions }) {
                 sessions
                 PanelDivider()
                 ForEach(portals, id: \.slot) { slot, portal in
@@ -102,6 +104,18 @@ struct MenuBarPanel: View {
         .background(Palette.windowBackground)
         .background(WindowReader(window: $window))
         .designTextColors()
+    }
+
+    // A person at the open Mac of the user must not read the names of the sessions here.
+    @ViewBuilder private var locked: some View {
+        PanelState(text: "Portal is locked") {
+            Icon(.lock, size: 16)
+                .foregroundStyle(.secondary)
+        }
+        PanelDivider()
+        PanelInfo {
+            Text("Unlock Portal to see your sessions.")
+        }
     }
 
     @ViewBuilder private var sessions: some View {
@@ -236,11 +250,11 @@ private struct HavenLine: View {
 
     var body: some View {
         if portal.knowsTheSessions {
-            line {
+            PanelInfo {
                 Text("\(SessionCount.text(portal.snapshot.sidebarSessions().count)) on \(name)")
             }
         } else if portal.isOffline {
-            line {
+            PanelInfo {
                 HStack(spacing: 6) {
                     Icon(.wifiOff, size: 13)
                         .foregroundStyle(Palette.warning)
@@ -250,9 +264,14 @@ private struct HavenLine: View {
             }
         }
     }
+}
 
-    private func line(@ViewBuilder _ content: () -> some View) -> some View {
-        content()
+// A small gray line of the panel.
+private struct PanelInfo<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
             .font(.system(size: 12))
             .foregroundStyle(.secondary)
             .lineLimit(1)

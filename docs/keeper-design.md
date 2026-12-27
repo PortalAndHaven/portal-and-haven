@@ -96,7 +96,9 @@ terminal of the client. Then a redraw after a resize can differ from the real sc
 ## How a client attaches
 
 **The socket.** Each session has one socket: `~/.haven/run/<session id>.sock`. The folder is only
-readable for the user. The keeper also checks that the other side is the same macOS user. The path
+readable for the user. The keeper also checks that the other side is the same macOS user. Since version
+0.6.2, a signed keeper accepts only a program of the same developer team, as the daemon does
+(`ClientCheck`). Another program gets `refused` with the reason. The path
 is short on purpose, because macOS permits only 104 bytes for a socket path. The log of a session
 is `~/.haven/log/<session id>.log`. The variable `HAVEN_HOME` gives another folder than `~/.haven`.
 

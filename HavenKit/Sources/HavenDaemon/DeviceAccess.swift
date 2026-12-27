@@ -205,6 +205,9 @@ final class DeviceAccess {
     // Nil while Haven cannot read its keys. No device can connect then.
     var knownDevices: Set<NoisePublicKey>? { keys?.devices }
 
+    // True when this start made the key of Haven.
+    var hasANewKey: Bool { keys?.isNew == true }
+
     // A new device gets access only when its key is in the store.
     func remember(_ device: NoisePublicKey) throws {
         guard var changed = keys else {

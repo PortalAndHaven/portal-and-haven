@@ -894,6 +894,7 @@ the menu bar and has no Dock icon.
   and Devices come in phase 2. It shows at each start of the app until the user clicks "Done". Since
   version 0.5.0, the step Ready has the switch "Always awake" of the menu bar panel. It works at
   once, because macOS possibly asks for the approval of the lid helper. The step then shows that.
+  Since version 0.6.2, the step also has the switch "Send crash reports", which is on.
 - **The settings** have the tab General in phase 1. It has the name of the Haven, "Start Haven at
   login" and "Keep this Mac awake". The tab Devices and the other settings of
   the approved design come with the phase that needs them.
@@ -907,7 +908,9 @@ comes with the notifications of phase 2.
   starts a new process that reads one byte of a file that macOS protects. A daemon that already
   runs gets the access at once when the user turns it on. macOS still asks the user to quit and
   reopen the app. The setup then opens again at this step, with the two rows on "Allowed". A test
-  on 2026-12-06 showed that a shell in a session of the daemon can then read such a file.
+  on 2026-12-06 showed that a shell in a session of the daemon can then read such a file. Another
+  program on the Mac can start a session with the `haven` tool, so it can use this access too. The text
+  of the step says that.
 
 **Start Haven at login.** The daemon starts at login when "Run in the background" is on. This
 setting only decides if the app opens too. The menu bar icon is then there.
@@ -1588,11 +1591,13 @@ the window would open behind other windows, and the texts of the box.
 
 ## Crash reports (phase 6)
 
-Status: built for step 5 of the plan of phase 6, and not released. Three test reports of dev builds
-went to Sentry on 2026-12-19.
+Status: built for step 5 of the plan of phase 6. Three test reports of dev builds went to Sentry on
+2026-12-19.
 
 A crash report tells the developer where a program stopped. Rule 11 of the security rules applies:
-a report never has text of a session, and the user can turn the reports off.
+a report never has text of a session, and the user can turn the reports off. The reports are on from
+the start. Since version 0.6.2, the first start of Haven and of Portal says that and has the switch:
+the step Ready of Haven, and the screen "Connect Portal to your Mac" of Portal.
 
 ### The parts
 
@@ -1827,6 +1832,7 @@ for each AI tool on the Mac.
 
 | Choice | What an agent can do |
 | --- | --- |
+| Off | Nothing. Each tool answers that the user turned the access off. |
 | Only look | List and read the sessions, and see the projects, templates, devices and settings. |
 | Look and change (the standard) | Also start sessions, type in them, and change projects, templates and settings. |
 | Look, change and remove | Also end a session, and remove a project, a group, a template or a device. |
@@ -1834,7 +1840,10 @@ for each AI tool on the Mac.
 - The daemon keeps the setting as `mcpAccess`. A state file of before 0.3.0 gives the standard. A choice
   that a build does not know counts as "Only look".
 - The server checks the access at each call, so a change counts at once.
-- The access of the Haven on the Mac of the agent counts, also for a call to a Haven on a different Mac.
+- For a call to a Haven on a different Mac, the stricter setting of the two Macs counts (since 0.6.2).
+  The server on the Mac of the agent reads the two settings and checks them.
+- The setting also counts for a server that the user added to an AI tool by hand. So the menu works
+  while each switch of the tab is off.
 - An agent cannot change "MCP access" through the server. The command `haven settings mcp-access` can
   only make it less. The daemon takes a higher choice only from the Haven app (Tim, 2026-12-27). This is
   no hard limit: a program of the same user can still change the file with the state of Haven.

@@ -16,10 +16,15 @@ final class ToolRequests {
     // Portal calls this one time, at its start.
     func follow(_ mac: MacModel) {
         let server = PortalServer(answers: PortalServer.Answers(
-            havens: { await mac.havensForTheTool },
+            havens: { try await mac.havensForTheTool() },
             settings: { await mac.settingsForTheTool },
             change: { try await mac.take($0) }
         ))
+        mac.lock.atEachLock { [weak mac] in
+            if mac?.lock.letsTheToolReachOtherMacs != true {
+                server.closeOpenHavens()
+            }
+        }
         do {
             try server.start()
             self.server = server
@@ -31,8 +36,11 @@ final class ToolRequests {
 
 private extension MacModel {
     // The tool reaches the Haven on this Mac by itself.
-    var havensForTheTool: [PortalServer.Haven] {
-        slots.compactMap { slot in
+    func havensForTheTool() throws -> [PortalServer.Haven] {
+        guard lock.letsTheToolReachOtherMacs else {
+            throw HavenRequestError.failed("Portal is locked, so your other Macs can't be reached. Unlock Portal and try again. To allow this while Portal is locked, turn on \"Let the haven command reach other Macs while locked\" in Portal's settings.")
+        }
+        return slots.compactMap { slot in
             guard case .paired(let id) = slot, let portal = portal(slot) else {
                 return nil
             }

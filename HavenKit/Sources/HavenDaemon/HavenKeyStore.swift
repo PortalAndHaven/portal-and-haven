@@ -24,6 +24,8 @@ enum HavenKeyError: Error, Equatable, CustomStringConvertible {
 struct HavenKeys: Codable {
     var key: NoisePrivateKey
     var devices: Set<NoisePublicKey>
+    // True when this start made the key. The devices of the state file are then of a key that is gone.
+    var isNew = false
 
     private enum CodingKeys: CodingKey {
         case key
@@ -88,8 +90,9 @@ enum HavenKeyStore: Equatable {
         }
 
         guard let stored = try load(.keyOfBefore) else {
-            let keys = HavenKeys()
+            var keys = HavenKeys()
             try save(keys)
+            keys.isNew = true
             return keys
         }
         guard let key = NoisePrivateKey(bytes: try Self.bytes(ofTheKeyOfBefore: stored, in: self)) else {

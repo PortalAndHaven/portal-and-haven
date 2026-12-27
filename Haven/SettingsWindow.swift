@@ -56,6 +56,12 @@ struct SettingsWindow: View {
         } message: {
             Text(model.problem ?? "")
         }
+        .onChange(of: model.wantsTheDevicesTab, initial: true) {
+            if model.wantsTheDevicesTab {
+                tab = .devices
+                model.wantsTheDevicesTab = false
+            }
+        }
         #if DEBUG
         .onAppear {
             if let start = SettingsTab.allCases.first(where: { $0.title.lowercased().replacing(" ", with: "-") == DebugLaunch.settingsTab }) {
@@ -379,7 +385,7 @@ private struct AIToolSettings: View {
     // The user can add the MCP server to an AI tool that Haven has no switch for. So the choice counts
     // also without a tool that is on.
     private func accessField(aToolIsOn: Bool) -> some View {
-        let access = model.settings?.mcpAccess ?? .lookAndChange
+        let access = model.mcpAccess
 
         return SettingsField(label: "MCP access", labelOffset: 5) {
             MenuField(
@@ -536,6 +542,15 @@ private struct DeviceSettings: View {
                 NoticeBox(kind: .warning, text: "Haven isn't running right now, so devices can't be added or removed.")
             }
 
+            if !model.blockedDevices.isEmpty {
+                NoticeBox(kind: .warning, text: blockedText(model.blockedDevices)) {
+                    Button("OK") {
+                        model.closeTheBlockedDevices()
+                    }
+                    .buttonStyle(.havenSmall)
+                }
+            }
+
             HStack(spacing: 12) {
                 Text("These devices can open the sessions on this Mac.")
                     .font(.system(size: 13))
@@ -585,6 +600,15 @@ private struct DeviceSettings: View {
         .onAppear {
             model.refreshPortal()
         }
+    }
+
+    private func blockedText(_ names: [String]) -> String {
+        let advice = "If you don't know where this came from, check this Mac for programs you don't trust."
+        guard names.count > 1 else {
+            return "Another program on this Mac tried to add \"\(names.first ?? "")\" to your devices. It was removed and can't open your sessions. \(advice)"
+        }
+        let list = names.map { "\"\($0)\"" }.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+        return "Another program on this Mac tried to add \(list) to your devices. They were removed and can't open your sessions. \(advice)"
     }
 
     private func row(forThisMac portal: LocalPortal) -> some View {

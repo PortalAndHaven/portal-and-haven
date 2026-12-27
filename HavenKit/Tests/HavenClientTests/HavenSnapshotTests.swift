@@ -440,6 +440,19 @@ struct HavenSnapshotTests {
         #expect(snapshot.localPortal == LocalPortal(isBlocked: true))
     }
 
+    @Test func theBlockedDevicesComeWithTheStateAndTheirNamesArePrivate() {
+        var snapshot = HavenSnapshot()
+
+        snapshot.apply(.state(LinkState(projects: [home], sessions: [], blockedDevices: ["Not mine"])))
+        let blocked = snapshot.blockedDevices
+        let privateNames = snapshot.privateNames
+        snapshot.apply(.state(LinkState(projects: [home], sessions: [])))
+
+        #expect(blocked == ["Not mine"])
+        #expect(privateNames.contains("Not mine"))
+        #expect(snapshot.blockedDevices.isEmpty)
+    }
+
     @Test(arguments: [
         (activity: SessionActivity?.some(.working), state: SessionState.working),
         (activity: .needsInput, state: .needsInput),

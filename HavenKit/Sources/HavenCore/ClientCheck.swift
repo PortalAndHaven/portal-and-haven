@@ -1,10 +1,9 @@
 #if os(macOS)
 import Darwin
 import Foundation
-import HavenCore
 import Security
 
-// Who may use the socket of the daemon, and the socket of Portal for the Mac: only a program of the
+// Who may use the socket of the daemon, of a session and of Portal for the Mac: only a program of the
 // same macOS user. When the owner of the socket is signed by a developer team, the program must also
 // be signed by that team. A build without a team has no signature to compare. So it checks only the
 // user.

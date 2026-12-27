@@ -13,12 +13,14 @@ enum BytePump {
     // the two sockets close. The sockets must not block.
     //
     // `opened` gives the content of the bytes that came from the network, and says if the rest is
-    // broken. `sealed` gives the bytes for the network, or nil when that is not possible.
+    // broken. `sealed` gives the bytes for the network, or nil when that is not possible. After
+    // `willClose`, the numbers of the two sockets can belong to other files.
     static func run(
         network: Int32,
         inner: Int32,
         opened: ([UInt8]) -> (content: [[UInt8]], isBroken: Bool),
-        sealed: ([UInt8]) -> [UInt8]?
+        sealed: ([UInt8]) -> [UInt8]?,
+        willClose: () -> Void = {}
     ) {
         var toNetwork = Outbox()
         var toInner = Outbox()
@@ -29,6 +31,7 @@ enum BytePump {
         let clock = ContinuousClock()
 
         defer {
+            willClose()
             Descriptor.close(network)
             Descriptor.close(inner)
         }

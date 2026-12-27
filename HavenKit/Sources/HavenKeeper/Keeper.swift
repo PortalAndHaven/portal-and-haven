@@ -29,6 +29,9 @@ package final class Keeper {
 
     private let options: KeeperOptions
     private let paths: HavenPaths
+    // Made at the start of the keeper. The app of the keeper can be gone or updated later, while the
+    // session still runs.
+    private let check: ClientCheck
     private let log: EventLog
     private let clock = ContinuousClock()
     private let startedAt = Date.now
@@ -90,9 +93,10 @@ package final class Keeper {
     private var readBuffer = [UInt8](repeating: 0, count: Limits.readBufferSize)
     private var clientBuffer = [UInt8](repeating: 0, count: Limits.readBufferSize)
 
-    package init(options: KeeperOptions, paths: HavenPaths) {
+    package init(options: KeeperOptions, paths: HavenPaths, check: ClientCheck = .ofThisProgram()) {
         self.options = options
         self.paths = paths
+        self.check = check
         command = options.command
         // Haven asks for the shell after the command only for an AI tool.
         startText = StartText(isForAnAITool: options.shellAfterTheCommand)
@@ -571,8 +575,12 @@ package final class Keeper {
                 Descriptor.close(descriptor)
                 continue
             }
+            let refusal = check.refusal(for: descriptor)
+            if let refusal {
+                log.write("refused a program: \(refusal)")
+            }
             lastClientNumber += 1
-            clients.append(KeeperClient(descriptor: descriptor, number: lastClientNumber))
+            clients.append(KeeperClient(descriptor: descriptor, number: lastClientNumber, refusal: refusal))
         }
     }
 
@@ -744,6 +752,10 @@ package final class Keeper {
     private func greet(_ client: KeeperClient, _ hello: Hello) {
         guard client.stage == .greeting else {
             client.close()
+            return
+        }
+        if let refusal = client.refusal {
+            refuse(client, refusal)
             return
         }
         guard hello.version == WireProtocol.version else {

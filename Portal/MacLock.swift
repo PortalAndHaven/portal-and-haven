@@ -59,9 +59,10 @@ enum MacOwnerCheck: Equatable {
 }
 
 // The lock of Portal for the Mac. With the setting "Lock Portal with Touch ID", Portal locks itself
-// at its start, when the screen of the Mac locks and when the Mac goes to sleep. The window of
-// Portal then shows the lock screen of the drawing "Lock · Mac". The connections to the Havens
-// stay, so the count in the menu bar and the notifications go on.
+// at its start, when the screen of the Mac locks and when the Mac goes to sleep. Each window of
+// Portal then shows the lock screen of the drawings "Lock · Mac", and the panel of the menu bar shows
+// no names. The connections to the Havens stay, so the count in the menu bar and the notifications
+// go on. The haven tool reaches no other Mac then, unless the user allowed it.
 @Observable
 final class MacLock {
     private(set) var isLocked: Bool
@@ -75,6 +76,7 @@ final class MacLock {
     @ObservationIgnored private var asksAtTheFront: Bool
     // One more for each lock. An answer to a question from before the last lock does not count.
     @ObservationIgnored private var lockCount = 0
+    @ObservationIgnored private var workAtEachLock: [() -> Void] = []
 
     init(settings: MacSettings) {
         self.settings = settings
@@ -110,6 +112,17 @@ final class MacLock {
         isLocked = true
         lockCount += 1
         asksAtTheFront = true
+        for work in workAtEachLock {
+            work()
+        }
+    }
+
+    func atEachLock(_ work: @escaping () -> Void) {
+        workAtEachLock.append(work)
+    }
+
+    var letsTheToolReachOtherMacs: Bool {
+        !isLocked || settings.letsTheToolReachOtherMacsWhileLocked
     }
 
     // The button of the lock screen. False when Portal is open or when macOS asks already.
@@ -138,7 +151,7 @@ final class MacLock {
     }
 
     private func askAtTheFront() {
-        guard isLocked, asksAtTheFront, NSApplication.shared.isActive, Self.mainWindowIsOnTheScreen else {
+        guard isLocked, asksAtTheFront, NSApplication.shared.isActive, Self.aLockScreenIsOnTheScreen else {
             return
         }
         if unlock() {
@@ -146,8 +159,12 @@ final class MacLock {
         }
     }
 
-    private static var mainWindowIsOnTheScreen: Bool {
-        NSApplication.shared.windows.contains { $0.identifier?.rawValue == PortalApp.mainWindow && $0.isVisible && !$0.isMiniaturized }
+    private static let windowsWithALockScreen: Set<String> = [PortalApp.mainWindow, TemplatesWindow.id, SettingsWindow.id]
+
+    private static var aLockScreenIsOnTheScreen: Bool {
+        NSApplication.shared.windows.contains { window in
+            window.identifier.map { windowsWithALockScreen.contains($0.rawValue) } == true && window.isVisible && !window.isMiniaturized
+        }
     }
 
     // The setting changes only after macOS checked the owner. Without this, a person at the open
@@ -162,6 +179,32 @@ final class MacLock {
             isLocked = false
         }
         return true
+    }
+
+    // Only "on" asks the owner, because "off" is the safe side.
+    func letTheToolReachOtherMacsWhileLocked(_ allowed: Bool) async {
+        if allowed {
+            guard await MacOwnerCheck.ask("let the haven command reach other Macs while locked") else {
+                return
+            }
+        }
+        settings.letsTheToolReachOtherMacsWhileLocked = allowed
+    }
+}
+
+// The window "Templates" or "Settings" of a locked Portal, as in the drawings "Lock · Mac · Templates
+// window" and "Lock · Mac · Settings window". The title names no Haven.
+struct LockedWindow: View {
+    let title: String
+    let height: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            WindowTitleBar(title: title)
+            LockScreen()
+                .padding(.bottom, 24)
+        }
+        .frame(height: height)
     }
 }
 

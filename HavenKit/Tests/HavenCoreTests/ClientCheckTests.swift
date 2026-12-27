@@ -1,6 +1,5 @@
 import Darwin
 import Testing
-@testable import HavenClient
 @testable import HavenCore
 
 struct ClientCheckTests {

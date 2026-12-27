@@ -4,8 +4,8 @@ import HavenLink
 import Observation
 import UserNotifications
 
-// The notifications that Haven itself shows on this Mac: a device wants to pair, and the VPN on
-// this Mac is off. The notifications for a session are a different thing. They go through iCloud
+// The notifications that Haven itself shows on this Mac: a device wants to pair, the VPN on this Mac
+// is off, and Haven blocked a device that a different program added. The notifications for a session are a different thing. They go through iCloud
 // to the devices of the user, and Portal shows them.
 @Observable
 final class HavenNotifications: NSObject, UNUserNotificationCenterDelegate {
@@ -20,11 +20,14 @@ final class HavenNotifications: NSObject, UNUserNotificationCenterDelegate {
     private nonisolated enum Kind: String {
         case pairing
         case vpnOff = "vpn-off"
+        case deviceBlocked = "device-blocked"
     }
 
     private(set) var permission = Permission.notAsked
     // What a click on the notification about the VPN does.
     @ObservationIgnored var openVPNSettings: () -> Void = {}
+    // What a click on the notification about a blocked device does.
+    @ObservationIgnored var showDevices: () -> Void = {}
 
     private var center: UNUserNotificationCenter {
         UNUserNotificationCenter.current()
@@ -71,7 +74,7 @@ final class HavenNotifications: NSObject, UNUserNotificationCenterDelegate {
         NSWorkspace.shared.open(link)
     }
 
-    // MARK: - The two notifications
+    // MARK: - The notifications
 
     // The window "Add a device" shows the same title. The user can be in a different app at
     // the moment that the device asks.
@@ -97,6 +100,11 @@ final class HavenNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     func takeBackTheVPNNotice() {
         takeBack(.vpnOff)
+    }
+
+    // The tab "Devices" of the settings has the complete text.
+    func tellThatADeviceWasBlocked(name: String) {
+        show(.deviceBlocked, title: "A device was blocked", text: "Another program on this Mac tried to add \"\(name)\". It can't open your sessions.")
     }
 
     // A new notification of a kind replaces the one before it. Without the permission of the
@@ -135,6 +143,7 @@ final class HavenNotifications: NSObject, UNUserNotificationCenterDelegate {
             switch kind {
             case .pairing: NSApplication.shared.activate()
             case .vpnOff: openVPNSettings()
+            case .deviceBlocked: showDevices()
             case nil: break
             }
             done.call()

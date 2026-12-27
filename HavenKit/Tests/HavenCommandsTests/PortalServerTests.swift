@@ -19,8 +19,10 @@ private final class TwoHavens {
 
     final class Changes: Sendable {
         let all = Mutex<[SentPortalSettings]>([])
+        let isLocked = Mutex(false)
     }
 
+    static let reasonOfTheLock = "Portal is locked."
     static let id = UUID()
     static let offline = UUID()
     static let settings = PortalSettings(
@@ -43,7 +45,10 @@ private final class TwoHavens {
         let gone = HavenRoute.device(DeviceRoute(addresses: [NetworkAddress](), port: 1, haven: .init([UInt8](repeating: 9, count: 32))!, key: .init()))
         server = PortalServer(paths: here.paths, check: ClientCheck(team: nil), answers: .init(
             havens: {
-                [
+                guard !changes.isLocked.withLock({ $0 }) else {
+                    throw HavenRequestError.failed(Self.reasonOfTheLock)
+                }
+                return [
                     .init(haven: LinkedHaven(id: Self.id, name: "Mac mini", isConnected: true), route: route),
                     .init(haven: LinkedHaven(id: Self.offline, name: "Studio", isConnected: false), route: gone),
                 ]
@@ -114,6 +119,41 @@ struct PortalServerTests {
             #expect(try havens.here.run("list", "--haven", "Nothing").errors == "haven: There is no Haven with the id or the name Nothing. Run `haven havens` to see them.\n")
             havens.server.stop()
             #expect(try havens.here.run("list", "--haven", "Mac mini").errors == "haven: Portal isn't open on this Mac. Open Portal and try again.\n")
+        }
+    }
+
+    @Test func aLockedPortalReachesNoOtherMac() async throws {
+        try await onAThread {
+            let havens = try TwoHavens()
+            defer { havens.cleanUp() }
+            try havens.here.run("settings", "name", "MacBook")
+            havens.changes.isLocked.withLock { $0 = true }
+
+            let list = try havens.here.run("havens")
+
+            #expect(try havens.here.run("list", "--haven", "Mac mini").errors == "haven: \(TwoHavens.reasonOfTheLock)\n")
+            #expect(list.output.contains("MacBook"))
+            #expect(!list.output.contains("Mac mini"))
+            #expect(list.errors.contains(TwoHavens.reasonOfTheLock))
+            #expect(throws: ConnectionError.refused(TwoHavens.reasonOfTheLock)) { try PortalSocket.open(TwoHavens.id, at: havens.here.paths.portalSocket) }
+            #expect(try havens.here.run("list").code == 0)
+        }
+    }
+
+    @Test func theLockEndsTheOpenConnectionsToOtherMacs() async throws {
+        try await onAThread {
+            let havens = try TwoHavens()
+            defer { havens.cleanUp() }
+            let open = try PortalSocket.open(TwoHavens.id, at: havens.here.paths.portalSocket)
+            defer { Descriptor.close(open) }
+            #expect(!Descriptor.waitUntilReadable(open, milliseconds: 200))
+
+            havens.server.closeOpenHavens()
+
+            #expect(Descriptor.waitUntilReadable(open, milliseconds: 5000))
+            var bytes = [UInt8](repeating: 0, count: 16)
+            #expect(read(open, &bytes, bytes.count) == 0)
+            #expect(try havens.here.run("list", "--haven", "Mac mini").code == 0)
         }
     }
 

@@ -942,15 +942,19 @@ final class LinkServer {
 
     // A program of the user can write a device into the state file. It did not get the click on
     // "Confirm", and its key is not with the keys of Haven. So it leaves the list and the user hears it.
+    // With a new key of Haven, no device of before can connect. That is not the work of a program, so
+    // the devices then only leave the list.
     private func removeTheDevicesOfAnotherProgram() {
         guard let known = access.knownDevices else {
             return
         }
         let strange = engine.state.devices.filter { !known.contains($0.publicKey) }
         for device in strange {
-            log("The device \"\(device.name)\" was added outside Haven. It is removed.")
+            log("The key of the device \"\(device.name)\" is not with the keys of Haven. The device is removed.")
             attempt { try engine.removeDevice(device.id) }
-            blockedDevices.append(PlainText.name(device.name, longest: 64))
+            if !access.hasANewKey {
+                blockedDevices.append(PlainText.name(device.name, longest: 64))
+            }
         }
         access.forgetEachDevice(except: pairedKeys)
         if !strange.isEmpty {

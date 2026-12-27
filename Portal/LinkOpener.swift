@@ -7,6 +7,7 @@ import HavenCore
 enum LinkOpener {
     private static let permittedKey = "linkSchemesThatOpen"
     private static let linkBoxSize = NSSize(width: 228, height: 76)
+    private static var openQuestion: NSAlert?
 
     private static var permittedSchemes: Set<String> {
         get { Set(UserDefaults.standard.stringArray(forKey: permittedKey) ?? []) }
@@ -22,6 +23,14 @@ enum LinkOpener {
         case nil:
             break
         }
+    }
+
+    // A locked Portal shows no link of a session.
+    static func closeTheQuestion() {
+        guard let question = openQuestion?.window else {
+            return
+        }
+        question.sheetParent?.endSheet(question, returnCode: .cancel)
     }
 
     private static func ask(about link: URL, scheme: String, in window: NSWindow?) {
@@ -43,7 +52,9 @@ enum LinkOpener {
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = "Always open \(scheme) links"
 
+        openQuestion = alert
         alert.beginSheetModal(for: window) { response in
+            openQuestion = nil
             guard response == .alertFirstButtonReturn else {
                 return
             }

@@ -365,7 +365,7 @@ private struct PermissionsStep: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Background: your sessions keep running when you close Haven's windows. macOS lists this under Login Items.")
-                Text("Files: lets a session work in any folder on this Mac. macOS calls this Full Disk Access.")
+                Text("Files: lets a session work in any folder on this Mac. Other programs on this Mac can use this access too, through a session. macOS calls this Full Disk Access.")
 
                 if !model.canOpenAllFiles {
                     Text("macOS will then ask you to quit Haven. Choose Quit & Reopen, and setup continues from this step.")
@@ -781,6 +781,8 @@ private struct ReadyStep: View {
     }
 
     var body: some View {
+        @Bindable var model = model
+
         VStack(alignment: .leading, spacing: 12) {
             StepHeader(
                 title: "Haven is ready",
@@ -810,6 +812,13 @@ private struct ReadyStep: View {
                     label: "Use the \(command.name) command in your terminal",
                     hint: "The \(command.name) command starts and follows sessions from the command line or a script. This adds a line to \(TerminalCommandSetting.files).",
                     isOn: $addsTheCommand
+                )
+
+                // It works at once. The reports are on from the first start.
+                ReadyRow(
+                    label: "Send crash reports",
+                    hint: "A crash report helps to fix a problem. It contains no text from your sessions.",
+                    isOn: $model.sendsCrashReports
                 )
             }
 

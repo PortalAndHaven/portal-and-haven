@@ -18,6 +18,9 @@ import ServiceManagement
 //                          never ends) or adding (the work on a plugin never ends).
 // --settings-tab <name>    opens the settings at the start, with the tab general, ai-tools,
 //                          devices, network, updates or advanced.
+// --sample-mcp-access <name>
+//                          shows "MCP access" with this value: off, only_look, look_and_change or
+//                          look_change_and_remove.
 // --shell-home=<folder>    uses the shell files in this folder for the haven command in the
 //                          terminal. So a test changes no file of the user.
 // --sample-updates         shows the tab "Updates" as a release shows it. A debug build has no
@@ -62,9 +65,12 @@ import ServiceManagement
 //                          shows the row "Show notifications" of the first run in one state,
 //                          with no question of macOS: not-asked, allowed or refused.
 // --sample-notification <name>
-//                          shows one notification of Haven itself at the start: pairing or
-//                          vpn-off. macOS shows it only when the user allowed notifications and
-//                          Haven Dev is not the app in front.
+//                          shows one notification of Haven itself at the start: pairing, vpn-off
+//                          or device-blocked. macOS shows it only when the user allowed
+//                          notifications and Haven Dev is not the app in front.
+// --sample-blocked-device <name>
+//                          shows the box of the tab "Devices" about a device with this name that a
+//                          different program added.
 // --silent-notifications   gives no sound to a notification of Haven itself, for a test that
 //                          must not disturb the user.
 // --stay-connecting        keeps the state of the start: the app uses no answer of the daemon.
@@ -78,6 +84,8 @@ enum DebugLaunch {
 
     static let staysConnecting = CommandLine.arguments.contains("--stay-connecting")
     static let hidesPortal = CommandLine.arguments.contains("--no-portal")
+    static let sampleBlockedDevice = value(after: "--sample-blocked-device")
+    static let sampleMCPAccess = value(after: "--sample-mcp-access").flatMap(MCPAccess.init(rawValue:))
 
     static let sampleNetworks: [HavenNetwork]? = {
         func network(_ kind: AddressKind, _ address: String, _ interface: String, listens: Bool = true) -> HavenNetwork? {
@@ -164,6 +172,7 @@ enum DebugLaunch {
         switch value(after: "--sample-notification") {
         case "pairing": notifications.tellThatADeviceWantsToPair(name: "iPhone", kind: .iPhone)
         case "vpn-off": notifications.tellThatTheVPNIsOff(devicesReachTheHomeNetwork: true)
+        case "device-blocked": notifications.tellThatADeviceWasBlocked(name: "iPhone")
         default: break
         }
     }

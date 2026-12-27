@@ -164,6 +164,9 @@ final class MacModel {
         local.onStatus = { [weak self] status in
             self?.firstStart.took(status)
         }
+        lock.atEachLock {
+            LinkOpener.closeTheQuestion()
+        }
         // Portal for the Mac is in use while it runs.
         paired.setInUse(true)
         #if DEBUG

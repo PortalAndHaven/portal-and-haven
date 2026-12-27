@@ -15,6 +15,7 @@ final class MacSettings {
         static let needsInput = "notifiesWhenASessionNeedsInput"
         static let done = "notifiesWhenASessionIsDone"
         static let locksPortal = "locksPortal"
+        static let letsTheToolReachOtherMacsWhileLocked = "letsTheToolReachOtherMacsWhileLocked"
         static let newSessionChoice = "newSessionChoice"
     }
 
@@ -51,6 +52,14 @@ final class MacSettings {
         }
     }
 
+    // The setting "Let the haven command reach other Macs while locked". `PortalSettings` does not have
+    // it, so the haven tool cannot give itself this access.
+    var letsTheToolReachOtherMacsWhileLocked: Bool {
+        didSet {
+            UserDefaults.standard.set(letsTheToolReachOtherMacsWhileLocked, forKey: Key.letsTheToolReachOtherMacsWhileLocked)
+        }
+    }
+
     // The setting "Send crash reports". The change applies at once.
     var sendsCrashReports: Bool {
         didSet {
@@ -60,8 +69,8 @@ final class MacSettings {
     }
 
     // A user without a value gets the standard of the designs: Portal asks for each new session, a
-    // notification for "needs input", none for "done", no name of the Haven, the lock on and no
-    // crash reports.
+    // notification for "needs input", none for "done", no name of the Haven, the lock on, no other Macs
+    // for the haven tool while locked, and crash reports.
     private init() {
         let defaults = UserDefaults.standard
         newSessionChoice = defaults.data(forKey: Key.newSessionChoice).flatMap { try? JSONDecoder().decode(NewSessionChoice.self, from: $0) }
@@ -69,6 +78,7 @@ final class MacSettings {
         notifiesWhenASessionIsDone = defaults.object(forKey: Key.done) as? Bool ?? NoteWishes.standard.done
         namesTheHaven = NoteDeviceSettings.namesTheHaven(in: .standard)
         locksPortal = defaults.object(forKey: Key.locksPortal) as? Bool ?? true
+        letsTheToolReachOtherMacsWhileLocked = defaults.bool(forKey: Key.letsTheToolReachOtherMacsWhileLocked)
         sendsCrashReports = CrashReports.isOn(for: .portalForMac, in: defaults)
     }
 

@@ -105,13 +105,14 @@ public final class PortalServer: Sendable {
 
     // What Portal gives and does. Each call comes from a thread of a connection.
     public struct Answers: Sendable {
-        public var havens: @Sendable () async -> [Haven]
+        // Throws the reason when the tool may not reach another Mac right now.
+        public var havens: @Sendable () async throws -> [Haven]
         public var settings: @Sendable () async -> PortalSettings
         // Throws the reason when Portal does not take the change.
         public var change: @Sendable (SentPortalSettings) async throws -> Void
 
         public init(
-            havens: @escaping @Sendable () async -> [Haven],
+            havens: @escaping @Sendable () async throws -> [Haven],
             settings: @escaping @Sendable () async -> PortalSettings,
             change: @escaping @Sendable (SentPortalSettings) async throws -> Void
         ) {
@@ -119,6 +120,13 @@ public final class PortalServer: Sendable {
             self.settings = settings
             self.change = change
         }
+    }
+
+    // The connections of the tool to other Macs that carry bytes now.
+    private struct OpenHavens {
+        // One more for each time that Portal closes them all.
+        var round = 0
+        var sockets: [Int32: Int32] = [:]
     }
 
     private static let mostConnections = 64
@@ -129,6 +137,7 @@ public final class PortalServer: Sendable {
     private let answers: Answers
     private let connections = Atomic<Int>(0)
     private let listener = Mutex<Int32?>(nil)
+    private let openHavens = Mutex(OpenHavens())
 
     // The socket of Portal, or of Portal Dev for a debug build.
     public convenience init(answers: Answers) {
@@ -159,6 +168,18 @@ public final class PortalServer: Sendable {
             Descriptor.close(last)
         }
         unlink(paths.portalSocket.path(percentEncoded: false))
+    }
+
+    // Ends each connection of the tool to another Mac, also one that Portal is opening now. Portal calls
+    // this when it locks. The thread of each connection then closes its sockets.
+    public func closeOpenHavens() {
+        openHavens.withLock { open in
+            open.round += 1
+            for (network, connection) in open.sockets {
+                shutdown(network, SHUT_RDWR)
+                shutdown(connection, SHUT_RDWR)
+            }
+        }
     }
 
     private func acceptConnections(on descriptor: Int32) {
@@ -198,8 +219,12 @@ public final class PortalServer: Sendable {
 
         switch message {
         case .havensRequest(let request):
-            let havens = wait { [answers] in await answers.havens() }
-            finish(connection, with: .havens(LinkHavens(request: request.request, havens: havens.map(\.haven))))
+            switch havens() {
+            case .success(let havens):
+                finish(connection, with: .havens(LinkHavens(request: request.request, havens: havens.map(\.haven))))
+            case .failure(let error):
+                finish(connection, with: .refused(LinkRefusal(reason: error.localizedDescription)))
+            }
         case .portalSettingsRequest(let request):
             let settings = wait { [answers] in await answers.settings() }
             finish(connection, with: .portalSettings(LinkPortalSettings(request: request.request, settings: settings)))
@@ -220,25 +245,53 @@ public final class PortalServer: Sendable {
         }
     }
 
-    private func open(_ id: UUID, for connection: Int32) {
-        let havens = wait { [answers] in await answers.havens() }
-        guard let haven = havens.first(where: { $0.haven.id == id }) else {
-            finish(connection, with: .refused(LinkRefusal(reason: "Portal isn't paired with this Haven anymore.")))
-            return
+    private func havens() -> Result<[Haven], any Error> {
+        wait { [answers] in
+            do {
+                return .success(try await answers.havens())
+            } catch {
+                return .failure(error)
+            }
         }
+    }
+
+    private func open(_ id: UUID, for connection: Int32) {
+        // Portal can lock while the connection to the other Mac opens. The round tells it.
+        let round = openHavens.withLock { $0.round }
         let network: Int32
         do {
+            guard let haven = try havens().get().first(where: { $0.haven.id == id }) else {
+                finish(connection, with: .refused(LinkRefusal(reason: "Portal isn't paired with this Haven anymore.")))
+                return
+            }
             network = try haven.route.open()
         } catch {
-            finish(connection, with: .refused(LinkRefusal(reason: "\(error)")))
+            finish(connection, with: .refused(LinkRefusal(reason: (error as? LocalizedError)?.errorDescription ?? "\(error)")))
+            return
+        }
+        let isOpen = openHavens.withLock { open in
+            guard open.round == round else {
+                return false
+            }
+            open.sockets[network] = connection
+            return true
+        }
+        guard isOpen else {
+            Descriptor.close(network)
+            finish(connection, with: .refused(LinkRefusal(reason: "Portal closed this connection. Try again.")))
             return
         }
         guard (try? Descriptor.setNonBlocking(network)) != nil, (try? Descriptor.writeAll(connection, LinkFrame.encode(.havenOpened))) != nil else {
+            forget(network)
             Descriptor.close(network)
             Descriptor.close(connection)
             return
         }
-        BytePump.run(network: network, inner: connection, opened: { ([$0], isBroken: false) }, sealed: { $0 })
+        BytePump.run(network: network, inner: connection, opened: { ([$0], isBroken: false) }, sealed: { $0 }, willClose: { forget(network) })
+    }
+
+    private func forget(_ network: Int32) {
+        openHavens.withLock { $0.sockets[network] = nil }
     }
 
     private func finish(_ connection: Int32, with message: LinkMessage) {

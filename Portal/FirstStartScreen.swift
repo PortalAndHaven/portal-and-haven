@@ -12,6 +12,8 @@ struct FirstStartScreen: View {
     ]
 
     var body: some View {
+        @Bindable var settings = MacSettings.shared
+
         VStack(spacing: 20) {
             AppIconImage(name: "PortalIcon", size: 72)
             VStack(spacing: 8) {
@@ -59,6 +61,12 @@ struct FirstStartScreen: View {
                 .foregroundStyle(Palette.accent)
                 .buttonStyle(.plain)
             }
+            VStack(spacing: 8) {
+                SettingsSwitch(label: "Send crash reports", isOn: $settings.sendsCrashReports)
+                SettingsHint("A crash report helps to fix a problem. It contains no text from your sessions.")
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.top, 8)
         }
         .frame(width: 440)
         .padding(.horizontal, 32)

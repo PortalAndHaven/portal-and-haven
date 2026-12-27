@@ -75,11 +75,11 @@ struct ToolMessageTests {
         #expect(try decoder.next() == .welcome(Welcome(session: info, givesTextAndTypes: true)))
     }
 
-    @Test func aStateOfBeforeTheMCPServerHasTheStandardAccessAndAnUnknownOneHasTheSmallest() throws {
+    @Test func aStateOfBeforeTheMCPServerHasTheStandardAccessAndAnUnknownOneCanOnlyLook() throws {
         let decoder = JSONDecoder()
 
         #expect(try decoder.decode(HavenSettings.self, from: Data(#"{"keepsMacAwake":true}"#.utf8)).mcpAccess == .lookAndChange)
         #expect(try decoder.decode(HavenSettings.self, from: Data(#"{"keepsMacAwake":true,"mcpAccess":"everything"}"#.utf8)).mcpAccess == .onlyLook)
-        #expect(MCPAccess.allCases.sorted() == [.onlyLook, .lookAndChange, .lookChangeAndRemove])
+        #expect(MCPAccess.allCases.sorted() == [.off, .onlyLook, .lookAndChange, .lookChangeAndRemove])
     }
 }

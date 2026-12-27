@@ -45,10 +45,14 @@ final class KeeperClient {
 
     // No two clients of a keeper have the same number, also not after the end of one of them.
     let number: Int
+    // Why this program may not use the session. It gets the reason as the answer to its `hello`,
+    // because a client that did not write its `hello` yet can lose the reason.
+    let refusal: String?
 
-    init(descriptor: Int32, number: Int = 0) {
+    init(descriptor: Int32, number: Int = 0, refusal: String? = nil) {
         self.descriptor = descriptor
         self.number = number
+        self.refusal = refusal
     }
 
     var isTerminal: Bool {

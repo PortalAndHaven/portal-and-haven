@@ -9,9 +9,34 @@ import SwiftUI
 struct SettingsWindow: View {
     static let id = "settings"
 
+    @Environment(MacModel.self) private var mac
     @State private var tab = SettingsTab.general
 
     var body: some View {
+        Group {
+            if mac.lock.isLocked {
+                LockedWindow(title: "Settings", height: 371)
+            } else {
+                tabs
+            }
+        }
+        .frame(width: 620)
+        // The window follows the height of its content. Each tab has its own height.
+        .fixedSize(horizontal: false, vertical: true)
+        .startsAtTheTopOfTheWindow()
+        .background(Palette.windowBackground)
+        .designTextColors()
+        .tint(Palette.primaryButton)
+        #if DEBUG
+        .onAppear {
+            if let start = SettingsTab.allCases.first(where: { $0.title.lowercased() == DebugLaunch.settingsTab }) {
+                tab = start
+            }
+        }
+        #endif
+    }
+
+    private var tabs: some View {
         VStack(spacing: 0) {
             WindowTitleBar(title: "Settings")
 
@@ -39,20 +64,6 @@ struct SettingsWindow: View {
             case .updates: UpdateSettings()
             }
         }
-        .frame(width: 620)
-        // The window follows the height of its content. Each tab has its own height.
-        .fixedSize(horizontal: false, vertical: true)
-        .startsAtTheTopOfTheWindow()
-        .background(Palette.windowBackground)
-        .designTextColors()
-        .tint(Palette.primaryButton)
-        #if DEBUG
-        .onAppear {
-            if let start = SettingsTab.allCases.first(where: { $0.title.lowercased() == DebugLaunch.settingsTab }) {
-                tab = start
-            }
-        }
-        #endif
     }
 }
 
@@ -96,6 +107,8 @@ private struct GeneralSettings: View {
     @State private var ownerCheck = MacOwnerCheck.ofThisMac
     // The position of the switch of the lock while macOS checks the owner. Nil at each other time.
     @State private var lockSwitchDuringTheCheck: Bool?
+    // The same for the switch below it.
+    @State private var toolSwitchDuringTheCheck: Bool?
 
     var body: some View {
         @Bindable var settings = MacSettings.shared
@@ -116,6 +129,9 @@ private struct GeneralSettings: View {
                     .disabled(ownerCheck == .notPossible)
                 if ownerCheck == .notPossible {
                     SettingsHint("To lock Portal, set a password on this Mac first.")
+                } else if settings.locksPortal {
+                    SettingsSwitch(label: "Let the haven command reach other Macs while locked", isOn: letsTheToolReachOtherMacs)
+                    SettingsHint("When this is off, the haven command and AI tools can't use the sessions on your other Macs until you unlock Portal.")
                 }
             }
 
@@ -149,6 +165,22 @@ private struct GeneralSettings: View {
             }
         )
     }
+
+    private var letsTheToolReachOtherMacs: Binding<Bool> {
+        Binding(
+            get: { toolSwitchDuringTheCheck ?? MacSettings.shared.letsTheToolReachOtherMacsWhileLocked },
+            set: { allowed in
+                guard toolSwitchDuringTheCheck == nil else {
+                    return
+                }
+                toolSwitchDuringTheCheck = allowed
+                Task {
+                    await mac.lock.letTheToolReachOtherMacsWhileLocked(allowed)
+                    toolSwitchDuringTheCheck = nil
+                }
+            }
+        )
+    }
 }
 
 // The menu "New session" with its hint, as in the drawings "Settings · Mac" and "Settings · Mac ·
@@ -175,7 +207,7 @@ private struct NewSessionField: View {
     }
 }
 
-private struct SettingsHint: View {
+struct SettingsHint: View {
     let text: String
 
     init(_ text: String) {
@@ -188,7 +220,7 @@ private struct SettingsHint: View {
 }
 
 // The switch of the designs with its label at the right.
-private struct SettingsSwitch: View {
+struct SettingsSwitch: View {
     let label: String
     @Binding var isOn: Bool
     @Environment(\.isEnabled) private var isEnabled

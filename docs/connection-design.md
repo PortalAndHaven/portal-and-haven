@@ -82,8 +82,9 @@ device and passes it on to the keeper. It encrypts each byte of the keeper for t
    only a device that saw the QR code can start.
 5. Haven gets the public key of the device in the handshake. Portal sends the name and the kind
    of the device in `hello`, through the encrypted connection.
-6. Haven shows the device in the step "Confirm", as in the approved design. The user confirms at
-   the Mac. Until then, the device gets no answer to its `hello` and no data.
+6. Haven shows the device in the step "Confirm", with a number of 8 digits. Portal shows the same
+   number. The user compares the two and confirms at the Mac. Until then, the device gets no answer
+   to its `hello` and no data. See "The number of a pairing".
 7. Haven stores the device and sends `welcome`. Portal stores the Haven. The pairing code is now
    used and does not work again.
 
@@ -97,7 +98,35 @@ Haven keeps a code only in memory. The Haven app asks the daemon for each code. 
 the Mac with Haven can ask for a code or confirm a device.
 
 A person who makes a photo of the QR code can try to pair in those 5 minutes. The step "Confirm"
-at the Mac stops that: the user sees the name of a device that is not theirs.
+at the Mac stops that: the user sees a number that is not on the screen of their device.
+
+### The number of a pairing
+
+Since version 0.6.2, Haven and Portal show the same number of 8 digits while the user confirms a
+device, in two groups of four. `CheckNumber` in HavenWire has the code.
+
+- Each side makes the number from the hash of the handshake. That hash is the same on the two ends of
+  one encrypted connection and different on each other connection. So the number is the same on the two
+  screens only when Haven talks to the device that the user holds. The number is no secret.
+- The number comes from PBKDF2 with SHA-256 and 600,000 rounds. This takes about 0.1 second. `havend`
+  makes it on its loop, one time for each new device with a correct code.
+- The daemon gives the number to the Haven app with the name of the device. An answer of the user
+  counts only for the device that the window showed. "Confirm" works 1 second after the window showed
+  a device.
+- A Portal of before 0.6.2 has no number. It does not tell so in its `hello`, so Haven shows the
+  text for an older Portal, and its button is "Confirm anyway".
+- A Haven of before 0.6.2 has no number. The QR code and the data of the code of 6 numbers tell Portal
+  if the Haven has one. Without it, Portal shows the screen of before.
+
+### The devices that count
+
+Since version 0.6.2, the item in the keychain with the private key of Haven also has the public key of
+each device that Haven paired itself. The state file has the names and the dates. A device in the
+state file without its key in that item gets no access: Haven removes it and tells the user. The first
+start of version 0.6.2 takes over the devices of the state file one time.
+
+The two are in one item on purpose. Without the item, Haven makes a new key and each device must pair
+again. A return to an older version has the same result, because an older version does not know the item.
 
 ## A connection after the pairing
 
@@ -168,7 +197,7 @@ reach Haven on the home Wi-Fi. The text of that question is part of the design o
 
 | Side | What | Where |
 | --- | --- | --- |
-| Haven | Its private key | The keychain of the Mac, readable only by Haven. A build without a signature keeps it in a file that only the user can read. A test uses such a build. |
+| Haven | Its private key, with the public key of each device that it paired | The keychain of the Mac, readable only by Haven. A build without a signature keeps them in a file that only the user can read. A test uses such a build. |
 | Haven | The device list: name, kind, public key, date of the pairing and time of the last connection | The state file of the daemon |
 | Portal | Its private key for each Haven, and the public key of that Haven | The Keychain of the device, for this device only. It is not in a backup. |
 | Portal | The name and the addresses of each Haven, and the settings of the app | The settings of the app |
@@ -957,10 +986,21 @@ device can do. It cannot start a pairing there.
 A change of the setting "Lock Portal" asks for Touch ID or the password first, as the switch in the
 settings window does. Without a yes, the tool gets a reason and nothing changes.
 
+### A locked Portal
+
+Since version 0.6.2, the tool reaches no other Mac while Portal is locked. Portal then answers `havens
+request` and `open haven` with `refused` and the reason. At the moment of the lock, Portal ends each
+open connection of the tool to another Mac, also one that it is opening. The sessions on those Macs go
+on. The Haven on this Mac does not need Portal, so nothing changes for it.
+
+The switch "Let the haven command reach other Macs while locked" in the settings of Portal allows it
+again. It is off at the start, and it shows only while the lock is on. Turning it on asks for Touch ID
+or the password. The tool cannot read or change this switch.
+
 ### Tests
 
 - `PortalServerTests`: the list, the settings, the commands and the tools of the MCP server on a Haven
-  through the socket, a Haven that cannot be reached and a client that Portal refuses.
+  through the socket, a Haven that cannot be reached, a client that Portal refuses, and a locked Portal.
 - By hand on 2026-12-23, with Portal Dev and a second test Haven on this Mac: list, start, read, type,
   attach and end, and the same from Claude Code.
 

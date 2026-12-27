@@ -55,14 +55,18 @@ struct TemplatesWindow: View {
         return HavenLink.TemplateList(templates: templates + [shown], order: order).sorted.map { $0.id == draft.id ? draft : $0 }
     }
 
-    var body: some View {
+    private var titleLine: some View {
+        Rectangle()
+            .fill(Palette.separator)
+            .frame(height: 1)
+    }
+
+    private var listAndForm: some View {
         VStack(spacing: 0) {
             // Each Haven has its own templates. With more Havens the title names the Haven.
             WindowTitleBar(title: "Templates", detail: mac.hasMoreHavens ? mac.slot(of: model).map(mac.name) : nil)
                 .overlay(alignment: .bottom) {
-                    Rectangle()
-                        .fill(Palette.separator)
-                        .frame(height: 1)
+                    titleLine
                 }
 
             HStack(spacing: 0) {
@@ -91,6 +95,19 @@ struct TemplatesWindow: View {
                 } else {
                     NoTemplates()
                 }
+            }
+        }
+    }
+
+    var body: some View {
+        Group {
+            if mac.lock.isLocked {
+                LockedWindow(title: "Templates", height: 580)
+                    .overlay(alignment: .top) {
+                        titleLine.padding(.top, 43)
+                    }
+            } else {
+                listAndForm
             }
         }
         .frame(width: 760)
@@ -131,7 +148,8 @@ struct TemplatesWindow: View {
             }
             TemplatesWindowKeyboard.shared.hasIt = false
         }
-        .sheet(item: $toDelete) { template in
+        // A locked Portal shows no question and no message. They can name a template.
+        .sheet(item: questionWhileOpen) { template in
             DeleteTemplateSheet(template: template) {
                 delete(template)
             }
@@ -144,7 +162,11 @@ struct TemplatesWindow: View {
     }
 
     private var hasProblem: Binding<Bool> {
-        Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })
+        Binding(get: { problem != nil && !mac.lock.isLocked }, set: { if !$0 { problem = nil } })
+    }
+
+    private var questionWhileOpen: Binding<Template?> {
+        Binding(get: { mac.lock.isLocked ? nil : toDelete }, set: { toDelete = $0 })
     }
 
     // A request that fails shows its reason in this window, not in the main window.

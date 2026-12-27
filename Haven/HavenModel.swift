@@ -86,6 +86,13 @@ final class HavenModel {
     private(set) var isConfirmingPairing = false
     // One more for each pairing that the haven tool started. The window "Add a device" then opens.
     private(set) var pairingsOfTheTool = 0
+    // One more for each click that asks for the tab "Devices". The settings window then opens.
+    private(set) var requestsForTheDevicesTab = 0
+    // True until the settings window shows that tab.
+    var wantsTheDevicesTab = false
+    // The blocked devices that the user saw in the tab "Devices" and closed.
+    private var closedBlockedDevices = 0
+    private var toldBlockedDevices = 0
     var problem: String?
 
     private static let codesWithoutAClick = 3
@@ -172,6 +179,10 @@ final class HavenModel {
         }
         notifications.openVPNSettings = { [weak self] in
             self?.openVPNSettings()
+        }
+        notifications.showDevices = { [weak self] in
+            self?.wantsTheDevicesTab = true
+            self?.requestsForTheDevicesTab += 1
         }
 
         #if DEBUG
@@ -411,6 +422,15 @@ final class HavenModel {
 
     func setRemovesFiles(_ removal: FileRemoval) {
         changeSettings { $0.removesFiles = removal }
+    }
+
+    var mcpAccess: MCPAccess {
+        #if DEBUG
+        if let sample = DebugLaunch.sampleMCPAccess {
+            return sample
+        }
+        #endif
+        return settings?.mcpAccess ?? .lookAndChange
     }
 
     func setMCPAccess(_ access: MCPAccess) {
@@ -723,6 +743,34 @@ final class HavenModel {
         }
     }
 
+    // The devices that a different program added to the list of Haven, and that Haven removed. The box
+    // of the tab "Devices" stays until the user closes it.
+    var blockedDevices: [String] {
+        #if DEBUG
+        if let sample = DebugLaunch.sampleBlockedDevice {
+            return closedBlockedDevices == 0 ? [sample] : []
+        }
+        #endif
+        return Array(snapshot.blockedDevices.dropFirst(closedBlockedDevices))
+    }
+
+    func closeTheBlockedDevices() {
+        closedBlockedDevices += blockedDevices.count
+    }
+
+    // The list of the daemon starts empty at each start of the daemon and only grows after that.
+    private func followTheBlockedDevices() {
+        let blocked = snapshot.blockedDevices
+        if blocked.count < toldBlockedDevices {
+            toldBlockedDevices = 0
+            closedBlockedDevices = 0
+        }
+        if blocked.count > toldBlockedDevices, let name = blocked.last {
+            toldBlockedDevices = blocked.count
+            notifications.tellThatADeviceWasBlocked(name: name)
+        }
+    }
+
     // MARK: - Add a device
 
     // The window "Add a device" calls this when it opens. The button "Show a new code" of the
@@ -1027,6 +1075,7 @@ final class HavenModel {
         memory = memory.filter { listed.contains($0.key) }
         followTheVPN()
         followTheLidHelper()
+        followTheBlockedDevices()
         CrashReports.remember(names: newSnapshot.privateNames)
     }
 
