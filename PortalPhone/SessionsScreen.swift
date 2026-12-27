@@ -138,9 +138,7 @@ struct SessionsScreen: View {
                 switch listRoute {
                 case .session(let route):
                     if let portal = model.portals[route.haven] {
-                        SessionScreen(portal: portal, route: route) { continued in
-                            navigation.showContinued(SessionRoute(haven: route.haven, session: continued), inPlaceOf: route)
-                        }
+                        SessionScreen(portal: portal, route: route, navigation: navigation)
                         // The screen keeps state of its session. So a new session at the same place
                         // of the path must get a new screen.
                         .id(route)

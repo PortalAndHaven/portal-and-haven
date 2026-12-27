@@ -59,6 +59,7 @@ final class PhoneNavigation {
     var shownHavens: [UUID] = []
     // The session that opened before Haven listed its sessions.
     private var sessionToCheck: (route: SessionRoute, expandsItsPlace: Bool)?
+    @ObservationIgnored private var partsOnTheScreen: SessionParts?
 
     // The session on the screen. Nil for the list, for the screen of a group and for a different tab.
     var shownSession: SessionRoute? {
@@ -102,6 +103,31 @@ final class PhoneNavigation {
         change.disablesAnimations = true
         withTransaction(change) {
             path = path.dropLast() + [.session(continued)]
+        }
+    }
+
+    // MARK: - The parts of the session on the screen
+
+    // For a new screen of the session that shows already, these are the parts of its old screen.
+    func parts(of route: SessionRoute) -> SessionParts {
+        if let partsOnTheScreen, partsOnTheScreen.route == route {
+            return partsOnTheScreen
+        }
+        return SessionParts(of: route)
+    }
+
+    func appeared(_ parts: SessionParts) {
+        partsOnTheScreen = parts
+    }
+
+    // After a change between narrow and wide, the window still shows the session on its new screen.
+    func disappeared(_ parts: SessionParts) {
+        guard shownSession != parts.route else {
+            return
+        }
+        parts.stop()
+        if partsOnTheScreen === parts {
+            partsOnTheScreen = nil
         }
     }
 

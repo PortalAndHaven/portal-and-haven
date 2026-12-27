@@ -12,7 +12,7 @@ struct ShownFile: Identifiable {
 }
 
 // The screens "Session · iPhone · File · Image", "· Text", "· Markdown", "· Table" and "· JSON". The
-// file is a copy, and it goes away with this screen.
+// file is a copy. `SessionParts` removes it after the user closed this screen.
 struct FileViewer: View {
     private enum Mode: String, CaseIterable {
         case preview = "Preview"
@@ -31,6 +31,9 @@ struct FileViewer: View {
     @State private var content: Content?
     @State private var mode = Mode.preview
     @State private var find = FileFind()
+    // The three buttons of iPadOS at the top left of a narrow window. This screen covers the whole
+    // window then, so it measures them itself.
+    @State private var widthOfTheButtonsAboveThisScreen: CGFloat = 0
 
     fileprivate enum Content {
         case text(ShownText, FilePreview?)
@@ -65,13 +68,12 @@ struct FileViewer: View {
             #endif
             content = await Content.read(shown)
         }
-        .onDisappear {
-            shown.file.remove()
-        }
     }
 
     private var onTheWholeScreen: some View {
-        VStack(spacing: 0) {
+        let isAnIPad = ThisDevice.isAnIPad
+
+        return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 closeButton
                 VStack(spacing: 2) {
@@ -84,7 +86,8 @@ struct FileViewer: View {
                 .frame(maxWidth: .infinity)
                 buttons
             }
-            .padding(.horizontal, 12)
+            .padding(.leading, max(12, widthOfTheButtonsAboveThisScreen))
+            .padding(.trailing, 12)
             .frame(height: 52)
             Rectangle()
                 .fill(Palette.separator)
@@ -96,6 +99,11 @@ struct FileViewer: View {
             }
             area
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .onGeometryChange(for: CGFloat.self) { screen in
+            isAnIPad ? screen.containerCornerInsets.topLeading.width : 0
+        } action: { width in
+            widthOfTheButtonsAboveThisScreen = width
         }
     }
 

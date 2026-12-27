@@ -72,8 +72,11 @@ final class TerminalControls {
         isBehind || (mustOpenAgain && !isSendingFiles())
     }
 
+    // The new terminal view connects by itself.
     func opensAgain() {
-        isBehind = false
+        if isBehind {
+            isBehind = false
+        }
         mustOpenAgain = false
         programHasEnded = false
     }
@@ -150,13 +153,13 @@ final class TerminalControls {
 
     // MARK: - An image or a file for the terminal
 
-    // The paste goes to the terminal that shows now. When it is gone, the paths go nowhere.
+    // A window that gets narrow or wide has a new terminal of the session. The paths go to that one.
     func add(_ files: [OutgoingFile]) {
-        guard !files.isEmpty, let terminal else {
+        guard !files.isEmpty, terminal != nil else {
             return
         }
-        sendFiles(files) { [weak terminal] paths in
-            terminal?.paste(paths)
+        sendFiles(files) { [weak self] paths in
+            self?.terminal?.paste(paths)
         }
     }
 
@@ -509,6 +512,7 @@ final class PhoneTerminalController: UIViewController {
         DebugLog.write("--- new terminal view for \(session.rawValue)")
         #endif
         controls.terminal = self
+        controls.opensAgain()
         followTheSizeOfTheSession()
     }
 
@@ -622,7 +626,7 @@ final class PhoneTerminalController: UIViewController {
             }
             controls.keyboardIsOpen = isOpen
             controls.newViewOpensKeyboard = isOpen
-            PadKeyboard.shared.keyRow = isOpen ? terminalView.keyRow : nil
+            PadKeyboard.shared.terminal(terminalView, hasTheKeyboardWith: isOpen ? terminalView.keyRow : nil)
             if !isOpen {
                 controls.showsTitleBarOnRequest = false
             }

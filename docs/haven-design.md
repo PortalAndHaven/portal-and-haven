@@ -1209,8 +1209,11 @@ views that only the iPad has are in `PortalPhone/Pad`.
   (`PadOrientationLock`). iPadOS keeps no window that is smaller than the screen.
 - The user can open the sidebar over a session on an upright iPad and then turn the iPad. The sidebar
   then moves next to the session, also when it was hidden there before.
-- iPadOS can tell a frame of the closed keyboard and then nothing after a turn. `PadKeyboard` takes no
-  frame that is not as wide as the screen. The terminal would else end above a keyboard that is gone.
+- iPadOS can tell a frame of the closed keyboard, below the screen, and then nothing after a turn.
+  `PadKeyboard` takes no such frame. The terminal would else end above a keyboard that is gone. Each
+  window has its own row of keys, so `PadKeyboard` keeps one row for each terminal.
+- A window that gets narrow or wide shows the same session on a new screen. `SessionParts` keeps what the
+  new screen takes over: the files on their way, an open file and the state of the keyboard.
 - "Open in new window" in the menu of a session opens a second window with that session. Each window
   has its own place in the app, its own sheets and its own menu commands. Two windows can show the
   same session. For Haven these are two views of it, as on two devices.

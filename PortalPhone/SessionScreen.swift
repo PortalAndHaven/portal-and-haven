@@ -18,18 +18,13 @@ struct SessionScreen: View {
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     let portal: PortalModel
     let route: SessionRoute
+    let navigation: PhoneNavigation
     // Shows the sidebar of the iPad that hides next to this session. Nil while the sidebar shows.
     let showSidebar: (() -> Void)?
     // Closes this screen next to the sidebar of the iPad. Nil for a screen that iOS closes itself.
     let leave: (() -> Void)?
-    // Shows the session that continues this ended session, in the place of this screen.
-    let showContinued: (SessionID) -> Void
 
-    @State private var controls = TerminalControls()
-    // The images and the files on their way to the Haven of the session.
-    @State private var sender = FileSender()
-    @State private var opener = FileOpener()
-    @State private var shownFile: ShownFile?
+    @State private var parts: SessionParts
     // A session that ended before this screen opened has no screen. Haven does not keep the text
     // of a terminal.
     @State private var hasScreen: Bool
@@ -49,12 +44,13 @@ struct SessionScreen: View {
     // The room around the text of the terminal has the color of the terminal on the iPad.
     @State private var terminalBackground = Color.black
 
-    init(portal: PortalModel, route: SessionRoute, showSidebar: (() -> Void)? = nil, leave: (() -> Void)? = nil, showContinued: @escaping (SessionID) -> Void) {
+    init(portal: PortalModel, route: SessionRoute, navigation: PhoneNavigation, showSidebar: (() -> Void)? = nil, leave: (() -> Void)? = nil) {
         self.portal = portal
         self.route = route
+        self.navigation = navigation
         self.showSidebar = showSidebar
         self.leave = leave
-        self.showContinued = showContinued
+        _parts = State(initialValue: navigation.parts(of: route))
         let session = portal.snapshot.session(route.session)
         _lastKnown = State(initialValue: session)
         _wasListed = State(initialValue: portal.snapshot.listsSession(route.session))
@@ -63,6 +59,15 @@ struct SessionScreen: View {
 
     private var id: SessionID {
         route.session
+    }
+
+    private var controls: TerminalControls { parts.controls }
+    private var sender: FileSender { parts.sender }
+    private var opener: FileOpener { parts.opener }
+
+    private var shownFile: ShownFile? {
+        get { parts.shownFile }
+        nonmutating set { parts.shownFile = newValue }
     }
 
     private var session: SessionSummary? {
@@ -201,6 +206,7 @@ struct SessionScreen: View {
                                 self.shownFile = nil
                                 controls.viewerClosed()
                             }
+                            .onDisappear { parts.viewerDisappeared(of: shownFile) }
                             .id(shownFile.id)
                         }
                     }
@@ -273,7 +279,7 @@ struct SessionScreen: View {
             // that continues an ended session takes its place on this screen.
             if wasListed, !isListed, portal.snapshot.isLoaded {
                 if let continued = portal.snapshot.sessionThatContinues(id) {
-                    showContinued(continued.id)
+                    navigation.showContinued(SessionRoute(haven: route.haven, session: continued.id), inPlaceOf: route)
                 } else {
                     close()
                 }
@@ -288,12 +294,15 @@ struct SessionScreen: View {
                 openAgainWhenHavenIsReady()
             }
         }
+        .onAppear {
+            navigation.appeared(parts)
+        }
         .onDisappear {
-            sender.stop()
-            opener.stop()
+            navigation.disappeared(parts)
         }
         .fullScreenCover(item: fileOnTheWholeScreen, onDismiss: controls.viewerClosed) { shown in
             FileViewer(shown: shown)
+                .onDisappear { parts.viewerDisappeared(of: shown) }
         }
         .sheet(item: picker(for: [.photoLibrary, .file])) { source in
             Group {

@@ -198,12 +198,10 @@ struct PadRoot: View {
     }
 
     private func session(_ route: SessionRoute, in portal: PortalModel) -> some View {
-        SessionScreen(portal: portal, route: route, showSidebar: showSidebar, leave: { navigation.showTheList() }, showContinued: { continued in
-            navigation.showContinued(SessionRoute(haven: route.haven, session: continued), inPlaceOf: route)
-        })
-        .id(route)
-        .padding(.leading, sidebarIsNextToTheScreen ? PadSize.edge : 0)
-        .padding(.bottom, roomAtTheBottom)
+        SessionScreen(portal: portal, route: route, navigation: navigation, showSidebar: showSidebar, leave: { navigation.showTheList() })
+            .id(route)
+            .padding(.leading, sidebarIsNextToTheScreen ? PadSize.edge : 0)
+            .padding(.bottom, roomAtTheBottom)
     }
 
     @ViewBuilder private var screen: some View {

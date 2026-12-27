@@ -14,15 +14,17 @@ final class PadKeyboard {
 
     // One more for each change of the keyboard. A window then measures again.
     private(set) var changes = 0
-    // The row of keys of the terminal that has the keyboard. iOS puts it at the top of the keyboard.
-    // The terminal takes it away again, because iOS does not tell when the small keyboard closes.
-    @ObservationIgnored weak var keyRow: UIView? {
-        didSet {
-            measureAgain()
-        }
-    }
+    // The rows of keys of the terminals that have the keyboard: one for each window, because each window
+    // of the iPad has its own. iOS puts a row at the top of the keyboard.
+    @ObservationIgnored private var keyRows: [KeyRowOfATerminal] = []
+    // Nil while no keyboard is on the screen.
     @ObservationIgnored private var announced: CGRect?
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
+
+    private struct KeyRowOfATerminal {
+        weak var row: UIView?
+        weak var terminal: UIView?
+    }
 
     private init() {
         let names = [
@@ -34,15 +36,35 @@ final class PadKeyboard {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 let hides = name == UIResponder.keyboardWillHideNotification
                 let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
+                let screen = note.object as? UIScreen
                 MainActor.assumeIsolated {
-                    self?.changed(to: hides ? nil : frame)
+                    self?.changed(to: hides ? nil : frame, on: screen)
                 }
             }
         }
+        // The user goes to a different window, and its terminal has the keyboard already.
+        observers.append(NotificationCenter.default.addObserver(forName: UIWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.measureAgain()
+            }
+        })
     }
 
-    private func changed(to frame: CGRect?) {
-        announced = frame
+    // The terminal also tells when its keyboard closes, because iOS does not tell it for the small
+    // keyboard.
+    func terminal(_ terminal: UIView, hasTheKeyboardWith row: UIView?) {
+        keyRows.removeAll { $0.terminal == nil || $0.terminal === terminal }
+        if let row {
+            keyRows.append(KeyRowOfATerminal(row: row, terminal: terminal))
+        }
+        measureAgain()
+    }
+
+    // After the keyboard closed, iOS can still give a frame, below the screen. iOS tells nothing when
+    // the iPad turns after that, and in portrait that frame lies over the bottom of the window.
+    private func changed(to frame: CGRect?, on screen: UIScreen?) {
+        let isBelowTheScreen = screen.flatMap { screen in frame.map { $0.minY >= screen.bounds.maxY - 1 } } ?? false
+        announced = isBelowTheScreen ? nil : frame
         measureAgain()
     }
 
@@ -59,21 +81,19 @@ final class PadKeyboard {
 
     // The points at the bottom of the window that the keyboard covers.
     func height(in window: UIWindow?) -> CGFloat {
-        guard let window, let announced else {
+        guard let window else {
             return 0
         }
         let row = frameOfTheKeyRow(in: window)
-        let keyboard = window.convert(announced, from: window.screen.coordinateSpace)
+        let keyboard = announced.map { window.convert($0, from: window.screen.coordinateSpace) }
         #if DEBUG
-        DebugLog.write("pad keyboard: row \(row.map { "\($0)" } ?? "none"), keyboard \(keyboard), window \(window.bounds)")
+        DebugLog.write("pad keyboard: row \(row.map { "\($0)" } ?? "none"), keyboard \(keyboard.map { "\($0)" } ?? "none"), window \(window.bounds)")
         #endif
+        // The keyboard can close in a different window, and the row of this window stays.
         if let row {
             return height(coveredBy: row, in: window)
         }
-        // iOS tells nothing when the iPad turns after the keyboard closed. The frame is then still the one
-        // of the old orientation, and in portrait it lies over the bottom of the window. The large
-        // keyboard always has the width of the screen.
-        guard abs(announced.width - window.screen.bounds.width) < 1 else {
+        guard let keyboard else {
             return 0
         }
         // A text field has no row of keys. After the small keyboard closed, iOS still gives the frame of
@@ -97,7 +117,7 @@ final class PadKeyboard {
     // screen, that frame can have no height. So the place of the row itself decides. Nil while the
     // row is outside the window, for example during an animation.
     private func frameOfTheKeyRow(in window: UIWindow) -> CGRect? {
-        guard let keyRow, let itsWindow = keyRow.window else {
+        guard let keyRow = keyRows.first(where: { $0.terminal?.window === window })?.row, let itsWindow = keyRow.window else {
             return nil
         }
         let onTheScreen = itsWindow.convert(keyRow.convert(keyRow.bounds, to: nil), to: window.screen.coordinateSpace)
