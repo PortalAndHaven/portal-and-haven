@@ -101,8 +101,12 @@ struct PadRoot: View {
         .onChange(of: navigation.shownSession) {
             sidebarIsOverTheSession = false
         }
-        // After a turn, the window can have room for the sidebar next to the session.
-        .onChange(of: sidebarIsNextToTheScreen) {
+        // After a turn, the window can have room for the sidebar next to the session. A sidebar that the
+        // user opened over the session then moves there, also when it was hidden before the turn.
+        .onChange(of: hasRoomForBoth) {
+            if hasRoomForBoth, sidebarIsOverTheSession {
+                sidebarIsHidden = false
+            }
             sidebarIsOverTheSession = false
         }
         .focusedSceneValue(\.padSidebarSwitch, sidebarSwitch)

@@ -1203,8 +1203,16 @@ views that only the iPad has are in `PortalPhone/Pad`.
   dragged row would stay half clear. "Move to" works on each version.
 - A Haven moves with a drag too. Portal keeps that order on the iPad.
 - A row of 11 keys is above the keyboard for a new install (`ReadyKey.standardOnTheIPad`).
-- iPadOS decides the orientation of each window. So the settings of the iPad have no "Screen
-  orientation".
+- An app cannot turn a window of iPadOS. It can ask iPadOS to keep a window that fills the screen as it
+  is (`prefersInterfaceOrientationLocked`). So with "Portrait" or "Landscape" in "Screen orientation",
+  Portal stays that way from the moment that the user holds the iPad that way. After a visit to the
+  home screen in the other orientation, the user turns the iPad one time again. iPadOS asks the sheet,
+  the alert or the menu in the front too, so each view controller gives the same answer
+  (`PadOrientationLock`). iPadOS keeps no window that is smaller than the screen.
+- The user can open the sidebar over a session on an upright iPad and then turn the iPad. The sidebar
+  then moves next to the session, also when it was hidden there before.
+- iPadOS can tell a frame of the closed keyboard and then nothing after a turn. `PadKeyboard` takes no
+  frame that is not as wide as the screen. The terminal would else end above a keyboard that is gone.
 - "Open in new window" in the menu of a session opens a second window with that session. Each window
   has its own place in the app, its own sheets and its own menu commands. Two windows can show the
   same session. For Haven these are two views of it, as on two devices.

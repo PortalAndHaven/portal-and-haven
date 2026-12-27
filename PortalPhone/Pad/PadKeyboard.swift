@@ -70,6 +70,12 @@ final class PadKeyboard {
         if let row {
             return height(coveredBy: row, in: window)
         }
+        // iOS tells nothing when the iPad turns after the keyboard closed. The frame is then still the one
+        // of the old orientation, and in portrait it lies over the bottom of the window. The large
+        // keyboard always has the width of the screen.
+        guard abs(announced.width - window.screen.bounds.width) < 1 else {
+            return 0
+        }
         // A text field has no row of keys. After the small keyboard closed, iOS still gives the frame of
         // the row, and nothing is there.
         guard keyboard.height > KeyRow.height + 1, keyboard.maxY >= window.bounds.maxY - 1 else {

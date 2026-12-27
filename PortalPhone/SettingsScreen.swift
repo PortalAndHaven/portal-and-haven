@@ -84,11 +84,10 @@ struct TerminalSettings: View {
             ListCard {
                 row("Text size", value: "\(settings.textSize) pt", opens: .textSize)
                 RowSeparator()
-                // iPadOS turns the window of each app and asks no app for its orientations. The iPad
-                // also has room for the title bar at each time.
+                row("Screen orientation", value: settings.screenOrientation.name, opens: .orientation)
+                RowSeparator()
+                // The iPad has room for the title bar at each time.
                 if !ThisDevice.isAnIPad {
-                    row("Screen orientation", value: settings.screenOrientation.name, opens: .orientation)
-                    RowSeparator()
                     SwitchRow(label: "Hide the title bar in landscape", isOn: $settings.hidesTitleBarInLandscape)
                     RowSeparator()
                 }

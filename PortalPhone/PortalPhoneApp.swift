@@ -16,6 +16,7 @@ struct PortalPhoneApp: App {
         // The crash reports come first, so a crash of the start has a report.
         CrashReports.apply(app: .portalForIPhone, process: "app", isOn: CrashReports.isOn(for: .portalForIPhone))
         TerminalFonts.register()
+        PadOrientationLock.start()
         // iOS can stop Portal while a file shows.
         OpenedFiles.ofPortal.removeAll()
         let model = PhoneModel()
@@ -59,13 +60,14 @@ extension ScreenOrientation {
     }
 
     // iOS asks for the orientations again only on request. Without the geometry update, the
-    // screen stays as it is until the user turns the iPhone.
+    // screen stays as it is until the user turns the iPhone. On the iPad, it stays in each case.
     @MainActor
     func turnTheScreen() {
         for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
             scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientations))
         }
+        PadOrientationLock.askAgain()
     }
 }
 
@@ -133,6 +135,11 @@ struct RootView: View {
             sideSafeArea = inset
         }
         .environment(\.sideSafeArea, sideSafeArea)
+        .onGeometryChange(for: CGSize.self) { screen in
+            screen.size
+        } action: { _ in
+            PadOrientationLock.askAgain()
+        }
         .sheet(isPresented: $showsPairing, onDismiss: model.closePairing) {
             PairingSheet {
                 navigation.showTheList()

@@ -58,6 +58,9 @@ struct ScreenOrientationSettingsScreen: View {
                     }
                 }
                 GroupHint(text: "This setting applies to this \(ThisDevice.name) only.")
+                if ThisDevice.isAnIPad, settings.screenOrientation != .automatic {
+                    GroupHint(text: "Hold your iPad in \(settings.screenOrientation.rawValue) once, and Portal stays that way. This works while Portal fills the screen.")
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
