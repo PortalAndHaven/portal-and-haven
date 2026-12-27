@@ -70,8 +70,12 @@ public final class SessionStream: @unchecked Sendable {
     private var sizeReports = 0
     // The output after the last size report. Nil while output goes to the view at once.
     private var keptOutput: [Data]?
+    // The last size report. Haven drew the output after it for this size.
+    private var sizeOfTheOutput: SessionSizeNote?
     // The grid that the view shows for the last size report. Nil until the view answered.
     private var gridOfTheView: (columns: UInt16, rows: UInt16)?
+    // True after the view got output.
+    private var viewHasAScreen = false
 
     #if os(macOS)
     public convenience init(session: SessionID, socket: URL = DaemonConnection.standardSocket) {
@@ -241,6 +245,7 @@ public final class SessionStream: @unchecked Sendable {
 
             let early = waitingEvents
             waitingEvents = []
+            waitingBytes = 0
             send(early)
         }
     }
@@ -253,6 +258,7 @@ public final class SessionStream: @unchecked Sendable {
                     keptOutput?.append(Data(bytes))
                 } else if !hasLeft.load(ordering: .sequentiallyConsistent) {
                     // The view of a stream that left is gone.
+                    viewHasAScreen = true
                     onOutput(Data(bytes))
                 }
             case .sessionSize(let note):
@@ -279,11 +285,12 @@ public final class SessionStream: @unchecked Sendable {
         sizeReports += 1
         let number = sizeReports
         keptOutput = keptOutput ?? []
+        sizeOfTheOutput = note
         gridOfTheView = nil
         onSessionSize(note, number)
         queue.asyncAfter(deadline: .now() + longestWaitForTheView) { [self] in
             if number == sizeReports {
-                giveTheKeptOutput()
+                giveTheOutputOrAskAgain()
             }
         }
     }
@@ -292,7 +299,56 @@ public final class SessionStream: @unchecked Sendable {
         guard let gridOfTheView, let engineGrid, gridOfTheView == engineGrid else {
             return
         }
-        giveTheKeptOutput()
+        giveTheOutputOrAskAgain()
+    }
+
+    private func giveTheOutputOrAskAgain() {
+        if theWindowHasADifferentSizeNow {
+            askForANewScreen()
+        } else {
+            giveTheKeptOutput()
+        }
+    }
+
+    // The window changed its size while the screen for its size of before was on its way. A screen for more
+    // rows would move its first lines out of the window. The session of a different window keeps the size of
+    // that window, so its screen is right.
+    private var theWindowHasADifferentSizeNow: Bool {
+        guard keptOutput != nil, let sizeOfTheOutput, sizeOfTheOutput.isOfThisWindow, let layoutSize, layoutSize.isUsable, let engineGrid else {
+            return false
+        }
+        // While the engine is not at the size of the window yet, the next size comes soon.
+        guard layoutSize.columns == engineGrid.columns, layoutSize.rows == engineGrid.rows else {
+            return false
+        }
+        return layoutSize.columns != sizeOfTheOutput.size.columns || layoutSize.rows != sizeOfTheOutput.size.rows
+    }
+
+    // Haven sends a complete screen only to a window that opens. So the window opens the session again.
+    private func askForANewScreen() {
+        guard !isClosed, !hasLeft.load(ordering: .sequentiallyConsistent), let earlier = connection else {
+            return
+        }
+        // The keeper can be gone already. The new connection then tells it.
+        try? earlier.send(.detach)
+        keeperClearsTheScreen.store(false, ordering: .sequentiallyConsistent)
+        readSource?.cancel()
+        readSource = nil
+        connection = nil
+        keptOutput = nil
+        sizeOfTheOutput = nil
+        gridOfTheView = nil
+        sentSize = nil
+
+        // The new screen comes with its history and needs an empty terminal.
+        if viewHasAScreen {
+            onOutput(Data((TerminalReset.fromAnyScreen + TerminalReset.emptyWindow + "\u{1B}[3J").utf8))
+        }
+        // Haven must know again that the user is at this window.
+        if lastTimeHere != nil {
+            send(hasTheFocus ? [.focus(true)] : [.focus(true), .focus(false)])
+        }
+        sendTheSizeWhenTheEngineHasIt()
     }
 
     private func giveTheKeptOutput() {
@@ -304,6 +360,7 @@ public final class SessionStream: @unchecked Sendable {
         guard !isClosed, !hasLeft.load(ordering: .sequentiallyConsistent) else {
             return
         }
+        viewHasAScreen = viewHasAScreen || !kept.isEmpty
         for data in kept {
             onOutput(data)
         }

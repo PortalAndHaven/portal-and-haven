@@ -97,7 +97,7 @@ let package = Package(
             .product(name: "Sentry", package: "sentry-cocoa"),
         ]),
         // These tests start real sessions, the daemon and the haven tool. So they need the three programs.
-        .testTarget(name: "HavenDaemonTests", dependencies: ["HavenDaemon", "HavenLink", "HavenCore", "HavenWire", "HavenClient", "HavenNoise", "HavenAdapters", "HavenTestSupport", "haven", "haven-keeper", "havend"]),
+        .testTarget(name: "HavenDaemonTests", dependencies: ["HavenDaemon", "HavenLink", "HavenCore", "HavenWire", "HavenClient", "HavenNoise", "HavenAdapters", "HavenScreen", "HavenTestSupport", "haven", "haven-keeper", "havend"]),
         .testTarget(name: "HavenWireTests", dependencies: ["HavenWire", "HavenLink", "HavenCore", "HavenNoise"]),
         // These tests run the extension of an adapter, which is in the folder Adapters of the repository.
         .testTarget(name: "HavenAdaptersTests", dependencies: ["HavenAdapters", "HavenCore"]),

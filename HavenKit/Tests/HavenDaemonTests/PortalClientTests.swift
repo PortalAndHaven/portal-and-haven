@@ -6,6 +6,7 @@ import Testing
 @testable import HavenCore
 @testable import HavenDaemon
 @testable import HavenLink
+@testable import HavenScreen
 @testable import HavenWire
 
 final class Recorder<Value: Sendable>: Sendable {
@@ -551,6 +552,98 @@ struct PortalClientTests {
 
         #expect(gotTheScreen)
         #expect(screenCameAt >= theRightAnswerWasAt)
+    }
+
+    // The terminal of a window that gets smaller at the moment that a screen for its size of before arrives.
+    private final class TerminalThatGetsSmaller: Sendable {
+        let screen: Mutex<ScreenCopy>
+        let notes = Recorder<SessionSizeNote>()
+        let output = Recorder<Data>()
+
+        init(_ stream: SessionStream, from size: TerminalSize, to smaller: TerminalSize) throws {
+            screen = Mutex(try ScreenCopy(columns: size.columns, rows: size.rows))
+            stream.longestWaitForTheView = .seconds(60)
+            stream.onOutput = { [self] data in
+                screen.withLock { $0.write(Array(data)) }
+                output.add(data)
+            }
+            stream.onSessionSize = { [self, weak stream] note, number in
+                notes.add(note)
+                let now = note.isOfThisWindow ? smaller : note.size
+                screen.withLock { $0.resize(columns: now.columns, rows: now.rows, cellWidth: now.cellWidth, cellHeight: now.cellHeight) }
+                if note.isOfThisWindow {
+                    stream?.layoutChanged(to: now)
+                }
+                stream?.engineChanged(columns: now.columns, rows: now.rows)
+                stream?.viewShows(columns: now.columns, rows: now.rows, forSizeReport: number)
+            }
+            stream.layoutChanged(to: size)
+            stream.engineChanged(columns: size.columns, rows: size.rows)
+        }
+
+        var text: String {
+            screen.withLock { $0.plainText() }
+        }
+
+        var window: String {
+            screen.withLock { $0.visibleText() }
+        }
+    }
+
+    private static let short = TerminalSize(columns: 60, rows: 12, cellWidth: 8, cellHeight: 17)
+    // The test shell has no TERM, so `clear` does nothing there.
+    private static let emptyWindowWithOneLine = "printf '\\033[H\\033[2Jfirst-%s\\n' $((3 + 4))\r"
+
+    // A screen for more rows would move its first lines out of the window.
+    @Test func aWindowThatGetsSmallerWhileItConnectsGetsAScreenForItsNewSize() async throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let id = try haven.launchKeeper(in: haven.userHome)
+        _ = try haven.wait { (try? KeeperConnection.open(session: id, throughDaemon: haven.paths.daemonSocket, hello: Hello(kind: .control))) != nil }
+        let before = try window(on: id, of: haven, size: Self.narrow)
+        before.stream.typed(Data(Self.emptyWindowWithOneLine.utf8))
+        _ = try haven.wait { before.text().contains("first-7") }
+        before.stream.leave()
+        let stream = SessionStream(session: id, socket: haven.paths.daemonSocket)
+        defer { stream.leave() }
+
+        let terminal = try TerminalThatGetsSmaller(stream, from: Self.narrow, to: Self.short)
+        let gotTheScreen = try haven.wait { !terminal.output.all.isEmpty }
+
+        #expect(gotTheScreen)
+        #expect(terminal.window.hasPrefix("first-7"))
+        #expect(terminal.notes.last?.size == Self.short)
+        #expect(try haven.wait { size(of: id, in: haven) == Self.short })
+    }
+
+    @Test func aWindowThatGetsSmallerWhileItTakesTheSessionGetsAScreenForItsNewSize() async throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let id = try haven.launchKeeper(in: haven.userHome)
+        _ = try haven.wait { (try? KeeperConnection.open(session: id, throughDaemon: haven.paths.daemonSocket, hello: Hello(kind: .control))) != nil }
+        let other = try window(on: id, of: haven, size: Self.wide)
+        other.stream.typed(Data(Self.emptyWindowWithOneLine.utf8))
+        _ = try haven.wait { other.text().contains("first-7") }
+        let stream = SessionStream(session: id, socket: haven.paths.daemonSocket)
+        defer {
+            other.stream.leave()
+            stream.leave()
+        }
+        let terminal = try TerminalThatGetsSmaller(stream, from: Self.narrow, to: Self.short)
+        let sawTheSessionOfTheOther = try haven.wait { terminal.text.contains("first-7") }
+
+        stream.userIsHere()
+        let tookTheSession = try haven.wait { size(of: id, in: haven) == Self.short }
+        let gotTheScreen = try haven.wait { terminal.notes.last?.size == Self.short && terminal.window.hasPrefix("first-7") }
+
+        #expect(sawTheSessionOfTheOther)
+        #expect(tookTheSession)
+        #expect(gotTheScreen)
+        #expect(terminal.text.components(separatedBy: "first-7").count == 2)
     }
 
     // A fault in a view must not leave a window with no screen.

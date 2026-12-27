@@ -394,6 +394,9 @@ has its normal size again.
 - The screen after a `session size` is drawn for that size. So Portal keeps the output that follows
   the message until its terminal engine has the grid for it. A view that does not answer in one
   second gets the output anyway.
+- The window can change its size while that screen is on its way. In a window with fewer rows, the
+  first lines of the screen would move out of the window. So Portal drops that screen and opens the
+  session again with the new size.
 - The engine draws a cell with whole pixels, so no text size gives an exact number of columns.
   Portal makes the text smaller until the columns of the session fit. Then it makes the terminal
   view narrower by the columns that are too many. The engine then has exactly the columns of the
