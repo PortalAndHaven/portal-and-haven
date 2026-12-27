@@ -58,8 +58,8 @@ struct PairingSheet: View {
             }
         case .connects(let haven):
             Waiting(haven: haven)
-        case .waitsForTheMac:
-            Confirm()
+        case .waitsForTheMac(_, let checkNumber):
+            Confirm(checkNumber: checkNumber)
         case .done(let haven):
             Outcome(
                 icon: .check,
@@ -229,6 +229,14 @@ private struct Waiting: View {
 }
 
 private struct Confirm: View {
+    let checkNumber: CheckNumber?
+
+    private var text: String {
+        checkNumber == nil
+            ? "Haven on your Mac now shows this \(ThisDevice.name)'s name. To finish, click Confirm there."
+            : "Haven on your Mac now shows this \(ThisDevice.name)'s name and this number. If the number is the same, click Confirm there."
+    }
+
     var body: some View {
         CenteredScroll {
             VStack(spacing: 24) {
@@ -247,11 +255,14 @@ private struct Confirm: View {
                     Text("Confirm this \(ThisDevice.name) on your Mac")
                         .font(.system(size: 22, weight: .bold))
                         .multilineTextAlignment(.center)
-                    Text("Haven on your Mac now shows this \(ThisDevice.name)'s name. To finish, click Confirm there.")
+                    Text(text)
                         .font(.system(size: 16))
                         .designLineHeight()
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
+                }
+                if let checkNumber {
+                    CheckNumberBox(number: checkNumber)
                 }
                 HStack(spacing: 8) {
                     Spinner(size: 18)

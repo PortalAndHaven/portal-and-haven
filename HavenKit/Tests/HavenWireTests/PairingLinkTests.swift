@@ -30,6 +30,17 @@ struct PairingLinkTests {
         #expect(link.host() == "pair")
     }
 
+    @Test func theQRCodeTellsIfHavenShowsTheCheckNumber() throws {
+        var withTheNumber = invitation()
+        withTheNumber.showsCheckNumber = true
+
+        let link = withTheNumber.link(variant: .release)
+        let ofAnOlderHaven = invitation().link(variant: .release)
+
+        #expect(PairingInvitation(link: link, variant: .release) == withTheNumber)
+        #expect(PairingInvitation(link: ofAnOlderHaven, variant: .release)?.showsCheckNumber == nil)
+    }
+
     @Test func aKeyAndACodeWithEachKindOfCharacterSurviveTheLink() throws {
         for _ in 0..<50 {
             let invitation = invitation()

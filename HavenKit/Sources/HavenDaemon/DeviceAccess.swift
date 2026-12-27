@@ -9,9 +9,11 @@ import SystemConfiguration
 enum DeviceAccessError: Error, Equatable, CustomStringConvertible {
     case noKey
     case noAddress
+    case deviceNotSaved
 
     var description: String {
         switch self {
+        case .deviceNotSaved: "Haven couldn't save the new device in the keychain of this Mac, so it wasn't added. Try again."
         case .noKey: "Haven can't read its security key right now, so it can't add a device."
         case .noAddress: "Haven has no network address to use right now. Check that this Mac is on a network and that an address is turned on in Haven's settings."
         }
@@ -60,7 +62,8 @@ final class DeviceAccess {
     private let fixedAddress: FixedAddress?
     private let standardPort: UInt16
     private let log: (String) -> Void
-    private var key: NoisePrivateKey?
+    private var keys: HavenKeys?
+    private var key: NoisePrivateKey? { keys?.key }
     private var keyProblem: String?
     private var listenProblems: [NetworkAddress: String] = [:]
     private var listeners: [Listener] = []
@@ -110,10 +113,10 @@ final class DeviceAccess {
     // loop of the daemon calls this each few seconds.
     //
     // Gives the addresses on which the daemon stopped to listen. A device that came in on such
-    // an address must lose its connection.
+    // an address must lose its connection. `pairedDevices` are the devices of the state file.
     @discardableResult
-    func update(settings: HavenSettings, local: [LocalAddress] = LocalAddress.current()) -> [NetworkAddress] {
-        loadKey()
+    func update(settings: HavenSettings, pairedDevices: Set<NoisePublicKey> = [], local: [LocalAddress] = LocalAddress.current()) -> [NetworkAddress] {
+        loadKeys(devicesOfBefore: pairedDevices)
         let wanted = key == nil ? [] : wantedAddresses(settings: settings, local: local)
 
         let closed = listeners.filter { !wanted.contains($0.address) }
@@ -178,18 +181,60 @@ final class DeviceAccess {
 
     // The keychain can be closed for a moment after a restart of the Mac. So a failed read gets a
     // new try at the next update.
-    private func loadKey() {
-        guard key == nil else {
+    private func loadKeys(devicesOfBefore: Set<NoisePublicKey>) {
+        guard keys == nil else {
             return
         }
         do {
-            key = try keyStore.loadOrCreate()
+            keys = try keyStore.loadOrCreate(devicesOfBefore: devicesOfBefore)
             keyProblem = nil
         } catch {
-            if keyProblem != "\(error)" {
-                keyProblem = "\(error)"
-                log("\(error)")
-            }
+            logOnce(error)
+        }
+    }
+
+    private func logOnce(_ error: any Error) {
+        if keyProblem != "\(error)" {
+            keyProblem = "\(error)"
+            log("\(error)")
+        }
+    }
+
+    // MARK: - The devices that Haven paired itself
+
+    // Nil while Haven cannot read its keys. No device can connect then.
+    var knownDevices: Set<NoisePublicKey>? { keys?.devices }
+
+    // A new device gets access only when its key is in the store.
+    func remember(_ device: NoisePublicKey) throws {
+        guard var changed = keys else {
+            throw DeviceAccessError.noKey
+        }
+        guard changed.devices.insert(device).inserted else {
+            return
+        }
+        do {
+            try keyStore.save(changed)
+        } catch {
+            log("\(error)")
+            throw DeviceAccessError.deviceNotSaved
+        }
+        keys = changed
+    }
+
+    // A removed device must not come back with an older state file. When the store takes no change now,
+    // the next call tries again.
+    func forgetEachDevice(except paired: Set<NoisePublicKey>) {
+        guard var changed = keys, !changed.devices.isSubset(of: paired) else {
+            return
+        }
+        changed.devices.formIntersection(paired)
+        do {
+            try keyStore.save(changed)
+            keys = changed
+            keyProblem = nil
+        } catch {
+            logOnce(error)
         }
     }
 
@@ -277,7 +322,7 @@ final class DeviceAccess {
         guard let key, let port, !addresses.isEmpty, let current = pairing, current.code == exchange.pairing, current.acceptsAnExchange(now: now) else {
             return nil
         }
-        let contact = HavenContact(haven: haven, key: key.publicKey, addresses: addresses, port: port)
+        let contact = HavenContact(haven: haven, key: key.publicKey, addresses: addresses, port: port, showsCheckNumber: true)
         guard let result = try? exchange.server.result(answer: answer, contact: contact) else {
             pairing?.countWrongTry()
             return nil
@@ -320,7 +365,7 @@ final class DeviceAccess {
 
         let new = Pairing(now: now)
         pairing = new
-        return PairingInvitation(haven: haven, key: key.publicKey, addresses: addresses, port: port, code: Data(new.code).base64EncodedString())
+        return PairingInvitation(haven: haven, key: key.publicKey, addresses: addresses, port: port, code: Data(new.code).base64EncodedString(), showsCheckNumber: true)
     }
 
     func endPairing() {

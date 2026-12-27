@@ -99,6 +99,11 @@ struct MCPToolTests {
         #expect(refused.errors == "haven: You can give AI tools more access only in Haven's settings, under AI tools > MCP access.\n")
         #expect(try server.tools() == HavenToolList.all.filter { $0.access == .onlyLook }.map(\.name))
 
+        #expect(try haven.run("settings", "mcp-access", "off").code == 0)
+        #expect(try server.tools() == [])
+        #expect(try server.error("list_sessions")?.hasPrefix("The user turned off Haven's tools") == true)
+        #expect(try haven.run("settings", "mcp-access", "only-look").code == 1)
+
         try haven.chooseInTheApp(.lookChangeAndRemove)
         #expect(try server.tools() == HavenToolList.all.map(\.name))
         #expect(try server.value("end_session", ["session": .string(id)])["done"] == "Ended the session work.")

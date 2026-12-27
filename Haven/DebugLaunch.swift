@@ -3,6 +3,7 @@ import Foundation
 import HavenClient
 import HavenCore
 import HavenLink
+import HavenWire
 import ServiceManagement
 
 // Launch arguments of Haven Dev for a check of the look without a click of a person:
@@ -227,7 +228,8 @@ enum DebugLaunch {
         let stage: PairingStage? = switch value(after: "--pairing-stage") {
         case "starting": .starting
         case "code": .code(sampleCode)
-        case "confirm": .confirm(name: "iPhone", kind: .iPhone, code: nil)
+        case "confirm": .confirm(WaitingDevice(name: "iPhone", kind: .iPhone, checkNumber: CheckNumber(rawValue: "48219375")), code: nil)
+        case "confirm-older": .confirm(WaitingDevice(name: "iPhone", kind: .iPhone), code: nil)
         case "done": .done(name: "iPhone", kind: .iPhone)
         case "stopped": .stopped
         case "wrong-codes": .tooManyWrongCodes

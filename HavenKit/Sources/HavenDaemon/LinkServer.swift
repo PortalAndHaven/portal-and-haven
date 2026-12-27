@@ -8,6 +8,7 @@ import HavenWire
 
 enum PairingError: Error, Equatable, CustomStringConvertible {
     case noDeviceWaits
+    case aDifferentDeviceWaits
     case noAppToConfirm
     case aDeviceWaits
     case aPairingIsOpen
@@ -15,6 +16,7 @@ enum PairingError: Error, Equatable, CustomStringConvertible {
     var description: String {
         switch self {
         case .noDeviceWaits: "No device is waiting to be confirmed."
+        case .aDifferentDeviceWaits: "A different device is waiting now. Check its number before you confirm it."
         case .noAppToConfirm: "To add a device, open the Haven app on this Mac first. You confirm the device there."
         case .aDeviceWaits: "A device is already waiting to be confirmed in the Haven app on this Mac."
         case .aPairingIsOpen: "The window \"Add a device\" is already open in Haven on this Mac. The user can add the device there."
@@ -74,6 +76,7 @@ final class LinkServer {
         let name: String
         let kind: DeviceKind
         let key: NoisePublicKey
+        let id: Int
     }
 
     private let engine: HavenEngine
@@ -88,6 +91,9 @@ final class LinkServer {
     // tool started. It gets each change of the pairing. When it closes, the pairing ends.
     private var pairingOwner: LinkClient?
     private var candidate: Candidate?
+    private var candidateCount = 0
+    // The names of the devices that a different program added to the list, since the start of the daemon.
+    private var blockedDevices: [String] = []
     // The loop of the daemon sets this. It runs after a client changed the settings.
     var onSettingsChange: () -> Void = {}
     private var listener: Int32
@@ -145,7 +151,8 @@ final class LinkServer {
     // now. The loop of the daemon calls this each few seconds.
     func listenForDevices() {
         let earlier = access.networks
-        let closed = access.update(settings: engine.state.settings)
+        let closed = access.update(settings: engine.state.settings, pairedDevices: pairedKeys)
+        removeTheDevicesOfAnotherProgram()
         for client in clients where client.network.map({ closed.contains($0.address) }) ?? false {
             client.endpoint.close()
             client.keeper?.close()
@@ -505,7 +512,8 @@ final class LinkServer {
     }
 
     private func admit(_ client: LinkClient, opening: [UInt8], now: ContinuousClock.Instant) -> Bool {
-        let devices = engine.state.devices
+        let known = access.knownDevices ?? []
+        let devices = engine.state.devices.filter { known.contains($0.publicKey) }
         let admission = access.admit(opening, isPaired: { key in devices.contains { $0.publicKey == key } }, now: now)
         stopTheCodeAfterTooManyWrongTries(now: now)
         guard let admission else {
@@ -788,6 +796,7 @@ final class LinkServer {
         case (.control, .removeDevice(let request)):
             answer(client, request.request) {
                 try engine.removeDevice(request.device)
+                access.forgetEachDevice(except: pairedKeys)
                 return LinkDone(request: request.request)
             }
         case (.control, .checkNetworks(let request)):
@@ -864,8 +873,12 @@ final class LinkServer {
             let name = StoredDevice.cleanName(hello.name, kind: kind)
             client.name = "the new device \"\(name)\""
             client.stage = .waitingForConfirmation
-            candidate = Candidate(client: client, name: name, kind: kind, key: key)
-            pairingOwner?.send(.pairingChanged(PairingChange(state: .waitsForConfirmation, deviceName: name, deviceKind: kind)))
+            candidateCount += 1
+            candidate = Candidate(client: client, name: name, kind: kind, key: key, id: candidateCount)
+            let checkNumber = hello.showsCheckNumber == true
+                ? client.network?.transport.map { CheckNumber(handshakeHash: $0.handshakeHash) }
+                : nil
+            pairingOwner?.send(.pairingChanged(PairingChange(state: .waitsForConfirmation, deviceName: name, deviceKind: kind, checkNumber: checkNumber, candidate: candidateCount)))
         case .stranger:
             client.endpoint.close()
         }
@@ -922,6 +935,30 @@ final class LinkServer {
     }
 
     // MARK: - Devices
+
+    private var pairedKeys: Set<NoisePublicKey> {
+        Set(engine.state.devices.map(\.publicKey))
+    }
+
+    // A program of the user can write a device into the state file. It did not get the click on
+    // "Confirm", and its key is not with the keys of Haven. So it leaves the list and the user hears it.
+    private func removeTheDevicesOfAnotherProgram() {
+        guard let known = access.knownDevices else {
+            return
+        }
+        let strange = engine.state.devices.filter { !known.contains($0.publicKey) }
+        for device in strange {
+            log("The device \"\(device.name)\" was added outside Haven. It is removed.")
+            attempt { try engine.removeDevice(device.id) }
+            blockedDevices.append(PlainText.name(device.name, longest: 64))
+        }
+        access.forgetEachDevice(except: pairedKeys)
+        if !strange.isEmpty {
+            for client in clients where client.app == .havenApp && client.isWatching && client.endpoint.isOpen {
+                client.send(.state(state(for: client)))
+            }
+        }
+    }
 
     // A device has a connection when it sent its first message on a connection that is still open.
     private func isConnected(_ device: UUID) -> Bool {
@@ -1057,7 +1094,11 @@ final class LinkServer {
             endPairing(refusing: "This device wasn't confirmed on the Mac.", now: now)
             return LinkDone(request: request.request)
         }
+        guard request.candidate == nil || request.candidate == candidate.id else {
+            throw PairingError.aDifferentDeviceWaits
+        }
 
+        try access.remember(candidate.key)
         let device = try engine.addDevice(name: candidate.name, kind: candidate.kind, publicKey: candidate.key)
         self.candidate = nil
         pairingOwner = nil
@@ -1180,7 +1221,8 @@ final class LinkServer {
             networks: client.isLocal ? access.networks : [],
             localPortal: client.app == .havenApp ? localPortal() : nil,
             templates: engine.state.templates,
-            awake: awake
+            awake: awake,
+            blockedDevices: client.app == .havenApp && !blockedDevices.isEmpty ? blockedDevices : nil
         )
     }
 

@@ -2,6 +2,7 @@ import AppKit
 import HavenClient
 import HavenCore
 import HavenLink
+import HavenWire
 import SwiftUI
 
 // The window "Add a device". It shows a QR code that an iPhone or an iPad scans, and a code of 6
@@ -70,8 +71,8 @@ struct AddDeviceWindow: View {
                 CodeStage(code: nil)
             case .code(let code):
                 CodeStage(code: code)
-            case .confirm(let name, let kind, _):
-                confirm(name: name, kind: kind)
+            case .confirm(let device, _):
+                ConfirmStage(device: device, cancel: close)
             case .done(let name, _):
                 done(name: name)
             case .stopped:
@@ -119,35 +120,6 @@ struct AddDeviceWindow: View {
         window.orderFrontRegardless()
     }
 
-    private func confirm(name: String, kind: DeviceKind) -> some View {
-        StageBody(
-            title: "\(name) wants to pair with this Mac",
-            text: "Click Confirm only if this \(kind.title) is yours. A paired device can type in a terminal on this Mac."
-        ) {
-            HStack(spacing: 14) {
-                PortalIcon(kind: kind)
-                HStack(spacing: 5) {
-                    ForEach(0..<3, id: \.self) { _ in
-                        Circle()
-                            .fill(.tertiary)
-                            .frame(width: 5, height: 5)
-                    }
-                }
-                AppIconImage(size: 48)
-            }
-            .accessibilityHidden(true)
-        } buttons: {
-            Button("Cancel", action: close)
-                .buttonStyle(.havenLarge)
-                .keyboardShortcut(.cancelAction)
-            Button("Confirm") {
-                model.confirmPairing()
-            }
-            .buttonStyle(.havenLargeMain)
-            .disabled(model.isConfirmingPairing)
-        }
-    }
-
     private func done(name: String) -> some View {
         StageBody(
             title: "\(name) is paired with this Mac",
@@ -188,6 +160,69 @@ struct AddDeviceWindow: View {
             }
             .buttonStyle(.havenLargeMain)
             .keyboardShortcut(.defaultAction)
+        }
+    }
+}
+
+// The question if a device is the one that the user holds. The device shows the same number. A device
+// with a Portal of before the number has nothing to compare, so the text then tells what is safe and
+// "Confirm anyway" does not stand out.
+private struct ConfirmStage: View {
+    // A second device can take the place of the first one while the user moves to the button. So the
+    // button waits for this time after each new device.
+    private static let timeToLook = Duration.seconds(1)
+
+    @Environment(HavenModel.self) private var model
+    let device: WaitingDevice
+    let cancel: () -> Void
+    @State private var seen: WaitingDevice?
+
+    private var text: String {
+        device.checkNumber == nil
+            ? "There's no number to compare, because this \(device.kind.title) has an older version of Portal. To be sure that it's yours, click Cancel, update Portal on it and pair again. A paired device can type in a terminal on this Mac."
+            : "Your \(device.kind.title) should show the same number. If it doesn't, another device is trying to pair, so click Cancel. A paired device can type in a terminal on this Mac."
+    }
+
+    var body: some View {
+        StageBody(title: "\(device.name) wants to pair with this Mac", checkNumber: device.checkNumber, text: text) {
+            HStack(spacing: 14) {
+                PortalIcon(kind: device.kind)
+                HStack(spacing: 5) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        Circle()
+                            .fill(.tertiary)
+                            .frame(width: 5, height: 5)
+                    }
+                }
+                AppIconImage(size: 48)
+            }
+            .accessibilityHidden(true)
+        } buttons: {
+            Button("Cancel", action: cancel)
+                .buttonStyle(.havenLarge)
+                .keyboardShortcut(.cancelAction)
+            confirmButton
+                .disabled(model.isConfirmingPairing || seen != device)
+        }
+        .task(id: device.candidate) {
+            try? await Task.sleep(for: Self.timeToLook)
+            if !Task.isCancelled {
+                seen = device
+            }
+        }
+    }
+
+    @ViewBuilder private var confirmButton: some View {
+        if device.checkNumber == nil {
+            Button("Confirm anyway") {
+                model.confirmPairing()
+            }
+            .buttonStyle(.havenLarge)
+        } else {
+            Button("Confirm") {
+                model.confirmPairing()
+            }
+            .buttonStyle(.havenLargeMain)
         }
     }
 }
@@ -245,7 +280,7 @@ private struct CodeStage: View {
         VStack(spacing: 14) {
             qrCode
             if macCanPair, let parts = code?.macCodeParts {
-                macCode(parts)
+                SplitNumber(parts: parts, size: 26, height: 34)
             }
             if model.localNetwork == .notAllowed, code != nil {
                 VStack(spacing: 12) {
@@ -302,25 +337,6 @@ private struct CodeStage: View {
         }
     }
 
-    // "482 936". VoiceOver reads each digit, as the user types them. Two groups of three would
-    // be read as two numbers.
-    private func macCode(_ parts: (String, String)) -> some View {
-        HStack(spacing: 10) {
-            Text(parts.0)
-            RoundedRectangle(cornerRadius: 1)
-                .fill(Palette.tertiaryLabel)
-                .frame(width: 10, height: 2)
-            Text(parts.1)
-        }
-        .font(.system(size: 26, weight: .semibold, design: .monospaced))
-        .tracking(3)
-        // The line of the mono font of the design is 34 points high, the system font has less.
-        .frame(height: 34)
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isStaticText)
-        .accessibilityLabel((parts.0 + parts.1).map(String.init).joined(separator: " "))
-    }
-
     private var localNetworkWarning: some View {
         VStack(spacing: 12) {
             HStack(alignment: .top, spacing: 6) {
@@ -369,6 +385,7 @@ private struct CodeStage: View {
 // buttons are at the right below them.
 private struct StageBody<Icon: View, Buttons: View>: View {
     let title: String
+    var checkNumber: CheckNumber?
     let text: String
     @ViewBuilder let icon: Icon
     @ViewBuilder let buttons: Buttons
@@ -379,6 +396,9 @@ private struct StageBody<Icon: View, Buttons: View>: View {
             Text(title)
                 .font(.system(size: 15, weight: .semibold))
                 .multilineTextAlignment(.center)
+            if let checkNumber {
+                CheckNumberBox(number: checkNumber)
+            }
             Text(text)
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)

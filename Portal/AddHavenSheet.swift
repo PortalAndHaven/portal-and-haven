@@ -19,7 +19,7 @@ final class AddHavenModel {
         case tooManyWrongCodes
         case noLocalNetwork
         // Haven took the code. The user must confirm this Mac in Haven.
-        case confirm(haven: String)
+        case confirm(haven: String, checkNumber: CheckNumber?)
         case done(haven: String)
 
         #if DEBUG
@@ -30,7 +30,8 @@ final class AddHavenModel {
             case "no-haven": self = .noHaven
             case "too-many": self = .tooManyWrongCodes
             case "no-local-network": self = .noLocalNetwork
-            case "confirm": self = .confirm(haven: "MacBook Pro")
+            case "confirm": self = .confirm(haven: "MacBook Pro", checkNumber: CheckNumber(rawValue: "48219375"))
+            case "confirm-older": self = .confirm(haven: "MacBook Pro", checkNumber: nil)
             case "done": self = .done(haven: "MacBook Pro")
             default: return nil
             }
@@ -167,8 +168,8 @@ final class AddHavenModel {
         switch paired.pairing {
         case .connects, .asksTheUser, nil:
             break
-        case .waitsForTheMac(let haven):
-            stage = .confirm(haven: haven)
+        case .waitsForTheMac(let haven, let checkNumber):
+            stage = .confirm(haven: haven, checkNumber: checkNumber)
         case .done(let haven):
             stage = .done(haven: haven.name)
             return
@@ -224,8 +225,8 @@ struct AddHavenSheet: View {
 
     @ViewBuilder private func content(_ model: AddHavenModel) -> some View {
         switch model.stage {
-        case .confirm(let haven):
-            ConfirmStage(haven: haven) { close() }
+        case .confirm(let haven, let checkNumber):
+            ConfirmStage(haven: haven, checkNumber: checkNumber) { close() }
         case .done(let haven):
             DoneStage(haven: haven) { close() }
         case .noLocalNetwork:
@@ -397,7 +398,14 @@ private struct CodeBox: View {
 
 private struct ConfirmStage: View {
     let haven: String
+    let checkNumber: CheckNumber?
     let cancel: () -> Void
+
+    private var text: String {
+        checkNumber == nil
+            ? "Haven on \(haven) now shows this Mac's name. To finish, click Confirm there."
+            : "Haven on \(haven) now shows this Mac's name and this number. If the number is the same, click Confirm there."
+    }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -415,8 +423,11 @@ private struct ConfirmStage: View {
                 }
                 Text("Confirm this Mac in Haven")
                     .font(.system(size: 15, weight: .semibold))
-                SheetText(text: "Haven on \(haven) now shows this Mac's name. To finish, click Confirm there.")
+                SheetText(text: text)
                     .multilineTextAlignment(.center)
+                if let checkNumber {
+                    CheckNumberBox(number: checkNumber)
+                }
                 HStack(spacing: 8) {
                     Spinner(size: 16)
                         .foregroundStyle(Palette.secondaryLabel)

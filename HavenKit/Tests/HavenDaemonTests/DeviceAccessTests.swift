@@ -67,32 +67,54 @@ struct HavenKeyStoreTests {
     @Test func theFirstReadMakesAKeyAndTheNextReadGivesTheSameKey() throws {
         let folder = try folder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let file = folder.appending(path: "support/connection-key")
-        let store = HavenKeyStore.file(file)
+        let store = HavenKeyStore.folder(folder.appending(path: "support"))
 
-        let first = try store.loadOrCreate()
-        let second = try store.loadOrCreate()
+        let first = try store.loadOrCreate(devicesOfBefore: [NoisePrivateKey().publicKey])
+        let second = try store.loadOrCreate(devicesOfBefore: [NoisePrivateKey().publicKey])
 
+        let file = folder.appending(path: "support/connection-keys")
         let permissions = try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.posixPermissions] as? Int
-        #expect(first.publicKey == second.publicKey)
+        #expect(first.key.publicKey == second.key.publicKey)
+        #expect(first.devices.isEmpty)
+        #expect(second.devices.isEmpty)
         #expect(permissions == 0o600)
     }
 
-    @Test func aKeyFileThatIsNotValidIsNotReplaced() throws {
+    @Test(arguments: ["connection-key", "connection-keys"])
+    func aKeyFileThatIsNotValidIsNotReplaced(_ name: String) throws {
         let folder = try folder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let file = folder.appending(path: "connection-key")
+        let file = folder.appending(path: name)
         try Data("not a key".utf8).write(to: file)
 
         #expect(throws: HavenKeyError.keyNotValid) {
-            _ = try HavenKeyStore.file(file).loadOrCreate()
+            _ = try HavenKeyStore.folder(folder).loadOrCreate()
         }
         #expect(try String(contentsOf: file, encoding: .utf8) == "not a key")
     }
 
+    @Test func theKeyOfAnOlderHavenStaysWithItsDevicesOneTime() throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let key = NoisePrivateKey()
+        let device = NoisePrivateKey().publicKey
+        let file = folder.appending(path: "connection-key")
+        try Data(Data(key.bytes).base64EncodedString().utf8).write(to: file)
+        let store = HavenKeyStore.folder(folder)
+
+        let first = try store.loadOrCreate(devicesOfBefore: [device])
+        let second = try store.loadOrCreate(devicesOfBefore: [device, NoisePrivateKey().publicKey])
+
+        #expect(first.key.publicKey == key.publicKey)
+        #expect(first.devices == [device])
+        #expect(second.key.publicKey == key.publicKey)
+        #expect(second.devices == [device])
+        #expect(!FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
+    }
+
     @Test func aBuildWithoutASignatureOrWithItsOwnHomeUsesAFile() {
         let paths = HavenPaths(home: URL(filePath: "/tmp/hv-test", directoryHint: .isDirectory))
-        let file = HavenKeyStore.file(paths.support.appending(path: "connection-key"))
+        let file = HavenKeyStore.folder(paths.support)
 
         #expect(HavenKeyStore.standard(paths: paths, environment: [:], team: nil) == file)
         #expect(HavenKeyStore.standard(paths: paths, environment: [HavenVariable.home: "/tmp/hv-test"], team: "TEAM") == file)
@@ -114,8 +136,8 @@ struct DeviceAccessTests {
 
         init() throws {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let store = HavenKeyStore.file(folder.appending(path: "connection-key"))
-            key = try store.loadOrCreate()
+            let store = HavenKeyStore.folder(folder)
+            key = try store.loadOrCreate().key
             access = DeviceAccess(keyStore: store, fixedAddress: DeviceAccess.FixedAddress("127.0.0.1:0"), port: 0, log: { _ in })
             access.update(settings: HavenSettings())
         }
@@ -181,7 +203,7 @@ struct DeviceAccessTests {
     @Test func aNetworkShowsIfHavenListensOnIt() throws {
         let folder = TestHome.make().home
         defer { try? FileManager.default.removeItem(at: folder) }
-        let access = DeviceAccess(keyStore: .file(folder.appending(path: "connection-key")), fixedAddress: nil, port: 0, log: { _ in })
+        let access = DeviceAccess(keyStore: .folder(folder), fixedAddress: nil, port: 0, log: { _ in })
         defer { access.close() }
         let loopback = try #require(NetworkAddress("127.0.0.1"))
         let local = [LocalAddress(address: loopback, interface: "en0", isTunnel: false)]
@@ -210,7 +232,7 @@ struct DeviceAccessTests {
     @Test func withoutASettingForItHavenListensOnNoNetwork() throws {
         let folder = TestHome.make().home
         defer { try? FileManager.default.removeItem(at: folder) }
-        let access = DeviceAccess(keyStore: .file(folder.appending(path: "connection-key")), fixedAddress: nil, port: 0, log: { _ in })
+        let access = DeviceAccess(keyStore: .folder(folder), fixedAddress: nil, port: 0, log: { _ in })
 
         access.update(settings: HavenSettings(), local: [wifi, vpn])
 
@@ -223,7 +245,7 @@ struct DeviceAccessTests {
     @Test func havenStopsToListenWhenTheSettingGoesOffOrTheAddressIsGone() throws {
         let folder = TestHome.make().home
         defer { try? FileManager.default.removeItem(at: folder) }
-        let access = DeviceAccess(keyStore: .file(folder.appending(path: "connection-key")), fixedAddress: nil, port: 0, log: { _ in })
+        let access = DeviceAccess(keyStore: .folder(folder), fixedAddress: nil, port: 0, log: { _ in })
         defer { access.close() }
         let loopback = try #require(NetworkAddress("127.0.0.1"))
         let home = [LocalAddress(address: loopback, interface: "en0", isTunnel: false)]

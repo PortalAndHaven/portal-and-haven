@@ -42,6 +42,8 @@ public struct LinkHello: Codable, Equatable, Sendable {
     public var followsAwake: Bool?
     // The same for the message `project order changed`.
     public var followsProjectOrder: Bool?
+    // True from a new device that shows the check number of its pairing.
+    public var showsCheckNumber: Bool?
 
     public init(
         client: ClientApp,
@@ -54,6 +56,7 @@ public struct LinkHello: Codable, Equatable, Sendable {
         showsPairings: Bool? = nil,
         followsAwake: Bool? = nil,
         followsProjectOrder: Bool? = nil,
+        showsCheckNumber: Bool? = nil,
         version: UInt16 = LinkProtocol.version
     ) {
         self.version = version
@@ -67,6 +70,7 @@ public struct LinkHello: Codable, Equatable, Sendable {
         self.showsPairings = showsPairings
         self.followsAwake = followsAwake
         self.followsProjectOrder = followsProjectOrder
+        self.showsCheckNumber = showsCheckNumber
     }
 }
 
@@ -159,6 +163,9 @@ public struct LinkState: Codable, Equatable, Sendable {
     public var templates: TemplateList?
     // How the Mac stays awake. Nil from a Haven of before this value.
     public var awake: AwakeState?
+    // The names of the devices that a different program added to the list of Haven. Haven removed them.
+    // Only the Haven app gets it.
+    public var blockedDevices: [String]?
 
     public init(
         projects: [Project],
@@ -167,7 +174,8 @@ public struct LinkState: Codable, Equatable, Sendable {
         networks: [HavenNetwork] = [],
         localPortal: LocalPortal? = nil,
         templates: TemplateList? = nil,
-        awake: AwakeState? = nil
+        awake: AwakeState? = nil,
+        blockedDevices: [String]? = nil
     ) {
         self.projects = projects
         self.sessions = sessions
@@ -176,6 +184,7 @@ public struct LinkState: Codable, Equatable, Sendable {
         self.localPortal = localPortal
         self.templates = templates
         self.awake = awake
+        self.blockedDevices = blockedDevices
     }
 }
 
@@ -930,13 +939,17 @@ public struct PairingInvitation: Codable, Equatable, Sendable {
     public var port: UInt16
     // 32 bytes as base64 text.
     public var code: String
+    // True from a Haven that shows the check number of the pairing. Portal shows its own number only
+    // then, because the user has nothing to compare it with on a Mac with an older Haven.
+    public var showsCheckNumber: Bool?
 
-    public init(haven: HavenInfo, key: NoisePublicKey, addresses: [HavenAddress], port: UInt16, code: String) {
+    public init(haven: HavenInfo, key: NoisePublicKey, addresses: [HavenAddress], port: UInt16, code: String, showsCheckNumber: Bool? = nil) {
         self.haven = haven
         self.key = key
         self.addresses = addresses
         self.port = port
         self.code = code
+        self.showsCheckNumber = showsCheckNumber
     }
 
     // The code as bytes. Nil when the text does not hold a code.
@@ -996,11 +1009,17 @@ public struct PairingChange: Codable, Equatable, Sendable {
     public var state: State
     public var deviceName: String?
     public var deviceKind: DeviceKind?
+    // The number that the device shows too. Nil for a device with a Portal of before this number.
+    public var checkNumber: CheckNumber?
+    // Which device waits. A second device that uses the code after the first one gets a new number.
+    public var candidate: Int?
 
-    public init(state: State, deviceName: String? = nil, deviceKind: DeviceKind? = nil) {
+    public init(state: State, deviceName: String? = nil, deviceKind: DeviceKind? = nil, checkNumber: CheckNumber? = nil, candidate: Int? = nil) {
         self.state = state
         self.deviceName = deviceName
         self.deviceKind = deviceKind
+        self.checkNumber = checkNumber
+        self.candidate = candidate
     }
 }
 
@@ -1009,10 +1028,14 @@ public struct PairingChange: Codable, Equatable, Sendable {
 public struct ConfirmPairing: Codable, Equatable, Sendable {
     public var request: Int
     public var accepted: Bool
+    // The device that the user saw, from `pairing changed`. A different device can wait at the moment
+    // of the click. Haven then refuses the answer.
+    public var candidate: Int?
 
-    public init(request: Int, accepted: Bool) {
+    public init(request: Int, accepted: Bool, candidate: Int? = nil) {
         self.request = request
         self.accepted = accepted
+        self.candidate = candidate
     }
 }
 

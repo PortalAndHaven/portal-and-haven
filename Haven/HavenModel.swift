@@ -746,7 +746,7 @@ final class HavenModel {
     // The answer of the daemon counts only when the window still shows the same device. The
     // device can go away before the answer.
     func confirmPairing() {
-        guard case .confirm(let name, let kind, _) = pairing, !isConfirmingPairing else {
+        guard case .confirm(let device, _) = pairing, !isConfirmingPairing else {
             return
         }
         isConfirmingPairing = true
@@ -754,10 +754,10 @@ final class HavenModel {
         Task {
             defer { isConfirmingPairing = false }
             do {
-                try await connection.confirmPairing(true)
+                try await connection.confirmPairing(true, candidate: device.candidate)
                 if pairing == asked {
                     pairingRound += 1
-                    pairing = .done(name: name, kind: kind)
+                    pairing = .done(name: device.name, kind: device.kind)
                 }
             } catch {
                 if pairing == asked {
@@ -896,7 +896,13 @@ final class HavenModel {
 
         switch change.state {
         case .waitsForConfirmation:
-            pairing = .confirm(name: change.deviceName ?? "", kind: change.deviceKind ?? .iPhone, code: current.code)
+            let device = WaitingDevice(
+                name: change.deviceName ?? "",
+                kind: change.deviceKind ?? .iPhone,
+                checkNumber: change.checkNumber,
+                candidate: change.candidate
+            )
+            pairing = .confirm(device, code: current.code)
             if let name = change.deviceName, !name.isEmpty {
                 notifications.tellThatADeviceWantsToPair(name: name, kind: change.deviceKind ?? .iPhone)
             }

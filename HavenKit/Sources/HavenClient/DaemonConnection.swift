@@ -130,14 +130,15 @@ public final class DevicePairing: @unchecked Sendable {
     // device is paired. This then gives the connection.
     //
     // `havenTookTheCode` runs on the thread of the caller when Haven accepted the code. From then
-    // on, the user must confirm the device at the Mac.
+    // on, the user must confirm the device at the Mac. It gets the number that Haven shows too, or
+    // nil for a Haven of before that number.
     public func run(
         with invitation: PairingInvitation,
         key: NoisePrivateKey,
         name: String,
         device: DeviceKind,
         timeout: Int32 = 6 * 60 * 1000,
-        havenTookTheCode: () -> Void = {}
+        havenTookTheCode: (CheckNumber?) -> Void = { _ in }
     ) throws -> DaemonConnection {
         guard let code = invitation.codeBytes else {
             throw DeviceRouteError.invitationNotValid
@@ -145,14 +146,15 @@ public final class DevicePairing: @unchecked Sendable {
         guard !wasCancelled else {
             throw CancellationError()
         }
-        let opened = try SecurePipe.open(DeviceRoute(invitation: invitation, key: key), code: code)
+        let reached = try SecurePipe.reach(DeviceRoute(invitation: invitation, key: key), code: code)
+        let opened = reached.descriptor
         guard keepUnlessCancelled(opened) else {
             Descriptor.close(opened)
             throw CancellationError()
         }
-        havenTookTheCode()
+        havenTookTheCode(invitation.showsCheckNumber == true ? CheckNumber(handshakeHash: reached.handshakeHash) : nil)
 
-        let hello = LinkHello(client: .portal, name: name, device: device)
+        let hello = LinkHello(client: .portal, name: name, device: device, showsCheckNumber: true)
         let answer = Result { try DaemonConnection.exchangeGreeting(on: opened, hello: hello, timeout: timeout) }
         let wasCancelled = releaseAndReportCancel()
         switch answer {

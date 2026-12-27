@@ -317,7 +317,7 @@ private struct GeneralSettings: View {
 }
 
 // The tab "AI tools": one switch for each AI tool on this Mac that Haven has a plugin for, and what
-// these tools can do through the MCP server of Haven. A change of a switch adds or removes the
+// AI tools can do through the MCP server of Haven. A change of a switch adds or removes the
 // plugin at once.
 private struct AIToolSettings: View {
     @Environment(HavenModel.self) private var model
@@ -362,8 +362,8 @@ private struct AIToolSettings: View {
                 }
             }
 
-            if tools.isLoaded, !tools.tools.isEmpty {
-                accessField(isUsed: tools.tools.contains(where: \.isOn))
+            if tools.isLoaded {
+                accessField(aToolIsOn: tools.tools.contains(where: \.isOn))
             }
         }
         .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))
@@ -376,11 +376,12 @@ private struct AIToolSettings: View {
         }
     }
 
-    // Without a tool that is on, the choice stays and has no effect.
-    private func accessField(isUsed: Bool) -> some View {
+    // The user can add the MCP server to an AI tool that Haven has no switch for. So the choice counts
+    // also without a tool that is on.
+    private func accessField(aToolIsOn: Bool) -> some View {
         let access = model.settings?.mcpAccess ?? .lookAndChange
 
-        return SettingsField(label: "MCP access", labelOffset: 5, labelIsDimmed: !isUsed) {
+        return SettingsField(label: "MCP access", labelOffset: 5) {
             MenuField(
                 name: "MCP access",
                 options: MCPAccess.allCases,
@@ -388,8 +389,11 @@ private struct AIToolSettings: View {
                 selection: Binding(get: { access }, set: { model.setMCPAccess($0) })
             )
             .frame(width: 220)
-            .disabled(!isUsed || model.settings == nil || !model.isConnected)
-            FieldHint(isUsed ? access.hint : "Turn on an AI tool above to let it use Haven's MCP server.")
+            .disabled(model.settings == nil || !model.isConnected)
+            FieldHint(aToolIsOn || access == .off ? access.hint : "No AI tool is turned on above. This setting still counts for an AI tool that you connected to Haven's MCP server yourself.")
+            if access != .off {
+                FieldHint("On another Mac, the stricter setting of the two Macs counts.")
+            }
         }
     }
 
@@ -734,6 +738,7 @@ private extension AwakeTime {
 private extension MCPAccess {
     var hint: String {
         switch self {
+        case .off: "AI tools can't use Haven's MCP server, and AI tools on your other Macs can't reach this Mac. Portal can still tell you when a session is working, needs you or is done."
         case .onlyLook: "Through Haven's MCP server, the AI tools you turn on can see your sessions, templates, devices and settings, and read what's in a session. They can't change anything."
         case .lookAndChange: "Through Haven's MCP server, the AI tools you turn on can read your sessions, start new ones, type in them, and change templates and settings. Haven doesn't let them end a session or remove anything. But a command they run in a terminal can still do that, just like a command you type yourself."
         case .lookChangeAndRemove: "Through Haven's MCP server, the AI tools you turn on can do what you can do in Haven, including ending a session or removing a device. Only you can allow a new device."

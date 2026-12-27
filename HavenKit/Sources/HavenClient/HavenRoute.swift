@@ -119,12 +119,20 @@ enum SecurePipe {
         try reach(route, code: code).descriptor
     }
 
-    static func reach(_ route: DeviceRoute, code: [UInt8]? = nil) throws -> (descriptor: Int32, address: NetworkAddress) {
+    // A connection that is open. `handshakeHash` is the same on the two sides and on no other
+    // connection.
+    struct Reached {
+        let descriptor: Int32
+        let address: NetworkAddress
+        let handshakeHash: [UInt8]
+    }
+
+    static func reach(_ route: DeviceRoute, code: [UInt8]? = nil) throws -> Reached {
         let lookup = route.localName.map(LocalNameLookup.init)
         defer { lookup?.cancel() }
         return try firstThatWorks(route.addresses, addressNow: { lookup?.address(otherThan: $0, waits: $1) }) { address in
             do {
-                return (try open(address, route, code: code), address)
+                return try open(address, route, code: code)
             } catch {
                 lookup?.gaveNoConnection(address)
                 throw error
@@ -161,7 +169,7 @@ enum SecurePipe {
         throw failure
     }
 
-    private static func open(_ address: NetworkAddress, _ route: DeviceRoute, code: [UInt8]?) throws -> Int32 {
+    private static func open(_ address: NetworkAddress, _ route: DeviceRoute, code: [UInt8]?) throws -> Reached {
         guard address.canBeOfAHaven else {
             throw DeviceRouteError.notReachable
         }
@@ -186,7 +194,7 @@ enum SecurePipe {
             Thread.detachNewThread {
                 pump(network: network, inner: inner, transport: transport)
             }
-            return outer
+            return Reached(descriptor: outer, address: address, handshakeHash: transport.handshakeHash)
         } catch {
             Descriptor.close(network)
             throw error

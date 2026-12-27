@@ -117,11 +117,34 @@ struct PortalServerTests {
         }
     }
 
-    @Test func anAgentUsesAHavenOnADifferentMacWithTheAccessOfItsOwnMac() async throws {
+    // Each Mac has its own setting for the AI tools. The stricter one of the two counts.
+    @Test func anAgentGetsNoMoreOnADifferentMacThanThatMacAllows() async throws {
         try await onAThread {
             let havens = try TwoHavens()
             defer { havens.cleanUp() }
+            _ = try havens.there.startTerminal("far")
+            #expect(try havens.there.run("send", "far", "echo far-$((40+2))").code == 0)
+            #expect(try havens.there.waitForText("far-42", in: "far"))
+            let server = try ToolServer(havens.here)
+            defer { _ = server.close() }
+
             try havens.there.run("settings", "mcp-access", "only-look")
+            #expect(try server.value("read_session", ["haven": "Mac mini", "session": "far"])["text"]?.text?.contains("far-42") == true)
+            #expect(try server.error("start_session", ["haven": "Mac mini", "command": "ls"])?.hasPrefix("This is about Mac mini. You can only look.") == true)
+            #expect(try server.value("start_session", ["command": "ls"])["id"] != nil)
+
+            try havens.there.run("settings", "mcp-access", "off")
+            #expect(try server.error("list_sessions", ["haven": "Mac mini"])?.hasPrefix("This is about Mac mini. The user turned off") == true)
+
+            try havens.there.chooseInTheApp(.lookChangeAndRemove)
+            #expect(try server.error("end_session", ["haven": "Mac mini", "session": "far"])?.hasPrefix("You can look and change") == true)
+        }
+    }
+
+    @Test func anAgentUsesAHavenOnADifferentMac() async throws {
+        try await onAThread {
+            let havens = try TwoHavens()
+            defer { havens.cleanUp() }
             let server = try ToolServer(havens.here)
             defer { _ = server.close() }
 

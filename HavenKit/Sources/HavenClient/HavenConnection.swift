@@ -610,10 +610,10 @@ extension HavenConnection {
     }
 
     // The answer of the user for the device that waits. With `accepted`, it gives the id of the
-    // new device.
+    // new device. `candidate` is the device that the user saw, from the pairing change.
     @discardableResult
-    public func confirmPairing(_ accepted: Bool) async throws -> UUID? {
-        try await done { .confirmPairing(ConfirmPairing(request: $0, accepted: accepted)) }.device
+    public func confirmPairing(_ accepted: Bool, candidate: Int? = nil) async throws -> UUID? {
+        try await done { .confirmPairing(ConfirmPairing(request: $0, accepted: accepted, candidate: candidate)) }.device
     }
 
     public func cancelPairing() async throws {

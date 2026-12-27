@@ -3,13 +3,14 @@ import Foundation
 import HavenClient
 import HavenCore
 import HavenLink
+import HavenWire
 
 // The launch arguments of a debug build. They show a screen of Portal in the simulator without a
 // tap, for a check with `simctl launch` and `simctl io screenshot`. A release build has none.
 //
 // --pair-link <link>      starts a pairing with the link of a QR code of Haven Dev.
 // --pairing-step <name>   shows "Add a Haven" in one state without a pairing: scan, connects,
-//                         confirm, done, too-old, no-code, not-reachable, not-confirmed,
+//                         confirm, confirm-older, done, too-old, no-code, not-reachable, not-confirmed,
 //                         connection-closed, different-mac or other.
 // --ask-link <link>       shows the question of a pairing link from outside Portal.
 // --tab <name>            starts at the tab sessions, havens or settings.
@@ -159,7 +160,8 @@ enum DebugLaunch {
         let haven = "MacBook Pro"
         return switch value(after: "--pairing-step") {
         case "connects": .connects(haven: haven)
-        case "confirm": .waitsForTheMac(haven: haven)
+        case "confirm": .waitsForTheMac(haven: haven, checkNumber: CheckNumber(rawValue: "48219375"))
+        case "confirm-older": .waitsForTheMac(haven: haven, checkNumber: nil)
         case "done": .done(PairedHaven(id: UUID(), name: haven, addresses: [], port: 42837))
         case "too-old": .failed(.codeTooOld(haven: haven))
         case "no-code": .failed(.notACodeOfHaven)

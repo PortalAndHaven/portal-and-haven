@@ -1,5 +1,6 @@
 import Foundation
 import HavenLink
+import HavenWire
 
 // One code of "Add a device" as the window shows it: the link in the QR code and the moment that
 // the code stops.
@@ -20,13 +21,23 @@ struct PairingCode: Equatable {
     }
 }
 
+// A device that used the code and waits for the user.
+struct WaitingDevice: Equatable {
+    var name: String
+    var kind: DeviceKind
+    // The number that the device shows too. Nil for a device with a Portal of before this number.
+    var checkNumber: CheckNumber?
+    // Nil from a background program of before it.
+    var candidate: Int?
+}
+
 // What the window "Add a device" shows.
 enum PairingStage: Equatable {
     // The app asked the daemon for the first code.
     case starting
     case code(PairingCode)
     // A device used the code. The user must confirm it.
-    case confirm(name: String, kind: DeviceKind, code: PairingCode?)
+    case confirm(WaitingDevice, code: PairingCode?)
     case done(name: String, kind: DeviceKind)
     // Haven showed three codes and no device used one.
     case stopped
@@ -38,7 +49,7 @@ enum PairingStage: Equatable {
     var code: PairingCode? {
         switch self {
         case .code(let code): code
-        case .confirm(_, _, let code): code
+        case .confirm(_, let code): code
         case .starting, .done, .stopped, .tooManyWrongCodes, .failed: nil
         }
     }

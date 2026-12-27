@@ -162,7 +162,8 @@ struct DeviceLinkTests {
         let state = try #require(try device.state())
 
         let stored = try #require(test.haven.storedState())
-        #expect(change == PairingChange(state: .waitsForConfirmation, deviceName: "iPhone of Tim", deviceKind: .iPhone))
+        #expect(change.deviceName == "iPhone of Tim")
+        #expect(change.deviceKind == .iPhone)
         #expect(beforeTheConfirmation == nil)
         #expect(devicesBeforeTheConfirmation == [])
         #expect(pairing.invitation.haven == stored.haven)
@@ -178,6 +179,86 @@ struct DeviceLinkTests {
         #expect(state.devices == [Device(id: stored.devices[0].id, name: "iPhone of Tim", kind: .iPhone, isConnected: true)])
         #expect(state.projects == stored.projects)
         #expect(try test.device(stored.devices[0].id) { $0.isConnected } != nil)
+    }
+
+    @Test func theMacAndTheDeviceShowTheSameNumber() throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        let invitation = try test.startPairing().invitation
+        let numbers = Recorder<CheckNumber?>()
+
+        let waiting = Background {
+            try DevicePairing().run(with: invitation, key: NoisePrivateKey(), name: "iPhone", device: .iPhone, timeout: 10_000) { numbers.add($0) }
+        }
+        let change = try #require(try test.pairingChange(.waitsForConfirmation))
+        _ = try #require(try test.confirm(true))
+        _ = try #require(try waiting.value())
+
+        #expect(invitation.showsCheckNumber == true)
+        #expect(change.checkNumber != nil)
+        #expect(numbers.all == [change.checkNumber])
+    }
+
+    @Test func aDeviceWithAnOlderPortalHasNoNumber() throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        let invitation = try test.startPairing().invitation
+        let descriptor = try SecurePipe.open(DeviceRoute(invitation: invitation, key: NoisePrivateKey()), code: invitation.codeBytes)
+        defer { Descriptor.close(descriptor) }
+
+        try Descriptor.writeAll(descriptor, LinkFrame.encode(.hello(LinkHello(client: .portal, name: "iPhone", device: .iPhone))))
+        let change = try #require(try test.pairingChange(.waitsForConfirmation))
+
+        #expect(change.deviceName == "iPhone")
+        #expect(change.checkNumber == nil)
+    }
+
+    @Test func aPortalShowsNoNumberForAnOlderHaven() throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        var invitation = try test.startPairing().invitation
+        invitation.showsCheckNumber = nil
+        let numbers = Recorder<CheckNumber?>()
+
+        let ofAnOlderHaven = invitation
+        let waiting = Background {
+            try DevicePairing().run(with: ofAnOlderHaven, key: NoisePrivateKey(), name: "iPhone", device: .iPhone, timeout: 10_000) { numbers.add($0) }
+        }
+        _ = try #require(try test.pairingChange(.waitsForConfirmation))
+        _ = try #require(try test.confirm(true))
+        _ = try #require(try waiting.value())
+
+        #expect(numbers.all == [nil])
+    }
+
+    // The first device goes away and a second one uses the same code while the user moves to the button.
+    @Test func theClickForOneDeviceDoesNotConfirmTheNextOne() throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        let invitation = try test.startPairing().invitation
+        let firstPairing = DevicePairing()
+        let first = Background { try firstPairing.run(with: invitation, key: NoisePrivateKey(), name: "iPhone", device: .iPhone, timeout: 10_000) }
+        let seen = try #require(try test.pairingChange(.waitsForConfirmation))
+        let start = test.app.received.count
+        firstPairing.cancel()
+        _ = try? first.value()
+        _ = try #require(try test.pairingChange(.waitsForDevice, from: start))
+        let second = test.pairing(with: invitation, name: "iPhone")
+        let next = try #require(try test.pairingChange(.waitsForConfirmation, from: start))
+
+        let late = test.app.nextRequest()
+        try test.app.send(.confirmPairing(ConfirmPairing(request: late, accepted: true, candidate: seen.candidate)))
+        let refusal = try #require(try test.app.failure(late))
+        let devicesAfterTheLateClick = test.haven.storedState()?.devices
+        let click = test.app.nextRequest()
+        try test.app.send(.confirmPairing(ConfirmPairing(request: click, accepted: true, candidate: next.candidate)))
+        _ = try #require(try test.app.done(click))
+
+        #expect(seen.checkNumber != next.checkNumber)
+        #expect(refusal.reason == PairingError.aDifferentDeviceWaits.description)
+        #expect(devicesAfterTheLateClick == [])
+        #expect(try second.value() != nil)
+        #expect(test.haven.storedState()?.devices.count == 1)
     }
 
     @Test func theHavenAppPairsADeviceThroughItsConnection() async throws {
@@ -206,7 +287,8 @@ struct DeviceLinkTests {
 
         #expect(networks == [HavenNetwork(kind: .homeNetwork, address: NetworkAddress("127.0.0.1")!, interface: "lo0", isListening: true)])
         #expect(waits)
-        #expect(changes.last == PairingChange(state: .waitsForConfirmation, deviceName: "iPad", deviceKind: .iPad))
+        #expect(changes.last?.deviceName == "iPad")
+        #expect(changes.last?.deviceKind == .iPad)
         #expect(device.haven == test.haven.storedState()?.haven)
         #expect(listed)
         #expect(removed)
@@ -915,6 +997,7 @@ struct DeviceLinkTests {
         let key = NoisePrivateKey().publicKey
         let device = try #require(try store?.update { $0.addDevice(name: "iPhone", kind: .iPhone, publicKey: key, at: .now) })
         store = nil
+        try HavenKeyStore.folder(haven.paths.support).save(HavenKeys(devices: [key]))
 
         let daemon = try haven.startDaemon(forDevices: true)
         defer { haven.stop(daemon) }

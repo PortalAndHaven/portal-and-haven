@@ -10,8 +10,9 @@ enum PairingStep: Equatable {
     // A link from outside Portal asks for a pairing. The user must say yes first.
     case asksTheUser(PairingInvitation)
     case connects(haven: String)
-    // Haven took the code. The user must confirm this device at the Mac.
-    case waitsForTheMac(haven: String)
+    // Haven took the code. The user must confirm this device at the Mac. The number is nil for a
+    // Haven that does not show one.
+    case waitsForTheMac(haven: String, checkNumber: CheckNumber?)
     case done(PairedHaven)
     case failed(PairingFailure)
 }
@@ -338,8 +339,8 @@ final class PairedHavens {
         let key = NoisePrivateKey()
         // The pairing waits until the user confirms at the Mac. So it has a thread of its own.
         Thread.detachNewThread { [weak self] in
-            let outcome = Self.run(attempt, with: invitation, key: key, name: name, device: device) {
-                Task { @MainActor in self?.havenTookTheCode(of: number, haven: haven) }
+            let outcome = Self.run(attempt, with: invitation, key: key, name: name, device: device) { checkNumber in
+                Task { @MainActor in self?.havenTookTheCode(of: number, haven: haven, checkNumber: checkNumber) }
             }
             Task { @MainActor in self?.pairingEnded(number, invitation: invitation, key: key, outcome: outcome) }
         }
@@ -360,11 +361,11 @@ final class PairedHavens {
         pairing = nil
     }
 
-    private func havenTookTheCode(of number: Int, haven: String) {
+    private func havenTookTheCode(of number: Int, haven: String, checkNumber: CheckNumber?) {
         guard number == pairingNumber, case .connects = pairing else {
             return
         }
-        pairing = .waitsForTheMac(haven: haven)
+        pairing = .waitsForTheMac(haven: haven, checkNumber: checkNumber)
     }
 
     private nonisolated static func run(
@@ -373,7 +374,7 @@ final class PairedHavens {
         key: NoisePrivateKey,
         name: String,
         device: DeviceKind,
-        havenTookTheCode: @Sendable () -> Void
+        havenTookTheCode: @Sendable (CheckNumber?) -> Void
     ) -> Result<LinkWelcome, any Error> {
         let deadline = Date.now.addingTimeInterval(pairingSearchTime)
         while true {

@@ -27,6 +27,9 @@ struct HavenToolbox: MCPHandler {
             let (access, own) = try await HavenWork.on(nil) { work in
                 (try await work.link.connection.settings().mcpAccess, callingSession.flatMap(work.link.snapshot.session)?.id)
             }
+            guard access != .off else {
+                return Self.refusal(for: access)
+            }
             // A program can choose the name of a session. An agent trusts this text more than the
             // result of a tool, so the name is not here.
             if let own {
@@ -53,15 +56,25 @@ struct HavenToolbox: MCPHandler {
         HavenToolList.spec(name) != nil
     }
 
-    // The access is a setting of the Haven on the Mac of the agent, also for a call to a Haven on a
-    // different Mac.
+    // The setting of the Haven on the Mac of the agent. For a call to a Haven on a different Mac, the
+    // setting of that Haven counts too. So the stricter one of the two wins.
     private static func access() async throws -> MCPAccess {
         try await HavenWork.on(nil) { try await $0.link.connection.settings().mcpAccess }
+    }
+
+    // Nil when the user of that Mac lets an agent of this Mac use the tool.
+    private static func refusal(of spec: HavenToolSpec, on work: HavenWork) async throws -> String? {
+        guard case .otherMac(let haven) = work.link.place else {
+            return nil
+        }
+        let access = try await work.link.connection.settings().mcpAccess
+        return spec.access <= access ? nil : "This is about \(PlainText.name(haven.name, longest: 64)). \(refusal(for: access))"
     }
 
     private static func refusal(for access: MCPAccess) -> String {
         let place = "The user can change this in Haven's settings, under AI tools > MCP access."
         return switch access {
+        case .off: "The user turned off Haven's tools for AI tools. Don't do the same in a different way, such as with the haven command. \(place)"
         case .onlyLook: "You can only look. You can't start a session, type in one or change something. \(place)"
         case .lookAndChange: "You can look and change, but you don't have the tools that end a session or remove something. Don't do that in a different way, such as with a command in a session. Ask the user. \(place)"
         case .lookChangeAndRemove: ""
@@ -83,7 +96,12 @@ struct HavenToolbox: MCPHandler {
             if name == "list_havens" {
                 return try .value(await havens())
             }
-            return try await HavenWork.on(arguments.text("haven")) { try await run(name, arguments, $0) }
+            return try await HavenWork.on(arguments.text("haven")) { work in
+                if let refusal = try await Self.refusal(of: spec, on: work) {
+                    return .error(refusal)
+                }
+                return try await run(name, arguments, work)
+            }
         } catch let still as SessionsStillRun {
             return .error("\(still.sentence) Ask the user, or give end_sessions to end them.")
         } catch is CancellationError {

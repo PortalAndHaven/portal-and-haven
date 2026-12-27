@@ -23,6 +23,9 @@ extension PairingInvitation {
             URLQueryItem(name: "code", value: Self.textForALink(code)),
             URLQueryItem(name: "port", value: String(port)),
         ] + addresses.map { URLQueryItem(name: $0.kind == .homeNetwork ? "home" : "vpn", value: $0.address.description) }
+        if showsCheckNumber == true {
+            parts.queryItems?.append(URLQueryItem(name: "check", value: "1"))
+        }
         return parts.url!
     }
 
@@ -56,7 +59,7 @@ extension PairingInvitation {
             }
             return HavenAddress(kind: kind, address: address)
         }
-        self.init(haven: HavenInfo(id: id, name: name), key: key, addresses: addresses, port: port, code: code)
+        self.init(haven: HavenInfo(id: id, name: name), key: key, addresses: addresses, port: port, code: code, showsCheckNumber: value("check") == "1" ? true : nil)
         guard codeBytes != nil, !addresses.isEmpty else {
             return nil
         }
