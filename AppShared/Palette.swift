@@ -77,17 +77,20 @@ extension View {
     }
 }
 
-#if !canImport(AppKit)
 extension Text {
     // SwiftUI draws a `Text` with `.secondary` in half of the first color of `designTextColors`, and
-    // not in the second color. A different view with `.secondary` gets the second color. So this
-    // function makes the text a different view first.
+    // not in the second color. A different view with `.secondary` gets the second color. So these
+    // two functions make the text a different view first.
     func foregroundStyle(_ level: HierarchicalShapeStyle) -> some View {
         padding(0)
             .foregroundStyle(level)
     }
+
+    func foregroundStyle(_ style: AnyShapeStyle) -> some View {
+        padding(0)
+            .foregroundStyle(style)
+    }
 }
-#endif
 
 #if canImport(AppKit)
 private typealias PlatformColor = NSColor
