@@ -1402,7 +1402,7 @@ waits, with that version.
 | `SUScheduledCheckInterval` | 3600 | One check each hour while the app runs, as Nexus. |
 | `SUAllowsAutomaticUpdates` | Yes | The app permits the automatic install. Without this, the switch "Install updates automatically" can do nothing. |
 | `SUAutomaticallyUpdate` | No | The switch "Install updates automatically" is off for a new user, as in Nexus (Tim, 2026-12-19). |
-| `SURequireSignedFeed` | Yes, since 0.6.1 | The app takes only a list with a signature of the update key. The signature is a comment at the end of the list, so an older version reads the same list. The release script stops when a list has no signature. |
+| `SURequireSignedFeed` | Yes, since 0.6.1 | The app takes only a list with a signature of the update key. The signature is a comment at the end of the list, so an older version reads the same list. Before it publishes, the release script checks each list with the public key of its app (`Config/check-update-list.swift`). |
 | `SUVerifyUpdateBeforeExtraction` | Yes, since 0.6.1 | The app checks the signature of an update before it opens the disk image. Sparkle needs it for the key above. |
 
 ### The automatic install

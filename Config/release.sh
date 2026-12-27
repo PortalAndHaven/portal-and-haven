@@ -89,10 +89,13 @@ VERSION="$VERSION" BUILD_NUMBER="$BUILD" "$ROOT/Config/release-builds.sh" "$WORK
 
 GENERATE_APPCAST="$WORK/build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast"
 
+public_key() {
+    unzip -p "$WORK/build/$1.zip" "$1.app/Contents/Info.plist" | plutil -extract SUPublicEDKey raw -o - - 2> /dev/null || true
+}
+
 # A release with no public key of the updates can never update.
 for app in Haven Portal; do
-    key="$(unzip -p "$WORK/build/$app.zip" "$app.app/Contents/Info.plist" | plutil -extract SUPublicEDKey raw -o - - 2> /dev/null || true)"
-    if [ -z "$key" ]; then
+    if [ -z "$(public_key "$app")" ]; then
         echo "$app has no public key of the updates. Set UPDATE_PUBLIC_KEY in Config/Signing.xcconfig."
         exit 1
     fi
@@ -145,12 +148,9 @@ update_list() {
         -o "$WORK/release/$list" \
         "$folder"
 
-    # The app asks for a signature of its list (SURequireSignedFeed). Without one, no installed app
-    # could update anymore.
-    if ! grep -q "^edSignature: ." "$WORK/release/$list"; then
-        echo "$list has no signature. Nothing is published."
-        exit 1
-    fi
+    # The app takes only a list with a signature that fits its public key (SURequireSignedFeed). With a
+    # wrong list, no installed app finds an update anymore.
+    swift "$ROOT/Config/check-update-list.swift" "$WORK/release/$list" "$(public_key "$app")"
 }
 
 stop_after_a_change
