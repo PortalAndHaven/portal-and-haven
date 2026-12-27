@@ -139,9 +139,18 @@ final class TerminalControls {
         openTheKeyboardAgain()
     }
 
+    // SwiftUI calls this while it closes the picker or the viewer. The keyboard changes the layout of
+    // the same window, and SwiftUI stops the app when that occurs before it is ready. So the keyboard
+    // opens a moment later.
     private func openTheKeyboardAgain() {
-        if opensTheKeyboardAgain {
-            opensTheKeyboardAgain = false
+        guard opensTheKeyboardAgain else {
+            return
+        }
+        opensTheKeyboardAgain = false
+        Task {
+            guard imageSource == nil else {
+                return
+            }
             openKeyboard()
         }
     }
