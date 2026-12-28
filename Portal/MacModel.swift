@@ -161,6 +161,9 @@ final class MacModel {
         paired.onForget = { [weak self] id in
             self?.forgot(id)
         }
+        paired.onPaired = { _ in
+            MacSettings.shared.proveTheChoicesOfTheLock()
+        }
         local.onStatus = { [weak self] status in
             self?.firstStart.took(status)
         }

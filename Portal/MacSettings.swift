@@ -16,6 +16,7 @@ final class MacSettings {
         static let done = "notifiesWhenASessionIsDone"
         static let locksPortal = "locksPortal"
         static let letsTheToolReachOtherMacsWhileLocked = "letsTheToolReachOtherMacsWhileLocked"
+        static let lockProofs = "lockProofs"
         static let newSessionChoice = "newSessionChoice"
         static let knowsAboutCrashReports = "knowsAboutCrashReports"
     }
@@ -50,6 +51,7 @@ final class MacSettings {
     var locksPortal: Bool {
         didSet {
             UserDefaults.standard.set(locksPortal, forKey: Key.locksPortal)
+            proveTheChoicesOfTheLock()
         }
     }
 
@@ -58,7 +60,34 @@ final class MacSettings {
     var letsTheToolReachOtherMacsWhileLocked: Bool {
         didSet {
             UserDefaults.standard.set(letsTheToolReachOtherMacsWhileLocked, forKey: Key.letsTheToolReachOtherMacsWhileLocked)
+            proveTheChoicesOfTheLock()
         }
+    }
+
+    // Each paired Haven needs its own proof. So Portal makes them again after a new pairing.
+    func proveTheChoicesOfTheLock() {
+        var choices: Set<LockProofs.Choice> = []
+        if !locksPortal {
+            choices.insert(.lockIsOff)
+        }
+        if letsTheToolReachOtherMacsWhileLocked {
+            choices.insert(.toolReachesOtherMacsWhileLocked)
+        }
+        let proofs = LockProofs(of: choices, with: Self.keysOfThePairedHavens() ?? [:])
+        UserDefaults.standard.set(try? JSONEncoder().encode(proofs), forKey: Key.lockProofs)
+    }
+
+    // Nil while macOS does not give a key.
+    private static func keysOfThePairedHavens() -> LockProofs.Keys? {
+        var keys: LockProofs.Keys = [:]
+        for haven in PairedHavenStore().load() {
+            switch HavenKeys.stored(for: haven.id) {
+            case .found(let found): keys[haven.id] = found.device
+            case .missing: continue
+            case .notAvailable: return nil
+            }
+        }
+        return keys
     }
 
     // The setting "Send crash reports". The change applies at once.
@@ -79,15 +108,19 @@ final class MacSettings {
 
     // A user without a value gets the standard of the designs: Portal asks for each new session, a
     // notification for "needs input", none for "done", no name of the Haven, the lock on, no other Macs
-    // for the haven tool while locked, and crash reports.
+    // for the haven tool while locked, and crash reports. The two choices of the lock also need their proof:
+    // see `LockProofs`.
     private init() {
         let defaults = UserDefaults.standard
+        let keys = Self.keysOfThePairedHavens()
+        let proofs = defaults.data(forKey: Key.lockProofs).flatMap { try? JSONDecoder().decode(LockProofs.self, from: $0) } ?? LockProofs()
+        let isProven = { (choice: LockProofs.Choice) in keys.map { proofs.prove(choice, with: $0) } ?? false }
         newSessionChoice = defaults.data(forKey: Key.newSessionChoice).flatMap { try? JSONDecoder().decode(NewSessionChoice.self, from: $0) }
         notifiesWhenASessionNeedsInput = defaults.object(forKey: Key.needsInput) as? Bool ?? NoteWishes.standard.needsInput
         notifiesWhenASessionIsDone = defaults.object(forKey: Key.done) as? Bool ?? NoteWishes.standard.done
         namesTheHaven = NoteDeviceSettings.namesTheHaven(in: .standard)
-        locksPortal = defaults.object(forKey: Key.locksPortal) as? Bool ?? true
-        letsTheToolReachOtherMacsWhileLocked = defaults.bool(forKey: Key.letsTheToolReachOtherMacsWhileLocked)
+        locksPortal = defaults.object(forKey: Key.locksPortal) as? Bool ?? true || !isProven(.lockIsOff)
+        letsTheToolReachOtherMacsWhileLocked = defaults.bool(forKey: Key.letsTheToolReachOtherMacsWhileLocked) && isProven(.toolReachesOtherMacsWhileLocked)
         sendsCrashReports = CrashReports.isOn(for: .portalForMac, in: defaults)
         let choseBefore = defaults.object(forKey: CrashReports.setting) != nil
         knowsAboutCrashReports = defaults.bool(forKey: Key.knowsAboutCrashReports) || choseBefore

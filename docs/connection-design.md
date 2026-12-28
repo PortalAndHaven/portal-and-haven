@@ -997,6 +997,11 @@ The switch "Let the haven command reach other Macs while locked" in the settings
 again. It is off at the start, and it shows only while the lock is on. Turning it on asks for Touch ID
 or the password. The tool cannot read or change this switch.
 
+Portal stores a proof next to this choice, and next to the choice to turn the lock off (`LockProofs`).
+The proof uses the private key of Portal for each paired Haven, which only Portal can read. Without a
+correct proof at the start, the lock is on and this switch is off. So a value of a version before 0.6.2
+does not count: a user who had turned the lock off turns it off one more time.
+
 ### Tests
 
 - `PortalServerTests`: the list, the settings, the commands and the tools of the MCP server on a Haven
