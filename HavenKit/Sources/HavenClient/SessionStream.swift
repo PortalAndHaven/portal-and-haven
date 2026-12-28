@@ -41,11 +41,21 @@ public final class SessionStream: @unchecked Sendable {
     private static let answerTime: Int32 = 10_000
     private static let mostTriesToOpen = 3
     private static let waitBeforeTheNextTry = DispatchTimeInterval.seconds(1)
+    // The limits for the session of a different person. A changed Haven can send any size, and it can send
+    // sizes without an end, so that the output only waits.
+    static let largestSharedGrid = (columns: UInt16(1000), rows: UInt16(500))
+    // The earlier output of a session with many colors can be some times larger than the 10 MB of text that
+    // an engine keeps.
+    private static let mostKeptBytesOfASharedSession = 64 * 1024 * 1024
+    private static let longestReason = 300
     // A view that does not answer must not keep the output forever. A test sets a different time.
     var longestWaitForTheView = DispatchTimeInterval.seconds(1)
 
     private let session: SessionID
     private let route: HavenRoute
+    // True for the session of a different person, who shares it. Nothing of this window goes to it: no
+    // key, no size and no focus. Haven throws these away too.
+    private let onlyLooks: Bool
     private let queue = DispatchQueue(label: "haven.session-stream")
     private var connection: KeeperConnection?
     private var readSource: DispatchSourceRead?
@@ -70,6 +80,7 @@ public final class SessionStream: @unchecked Sendable {
     private var sizeReports = 0
     // The output after the last size report. Nil while output goes to the view at once.
     private var keptOutput: [Data]?
+    private var keptBytes = 0
     // The last size report. Haven drew the output after it for this size.
     private var sizeOfTheOutput: SessionSizeNote?
     // The grid that the view shows for the last size report. Nil until the view answered.
@@ -83,9 +94,10 @@ public final class SessionStream: @unchecked Sendable {
     }
     #endif
 
-    public init(session: SessionID, route: HavenRoute) {
+    public init(session: SessionID, route: HavenRoute, onlyLooks: Bool = false) {
         self.session = session
         self.route = route
+        self.onlyLooks = onlyLooks
     }
 
     public func layoutChanged(to size: TerminalSize) {
@@ -117,6 +129,9 @@ public final class SessionStream: @unchecked Sendable {
 
     // The bytes that the engine writes: the keys of the user and the answers of the terminal.
     public func typed(_ data: Data) {
+        guard !onlyLooks else {
+            return
+        }
         queue.async { [self] in
             send(withoutTheFocus(splitter.feed(Array(data))))
             scheduleFlush()
@@ -160,7 +175,7 @@ public final class SessionStream: @unchecked Sendable {
     // False when the keeper is of before this request, and while the stream has no connection.
     // The view then lets its engine clear its own terminal, as before.
     public func clearScreen() -> Bool {
-        guard keeperClearsTheScreen.load(ordering: .sequentiallyConsistent) else {
+        guard !onlyLooks, keeperClearsTheScreen.load(ordering: .sequentiallyConsistent) else {
             return false
         }
         queue.async { [self] in
@@ -200,11 +215,14 @@ public final class SessionStream: @unchecked Sendable {
             open(with: layoutSize)
             return
         }
+        guard !onlyLooks else {
+            return
+        }
         attempt { try connection.send(.resize(layoutSize)) }
     }
 
     private func open(with size: TerminalSize) {
-        let hello = Hello(kind: .terminal, size: size, followsTheSize: onSessionSize == nil ? nil : true)
+        let hello = Hello(kind: onlyLooks ? .viewer : .terminal, size: onlyLooks ? nil : size, followsTheSize: onSessionSize == nil ? nil : true)
         do {
             use(try KeeperConnection.open(session: session, through: route, hello: hello, timeout: Self.answerTime))
         } catch ConnectionError.refused(let reason) {
@@ -256,13 +274,17 @@ public final class SessionStream: @unchecked Sendable {
             case .output(let bytes):
                 if keptOutput != nil {
                     keptOutput?.append(Data(bytes))
+                    keptBytes += bytes.count
+                    if onlyLooks, keptBytes > Self.mostKeptBytesOfASharedSession {
+                        close(reporting: .connectionLost)
+                    }
                 } else if !hasLeft.load(ordering: .sequentiallyConsistent) {
                     // The view of a stream that left is gone.
                     viewHasAScreen = true
                     onOutput(Data(bytes))
                 }
             case .sessionSize(let note):
-                keepTheOutput(after: note)
+                keepTheOutput(after: onlyLooks ? Self.withinTheLimits(note) : note)
             case .programExit(let exit):
                 // The last screen of the program must show, also when the view did not answer yet.
                 giveTheKeptOutput()
@@ -278,13 +300,24 @@ public final class SessionStream: @unchecked Sendable {
         }
     }
 
+    // A shared session never has the size of this window: Haven does not know that size.
+    private static func withinTheLimits(_ note: SessionSizeNote) -> SessionSizeNote {
+        var size = note.size
+        size.columns = min(size.columns, largestSharedGrid.columns)
+        size.rows = min(size.rows, largestSharedGrid.rows)
+        return SessionSizeNote(size: size, isOfThisWindow: false)
+    }
+
     private func keepTheOutput(after note: SessionSizeNote) {
         guard let onSessionSize else {
             return
         }
         sizeReports += 1
         let number = sizeReports
-        keptOutput = keptOutput ?? []
+        if keptOutput == nil {
+            keptOutput = []
+            keptBytes = 0
+        }
         sizeOfTheOutput = note
         gridOfTheView = nil
         onSessionSize(note, number)
@@ -376,7 +409,7 @@ public final class SessionStream: @unchecked Sendable {
     }
 
     private func send(_ events: [InputEvent]) {
-        guard !isClosed else {
+        guard !isClosed, !onlyLooks else {
             return
         }
         // The connection opens when the engine has the size of the view. A key that the user
@@ -446,7 +479,11 @@ public final class SessionStream: @unchecked Sendable {
         onEnd = { _ in }
         onSessionSize = nil
         if let end, !hasLeft.load(ordering: .sequentiallyConsistent) {
-            report(end)
+            guard case .refused(let reason) = end else {
+                report(end)
+                return
+            }
+            report(.refused(onlyLooks ? ReasonForAPerson.shown(reason) : PlainText.name(reason, longest: Self.longestReason)))
         }
     }
 }

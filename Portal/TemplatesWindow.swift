@@ -64,7 +64,7 @@ struct TemplatesWindow: View {
     private var listAndForm: some View {
         VStack(spacing: 0) {
             // Each Haven has its own templates. With more Havens the title names the Haven.
-            WindowTitleBar(title: "Templates", detail: mac.hasMoreHavens ? mac.slot(of: model).map(mac.name) : nil)
+            WindowTitleBar(title: "Templates", detail: mac.hasMoreOwnHavens ? mac.slot(of: model).map(mac.name) : nil)
                 .overlay(alignment: .bottom) {
                     titleLine
                 }

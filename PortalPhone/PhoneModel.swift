@@ -62,13 +62,14 @@ final class PhoneModel {
             ScreenAwake.set(.pairing, runs)
         }
         // iOS asks for the notifications directly after the first Haven is paired. The user then
-        // knows what the notifications are for.
-        paired.onPaired = { count in
-            PhoneNotifications.shared.refresh(havens: count)
+        // knows what the notifications are for. A Haven of a different person gives none.
+        paired.onPaired = { [weak self] in
+            PhoneNotifications.shared.refresh(havens: self?.ownHavens.count ?? 0)
         }
         followTheNetworks()
         #if DEBUG
         addTheSampleHaven()
+        SampleSessions.addTheSharedHaven(to: paired)
         #endif
     }
 
@@ -159,7 +160,7 @@ final class PhoneModel {
             // The user can change the notifications of Portal in the settings of iOS and then
             // come back, and Portal is in front again after the question of iOS. An install
             // that has a Haven already gets that question here.
-            PhoneNotifications.shared.refresh(havens: havens.count)
+            PhoneNotifications.shared.refresh(havens: ownHavens.count)
         }
         #if DEBUG
         if inUse, !isInUse {

@@ -24,6 +24,26 @@ enum PairingError: Error, Equatable, CustomStringConvertible {
     }
 }
 
+enum SharingError: Error, Equatable, CustomStringConvertible {
+    case onlyAtTheMac
+    case onlyTheAppShowsACode
+    case noAppToConfirm
+    case startedWithAnOlderHaven
+    case aCodeForAPersonShows
+    case aSessionIsShared
+
+    var description: String {
+        switch self {
+        case .aSessionIsShared: "You share a session right now, so the code could show there. To add a device, click Add a device in the Haven app on this Mac."
+        case .onlyAtTheMac: "A session can only be shared at the Mac with Haven."
+        case .onlyTheAppShowsACode: "Only the Haven app can show a code to share a session."
+        case .noAppToConfirm: "To share with somebody new, open the Haven app on this Mac first. You confirm the person there."
+        case .startedWithAnOlderHaven: "This session started with an older version of Haven, so it can't be shared. Start a new session to share it."
+        case .aCodeForAPersonShows: "The window \"Share a session\" is open in Haven on this Mac. A device can be added after it closes."
+        }
+    }
+}
+
 enum SettingsError: Error, Equatable, CustomStringConvertible {
     case onlyTheAppGivesMoreAccess
 
@@ -60,6 +80,25 @@ final class LinkServer {
         // more at the same moment, for example after a restart of Haven. It needs much less time.
         static let slowStrangersOfOneAddress = 4
         static let shortGreetingTime = Duration.seconds(2)
+        // The connections of the people with whom the user shares have their own limits. So they cannot
+        // take the place of a device of the user.
+        static let connectionsOfAPerson = 8
+        static let connectionsOfPeople = 24
+        // Each new connection makes a new screen in the program of the session.
+        static let newConnectionsOfAPersonInAMinute = 90
+        // One person must leave room for the others at a session.
+        static let windowsOfAPersonAtASession = ReasonForAPerson.mostWindowsAtASession
+        // Portal of a person sends some messages on its control connection. Each one costs work, so a
+        // program that sends more than this loses its connection.
+        static let messagesOfAPerson = 100
+        // Each new device that uses the code costs work and a question on the screen. So a code stops
+        // after this many devices that came and went without a click of the user.
+        static let candidatesOfOneCode = 10
+        // The clients of the user hear a change of the sharing at most this often.
+        static let timeBetweenSharingReports = Duration.milliseconds(200)
+        // Portal of a person sends one short message to a session, and Haven passes none on. A program
+        // that sends more than this loses its connection.
+        static let ignoredBytesOfAPerson = 64 * 1024
     }
 
     private enum Polled {
@@ -92,6 +131,21 @@ final class LinkServer {
     private var pairingOwner: LinkClient?
     private var candidate: Candidate?
     private var candidateCount = 0
+    // The session of a code of "Share a session". The new pairing then is a different person. This comes
+    // from the client that started the pairing, and never from the other side.
+    private var pairingShare: NewShare?
+    // The Haven app with an open window "Share a session". The window can stay open after its code
+    // stopped. The user can still read a code to a different person then, so nothing else may put a code
+    // for a device of the user in that window.
+    private var shareWindow: LinkClient?
+    // A connection belongs to the code that let it in. With the next code, it is nothing anymore.
+    private var pairingNumber = 0
+    private var candidatesOfThisCode = 0
+    private var newConnectionsOfPeople: [UUID: [ContinuousClock.Instant]] = [:]
+    private var shares = ShareDesk()
+    // What the clients of the user got last about the sharing.
+    private var reportedSharing = Sharing()
+    private var nextSharingReport: ContinuousClock.Instant?
     // Those since the start of the daemon.
     private var blockedDevices: [BlockedDevice] = []
     private static let mostBlockedDevices = 20
@@ -278,14 +332,20 @@ final class LinkServer {
         for client in clients where client.network?.greetingDeadline.map({ now >= $0 }) ?? false {
             client.endpoint.close()
         }
+        end(shares.stopWhatIsOver(now: now), now: now)
+        // A window of a person never outlives its share while the session runs.
+        closeTheWindowsOfPeople(now: now) { person, session in
+            !shares.lets(person, lookAt: session, now: now) && engine.session(session) != nil
+        }
         askForNotes(now: now)
         finishTurn(now: now)
+        reportSharing(now: now)
     }
 
     // The next moment when the loop must call `handle`, also when no socket is ready.
     var nextDeadline: ContinuousClock.Instant? {
         let closing = clients.flatMap { [$0.endpoint.closingDeadline, $0.keeper?.closingDeadline, $0.network?.greetingDeadline] }
-        return ([limiter.nextDeadline, notes.nextDeadline, fileReader.nextDeadline] + closing).compactMap { $0 }.min()
+        return ([limiter.nextDeadline, notes.nextDeadline, fileReader.nextDeadline, shares.nextEnd, nextSharingReport] + closing).compactMap { $0 }.min()
     }
 
     // A socket with nothing to read or to write now is left out of poll. A side that may not read
@@ -334,7 +394,10 @@ final class LinkServer {
             access.countFailure(of: network.peer, now: now)
         }
         if client === pairingOwner {
-            endPairing(refusing: "\"Add a device\" was closed on the Mac.", now: now)
+            endPairing(refusing: windowWasClosed, now: now)
+        }
+        if client === shareWindow {
+            shareWindow = nil
         }
         if client === candidate?.client {
             candidate = nil
@@ -346,6 +409,9 @@ final class LinkServer {
         }
         if let device = client.device, client.hasGreeted, !isConnected(device) {
             attempt { try engine.deviceLeft(device) }
+        }
+        if let person = client.person, client.hasGreeted, !isPersonConnected(person) {
+            attempt { try engine.personLeft(person) }
         }
         reportLocalPortal()
     }
@@ -400,7 +466,7 @@ final class LinkServer {
                 return
             }
 
-            let deviceClients = clients.filter { $0.network != nil }
+            let deviceClients = clients.filter { $0.network != nil && $0.person == nil }
             let strangers = deviceClients.filter { !$0.hasGreeted }
             guard deviceClients.count < Limits.deviceClients, strangers.count < Limits.strangers else {
                 Descriptor.close(connection.descriptor)
@@ -508,14 +574,17 @@ final class LinkServer {
         }
         log("The code of \"Add a device\" got too many wrong tries. It stops.")
         let owner = pairingOwner
-        endPairing(refusing: "This code no longer works.", now: now)
+        endPairing(refusing: ReasonForAPerson.codeNoLongerWorks, now: now)
         owner?.send(.pairingChanged(PairingChange(state: .stopped)))
     }
 
+    // What a key can do comes only from the keys of Haven. The state file gives its name.
     private func admit(_ client: LinkClient, opening: [UInt8], now: ContinuousClock.Instant) -> Bool {
-        let known = access.knownDevices ?? []
+        let knownPeople = access.knownPeople ?? []
+        let known = (access.knownDevices ?? []).subtracting(knownPeople)
+        let people = engine.state.people.filter { knownPeople.contains($0.publicKey) }
         let devices = engine.state.devices.filter { known.contains($0.publicKey) }
-        let admission = access.admit(opening, isPaired: { key in devices.contains { $0.publicKey == key } }, now: now)
+        let admission = access.admit(opening, isPaired: { key in (devices + people).contains { $0.publicKey == key } }, now: now)
         stopTheCodeAfterTooManyWrongTries(now: now)
         guard let admission else {
             return false
@@ -526,7 +595,16 @@ final class LinkServer {
             guard candidate == nil else {
                 return false
             }
-            client.origin = .newDevice(admission.device)
+            client.origin = .newDevice(admission.device, pairing: pairingNumber)
+        } else if let person = people.first(where: { $0.publicKey == admission.device }) {
+            guard clients.count(where: { $0.person == person.id }) < Limits.connectionsOfAPerson, clients.count(where: { $0.person != nil }) < Limits.connectionsOfPeople else {
+                return false
+            }
+            guard takesANewConnection(of: person.id, now: now) else {
+                return false
+            }
+            client.origin = .person(person.id)
+            client.name = "the person \"\(person.name)\""
         } else {
             guard let device = devices.first(where: { $0.publicKey == admission.device }) else {
                 return false
@@ -536,6 +614,16 @@ final class LinkServer {
         }
         client.endpoint.send(admission.answer)
         client.network?.transport = admission.transport
+        return true
+    }
+
+    private func takesANewConnection(of person: UUID, now: ContinuousClock.Instant) -> Bool {
+        let recent = (newConnectionsOfPeople[person] ?? []).filter { now - $0 < .seconds(60) }
+        guard recent.count < Limits.newConnectionsOfAPersonInAMinute else {
+            newConnectionsOfPeople[person] = recent
+            return false
+        }
+        newConnectionsOfPeople[person] = recent + [now]
         return true
     }
 
@@ -563,6 +651,13 @@ final class LinkServer {
                     received = Array(buffer[..<count])
                 }
 
+                if client.person != nil, client.keeper != nil {
+                    // An encrypted message without content costs work too.
+                    guard ignore(count, from: client, now: now) else {
+                        return
+                    }
+                    continue
+                }
                 if let keeper = client.keeper {
                     keeper.send(received)
                     guard keeper.outbox.byteCount < Limits.relayBytes else {
@@ -631,6 +726,10 @@ final class LinkServer {
     // MARK: - Messages
 
     private func handle(_ message: LinkMessage, from client: LinkClient, now: ContinuousClock.Instant) {
+        guard client.person == nil else {
+            handle(message, fromAPerson: client, now: now)
+            return
+        }
         switch (client.stage, message) {
         case (.greeting, .hello(let hello)):
             greet(client, hello, now: now)
@@ -655,7 +754,10 @@ final class LinkServer {
             }
         case (.control, .removeProject(let request)):
             answer(client, request.request) {
+                let sessions = Set(engine.state.sessions.lazy.filter { $0.project == request.project }.map(\.id))
                 try engine.removeProject(request.project)
+                // The program of a session can run for some seconds more. Nobody can see it then.
+                closeTheWindowsOfPeople(now: now) { _, session in sessions.contains(session) }
                 return LinkDone(request: request.request)
             }
         case (.control, .startSession(let request)):
@@ -790,14 +892,36 @@ final class LinkServer {
         case (.control, .cancelPairing(let request)):
             answerAtTheMac(client, request.request) {
                 if client === pairingOwner {
-                    endPairing(refusing: "\"Add a device\" was closed on the Mac.", now: now)
+                    endPairing(refusing: windowWasClosed, now: now)
+                }
+                if client === shareWindow, request.windowStaysOpen != true {
+                    shareWindow = nil
                 }
                 client.send(.done(LinkDone(request: request.request)))
             }
         case (.control, .removeDevice(let request)):
             answer(client, request.request) {
-                try engine.removeDevice(request.device)
-                access.forgetEachDevice(except: pairedKeys)
+                if engine.state.people.contains(where: { $0.id == request.device }) {
+                    try removePerson(request.device, now: now)
+                } else {
+                    try engine.removeDevice(request.device)
+                }
+                forgetTheKeysThatAreGone()
+                return LinkDone(request: request.request)
+            }
+        case (.control, .shareSession(let request)):
+            answer(client, request.request) {
+                try share(request, for: client, now: now)
+                return LinkDone(request: request.request, session: request.session)
+            }
+        case (.control, .shareWithSomebodyNew(let request)):
+            answer(client, request.request) {
+                try shareWithSomebodyNew(request, for: client, now: now)
+                return LinkDone(request: request.request, session: request.share.session)
+            }
+        case (.control, .stopSharing(let request)):
+            answer(client, request.request) {
+                end(shares.stop(session: request.session, person: request.person), now: now)
                 return LinkDone(request: request.request)
             }
         case (.control, .checkNetworks(let request)):
@@ -842,6 +966,7 @@ final class LinkServer {
         client.followsColorsAndFont = hello.followsColorsAndFont == true
         client.followsAwake = hello.followsAwake == true
         client.followsProjectOrder = hello.followsProjectOrder == true
+        client.followsSharing = hello.knowsSharing == true
 
         switch client.origin {
         case .local:
@@ -861,14 +986,39 @@ final class LinkServer {
             client.followsSettings = hello.followsSettings == true
             client.name = "\(hello.client.rawValue) \"\(hello.name)\""
             client.stage = .control
-            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, build: ProgramBuild.ofThisProgram, takesFiles: true, givesFiles: true, ordersProjects: true)))
+            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, build: ProgramBuild.ofThisProgram, takesFiles: true, givesFiles: true, ordersProjects: true, sharesSessions: true)))
             reportLocalPortal()
         case .device(let id):
             welcome(client, asDevice: id)
-        case .newDevice(let key):
-            // The code can stop between the handshake and this message.
-            guard let kind = hello.device, candidate == nil, pairingOwner != nil, access.acceptsNewDevice(now: now) else {
+        case .person(let id):
+            guard client.followsSharing else {
+                refuse(client, ReasonForAPerson.portalIsTooOld, now: now)
+                return
+            }
+            welcome(client, asPerson: id)
+        case .newDevice(let key, let pairing):
+            // The code can stop between the handshake and this message. A different code can show then.
+            // It can give more than the code that let this connection in.
+            guard let kind = hello.device, pairing == pairingNumber, candidate == nil, pairingOwner != nil, access.acceptsNewDevice(now: now) else {
                 client.endpoint.close()
+                return
+            }
+            // The number is the only proof of who looks. So a person always has one.
+            guard pairingShare == nil || (client.followsSharing && hello.showsCheckNumber == true) else {
+                refuse(client, ReasonForAPerson.portalIsTooOld, now: now)
+                return
+            }
+            guard pairingShare != nil || access.knownPeople?.contains(key) != true else {
+                refuse(client, Self.personIsNoDevice, now: now)
+                return
+            }
+            candidatesOfThisCode += 1
+            guard candidatesOfThisCode <= Limits.candidatesOfOneCode else {
+                log("The code was used by too many devices. It stops.")
+                let owner = pairingOwner
+                client.endpoint.close()
+                endPairing(refusing: ReasonForAPerson.codeNoLongerWorks, now: now)
+                owner?.send(.pairingChanged(PairingChange(state: .stopped)))
                 return
             }
             let name = StoredDevice.cleanName(hello.name, kind: kind)
@@ -889,7 +1039,7 @@ final class LinkServer {
         let wasConnected = isConnected(id)
         client.origin = .device(id)
         client.stage = .control
-        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, localName: access.localName, port: access.port, device: id, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, takesFiles: true, givesFiles: true, ordersProjects: true)))
+        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, localName: access.localName, port: access.port, device: id, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, takesFiles: true, givesFiles: true, ordersProjects: true, sharesSessions: true)))
         if !wasConnected {
             reportDevice(id)
         }
@@ -900,9 +1050,17 @@ final class LinkServer {
             refuse(client, Self.otherVersion(request.version), now: now)
             return
         }
-        // Only a client on the Mac and a paired device can open a session.
-        guard client.isLocal || client.device != nil else {
+        // A client on the Mac and a paired device can open each session. A person can open a shared one.
+        guard client.isOfTheUser || client.person != nil else {
             client.endpoint.close()
+            return
+        }
+        if let person = client.person, !shares.lets(person, lookAt: request.session, now: now) {
+            refuse(client, ReasonForAPerson.sessionIsNotShared, now: now)
+            return
+        }
+        if let person = client.person, clients.count(where: { $0.person == person && $0.watchedSession == request.session && !$0.endpoint.isClosed }) >= Limits.windowsOfAPersonAtASession {
+            refuse(client, ReasonForAPerson.tooManyWindows, now: now)
             return
         }
         guard !engine.state.blocksLocalPortal || !client.isSessionConnection(ofOneOf: localPortalProcesses) else {
@@ -929,6 +1087,15 @@ final class LinkServer {
         client.name = "a window of the session \(request.session)"
         client.stage = .relay(keeper)
         client.send(.sessionOpened)
+        if let person = client.person {
+            // Haven itself says that this connection only looks, and if it gets the earlier output. The bytes
+            // of the person do not pass.
+            client.watchedSession = request.session
+            let includesEarlierOutput = shares.givesEarlierOutput(of: request.session, to: person, now: now)
+            keeper.send(WireFrame.encode(.hello(Hello(kind: .viewer, includesEarlierOutput: includesEarlierOutput))))
+            _ = ignore(client.decoder.takeRest().count, from: client, now: now)
+            return
+        }
         keeper.send(client.decoder.takeRest())
         if let device, !wasConnected {
             reportDevice(device)
@@ -962,12 +1129,23 @@ final class LinkServer {
             let new = removed.map { BlockedDevice(name: PlainText.name($0.name, longest: Device.longestName)) }
             blockedDevices = Array((blockedDevices + new).suffix(Self.mostBlockedDevices))
         }
-        access.forgetEachDevice(except: pairedKeys)
+        // A person has no share after a start of Haven. So a strange line in the list of people gives
+        // nothing, and it only leaves the list.
+        if let knownPeople = access.knownPeople {
+            for person in engine.state.people where !knownPeople.contains(person.publicKey) {
+                attempt { try engine.removePerson(person.id) }
+            }
+        }
+        forgetTheKeysThatAreGone()
         if !removed.isEmpty {
             for client in clients where client.app == .havenApp && client.isWatching && client.endpoint.isOpen {
                 client.send(.state(state(for: client)))
             }
         }
+    }
+
+    private func forgetTheKeysThatAreGone() {
+        access.forgetEachKey(exceptDevices: pairedKeys, andPeople: Set(engine.state.people.map(\.publicKey)))
     }
 
     // A device has a connection when it sent its first message on a connection that is still open.
@@ -1065,10 +1243,28 @@ final class LinkServer {
 
     // The user confirms each new device in the Haven app. So a pairing of the haven tool belongs to
     // that app, which shows the same code.
+    //
+    // The user gives the code of "Share a session" to a different person. So nothing else can turn that
+    // code into one that adds a device of the user.
     private func startPairing(_ request: StartPairing, for client: LinkClient, now: ContinuousClock.Instant) throws -> LinkPairing {
         var owner = client
+        if let share = request.share {
+            guard client.app == .havenApp else {
+                throw SharingError.onlyTheAppShowsACode
+            }
+            try checkThatItCanBeShared(share.session)
+        }
+        if client.app != .havenApp {
+            guard shareWindow == nil else {
+                throw SharingError.aCodeForAPersonShows
+            }
+            // The haven tool shows the code in the session where it runs.
+            guard shares.shares.isEmpty else {
+                throw SharingError.aSessionIsShared
+            }
+        }
         if client.app == .tool {
-            guard let app = clients.first(where: { $0.showsPairings && $0.endpoint.isOpen }) else {
+            guard let app = appThatShowsPairings else {
                 throw PairingError.noAppToConfirm
             }
             guard candidate == nil else {
@@ -1079,21 +1275,34 @@ final class LinkServer {
             }
             owner = app
         }
-        endPairing(refusing: "This code no longer works.", now: now)
-        listenForDevices()
-
-        let invitation = try access.startPairing(haven: engine.state.haven, now: now)
-        pairingOwner = owner
-        let pairing = LinkPairing(
-            request: request.request,
-            invitation: invitation,
-            expiresAt: Date.now.addingTimeInterval(Double(Pairing.lifetime.components.seconds)),
-            macCode: access.macCode
-        )
+        let pairing = try showANewCode(request.request, share: request.share, ownedBy: owner, now: now)
         if owner !== client {
             owner.send(.pairingStarted(pairing))
         }
         return pairing
+    }
+
+    private var appThatShowsPairings: LinkClient? {
+        clients.first { $0.showsPairings && $0.endpoint.isOpen }
+    }
+
+    private func showANewCode(_ request: Int, share: NewShare?, ownedBy owner: LinkClient, now: ContinuousClock.Instant) throws -> LinkPairing {
+        endPairing(refusing: ReasonForAPerson.codeNoLongerWorks, now: now)
+        listenForDevices()
+
+        let invitation = try access.startPairing(haven: engine.state.haven, isForAPerson: share != nil, now: now)
+        pairingNumber += 1
+        candidatesOfThisCode = 0
+        pairingOwner = owner
+        pairingShare = share
+        shareWindow = share == nil ? nil : owner
+        return LinkPairing(
+            request: request,
+            invitation: invitation,
+            expiresAt: Date.now.addingTimeInterval(Double(Pairing.lifetime.components.seconds)),
+            macCode: access.macCode,
+            share: share
+        )
     }
 
     private func confirmPairing(_ request: ConfirmPairing, for client: LinkClient, now: ContinuousClock.Instant) throws -> LinkDone {
@@ -1101,20 +1310,49 @@ final class LinkServer {
             throw PairingError.noDeviceWaits
         }
         guard request.accepted else {
-            endPairing(refusing: "This device wasn't confirmed on the Mac.", now: now)
+            endPairing(refusing: pairingShare == nil ? "This device wasn't confirmed on the Mac." : ReasonForAPerson.wasNotConfirmed, now: now)
             return LinkDone(request: request.request)
         }
         guard request.candidate == nil || request.candidate == candidate.id else {
             throw PairingError.aDifferentDeviceWaits
         }
 
+        if let share = pairingShare {
+            try checkThatItCanBeShared(share.session)
+            try access.remember(candidate.key, asAPerson: true)
+            let person = try engine.addPerson(name: request.name ?? candidate.name, kind: candidate.kind, publicKey: candidate.key)
+            closeTheConnectionsOfPeopleWhoAreGone(now: now)
+            shares.share(share.session, with: person.id, for: share.time, includesEarlierOutput: share.includesEarlierOutput == true, now: now, date: .now)
+            pairingIsDone()
+            shareWindow = nil
+            welcome(candidate.client, asPerson: person.id)
+            return LinkDone(request: request.request, session: share.session, person: person.id)
+        }
+
         try access.remember(candidate.key)
         let device = try engine.addDevice(name: candidate.name, kind: candidate.kind, publicKey: candidate.key)
-        self.candidate = nil
-        pairingOwner = nil
-        access.endPairing()
+        closeTheConnectionsOfPeopleWhoAreGone(now: now)
+        pairingIsDone()
         welcome(candidate.client, asDevice: device.id)
         return LinkDone(request: request.request, device: device.id)
+    }
+
+    private func pairingIsDone() {
+        candidate = nil
+        pairingOwner = nil
+        pairingShare = nil
+        access.endPairing()
+        // A connection that has the old code and did not say who it is has nothing to wait for.
+        for client in clients {
+            guard case .newDevice = client.origin, !client.hasGreeted else {
+                continue
+            }
+            client.endpoint.close()
+        }
+    }
+
+    private var windowWasClosed: String {
+        pairingShare == nil ? "\"Add a device\" was closed on the Mac." : ReasonForAPerson.sharingStopped
     }
 
     // Stops the code. A device that waits for the confirmation gets the reason.
@@ -1122,9 +1360,216 @@ final class LinkServer {
         if let candidate {
             refuse(candidate.client, reason, now: now)
         }
-        candidate = nil
-        pairingOwner = nil
-        access.endPairing()
+        pairingIsDone()
+    }
+
+    // MARK: - The people with whom the user shares
+
+    private static let personIsNoDevice = "This Portal can only look at shared sessions. To add it as a device, first remove it in Haven's settings, under Devices."
+
+    // The complete list of what a person can ask for. Haven refuses each other request, and a message
+    // that is no request ends the connection.
+    private func handle(_ message: LinkMessage, fromAPerson client: LinkClient, now: ContinuousClock.Instant) {
+        client.messagesOfAPerson += 1
+        guard client.messagesOfAPerson <= Limits.messagesOfAPerson else {
+            log("\(client.name) sent too many messages. The connection ends.")
+            client.endpoint.close()
+            return
+        }
+        switch (client.stage, message) {
+        case (.greeting, .hello(let hello)):
+            greet(client, hello, now: now)
+        case (.greeting, .openSession(let request)):
+            open(request, for: client, now: now)
+        case (.control, .watch):
+            client.isWatching = true
+            client.send(.state(stateForAPerson(client, now: now)))
+        // The person removed this Haven from Portal. A person can take only themselves off the list. The end
+        // of the connection is the answer.
+        case (.control, .removeDevice(let request)) where request.device == client.person:
+            attempt { try removePerson(request.device, now: now) }
+            forgetTheKeysThatAreGone()
+        default:
+            guard case .control = client.stage, let request = message.requestNumber else {
+                log("\(client.name) sent a message that does not fit. Its connection ends.")
+                client.endpoint.close()
+                return
+            }
+            client.send(.failed(LinkFailure(request: request, reason: ReasonForAPerson.canOnlyLook)))
+        }
+    }
+
+    private func welcome(_ client: LinkClient, asPerson id: UUID) {
+        client.origin = .person(id)
+        client.stage = .control
+        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, localName: access.localName, port: access.port, device: id, macKind: .ofThisMac, isForAPerson: true)))
+    }
+
+    private func stateForAPerson(_ client: LinkClient, now: ContinuousClock.Instant) -> LinkState {
+        let shared = client.person.map { shares.sessions(for: $0, now: now) } ?? []
+        let sessions = engine.sessions().filter { shared.contains($0.stored.id) }.map { SessionSummary($0).forAPerson }
+        client.toldAboutSessions = Dictionary(sessions.map { ($0.id, $0) }) { first, _ in first }
+        return LinkState(projects: [.sharedSessions(by: engine.state.haven.name)], sessions: sessions)
+    }
+
+    private func tellThePeople(about id: SessionID, now: ContinuousClock.Instant) {
+        guard let session = engine.session(id) else {
+            return
+        }
+        for client in clients where client.isWatching && client.endpoint.isOpen {
+            guard let person = client.person, shares.lets(person, lookAt: id, now: now) else {
+                continue
+            }
+            let summary = SessionSummary(session).forAPerson
+            guard client.toldAboutSessions[id] != summary else {
+                continue
+            }
+            client.toldAboutSessions[id] = summary
+            client.send(.sessionChanged(summary))
+            closeWhenItDoesNotRead(client)
+        }
+    }
+
+    private func closeWhenItDoesNotRead(_ client: LinkClient) {
+        guard client.endpoint.outbox.byteCount > Limits.outboxBytes else {
+            return
+        }
+        log("\(client.name) does not read its changes. Its connection ends.")
+        client.endpoint.close()
+    }
+
+    // False when the person sent too much. Their connection is then closed.
+    private func ignore(_ count: Int, from client: LinkClient, now: ContinuousClock.Instant) -> Bool {
+        client.ignoredBytes += count
+        guard client.ignoredBytes <= Limits.ignoredBytesOfAPerson else {
+            log("\(client.name) sent too much to a session that they can only look at. The connection ends.")
+            client.endpoint.close()
+            client.keeper?.finish(now: now)
+            return false
+        }
+        return true
+    }
+
+    private func checkThatItCanBeShared(_ session: SessionID) throws {
+        guard engine.session(session) != nil else {
+            throw StateError.sessionNotFound
+        }
+        guard engine.takesViewers(session) else {
+            throw SharingError.startedWithAnOlderHaven
+        }
+    }
+
+    // Only the user at the Mac shares a session: in the Haven app or in Portal on that Mac. The haven tool
+    // and a device cannot. An AI tool can run the haven tool, and a device can be stolen.
+    private func checkThatTheUserShares(_ client: LinkClient) throws {
+        guard client.isLocal, client.app == .havenApp || client.app == .portal else {
+            throw SharingError.onlyAtTheMac
+        }
+    }
+
+    private func share(_ request: ShareSession, for client: LinkClient, now: ContinuousClock.Instant) throws {
+        try checkThatTheUserShares(client)
+        guard engine.state.people.contains(where: { $0.id == request.person }) else {
+            throw StateError.personNotFound
+        }
+        try checkThatItCanBeShared(request.session)
+        shares.share(request.session, with: request.person, for: request.time, includesEarlierOutput: request.includesEarlierOutput == true, now: now, date: .now)
+        tellThePeople(about: request.session, now: now)
+    }
+
+    // Portal shows no code. So the Haven app shows it, and the user confirms the person there.
+    private func shareWithSomebodyNew(_ request: ShareWithSomebodyNew, for client: LinkClient, now: ContinuousClock.Instant) throws {
+        try checkThatTheUserShares(client)
+        try checkThatItCanBeShared(request.share.session)
+        guard let app = appThatShowsPairings else {
+            throw SharingError.noAppToConfirm
+        }
+        guard candidate == nil else {
+            throw PairingError.aDeviceWaits
+        }
+        app.send(.pairingStarted(try showANewCode(request.request, share: request.share, ownedBy: app, now: now)))
+    }
+
+    // The person loses the session at once. A session that ended closes its own connections: the person
+    // then still gets the news of its end.
+    private func end(_ ended: [ShareDesk.Share], now: ContinuousClock.Instant) {
+        for share in ended {
+            for client in clients where client.person == share.person {
+                if client.watchedSession == share.session, engine.session(share.session) != nil {
+                    client.endpoint.close()
+                    client.keeper?.finish(now: now)
+                }
+                if client.isWatching {
+                    client.toldAboutSessions[share.session] = nil
+                    client.send(.removed(LinkRemoval(sessions: [share.session])))
+                    closeWhenItDoesNotRead(client)
+                }
+            }
+        }
+    }
+
+    private func closeTheWindowsOfPeople(now: ContinuousClock.Instant, where isOver: (_ person: UUID, _ session: SessionID) -> Bool) {
+        for client in clients {
+            guard let person = client.person, let session = client.watchedSession, !client.endpoint.isClosed, isOver(person, session) else {
+                continue
+            }
+            client.endpoint.close()
+            client.keeper?.finish(now: now)
+        }
+    }
+
+    private func removePerson(_ id: UUID, now: ContinuousClock.Instant) throws {
+        try engine.removePerson(id)
+        closeTheConnectionsOfPeopleWhoAreGone(now: now)
+    }
+
+    private func closeTheConnectionsOfPeopleWhoAreGone(now: ContinuousClock.Instant) {
+        let known = Set(engine.state.people.map(\.id))
+        for person in Set(shares.shares.map(\.person)).subtracting(known) {
+            _ = shares.stop(person: person)
+        }
+        for client in clients {
+            guard let person = client.person, !known.contains(person) else {
+                continue
+            }
+            client.endpoint.close()
+            client.keeper?.finish(now: now)
+        }
+    }
+
+    private func isPersonConnected(_ id: UUID) -> Bool {
+        clients.contains { $0.person == id && $0.hasGreeted && !$0.endpoint.isClosed }
+    }
+
+    private func sharing() -> Sharing {
+        Sharing(
+            people: engine.state.people.map { Person($0, isConnected: isPersonConnected($0.id)) },
+            shares: shares.shares.map { share in
+                SessionShare(
+                    session: share.session,
+                    person: share.person,
+                    until: share.until,
+                    isLooking: clients.contains { $0.person == share.person && $0.watchedSession == share.session && !$0.endpoint.isClosed }
+                )
+            }
+        )
+    }
+
+    // Each client of the user shows what is shared, and with whom. So a look at the end of each turn of
+    // the loop finds each change. A person can open and close a session quickly, so a change waits a short
+    // time after the one before it.
+    private func reportSharing(now: ContinuousClock.Instant) {
+        if let nextSharingReport, now < nextSharingReport {
+            return
+        }
+        nextSharingReport = nil
+        let sharing = sharing()
+        guard sharing != reportedSharing else {
+            return
+        }
+        reportedSharing = sharing
+        nextSharingReport = now + Limits.timeBetweenSharingReports
+        broadcast(.sharingChanged(sharing)) { $0.followsSharing }
     }
 
     private func answer(_ client: LinkClient, _ request: Int, _ work: () throws -> LinkDone) {
@@ -1232,7 +1677,8 @@ final class LinkServer {
             localPortal: client.app == .havenApp ? localPortal() : nil,
             templates: engine.state.templates,
             awake: awake,
-            blockedDevices: client.app == .havenApp && !blockedDevices.isEmpty ? blockedDevices : nil
+            blockedDevices: client.app == .havenApp && !blockedDevices.isEmpty ? blockedDevices : nil,
+            sharing: client.followsSharing ? sharing() : nil
         )
     }
 
@@ -1306,10 +1752,12 @@ final class LinkServer {
             }
         case .sessionEnded(let session):
             limiter.forget(session.id)
+            end(shares.stop(session: session.id), now: now)
             broadcast(.sessionChanged(summary(session)))
         case .sessionsRemoved(let ids):
             for id in ids {
                 limiter.forget(id)
+                end(shares.stop(session: id), now: now)
             }
             broadcast(.removed(LinkRemoval(sessions: ids)))
         case .deviceChanged(let id):
@@ -1356,16 +1804,15 @@ final class LinkServer {
             return
         }
         broadcast(.sessionChanged(summary(session)))
+        tellThePeople(about: id, now: .now)
     }
 
+    // Only for the clients of the user. A person gets no other news than that of `tellThePeople` and `end`.
     private func broadcast(_ message: LinkMessage, to takes: (LinkClient) -> Bool = { _ in true }) {
         let frame = LinkFrame.encode(message)
-        for client in clients where client.isWatching && client.endpoint.isOpen && takes(client) {
+        for client in clients where client.isOfTheUser && client.isWatching && client.endpoint.isOpen && takes(client) {
             client.send(frame)
-            if client.endpoint.outbox.byteCount > Limits.outboxBytes {
-                log("\(client.name) does not read its changes. Its connection ends.")
-                client.endpoint.close()
-            }
+            closeWhenItDoesNotRead(client)
         }
     }
 }

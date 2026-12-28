@@ -24,6 +24,13 @@ public struct PairedHaven: Codable, Equatable, Identifiable, Sendable {
     public var macKind: MacKind?
     // The name of the Mac on the local network, such as "MacBook.local". Nil until Haven told it.
     public var localName: String?
+    // True for the Haven of a different person, who shares a session. It comes from the code of the pairing
+    // or from the Haven. The Haven cannot take it back: only a new pairing makes it a Haven of the user.
+    public var onlyShares: Bool?
+
+    public var isOfAnotherPerson: Bool {
+        onlyShares == true
+    }
 
     public init(id: UUID, name: String, addresses: [HavenAddress], port: UInt16) {
         self.id = id
@@ -32,8 +39,25 @@ public struct PairedHaven: Codable, Equatable, Identifiable, Sendable {
         self.port = port
     }
 
+    // The addresses came from the Haven before this device knew whose it is.
+    public mutating func becomesTheHavenOfAnotherPerson() {
+        onlyShares = true
+        addresses = addresses.thatAnotherPersonCanHave
+    }
+
     public func route(device key: NoisePrivateKey, haven: NoisePublicKey) -> DeviceRoute {
-        DeviceRoute(addresses: addresses, localName: localName, port: port, haven: haven, key: key)
+        var route = DeviceRoute(addresses: addresses, localName: localName, port: port, haven: haven, key: key)
+        route.isOfAnotherPerson = isOfAnotherPerson
+        return route
+    }
+}
+
+extension [HavenAddress] {
+    // Portal tries each address one after the other, so a changed Haven must not give a long list.
+    private static var most: Int { 16 }
+
+    var thatAnotherPersonCanHave: [HavenAddress] {
+        Array(filter(\.address.canBeOfAnotherPerson).prefix(Self.most))
     }
 }
 

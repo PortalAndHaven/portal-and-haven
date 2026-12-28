@@ -1,10 +1,9 @@
 # Roadmap
 
-This file lists the work that is planned after version 0.6.1, in its order. The order can still change. The phases themselves are in the project plan.
+This file lists the work that is planned after version 0.7.0, in its order. The order can still change. The phases themselves are in the project plan.
 
 | Version | Work |
 | --- | --- |
-| 0.7.0 | Share a session with a different person |
 | 0.8.0 | Start a session from a different service, such as Jira |
 | 0.8.x | Guides for the setup, and an overhaul of the GitHub page and its security |
 | 0.9.0 | Codex and Gemini CLI in the tab "AI tools" of Haven |
@@ -13,12 +12,11 @@ This file lists the work that is planned after version 0.6.1, in its order. The 
 
 A security review is part of each big new feature.
 
-## 0.7.0: Share a session with a different person
+## Later: more for a shared session
 
-A Portal can be paired with more than one Haven. So a person can pair with the Haven of a colleague and open a session there.
+Since version 0.7.0, a different person can look at a session. See "Share a session with a different person" in `docs/connection-design.md`.
 
-- **Example**: a colleague pairs their Portal with your Haven. You then look at the same session together.
-- **Open points**: the plan has one person for each Haven. A second person gets access to the files, the git identity and the logins on that Mac. The notifications go through the iCloud account of the owner.
+- **Open points**: a person who can also type gets access to the files, the git identity and the logins on that Mac. Haven listens only on private addresses, so the two must be on the same network or VPN.
 
 ## 0.8.0: Start a session from a different service
 

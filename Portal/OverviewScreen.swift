@@ -32,9 +32,11 @@ struct OverviewScreen: View {
         }
     }
 
+    // The shared sessions are the first of "Other sessions", as in the drawing "Home · Mac · Shared with you".
     private var blocks: Blocks {
         var blocks = Blocks()
-        for slot in mac.slots {
+        let listed = mac.listed
+        for slot in listed.shared + listed.own {
             guard let portal = mac.portal(slot) else {
                 continue
             }
@@ -46,8 +48,9 @@ struct OverviewScreen: View {
         return blocks
     }
 
+    // A Haven of a different person that is offline leaves the list, with no alert.
     private var offlineHavens: [HavenSlot] {
-        mac.slots.filter { mac.portal($0)?.isOffline == true }
+        mac.ownSlots.filter { mac.portal($0)?.isOffline == true }
     }
 
     // With one Haven, the sidebar has no row that says "offline". So the user cannot hide its alert.
@@ -72,7 +75,11 @@ struct OverviewScreen: View {
         VStack(spacing: 0) {
             DetailToolbar(title: "Overview", subtitle: subtitle(sessions: blocks.count, needingTheUser: blocks.needsYou.count)) {}
 
-            if blocks.count == 0, waitsForSessions {
+            if !mac.listed.sharingNothing.isEmpty {
+                withoutSessions {
+                    NothingShared(haven: mac.nameOfTheHavenThatSharesNothing) { mac.addsAHaven = true }
+                }
+            } else if blocks.count == 0, waitsForSessions {
                 VStack(spacing: 12) {
                     Spinner(size: 24)
                     Text("Connecting to Haven…")
@@ -81,14 +88,9 @@ struct OverviewScreen: View {
                 .padding(.bottom, 60)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if blocks.count == 0, havensWithAnAlert.isEmpty {
-                if !settings.knowsAboutCrashReports {
-                    CrashReportBox()
-                        .padding(.top, 8)
-                        .padding(.horizontal, 22)
+                withoutSessions {
+                    NoSessions()
                 }
-                NoSessions()
-                    .padding(.bottom, 60)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
@@ -124,28 +126,45 @@ struct OverviewScreen: View {
         .navigationTitle("Overview")
     }
 
+    // The box about the crash reports stays at the top, and the content is in the middle below it.
+    @ViewBuilder private func withoutSessions(@ViewBuilder content: () -> some View) -> some View {
+        if !settings.knowsAboutCrashReports {
+            CrashReportBox()
+                .padding(.top, 8)
+                .padding(.horizontal, 22)
+        }
+        content()
+            .padding(.bottom, 60)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     // "MacBook Pro · 9 sessions · 2 need you", or "2 Havens · ..." with more Havens. A Haven
-    // with no connection has the last count that it gave.
+    // with no connection has the last count that it gave. The line counts what the sidebar shows.
     private func subtitle(sessions: Int, needingTheUser: Int) -> String {
+        let listed = mac.listed
         let offline = offlineHavens
-        guard mac.hasMoreHavens else {
-            let name = mac.name(of: .thisMac)
-            if mac.local.isOffline {
+        guard listed.sharingNothing.isEmpty else {
+            return SharingTexts.nothingShared(by: mac.nameOfTheHavenThatSharesNothing)
+        }
+        guard listed.hasMoreHavens else {
+            let slot = listed.all.first ?? mac.slots.first ?? .thisMac
+            let name = mac.name(of: slot)
+            if mac.portal(slot)?.isOffline == true {
                 return "\(name) · offline · \(SessionCount.text(sessions))"
             }
-            guard mac.local.knowsTheSessions else {
+            guard mac.portal(slot)?.knowsTheSessions == true else {
                 return name
             }
             return "\(name) · \(SessionCount.line(sessions: sessions, needingTheUser: needingTheUser))"
         }
-        let havens = "\(mac.slots.count) Havens"
+        let havens = "\(listed.all.count) Havens"
         if offline.count == 1, let slot = offline.first {
             return "\(havens) · \(mac.name(of: slot)) is offline"
         }
         if offline.count > 1 {
             return "\(havens) · \(offline.count) are offline"
         }
-        guard offline.isEmpty, mac.slots.allSatisfy({ mac.portal($0)?.knowsTheSessions == true }) else {
+        guard offline.isEmpty, listed.all.allSatisfy({ mac.portal($0)?.knowsTheSessions == true }) else {
             return havens
         }
         return "\(havens) · \(SessionCount.line(sessions: sessions, needingTheUser: needingTheUser))"
@@ -406,7 +425,7 @@ private struct NoSessions: View {
                 .font(.system(size: 17, weight: .semibold))
             NewSessionButton()
                 .padding(.top, 6)
-            .disabled(!mac.anyHavenIsConnected)
+            .disabled(!mac.anyHavenTakesChanges)
         }
     }
 }

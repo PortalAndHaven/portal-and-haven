@@ -35,12 +35,13 @@ final class ToolRequests {
 }
 
 private extension MacModel {
-    // The tool reaches the Haven on this Mac by itself.
+    // The tool reaches the Haven on this Mac by itself. A person shares a session with this user, and not
+    // with the AI tools of this user.
     func havensForTheTool() throws -> [PortalServer.Haven] {
         guard lock.letsTheToolReachOtherMacs else {
             throw HavenRequestError.failed("Portal is locked, so your other Macs can't be reached. Unlock Portal and try again. To allow this while Portal is locked, turn on \"Let the haven command reach other Macs while locked\" in Portal's settings.")
         }
-        return slots.compactMap { slot in
+        return ownSlots.compactMap { slot in
             guard case .paired(let id) = slot, let portal = portal(slot) else {
                 return nil
             }

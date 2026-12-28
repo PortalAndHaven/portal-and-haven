@@ -25,6 +25,13 @@ public struct HavenSnapshot: Equatable, Sendable {
     public private(set) var givesFiles = false
     // The same for the message that changes the order of the projects.
     public private(set) var ordersProjects = false
+    // The same for the messages about sharing. Always false for a person with whom somebody shares.
+    public private(set) var sharesSessions = false
+    // True when the Haven is of a different person, who shares a session with this user. The user can then
+    // only look.
+    public private(set) var isForAPerson = false
+    // What the user shares from this Haven, and with whom.
+    public private(set) var sharing = Sharing()
     public private(set) var projects: [Project] = []
     public private(set) var sessions: [SessionSummary] = []
     public private(set) var devices: [Device] = []
@@ -62,6 +69,7 @@ public struct HavenSnapshot: Equatable, Sendable {
         names.formUnion(sessions.flatMap(\.privateNames))
         names.formUnion(devices.map(\.name))
         names.formUnion(blockedDevices.map(\.name))
+        names.formUnion(sharing.people.map(\.name))
         names.formUnion(templates?.templates.map(\.name) ?? [])
         if let haven {
             names.insert(haven.name)
@@ -72,14 +80,55 @@ public struct HavenSnapshot: Equatable, Sendable {
         return names
     }
 
-    public init() {}
+    private static let mostSharedSessions = 100
+
+    // `isForAPerson` is what this device knows itself. The Haven can only add it and never take it back.
+    public init(isForAPerson: Bool = false) {
+        self.isForAPerson = isForAPerson
+    }
 
     // True when the message changed the snapshot.
     @discardableResult
     public mutating func apply(_ message: LinkMessage) -> Bool {
+        let isKnown = take(message)
+        if isForAPerson {
+            keepOnlyWhatIsShared()
+        }
+        return isKnown
+    }
+
+    // The Haven of a different person sends only the shared sessions. A changed one can send anything. So
+    // nothing else of it stays here, and the screen shows no more than this.
+    private mutating func keepOnlyWhatIsShared() {
+        var known: Set<SessionID> = []
+        sessions = sessions.filter { known.insert($0.id).inserted }.prefix(Self.mostSharedSessions).map(\.forAPerson)
+        projects = isLoaded ? [.sharedSessions(by: haven?.name ?? "")] : []
+        addresses = addresses.thatAnotherPersonCanHave
+        devices = []
+        networks = []
+        localPortal = nil
+        blockedDevices = []
+        sharing = Sharing()
+        templates = nil
+        awake = nil
+        colorsAndFont = nil
+        havenBuild = nil
+        havenMakesNotes = false
+        takesFiles = false
+        givesFiles = false
+        ordersProjects = false
+        sharesSessions = false
+    }
+
+    // Each Haven gives its own name, and Portal shows it next to the names of the other ones.
+    static func withACleanName(_ haven: HavenInfo) -> HavenInfo {
+        HavenInfo(id: haven.id, name: PlainText.name(haven.name, longest: HavenInfo.longestName))
+    }
+
+    private mutating func take(_ message: LinkMessage) -> Bool {
         switch message {
         case .welcome(let welcome):
-            haven = welcome.haven
+            haven = Self.withACleanName(welcome.haven)
             macKind = welcome.macKind
             havenMakesNotes = welcome.makesNotes == true
             colorsAndFont = welcome.colorsAndFont
@@ -87,12 +136,14 @@ public struct HavenSnapshot: Equatable, Sendable {
             takesFiles = welcome.takesFiles == true
             givesFiles = welcome.givesFiles == true
             ordersProjects = welcome.ordersProjects == true
+            isForAPerson = isForAPerson || welcome.isForAPerson == true
+            sharesSessions = welcome.sharesSessions == true
             addresses = welcome.addresses
             localName = welcome.localName
             port = welcome.port
             ownDevice = welcome.device
         case .havenChanged(let changed):
-            haven = changed
+            haven = Self.withACleanName(changed)
         case .state(let state):
             projects = state.projects
             sessions = state.sessions
@@ -100,6 +151,7 @@ public struct HavenSnapshot: Equatable, Sendable {
             networks = state.networks
             localPortal = state.localPortal
             blockedDevices = state.blockedDevices ?? []
+            sharing = state.sharing ?? Sharing()
             templates = state.templates
             awake = state.awake
             loadCount += 1
@@ -113,6 +165,8 @@ public struct HavenSnapshot: Equatable, Sendable {
             networks = changed
         case .localPortalChanged(let changed):
             localPortal = changed
+        case .sharingChanged(let changed):
+            sharing = changed
         case .deviceChanged(let device):
             if let index = devices.firstIndex(where: { $0.id == device.id }) {
                 devices[index] = device

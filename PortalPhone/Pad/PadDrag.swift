@@ -136,7 +136,7 @@ final class PadDrag {
             return dropOfAHaven(running.haven, on: place, at: height)
         }
         // A Haven with no connection can move nothing.
-        guard let row = place.row, let project = place.project, running.haven == place.haven, let portal = model.portals[place.haven], portal.isConnected else {
+        guard let row = place.row, let project = place.project, running.haven == place.haven, let portal = model.portals[place.haven], portal.takesChanges else {
             return nil
         }
         return portal.snapshot.drop(of: dragged, on: row, at: height, of: project, rows: place.rows).map { .inTheHaven($0) }
@@ -144,9 +144,11 @@ final class PadDrag {
 
     // The row of a Haven and the rows below it are one block. The top half of the block puts the
     // dragged Haven above it, and the bottom half below it. A Haven with no connection moves too,
-    // because Portal keeps this order itself.
+    // because Portal keeps this order itself. The shared sessions of a different person are always below the
+    // Havens of the user.
     private func dropOfAHaven(_ dragged: UUID, on place: Place, at height: Double) -> Drop? {
-        guard dragged != place.haven else {
+        let havens = model.ownHavens.map(\.id)
+        guard dragged != place.haven, havens.contains(place.haven) else {
             return nil
         }
         let rows = rows(of: place.haven)
@@ -154,7 +156,7 @@ final class PadDrag {
         guard (Double(index) + height) / Double(rows.count + 1) >= 0.5 else {
             return .haven(before: place.haven)
         }
-        return .haven(before: model.havens.map(\.id).drop { $0 != place.haven }.dropFirst().first { $0 != dragged })
+        return .haven(before: havens.drop { $0 != place.haven }.dropFirst().first { $0 != dragged })
     }
 
     private func rows(of haven: UUID) -> [SidebarDrop.Row] {
@@ -178,7 +180,7 @@ final class PadDrag {
     }
 
     // The line for the place of a dragged Haven: above the row of the next Haven, or below the last
-    // row of the sidebar. The row of a Haven has no `row`.
+    // row of the last Haven of the user. The row of a Haven has no `row`.
     func lineOfAHaven(on row: SidebarDrop.Row?, in haven: UUID) -> SidebarDrop.Edge? {
         guard case .haven(let next) = target?.drop else {
             return nil
@@ -186,7 +188,7 @@ final class PadDrag {
         if let next {
             return next == haven && row == nil ? .above : nil
         }
-        return haven == model.havens.last?.id && row == rows(of: haven).last ? .below : nil
+        return haven == model.ownHavens.last?.id && row == rows(of: haven).last ? .below : nil
     }
 
     // True for the dragged row, and for each row below a dragged group, project or Haven.

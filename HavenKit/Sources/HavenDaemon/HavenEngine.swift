@@ -134,6 +134,12 @@ final class HavenEngine {
 
     var state: HavenState { store.state }
 
+    // False for a session that started with an older Haven. The program that keeps it alive does not know
+    // a client that only looks.
+    func takesViewers(_ id: SessionID) -> Bool {
+        watchers[id]?.connection.takesViewers == true
+    }
+
     func sessions() -> [EngineSession] {
         store.state.sessions.map { EngineSession(stored: $0, live: watchers[$0.id]?.info, activity: reported[$0.id]?.activity) }
     }
@@ -882,6 +888,24 @@ final class HavenEngine {
     func removeDevice(_ id: UUID) throws {
         try store.update { try $0.removeDevice(id) }
         changed(.deviceRemoved(id))
+    }
+
+    // The server tells the clients about the people and about what they can see: see `Sharing`.
+    func addPerson(name: String, kind: DeviceKind, publicKey: NoisePublicKey, now: Date = .now) throws -> StoredDevice {
+        let replaced = store.state.device(withKey: publicKey)
+        let person = try store.update { $0.addPerson(name: name, kind: kind, publicKey: publicKey, at: now) }
+        if let replaced {
+            changed(.deviceRemoved(replaced.id))
+        }
+        return person
+    }
+
+    func removePerson(_ id: UUID) throws {
+        try store.update { try $0.removePerson(id) }
+    }
+
+    func personLeft(_ id: UUID, now: Date = .now) throws {
+        try store.update(savingLater: true) { $0.personWasSeen(id, at: now) }
     }
 
     func blockLocalPortal(_ isBlocked: Bool) throws {

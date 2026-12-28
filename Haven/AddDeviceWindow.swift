@@ -9,6 +9,9 @@ import SwiftUI
 // numbers that Portal on a different Mac takes. Then the user confirms the device here. A pairing
 // is only possible at the Mac with Haven. The haven tool can start one too. This window then opens
 // with the code of the tool, and it is the only place that confirms a device.
+//
+// "Share a session" is the same window with other words. Its code is for a different person, who can
+// then only look at that session.
 struct AddDeviceWindow: View {
     static let id = "add-device"
 
@@ -18,10 +21,11 @@ struct AddDeviceWindow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            WindowTitleBar(title: "Add a device")
+            WindowTitleBar(title: title)
             stage
         }
         .frame(width: 440)
+        .navigationTitle(title)
         .startsAtTheTopOfTheWindow()
         .containerBackground(Palette.windowBackground, for: .window)
         .designTextColors()
@@ -62,6 +66,14 @@ struct AddDeviceWindow: View {
         }
     }
 
+    private var share: NewShare? {
+        model.shareOfThePairing
+    }
+
+    private var title: String {
+        share == nil ? "Add a device" : "Share a session"
+    }
+
     private var stage: some View {
         VStack(alignment: .leading, spacing: 14) {
             switch model.pairing {
@@ -77,8 +89,8 @@ struct AddDeviceWindow: View {
                 done(name: name)
             case .stopped:
                 stopped(
-                    title: "No device used the code",
-                    text: "Haven showed a code for 15 minutes and no device used it. For your safety, it stopped showing codes. To continue, click Show a new code."
+                    title: share == nil ? "No device used the code" : "Nobody used the code",
+                    text: "Haven showed a code for 15 minutes and \(share == nil ? "no device" : "nobody") used it. For your safety, it stopped showing codes. To continue, click Show a new code."
                 )
             case .tooManyWrongCodes:
                 stopped(
@@ -120,10 +132,16 @@ struct AddDeviceWindow: View {
         window.orderFrontRegardless()
     }
 
+    private func textOfDone(_ share: NewShare) -> String {
+        let session = "\"\(model.sessionName(share.session))\" is shared \(share.time.afterIsShared)."
+        let stop = share.time == .untilStopped ? "You can do that at any time" : "You can stop it at any time"
+        return "\(session) \(stop) in Portal, or in Haven's menu bar panel."
+    }
+
     private func done(name: String) -> some View {
         StageBody(
-            title: "\(name) is paired with this Mac",
-            text: "\(name) can now open the sessions on this Mac."
+            title: share == nil ? "\(name) is paired with this Mac" : "\(name) can now look",
+            text: share.map(textOfDone) ?? "\(name) can now open the sessions on this Mac."
         ) {
             StageIcon(icon: .check, color: Palette.greenText, fill: Palette.greenFill)
         } buttons: {
@@ -149,7 +167,7 @@ struct AddDeviceWindow: View {
     }
 
     private func failed(_ reason: String) -> some View {
-        StageBody(title: "Can't add a device right now", text: reason) {
+        StageBody(title: share == nil ? "Can't add a device right now" : "Can't share this session right now", text: reason) {
             StageIcon(icon: .triangleAlert, color: Palette.warningText, fill: Palette.warningFill)
         } buttons: {
             Button("Cancel", action: close)
@@ -176,15 +194,34 @@ private struct ConfirmStage: View {
     let device: WaitingDevice
     let cancel: () -> Void
     @State private var seen: WaitingDevice?
+    // Portal on an iPhone only knows "iPhone" as its name. So the user can give the person a name.
+    @State private var nameOfThePerson = ""
 
+    private var sharesASession: Bool {
+        model.shareOfThePairing != nil
+    }
+
+    private var title: String {
+        sharesASession ? "\(device.name) wants to look" : "\(device.name) wants to pair with this Mac"
+    }
+
+    private var givenName: String? {
+        let name = PlainText.name(nameOfThePerson, longest: Person.longestName)
+        return sharesASession && !name.isEmpty ? name : nil
+    }
+
+    // Haven refuses a different person with a Portal of before the number. So a share always has one.
     private var text: String {
-        device.checkNumber == nil
+        if let share = model.shareOfThePairing {
+            return "The other person should see the same number. If they don't, somebody else is trying to connect, so click Cancel. They can only look at \"\(model.sessionName(share.session))\"."
+        }
+        return device.checkNumber == nil
             ? "There's no number to compare, because this \(device.kind.title) has an older version of Portal. To be sure that it's yours, click Cancel, update Portal on it and pair again. A paired device can type in a terminal on this Mac."
             : "Your \(device.kind.title) should show the same number. If it doesn't, another device is trying to pair, so click Cancel. A paired device can type in a terminal on this Mac."
     }
 
     var body: some View {
-        StageBody(title: "\(device.name) wants to pair with this Mac", checkNumber: device.checkNumber, text: text) {
+        StageBody(title: title, checkNumber: device.checkNumber, text: text) {
             HStack(spacing: 14) {
                 PortalIcon(kind: device.kind)
                 HStack(spacing: 5) {
@@ -197,12 +234,25 @@ private struct ConfirmStage: View {
                 AppIconImage(size: 48)
             }
             .accessibilityHidden(true)
+        } fields: {
+            if sharesASession {
+                HStack(spacing: 10) {
+                    Text("Name")
+                        .font(.system(size: 13))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HavenTextField(name: "Name", text: $nameOfThePerson, width: 220)
+                }
+                .padding(.top, 6)
+            }
         } buttons: {
             Button("Cancel", action: cancel)
                 .buttonStyle(.havenLarge)
                 .keyboardShortcut(.cancelAction)
             confirmButton
                 .disabled(model.isConfirmingPairing || seen != device)
+        }
+        .onChange(of: device, initial: true) {
+            nameOfThePerson = device.name
         }
         .task(id: device.candidate) {
             try? await Task.sleep(for: Self.timeToLook)
@@ -213,16 +263,16 @@ private struct ConfirmStage: View {
     }
 
     @ViewBuilder private var confirmButton: some View {
-        if device.checkNumber == nil {
+        if device.checkNumber != nil {
+            Button("Confirm") {
+                model.confirmPairing(name: givenName)
+            }
+            .buttonStyle(.havenLargeMain)
+        } else if !sharesASession {
             Button("Confirm anyway") {
                 model.confirmPairing()
             }
             .buttonStyle(.havenLarge)
-        } else {
-            Button("Confirm") {
-                model.confirmPairing()
-            }
-            .buttonStyle(.havenLargeMain)
         }
     }
 }
@@ -238,6 +288,10 @@ private struct CodeStage: View {
         "Open Portal on the device you want to add.",
         "In Portal, choose Add a Haven.",
     ]
+    private static let stepsForAPerson = [
+        "Ask the other person to open Portal on their Mac, iPhone or iPad. You both need to be on the same network or VPN.",
+        "In Portal, they choose Add a Haven.",
+    ]
 
     // A background program of before the code of 6 numbers gives none. Without the local
     // network, a Mac cannot find this Haven. In both cases the window shows only the QR code.
@@ -252,7 +306,14 @@ private struct CodeStage: View {
     }
 
     private var steps: [String] {
-        Self.stepsForAnyDevice + [
+        guard model.shareOfThePairing == nil else {
+            return Self.stepsForAPerson + [
+                macCanPair
+                    ? "They scan this QR code or type the 6-digit code."
+                    : "They scan this QR code with their iPhone or iPad.",
+            ]
+        }
+        return Self.stepsForAnyDevice + [
             macCanPair
                 ? "Scan this QR code with your iPhone or iPad. On a Mac, type the 6-digit code."
                 : "Scan this QR code with your iPhone or iPad.",
@@ -260,6 +321,24 @@ private struct CodeStage: View {
     }
 
     var body: some View {
+        if let share = model.shareOfThePairing {
+            HStack(spacing: 8) {
+                Icon(.users, size: 14)
+                    .foregroundStyle(Palette.accent)
+                Text(model.sessionName(share.session))
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(share.time.line)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+            .padding(.vertical, 7)
+            .padding(.horizontal, 10)
+            .background(Palette.accentFill, in: .rect(cornerRadius: 8))
+        }
+
         VStack(alignment: .leading, spacing: 10) {
             ForEach(steps.indices, id: \.self) { index in
                 HStack(spacing: 10) {
@@ -383,12 +462,29 @@ private struct CodeStage: View {
 
 // The layout of each state after the code: an icon, a title and a text in the middle. The
 // buttons are at the right below them.
-private struct StageBody<Icon: View, Buttons: View>: View {
+private struct StageBody<Icon: View, Fields: View, Buttons: View>: View {
     let title: String
-    var checkNumber: CheckNumber?
+    let checkNumber: CheckNumber?
     let text: String
-    @ViewBuilder let icon: Icon
-    @ViewBuilder let buttons: Buttons
+    let icon: Icon
+    let fields: Fields
+    let buttons: Buttons
+
+    init(
+        title: String,
+        checkNumber: CheckNumber? = nil,
+        text: String,
+        @ViewBuilder icon: () -> Icon,
+        @ViewBuilder fields: () -> Fields = { EmptyView() },
+        @ViewBuilder buttons: () -> Buttons
+    ) {
+        self.title = title
+        self.checkNumber = checkNumber
+        self.text = text
+        self.icon = icon()
+        self.fields = fields()
+        self.buttons = buttons()
+    }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -406,6 +502,7 @@ private struct StageBody<Icon: View, Buttons: View>: View {
                 .designLineHeight()
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
+            fields
         }
         .padding(.top, 10)
         .padding(.bottom, 4)

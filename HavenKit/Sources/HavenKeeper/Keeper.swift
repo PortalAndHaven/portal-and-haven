@@ -12,6 +12,7 @@ package final class Keeper {
         // After the end of the program, a background job can still write. The keeper does not wait for it.
         static let lastReads = 256
         static let clients = 32
+        static let viewers = 16
         // A client that has this much unsent output gets a fresh screen in place of the missed bytes.
         static let outboxBytes = 8 * 1024 * 1024
         // The longest wait for the program to finish a sequence before a client gets the screen.
@@ -174,7 +175,7 @@ package final class Keeper {
         if let programExit {
             for client in clients where !client.isClosed && client.stage != .leaving && client.stage != .greeting {
                 sendLeaveSequence(to: client)
-                client.send(.programExit(programExit))
+                client.send(.programExit(client.isViewer ? ProgramExit(code: 0, signal: nil) : programExit))
             }
         }
         sendLastMessages()
@@ -473,17 +474,19 @@ package final class Keeper {
         }
 
         // A connected terminal answers the questions of the program itself. The copy answers only
-        // when nobody else can, so the program never gets two answers.
+        // when nobody else can, so the program never gets two answers. A viewer never answers.
         let replies = screen.takeReplies()
         let liveClients = clients.filter { $0.isLive && !$0.isClosed }
-        if liveClients.isEmpty {
+        if liveClients.allSatisfy(\.isViewer) {
             program?.queueInput(replies)
+        }
+        guard !liveClients.isEmpty else {
             return
         }
 
         let frame = WireFrame.encodeOutput(bytes)
         for client in liveClients {
-            client.outbox.append(frame)
+            client.sendLiveOutput(frame, bytes)
             giveAFreshScreenWhenTooFarBehind(client)
         }
     }
@@ -643,6 +646,10 @@ package final class Keeper {
     }
 
     private func handle(_ message: WireMessage, from client: KeeperClient) {
+        // Haven passes nothing of a person on to the keeper. This is the second check of the same rule.
+        guard !client.isViewer else {
+            return
+        }
         switch message {
         case .hello(let hello):
             greet(client, hello)
@@ -775,7 +782,16 @@ package final class Keeper {
             let session = sessionInfo(forAWatcher: true)
             client.stage = .watcher
             client.knownSession = session
-            client.send(.welcome(Welcome(session: session)))
+            client.send(.welcome(Welcome(session: session, takesViewers: true)))
+        case .viewer:
+            // The windows of the user must always have room.
+            guard clients.count(where: { $0.isViewer && !$0.isClosed }) < Limits.viewers else {
+                refuse(client, ReasonForAPerson.tooManyPeople)
+                return
+            }
+            client.becomeAViewer(withEarlierOutput: hello.includesEarlierOutput == true)
+            client.stage = .awaitingFirstScreen(since: clock.now)
+            client.send(.welcome(Welcome(session: sessionInfoForAViewer())))
         case .terminal:
             guard let size = hello.size, size.isUsable else {
                 refuse(client, "A terminal client must give its size.")
@@ -861,6 +877,16 @@ package final class Keeper {
         client.stage = .live
         client.gotScreen = true
 
+        // A person sees the present screen and what comes after it. The lines above the screen can hold
+        // something private, so the user decides about them for each share. The title is never for a
+        // person: see `ViewerOutput`.
+        guard !client.isViewer else {
+            tellTheSize(to: client)
+            client.sendScreen(toAViewer: screen.redraw(includeScrollback: client.getsEarlierOutput, includeTitle: false), startOfTheSequence(unfinished, in: screen))
+            log.write("a viewer (\(client.descriptor)) attached")
+            return
+        }
+
         // The copy takes the new size before the redraw, so the redraw has the layout for this client.
         // The program gets the size after it, so its own redraw for the new size comes after ours.
         let becomesActive = activeClient == nil
@@ -888,8 +914,18 @@ package final class Keeper {
             return
         }
         tellTheSize(to: client)
-        client.sendScreen(screen.resynchronize(erasesTheHistory: client.takeMissedClear()) + unfinished)
         client.stage = .live
+        let fresh = screen.resynchronize(erasesTheHistory: client.takeMissedClear(), includeTitle: !client.isViewer)
+        guard client.isViewer else {
+            client.sendScreen(fresh + unfinished)
+            return
+        }
+        client.sendScreen(toAViewer: fresh, startOfTheSequence(unfinished, in: screen))
+    }
+
+    // Nil when the program is in a sequence and the library could not give its start in time.
+    private func startOfTheSequence(_ unfinished: [UInt8], in screen: ScreenCopy) -> [UInt8]? {
+        unfinished.isEmpty && !screen.isAtGround ? nil : unfinished
     }
 
     // MARK: - Size and the active client
@@ -1193,6 +1229,22 @@ package final class Keeper {
             activity: forAWatcher ? signals.activity : nil,
             activityText: forAWatcher ? signals.text : nil,
             nextTo: options.nextTo
+        )
+    }
+
+    // The command, the folder and the title stay on the Mac with Haven.
+    private func sessionInfoForAViewer() -> SessionInfo {
+        SessionInfo(
+            id: options.id,
+            name: nil,
+            command: [],
+            workingDirectory: "",
+            keeperProcess: 0,
+            programProcess: 0,
+            startedAt: startedAt,
+            size: sessionSize,
+            terminalClients: 0,
+            title: nil
         )
     }
 }

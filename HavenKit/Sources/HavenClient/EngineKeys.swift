@@ -21,6 +21,16 @@ public enum EngineKeys {
     // The lines for the config file of the engine.
     public static let configLines = removed.map { "keybind = \($0)=unbind" }
 
+    // For the session of a different person, who shares it. The engine keeps only the keys for the text size
+    // and for a scroll. So no key selects or copies a text.
+    static let linesOfASharedSession = [
+        "clear",
+        "super+==increase_font_size:1", "super++=increase_font_size:1",
+        "super+-=decrease_font_size:1", "super+0=reset_font_size",
+        "super+home=scroll_to_top", "super+end=scroll_to_bottom",
+        "super+page_up=scroll_page_up", "super+page_down=scroll_page_down",
+    ].map { "keybind = \($0)" }
+
     // Quit, the config file, the windows and the full screen.
     private static let app = [
         "super+q", "super+,", "super+shift+,", "super+n", "super+w", "super+shift+w", "super+alt+w",

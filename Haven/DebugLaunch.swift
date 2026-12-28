@@ -35,6 +35,9 @@ import ServiceManagement
 // --pairing-stage <name>   shows that window in one state without a pairing: starting, code,
 //                          confirm, done, stopped, wrong-codes or failed. The state code has the
 //                          code of 6 numbers of the design and registers no Bonjour service.
+// --pairing-share <time>   with --pairing-stage: the window "Share a session" in that state, for
+//                          one_hour, four_hours or until_stopped.
+// --sample-sharing         shows two people and one shared session, in place of the real ones.
 // --sample-local-network <name>
 //                          with --pairing-stage code: what macOS says about the Bonjour service,
 //                          on or not-allowed.
@@ -231,12 +234,37 @@ enum DebugLaunch {
     default: nil
     }
 
+    static let sampleSharedSession = SessionID("tt4hmr22")!
+    static let sampleSharedSessionName = "TT-412 payment retry"
+
+    static let sampleSharing: Sharing? = {
+        guard CommandLine.arguments.contains("--sample-sharing") else {
+            return nil
+        }
+        let anna = Person(id: UUID(), name: "Anna's MacBook Air", kind: .mac, isConnected: true)
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: .now)
+        let lastSeen = yesterday.flatMap { Calendar.current.date(bySettingHour: 17, minute: 20, second: 0, of: $0) }
+        let ben = Person(id: UUID(), name: "Ben's iPhone", kind: .iPhone, isConnected: false, lastSeen: lastSeen)
+        let until = Calendar.current.date(bySettingHour: 10, minute: 41, second: 0, of: .now)
+        return Sharing(people: [anna, ben], shares: [SessionShare(session: sampleSharedSession, person: anna.id, until: until, isLooking: true)])
+    }()
+
+    private static var sampleShareOfThePairing: NewShare? {
+        guard let time = value(after: "--pairing-share").flatMap(ShareTime.init(rawValue:)) else {
+            return nil
+        }
+        return NewShare(session: sampleSharedSession, time: time)
+    }
+
     // True when the launch asks for one state of "Add a device". The window then starts no pairing.
     @MainActor
     static func showsAPairingStage(in model: HavenModel) -> Bool {
+        let share = sampleShareOfThePairing
         let stage: PairingStage? = switch value(after: "--pairing-stage") {
         case "starting": .starting
         case "code": .code(sampleCode)
+        case "confirm" where share != nil: .confirm(WaitingDevice(name: "Anna's MacBook Air", kind: .mac, checkNumber: CheckNumber(rawValue: "48219375")), code: nil)
+        case "done" where share != nil: .done(name: "Anna's MacBook Air", kind: .mac)
         case "confirm": .confirm(WaitingDevice(name: "iPhone", kind: .iPhone, checkNumber: CheckNumber(rawValue: "48219375")), code: nil)
         case "confirm-older": .confirm(WaitingDevice(name: "iPhone", kind: .iPhone), code: nil)
         case "done": .done(name: "iPhone", kind: .iPhone)
@@ -248,7 +276,7 @@ enum DebugLaunch {
         guard let stage else {
             return false
         }
-        model.show(stage, localNetwork: value(after: "--sample-local-network") == "not-allowed" ? .notAllowed : .on)
+        model.show(stage, sharing: share, localNetwork: value(after: "--sample-local-network") == "not-allowed" ? .notAllowed : .on)
         return true
     }
 

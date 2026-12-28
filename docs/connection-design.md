@@ -1014,3 +1014,163 @@ Haven has no key for a proof. There, the first pairing with another Mac turns th
 
 - A real second Mac.
 - The question of macOS for a change of the lock through the tool.
+
+## Share a session with a different person
+
+Since version 0.7.0, the user can let a different person look at one session. That person has their own
+Portal, on a Mac, an iPhone or an iPad. The plan and the reasons are in the notes of the project.
+
+### The rules
+
+- A person gets only the sessions that the user shares: the name, the screen of this moment and what
+  comes after it. A person does not get the folder, the command, the state, a file, a template or a
+  setting. The name is the one that the user gave. The title of the terminal is not sent, because it can
+  hold a command.
+- The user decides for each share if the person also gets the lines above the screen: the switch "Include
+  earlier output". It is on each time the sheet opens. Without it, the person gets no earlier lines.
+- The person sees what the window of the user shows. So earlier lines that come back in that window also
+  show for the person, for example after the user makes the window taller. This also happens with the
+  switch off.
+- A person can only look. They can scroll and change the text size. They cannot type, select, copy, search
+  or open a link. Haven does nothing with what their Portal sends to a session.
+- A share ends when the user stops it, when its time is over, when the session ends and when Haven
+  starts again.
+- Only the user at the Mac can share: in the Haven app or in Portal on that Mac. The `haven` tool, an AI
+  tool and a paired device cannot. Each device of the user can stop a share.
+- The two must be on the same network or VPN. Haven still listens only on private addresses.
+
+### A person is not a device
+
+Haven has a list of people next to its list of devices (`StoredPerson`). The item in the keychain has
+the public key of each person in a separate part. What a key can do comes only from that item. So a
+program that changes the state file cannot make a device of a person.
+
+`LinkClient.Origin` tells the loop of the daemon who the other side is. A message of a person goes to
+`handle(_:fromAPerson:)`. That function is the complete list of what a person can ask: `hello`, `watch`,
+`open session`, and `remove device` with their own id. Haven answers each other request with a reason,
+and it does nothing. A message that is no request ends the connection. News about sessions goes to a person through one function, which
+checks the shares each time.
+
+A person has limits, so nobody can slow down the sessions of the user: 8 connections, 4 windows of one
+session, 90 new connections in a minute and 100 messages on a control connection.
+
+A person learns the name of the Haven, its private addresses and when the Mac is online, also while
+nothing is shared. The user takes this away with "Remove" in the settings of Haven.
+
+A person who removes the Haven from Portal leaves the list of the user at once, when Portal has a connection
+then. Without a connection, Haven cannot know it: the entry stays until the user removes it. So the window
+"Share a session" says for each person if they are connected or when they were last seen. A person who is
+not connected stays in the list, because Portal on an iPhone has a connection only while it is open.
+
+### The steps
+
+1. The user chooses "Share…" in the menu of a session in Portal on the Mac, a time (1 hour, 4 hours or
+   until the user stops it) and if the person gets the earlier output.
+2. For a person that Haven knows, Portal sends `share session`. The person can look at once.
+3. For somebody new, Portal sends `share with somebody new`. The Haven app opens the window "Share a
+   session" with a QR code and a code of 6 numbers. This is the pairing of "Pairing" above, with the same
+   check number. The code is for a person, and nothing can turn it into a code for a device:
+   - While the window is open, also after its code stopped, Haven refuses a code of the `haven` tool. The
+     app never shows a code for a device in that window.
+   - A connection belongs to the code that let it in. With the next code, Haven closes it.
+   - Haven refuses a person without the check number, and a known person who uses a code for a device.
+   - While a session is shared, the `haven` tool gets no code, because the code could show there.
+4. The user gives the person a name and confirms them in the Haven app. The name of their Portal is only
+   the first value of that field: iOS calls each iPhone "iPhone". Haven stores the person and starts the
+   share.
+
+`isForAPerson` in the QR code and in `welcome` tells Portal that the Haven belongs to a different person.
+It only changes what Portal shows. Haven itself decides what a key can do.
+
+### The shares
+
+`ShareDesk` holds the shares, only in memory. It uses a clock that also runs while the Mac sleeps, so a
+share of 1 hour does not get longer. Each check of a share looks at the time too. When a share ends, Haven
+closes the connection of the person to that session and takes the session out of their list.
+
+A share also has the choice about the earlier output (`includesEarlierOutput` in `share session` and in the
+share of a pairing). A request without it counts as no. A new share with the same person replaces the time
+and this choice. It counts from the next time that the person opens the session: a window that is open keeps
+what it has.
+
+Each client of the user that knows sharing gets `sharing changed`: the people, the shares, and who looks
+at this moment.
+
+### The session
+
+For a person, Haven itself says hello to the keeper, with the kind `viewer` and the choice about the earlier
+output. So a person cannot ask for the earlier output. Haven passes the output on and throws away each byte
+that the person sends. A person who sends more than a small amount loses the
+connection. The keeper has the second check: it ignores each message of a viewer. See "How a client
+attaches" in `docs/keeper-design.md`.
+
+### Portal of the person
+
+There are two kinds of code, and the code decides what Portal can do:
+
+- A code of "Add a device" gives full access to a Haven.
+- A code of "Share a session" gives only the shared session. `PairedHaven.onlyShares` is then true.
+
+After the pairing, Portal shows the screen "Done", also for a Haven that it knew already.
+
+- A Haven that only shares cannot change that later. Only a new pairing with a code of "Add a device" can.
+- Portal refuses a code that shares a session of a Haven that it can open completely.
+- On the Mac, the sheet closes when Portal locks. After the unlock, the new sheet follows the pairing that
+  runs, so it shows the step or the result of that moment.
+
+Portal trusts a Haven that only shares less than a Haven of the user:
+
+- It sends no request except the three above, no key, no file and not the size of its window.
+- It shows no action for the session except the text size. The text of a session that is wider than the
+  window gets smaller, and its size then follows the window of the user who shares.
+- The terminal takes no click, no long press and no key for a selection, a copy, a search or a link
+  (`onlyLooks` of the terminal views, and `EngineLines.ofASharedSession` for the engine). A person can still
+  make a picture of their screen: Portal cannot prevent that.
+- `HavenSnapshot` keeps only the shared sessions, at most 100, and nothing else that the Haven sends.
+- A program in the session cannot write to the clipboard, cannot show an image and cannot open a link or a
+  file.
+- The size of the session and the output that waits have a limit.
+- Portal keeps at most 16 addresses of the Haven. In a release build it never connects to its own device,
+  also when the local name of the Haven leads there.
+- A reason of the Haven shows only when it is a text of `ReasonForAPerson`. For each other text, Portal shows
+  a text of its own.
+- The Haven gives no notification, and the `haven` tool and AI tools on that Mac cannot reach it.
+
+Where a shared session shows (`ListedHavens`, the same rules on each device):
+
+- The lists have one row "Shared by <name>" for each Haven that shares, with its sessions below it. The name
+  is the name of the Haven (`Project.sharedSessions(by:)`). There is no row of the Haven itself.
+- These rows come after the Havens of the user, and the user cannot drag them.
+- The row is only there while the Haven shares a session and has a connection. An offline Haven of a
+  different person gives no alert. The counts in Overview only count what the lists show.
+- The screen "Havens" always has the Haven. There the user can remove it.
+- A user with no Haven of their own and no shared session sees "Nothing is shared with you", with the button
+  "Add a Haven". Portal waits with that screen while a Haven still connects for the first time.
+- On a Mac, the Haven on that Mac counts after it answered one time. So a Mac without Haven does not show
+  itself as offline when Portal only has Havens of different persons.
+
+### The messages and the older versions
+
+The messages of sharing go only to a client or a Haven that said that it knows them (`knowsSharing` in
+`hello`, `sharesSessions` in `welcome`). Haven refuses a person with a Portal of before 0.7.0, because
+that Portal shows actions that do nothing. A session of before 0.7.0 has a keeper that does not know a
+viewer. Haven then says that the session cannot be shared.
+
+### Tests
+
+- `ShareDeskTests`: the time, the end, the earlier output and the replacement of a share.
+- `SharingLinkTests`: a person with a real connection to a test Haven, each request that Haven must
+  refuse, the earlier output with and without the choice of the user, the end of a share in each way, and
+  the removal of a person.
+- `KeeperViewerTests` and `ViewerOutputTests`: what a viewer gets, what does not pass, and that nothing of
+  a viewer reaches the program.
+- `EngineLinesTests`: the clipboard, the links, the images and the keys of a shared session.
+- `HavenSnapshotTests` and `PairedHavenTests`: what Portal keeps of a Haven that sends more than it should.
+- `ReasonForAPersonTests`: which reasons Portal shows.
+- `ListedHavensTests`: which Havens the lists show, and when nothing is shared.
+
+### Not in this version
+
+- A person who types.
+- A share that starts on an iPhone or an iPad.
+- A connection over the internet.

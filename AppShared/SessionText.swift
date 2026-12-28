@@ -17,13 +17,14 @@ extension SessionSummary {
         state != .terminal
     }
 
-    // In a list, a session with no state of its own shows what runs in it.
+    // In a list, a session with no state of its own shows what runs in it. A session that a different person
+    // shares has no state for this user.
     var stateLabel: String {
         switch state {
         case .working: "Working"
         case .needsInput: "Input required"
         case .done: "Done"
-        case .terminal: kindName
+        case .terminal: isSharedByAnotherPerson ? SharingTexts.viewOnly : kindName
         case .ended: "Ended"
         case .endedWithError: "Ended with an error"
         case .lost: "Lost"

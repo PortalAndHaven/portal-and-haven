@@ -106,8 +106,10 @@ struct RootView: View {
                 // the dark look.
                 TabView(selection: $navigation.tab) {
                     Tab(value: AppTab.sessions) {
-                        SessionsScreen(navigation: navigation, questions: questions)
-                            .designTextColors()
+                        SessionsScreen(navigation: navigation, questions: questions) {
+                            showsPairing = true
+                        }
+                        .designTextColors()
                     } label: {
                         Label("Sessions", icon: .squareTerminal, size: 20)
                     }

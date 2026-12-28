@@ -55,9 +55,10 @@ struct PadCommands: Commands {
 
     // The rows of the sidebar from top to bottom. A collapsed place shows no session.
     private func show(_ step: SidebarStep) {
+        let listed = model.listed
         let rows = SidebarRows(
-            model.havens.map { haven in
-                let hidesTheProjects = model.havens.count > 1 && model.collapsedHavens.contains(haven.id)
+            listed.all.map { haven in
+                let hidesTheProjects = listed.hasMoreHavens && listed.own.contains(haven) && model.collapsedHavens.contains(haven.id)
                 guard !hidesTheProjects, let portal = model.portals[haven.id] else {
                     return (haven: haven.id, sessions: [])
                 }

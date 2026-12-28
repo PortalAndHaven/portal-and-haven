@@ -104,7 +104,8 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         #endif
-        for slot in mac.slots {
+        // The Haven of a different person gives no notification on this Mac.
+        for slot in mac.ownSlots {
             guard let portal = mac.portal(slot), portal.snapshot.isLoaded else {
                 continue
             }

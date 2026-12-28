@@ -91,11 +91,13 @@ struct GroupScreen: View {
                             .accessibilityAddTraits(.isHeader)
                     }
                     .contextMenu {
-                        GroupMenuItems(
-                            newSession: { actions.newSession(project.id, group.id) },
-                            rename: { actions.rename(project, group) },
-                            remove: { actions.remove(project, group) }
-                        )
+                        if !portal.onlyLooks {
+                            GroupMenuItems(
+                                newSession: { actions.newSession(project.id, group.id) },
+                                rename: { actions.rename(project, group) },
+                                remove: { actions.remove(project, group) }
+                            )
+                        }
                     }
 
                     if !sessions.isEmpty {
@@ -107,7 +109,7 @@ struct GroupScreen: View {
                                 Button {
                                     open(session.id)
                                 } label: {
-                                    GroupSessionRow(session: session)
+                                    GroupSessionRow(session: session, isShared: portal.isShared(session.id))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -133,7 +135,7 @@ struct GroupScreen: View {
                 }
                 .buttonStyle(.glassProminent)
                 .tint(Palette.primaryButton)
-                .disabled(!portal.isConnected || group == nil)
+                .disabled(!portal.takesChanges || group == nil)
             }
         }
         .onChange(of: group == nil) { _, isGone in
@@ -147,6 +149,8 @@ struct GroupScreen: View {
 // The row of a session on the screen of its group: the same row as in the list of a project.
 private struct GroupSessionRow: View {
     let session: SessionSummary
+    // A different person can look at the session.
+    let isShared: Bool
 
     var body: some View {
         HStack(spacing: 12) {
@@ -161,6 +165,10 @@ private struct GroupSessionRow: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if isShared {
+                Icon(.users, size: 16, label: "Shared")
+                    .foregroundStyle(.secondary)
+            }
             Icon(.chevronRight, size: 16)
                 .foregroundStyle(.tertiary)
         }

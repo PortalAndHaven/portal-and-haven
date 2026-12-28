@@ -585,6 +585,11 @@ can permit that kind of link for the next time. The program in the session choos
 target of a link. The text can hide the target. A path and a link to a file open in the app of the
 file: see "A file in the text of a session" below.
 
+A web link always opens in the browser with the profile of the user. A tool that tests web pages can
+start a second copy of Chrome with an empty profile, and macOS can give a link to that copy. While such
+a copy runs, Portal and Haven start the browser with the link. Chrome then gives the link to the copy
+of the user. This works for each browser that is made with Chromium and that `WebLinkRoute` names.
+
 On the iPhone, a tap on a web link or a mail link opens it in the default app of iOS. A row of the
 terminal is about 13 points high, so Portal also looks one row above and one row below the tap. A
 long press on a link gives "Open Link" and "Copy Link", and on a path or a link to a file "Open File"

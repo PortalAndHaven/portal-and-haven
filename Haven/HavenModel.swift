@@ -77,6 +77,9 @@ final class HavenModel {
             announceTheCodeForAMac()
         }
     }
+    // The session that the code of that window is for. The one who uses the code is then a different
+    // person who can only look. Nil while the window adds a device of the user.
+    private(set) var shareOfThePairing: NewShare?
     // What macOS says about the Bonjour service of "Add a device". A Mac on the same network
     // finds this Haven through that service.
     private(set) var localNetwork = PairingAnnouncer.State.off
@@ -296,7 +299,7 @@ final class HavenModel {
         guard let page = URL(string: "https://github.com/PortalAndHaven/portal-and-haven") else {
             return
         }
-        NSWorkspace.shared.open(page)
+        WebLinkOpener.open(page)
     }
 
     func loadMemory() async {
@@ -786,10 +789,54 @@ final class HavenModel {
         UserDefaults.standard.set(try? JSONEncoder().encode(blockedDeviceNotice), forKey: Self.blockedDeviceNoticeKey)
     }
 
+    // MARK: - Sharing
+
+    var sharing: Sharing {
+        #if DEBUG
+        if let sample = DebugLaunch.sampleSharing {
+            return sample
+        }
+        #endif
+        return snapshot.sharing
+    }
+
+    // As for `devices`: without a connection to the daemon, nobody shows as connected.
+    var people: [Person] {
+        guard !knowsTheDevices else {
+            return sharing.people
+        }
+        return sharing.people.map { person in
+            var person = person
+            person.isConnected = false
+            return person
+        }
+    }
+
+    func sessionName(_ id: SessionID) -> String {
+        #if DEBUG
+        if id == DebugLaunch.sampleSharedSession {
+            return DebugLaunch.sampleSharedSessionName
+        }
+        #endif
+        return snapshot.sessions.first { $0.id == id }?.displayName ?? "This session"
+    }
+
+    func stop(_ share: SessionShare) {
+        run { [self] in
+            try await connection.stopSharing(share.session, with: share.person)
+        }
+    }
+
+    func remove(_ person: Person) {
+        run { [self] in
+            try await connection.removePerson(person.id)
+        }
+    }
+
     // MARK: - Add a device
 
     // The window "Add a device" calls this when it opens. The button "Show a new code" of the
-    // state Stopped calls it too.
+    // state Stopped calls it too. A code that shares a session stays one until the window closes.
     func startPairing() {
         codesShown = 0
         showNextCode()
@@ -807,8 +854,8 @@ final class HavenModel {
     }
 
     // The answer of the daemon counts only when the window still shows the same device. The
-    // device can go away before the answer.
-    func confirmPairing() {
+    // device can go away before the answer. `name` is the name that the user gave a person.
+    func confirmPairing(name: String? = nil) {
         guard case .confirm(let device, _) = pairing, !isConfirmingPairing else {
             return
         }
@@ -817,10 +864,10 @@ final class HavenModel {
         Task {
             defer { isConfirmingPairing = false }
             do {
-                try await connection.confirmPairing(true, candidate: device.candidate)
+                try await connection.confirmPairing(true, candidate: device.candidate, name: name)
                 if pairing == asked {
                     pairingRound += 1
-                    pairing = .done(name: device.name, kind: device.kind)
+                    pairing = .done(name: name ?? device.name, kind: device.kind)
                 }
             } catch {
                 if pairing == asked {
@@ -833,6 +880,7 @@ final class HavenModel {
     // The window closes, or the user clicks "Cancel". A device that waits gets no access.
     func cancelPairing() {
         stopPairing(showing: nil)
+        shareOfThePairing = nil
     }
 
     // Haven shows a new code by itself two times. After three codes without a device, the user
@@ -849,9 +897,14 @@ final class HavenModel {
 
         pairingRound += 1
         let round = pairingRound
+        let share = shareOfThePairing
         Task {
             do {
-                let answer = try await connection.startPairing()
+                let answer = if let share {
+                    try await connection.startPairing(for: share)
+                } else {
+                    try await connection.startPairing()
+                }
                 guard round == pairingRound else {
                     return
                 }
@@ -864,11 +917,20 @@ final class HavenModel {
         }
     }
 
-    // The haven tool started a pairing. The window shows its code, as if the user opened the window
-    // here. The code of before does not work anymore: the daemon has one pairing at a time.
+    // The haven tool started a pairing, or the user shares a session in Portal with somebody new. The
+    // window shows its code, as if the user opened the window here. The code of before does not work
+    // anymore: the daemon has one pairing at a time.
+    //
+    // The user can still read the code of an open window "Share a session" to a different person. So that
+    // window never shows a code that adds a device. The daemon refuses such a pairing too.
     private func show(_ started: LinkPairing) {
+        guard started.share != nil || !sharesASessionNow else {
+            Task { try? await connection.cancelPairing(windowStaysOpen: true) }
+            return
+        }
         codesShown = 1
         pairingRound += 1
+        shareOfThePairing = started.share
         pairing = .code(Self.code(of: started))
         pairingsOfTheTool += 1
     }
@@ -888,8 +950,9 @@ final class HavenModel {
     // app registers no Bonjour service.
     private var showsASample = false
 
-    func show(_ stage: PairingStage, localNetwork sample: PairingAnnouncer.State = .on) {
+    func show(_ stage: PairingStage, sharing share: NewShare? = nil, localNetwork sample: PairingAnnouncer.State = .on) {
         showsASample = true
+        shareOfThePairing = share
         pairingRound += 1
         pairing = stage
         localNetwork = sample
@@ -943,12 +1006,25 @@ final class HavenModel {
         localNetwork = pairingAnnouncer?.state ?? .off
     }
 
+    // True while the window "Share a session" is open and nobody is confirmed yet.
+    private var sharesASessionNow: Bool {
+        guard shareOfThePairing != nil, let pairing else {
+            return false
+        }
+        if case .done = pairing {
+            return false
+        }
+        return true
+    }
+
+    // The daemon must hear when the window "Share a session" closes, also after its code stopped.
     private func stopPairing(showing stage: PairingStage?) {
         let wasActive = pairing?.isActive ?? false
+        let sharedASession = shareOfThePairing != nil
         pairingRound += 1
         pairing = stage
-        if wasActive {
-            Task { try? await connection.cancelPairing() }
+        if wasActive || sharedASession {
+            Task { try? await connection.cancelPairing(windowStaysOpen: sharedASession && stage != nil) }
         }
     }
 
@@ -967,7 +1043,9 @@ final class HavenModel {
             )
             pairing = .confirm(device, code: current.code)
             if let name = change.deviceName, !name.isEmpty {
-                notifications.tellThatADeviceWantsToPair(name: name, kind: change.deviceKind ?? .iPhone)
+                shareOfThePairing == nil
+                    ? notifications.tellThatADeviceWantsToPair(name: name, kind: change.deviceKind ?? .iPhone)
+                    : notifications.tellThatAPersonWantsToLook(name: name)
             }
         case .waitsForDevice:
             // The device that waited went away. Its code still works until its time is over.

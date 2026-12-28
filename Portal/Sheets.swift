@@ -13,6 +13,7 @@ private enum SheetLayout {
     case question
     // A question with a choice, such as "Remove <group>?" with "Keep the sessions".
     case choice
+    case share
 
     static let extraGapAboveTheButtons: CGFloat = 6
 
@@ -23,7 +24,7 @@ private enum SheetLayout {
     var gapBetweenParts: CGFloat {
         switch self {
         case .form: 14
-        case .rename, .choice: 12
+        case .rename, .choice, .share: 12
         case .question: 10
         }
     }
@@ -33,7 +34,7 @@ private enum SheetLayout {
         case .form: 2
         case .rename: 3
         case .question: 10
-        case .choice: 12
+        case .choice, .share: 12
         }
     }
 
@@ -43,7 +44,7 @@ private enum SheetLayout {
 
     // Only the text of a question has the line height 1.35 in the designs.
     var subtitleLineHeight: AttributedString.LineHeight? {
-        self == .question || self == .choice ? .multiple(factor: 1.35) : nil
+        self == .question || self == .choice || self == .share ? .multiple(factor: 1.35) : nil
     }
 }
 
@@ -244,8 +245,8 @@ struct NewSessionSheet: View {
     }
 
     var body: some View {
-        SheetFrame(title: "New session", layout: .form, subtitle: mac.hasMoreHavens ? "Pick a Haven, a template and a project, then start." : "Pick a template and a project, then start.") {
-            if mac.hasMoreHavens {
+        SheetFrame(title: "New session", layout: .form, subtitle: mac.hasMoreOwnHavens ? "Pick a Haven, a template and a project, then start." : "Pick a template and a project, then start.") {
+            if mac.hasMoreOwnHavens {
                 LabeledRow(label: "Haven") {
                     HavenField(selection: Binding(get: { haven ?? mac.slot(of: opener) ?? .thisMac }, set: { chooseHaven($0) }))
                 }
@@ -475,7 +476,7 @@ private struct HavenField: View {
 
     var body: some View {
         Menu {
-            ForEach(mac.slots, id: \.self) { slot in
+            ForEach(mac.ownSlots, id: \.self) { slot in
                 let isConnected = mac.portal(slot)?.isConnected == true
                 Toggle(isOn: Binding(get: { selection == slot }, set: { if $0 { selection = slot } })) {
                     Text(mac.name(of: slot))
@@ -487,7 +488,7 @@ private struct HavenField: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Icon(mac.macKind(of: selection).icon, size: 13)
+                Icon(mac.icon(of: selection), size: 13)
                     .foregroundStyle(Palette.secondaryLabel)
                 Text(mac.name(of: selection))
                     .font(.system(size: 13))
@@ -582,7 +583,7 @@ private struct ProjectField: View {
     }
 
     private static func icon(of project: Project) -> ImageResource {
-        project.isHomeFolder ? .house : .folder
+        project.icon
     }
 }
 
@@ -615,8 +616,8 @@ struct AddProjectSheet: View {
     }
 
     var body: some View {
-        SheetFrame(title: "Add project", layout: .form, subtitle: mac.hasMoreHavens ? "Choose a Haven and a folder, then give the project a name." : "Choose a folder on \(model.havenName), then give the project a name.") {
-            if mac.hasMoreHavens {
+        SheetFrame(title: "Add project", layout: .form, subtitle: mac.hasMoreOwnHavens ? "Choose a Haven and a folder, then give the project a name." : "Choose a folder on \(model.havenName), then give the project a name.") {
+            if mac.hasMoreOwnHavens {
                 LabeledRow(label: "Haven") {
                     HavenField(selection: Binding(get: { haven ?? mac.slot(of: opener) ?? .thisMac }, set: { chooseHaven($0) }))
                 }
@@ -837,6 +838,26 @@ struct RenameProjectSheet: View {
     }
 }
 
+// A switch with its text, and a hint below that text.
+private struct SwitchRow: View {
+    let title: String
+    let hint: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            // The style draws no label, so VoiceOver gets the label here.
+            Toggle(title, isOn: $isOn)
+                .toggleStyle(PortalSwitchStyle())
+                .accessibilityLabel(title)
+            Text(title)
+                .accessibilityHidden(true)
+        }
+        Hint(text: hint)
+            .padding(.leading, 34)
+    }
+}
+
 struct RenameSessionSheet: View {
     @Environment(PortalModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -856,16 +877,11 @@ struct RenameSessionSheet: View {
                 .onChange(of: name) {
                     programCanChangeTheName = false
                 }
-            HStack(spacing: 8) {
-                // The style draws no label, so VoiceOver gets the label here.
-                Toggle("Allow the session to change its name", isOn: $programCanChangeTheName)
-                    .toggleStyle(PortalSwitchStyle())
-                    .accessibilityLabel("Allow the session to change its name")
-                Text("Allow the session to change its name")
-                    .accessibilityHidden(true)
-            }
-            Hint(text: "When this is on, the session can set its own name. Turn it off to keep the name you chose.")
-                .padding(.leading, 34)
+            SwitchRow(
+                title: "Allow the session to change its name",
+                hint: "When this is on, the session can set its own name. Turn it off to keep the name you chose.",
+                isOn: $programCanChangeTheName
+            )
         } buttons: {
             CancelButton()
             MainButton(title: "Rename", isDisabled: !programCanChangeTheName && name.trimmingCharacters(in: .whitespaces).isEmpty) {
@@ -873,6 +889,152 @@ struct RenameSessionSheet: View {
                 dismiss()
             }
         }
+    }
+}
+
+// MARK: - Share
+
+// The drawings "Session · Mac · Share" and "Session · Mac · Share · Nobody yet". For somebody new, the
+// Haven app opens its window with a code after this sheet.
+struct ShareSessionSheet: View {
+    private enum Choice: Hashable {
+        case person(UUID)
+        case somebodyNew
+    }
+
+    @Environment(PortalModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let session: SessionSummary
+    // The sheet makes the first choice when it opens. A person who comes or goes later never changes it:
+    // the user could click "Share" at that moment.
+    @State private var chosen: Choice?
+    // The rows also keep their places while the sheet is open. A new person goes to the end.
+    @State private var order: [UUID] = []
+    @State private var time = ShareTime.oneHour
+    @State private var includesEarlierOutput = true
+
+    private var people: [Person] {
+        model.snapshot.sharing.people.inOrder(of: order, by: \.id)
+    }
+
+    // A person can be in the list with an old Portal that never comes back. So that one goes last.
+    private var firstOrder: [UUID] {
+        model.snapshot.sharing.people.sorted { first, second in
+            guard first.isConnected == second.isConnected else {
+                return first.isConnected
+            }
+            return first.lastSeen ?? .distantPast > second.lastSeen ?? .distantPast
+        }.map(\.id)
+    }
+
+    // Nil when the user removed the person in Haven while this sheet is open.
+    private var choice: Choice? {
+        if case .person(let id) = chosen, !people.contains(where: { $0.id == id }) {
+            return nil
+        }
+        return chosen
+    }
+
+    private var firstChoice: Choice {
+        let looking = Set(model.shares(of: session.id).map(\.person.id))
+        return firstOrder.first { !looking.contains($0) }.map { .person($0) } ?? .somebodyNew
+    }
+
+    private var text: String {
+        let rules = "The other person can only view this session. They can't type, copy or change anything, and they don't see anything else on this Mac."
+        return people.isEmpty ? "\(rules) Next, you get a code that they enter in Portal." : rules
+    }
+
+    var body: some View {
+        SheetFrame(title: "Share \"\(session.displayName)\"", layout: .share, subtitle: text) {
+            if !people.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(people) { person in
+                        row(
+                            .person(person.id),
+                            icon: person.kind.icon,
+                            name: person.name,
+                            hint: ConnectionText.text(isConnected: person.isConnected, lastSeen: person.lastSeen),
+                            hasDot: person.isConnected
+                        )
+                        Rectangle()
+                            .fill(Palette.separator)
+                            .frame(height: 1)
+                    }
+                    row(.somebodyNew, icon: .userPlus, name: "Somebody new", hint: "You get a code that they enter in Portal.")
+                }
+                .background(Palette.groupBackground, in: RoundedRectangle(cornerRadius: 10))
+            }
+            HStack(spacing: 10) {
+                Text("Share for")
+                    .font(.system(size: 13))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                MenuField(name: "Share for", options: ShareTime.allCases, title: \.title, selection: $time)
+                    .frame(width: 180)
+            }
+            Hint(text: "Sharing also stops when the session ends or Haven restarts.")
+            SwitchRow(
+                title: "Include earlier output",
+                hint: "When this is on, they can scroll back through what happened before. Turn it off if there's something private in it.",
+                isOn: $includesEarlierOutput
+            )
+        } buttons: {
+            CancelButton()
+            MainButton(title: choice == .somebodyNew ? "Show code" : "Share", isDisabled: choice == nil || !model.canShare(session)) {
+                share()
+                dismiss()
+            }
+        }
+        .onAppear {
+            guard chosen == nil else {
+                return
+            }
+            order = firstOrder
+            chosen = firstChoice
+        }
+    }
+
+    private func share() {
+        switch choice {
+        case nil: break
+        case .person(let id): model.share(session.id, with: id, for: time, includesEarlierOutput: includesEarlierOutput)
+        case .somebodyNew: model.shareWithSomebodyNew(NewShare(session: session.id, time: time, includesEarlierOutput: includesEarlierOutput))
+        }
+    }
+
+    private func row(_ option: Choice, icon: ImageResource, name: String, hint: String, hasDot: Bool = false) -> some View {
+        Button {
+            chosen = option
+        } label: {
+            HStack(spacing: 10) {
+                RadioMark(isOn: option == choice, size: 16, dot: 6)
+                Icon(icon, size: 16)
+                    .foregroundStyle(Palette.secondaryLabel)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Palette.label)
+                        .lineLimit(1)
+                    HStack(spacing: 5) {
+                        if hasDot {
+                            Circle()
+                                .fill(Palette.green)
+                                .frame(width: 6, height: 6)
+                        }
+                        Text(hint)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(option == choice ? [.isSelected] : [])
     }
 }
 
@@ -1137,6 +1299,29 @@ struct RemoveGroupSheet: View {
 }
 
 // The radio buttons of the designs: a filled circle with a white dot, or an empty circle.
+private struct RadioMark: View {
+    let isOn: Bool
+    let size: CGFloat
+    let dot: CGFloat
+
+    var body: some View {
+        ZStack {
+            if isOn {
+                Circle()
+                    .fill(Palette.primaryButton)
+                Circle()
+                    .fill(.white)
+                    .frame(width: dot, height: dot)
+            } else {
+                Circle()
+                    .fill(Palette.controlBackground)
+                    .overlay(Circle().strokeBorder(Palette.controlBorder))
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 private struct RadioRow: View {
     let label: String
     let isOn: Bool
@@ -1145,20 +1330,7 @@ private struct RadioRow: View {
     var body: some View {
         Button(action: choose) {
             HStack(spacing: 8) {
-                ZStack {
-                    if isOn {
-                        Circle()
-                            .fill(Palette.primaryButton)
-                        Circle()
-                            .fill(.white)
-                            .frame(width: 5, height: 5)
-                    } else {
-                        Circle()
-                            .fill(Palette.controlBackground)
-                            .overlay(Circle().strokeBorder(Palette.controlBorder))
-                    }
-                }
-                .frame(width: 14, height: 14)
+                RadioMark(isOn: isOn, size: 14, dot: 5)
                 Text(label)
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.label)

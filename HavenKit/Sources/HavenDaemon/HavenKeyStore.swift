@@ -24,17 +24,22 @@ enum HavenKeyError: Error, Equatable, CustomStringConvertible {
 struct HavenKeys: Codable {
     var key: NoisePrivateKey
     var devices: Set<NoisePublicKey>
+    // The keys of the different people with whom the user shared a session. A key is never also in
+    // `devices`. So what a key can do comes only from here, and not from the state file.
+    var people: Set<NoisePublicKey>
     // True when this start made the key. The devices of the state file are then of a key that is gone.
     var isNew = false
 
     private enum CodingKeys: CodingKey {
         case key
         case devices
+        case people
     }
 
-    init(key: NoisePrivateKey = NoisePrivateKey(), devices: Set<NoisePublicKey> = []) {
+    init(key: NoisePrivateKey = NoisePrivateKey(), devices: Set<NoisePublicKey> = [], people: Set<NoisePublicKey> = []) {
         self.key = key
-        self.devices = devices
+        self.devices = devices.subtracting(people)
+        self.people = people
     }
 
     init(from decoder: Decoder) throws {
@@ -43,13 +48,16 @@ struct HavenKeys: Codable {
             throw HavenKeyError.keyNotValid
         }
         self.key = key
-        devices = try values.decode(Set<NoisePublicKey>.self, forKey: .devices)
+        // An item of 0.6.2 has no people.
+        people = try values.decodeIfPresent(Set<NoisePublicKey>.self, forKey: .people) ?? []
+        devices = try values.decode(Set<NoisePublicKey>.self, forKey: .devices).subtracting(people)
     }
 
     func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(Data(key.bytes), forKey: .key)
         try values.encode(devices.sorted { $0.text < $1.text }, forKey: .devices)
+        try values.encode(people.sorted { $0.text < $1.text }, forKey: .people)
     }
 }
 

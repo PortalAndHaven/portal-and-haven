@@ -71,7 +71,7 @@ struct AddProjectSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    if model.havens.count > 1 {
+                    if model.ownHavens.count > 1 {
                         HavenField(haven: $haven)
                     }
                     VStack(spacing: 8) {
@@ -130,7 +130,7 @@ struct AddProjectSheet: View {
         }
         .tint(Palette.accent)
         .designTextColors()
-        .sheetSize(onTheIPad: CGSize(width: 560, height: model.havens.count > 1 ? 640 : 600))
+        .sheetSize(onTheIPad: CGSize(width: 560, height: model.ownHavens.count > 1 ? 640 : 600))
     }
 
     #if DEBUG

@@ -26,6 +26,8 @@ package final class KeeperConnection {
     package let clearsTheScreen: Bool
     // The same for the messages `text request` and `typing`.
     package let givesTextAndTypes: Bool
+    // False for a keeper of before the kind `viewer`.
+    package let takesViewers: Bool
 
     private var decoder: WireDecoder
 
@@ -34,6 +36,7 @@ package final class KeeperConnection {
         session = welcome.session
         clearsTheScreen = welcome.clearsTheScreen == true
         givesTextAndTypes = welcome.givesTextAndTypes == true
+        takesViewers = welcome.takesViewers == true
         self.decoder = decoder
     }
 
@@ -75,17 +78,20 @@ package final class KeeperConnection {
             default:
                 throw ConnectionError.closed
             }
-            return try greet(descriptor, hello: hello, then: messages, timeout: timeout)
+            // For a session that a different person shares, Haven itself says hello to the keeper. The
+            // first bytes of the keeper can then come together with the answer of the daemon.
+            return try greet(descriptor, hello: hello, then: messages, received: linkDecoder.takeRest(), timeout: timeout)
         } catch {
             Descriptor.close(descriptor)
             throw error
         }
     }
 
-    private static func greet(_ descriptor: Int32, hello: Hello, then messages: [WireMessage] = [], timeout: Int32) throws -> KeeperConnection {
+    private static func greet(_ descriptor: Int32, hello: Hello, then messages: [WireMessage] = [], received: [UInt8] = [], timeout: Int32) throws -> KeeperConnection {
         try Descriptor.writeAll(descriptor, ([.hello(hello)] + messages).flatMap(WireFrame.encode))
 
         var decoder = WireDecoder()
+        received.withUnsafeBytes { decoder.append($0) }
         switch try SocketReading.nextMessage(from: descriptor, &decoder, timeout: timeout) {
         case .welcome(let welcome):
             return KeeperConnection(descriptor: descriptor, welcome: welcome, decoder: decoder)

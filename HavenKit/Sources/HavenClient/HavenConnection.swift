@@ -127,13 +127,15 @@ public final class HavenConnection: @unchecked Sendable {
             followsSettings: isTheHavenApp,
             showsPairings: isTheHavenApp,
             followsAwake: true,
-            followsProjectOrder: true
+            followsProjectOrder: true,
+            knowsSharing: true
         )
         self.init(route: .local(socket), hello: hello, retryDelay: retryDelay)
     }
     #endif
 
-    public convenience init(route: DeviceRoute, name: String, device: DeviceKind, retryDelay: TimeInterval = 2, quickTries: QuickTries? = nil) {
+    // With `isOfAnotherPerson`, the user only looks at what the Haven shares, whatever that Haven says.
+    public convenience init(route: DeviceRoute, name: String, device: DeviceKind, isOfAnotherPerson: Bool = false, retryDelay: TimeInterval = 2, quickTries: QuickTries? = nil) {
         let hello = LinkHello(
             client: .portal,
             name: name,
@@ -141,9 +143,11 @@ public final class HavenConnection: @unchecked Sendable {
             followsTemplates: true,
             followsColorsAndFont: true,
             followsAwake: true,
-            followsProjectOrder: true
+            followsProjectOrder: true,
+            knowsSharing: true
         )
         self.init(route: .device(route), hello: hello, retryDelay: retryDelay, quickTries: quickTries)
+        snapshot = HavenSnapshot(isForAPerson: isOfAnotherPerson)
     }
 
     package init(route: HavenRoute, hello: LinkHello, retryDelay: TimeInterval, quickTries: QuickTries? = nil, notAcceptedDelay: TimeInterval = 30) {
@@ -313,12 +317,13 @@ public final class HavenConnection: @unchecked Sendable {
             readSource = source
 
             onAddress(opened.address)
-            report(.connected(opened.haven))
+            report(.connected(HavenSnapshot.withACleanName(opened.haven)))
             handle([.welcome(opened.welcome)] + (try opened.takeBufferedMessages()))
         } catch let error as SystemError where error.code == ENOENT || error.code == ECONNREFUSED {
             lose(.offline(Self.notRunning))
         } catch ConnectionError.refused(let reason) {
-            lose(.refused(reason), retryAfter: retryDelay)
+            let shown = snapshot.isForAPerson ? ReasonForAPerson.shown(reason) : PlainText.name(reason, longest: Self.longestReason)
+            lose(.refused(shown), retryAfter: retryDelay)
         } catch DeviceRouteError.notReachable {
             lose(.offline(DeviceRouteError.notReachable.description))
         } catch let error as DeviceRouteError {
@@ -329,6 +334,8 @@ public final class HavenConnection: @unchecked Sendable {
             lose(.offline("\(error)"))
         }
     }
+
+    private static let longestReason = 300
 
     private func startTheQuickTries() {
         quickTriesEnd = quickTries.map { .now + $0.time }
@@ -609,19 +616,54 @@ extension HavenConnection {
         return pairing
     }
 
-    // The answer of the user for the device that waits. With `accepted`, it gives the id of the
-    // new device. `candidate` is the device that the user saw, from the pairing change.
-    @discardableResult
-    public func confirmPairing(_ accepted: Bool, candidate: Int? = nil) async throws -> UUID? {
-        try await done { .confirmPairing(ConfirmPairing(request: $0, accepted: accepted, candidate: candidate)) }.device
+    // The same for a code that shares a session with a different person. Only the Haven app can ask.
+    public func startPairing(for share: NewShare) async throws -> LinkPairing {
+        guard case .pairing(let pairing) = try await perform({ .startPairing(StartPairing(request: $0, share: share)) }) else {
+            throw HavenRequestError.failed("Haven gave an unexpected answer.")
+        }
+        return pairing
     }
 
-    public func cancelPairing() async throws {
-        _ = try await done { .cancelPairing(CancelPairing(request: $0)) }
+    // The answer of the user for the device or the person that waits. With `accepted`, it gives the id
+    // of the new device or the new person. `candidate` is the one that the user saw, from the pairing
+    // change. `name` is the name that the user gives a person.
+    @discardableResult
+    public func confirmPairing(_ accepted: Bool, candidate: Int? = nil, name: String? = nil) async throws -> UUID? {
+        let done = try await done { .confirmPairing(ConfirmPairing(request: $0, accepted: accepted, candidate: candidate, name: name)) }
+        return done.device ?? done.person
+    }
+
+    // With `windowStaysOpen`, only the code stops. Haven then keeps the code of a device out of the window
+    // "Share a session" until that window closes.
+    public func cancelPairing(windowStaysOpen: Bool = false) async throws {
+        _ = try await done { .cancelPairing(CancelPairing(request: $0, windowStaysOpen: windowStaysOpen ? true : nil)) }
     }
 
     public func removeDevice(_ device: UUID) async throws {
         _ = try await done { .removeDevice(RemoveDevice(request: $0, device: device)) }
+    }
+
+    // MARK: Sharing
+
+    // The four requests about sharing are only for a Haven with `sharesSessions`. A Haven of before them
+    // closes the connection. Only the Haven app and Portal on the Mac with Haven can share.
+    public func share(_ session: SessionID, with person: UUID, for time: ShareTime, includesEarlierOutput: Bool) async throws {
+        _ = try await done { .shareSession(ShareSession(request: $0, session: session, person: person, time: time, includesEarlierOutput: includesEarlierOutput)) }
+    }
+
+    // The Haven app then opens its window with the code.
+    public func shareWithSomebodyNew(_ share: NewShare) async throws {
+        _ = try await done { .shareWithSomebodyNew(ShareWithSomebodyNew(request: $0, share: share)) }
+    }
+
+    // Nil counts as each session or each person.
+    public func stopSharing(_ session: SessionID? = nil, with person: UUID? = nil) async throws {
+        _ = try await done { .stopSharing(StopSharing(request: $0, session: session, person: person)) }
+    }
+
+    // The person loses each session at once, and their Portal cannot connect again.
+    public func removePerson(_ person: UUID) async throws {
+        try await removeDevice(person)
     }
 
     // With `isBlocked`, Haven refuses Portal on the Mac with Haven until the next call without

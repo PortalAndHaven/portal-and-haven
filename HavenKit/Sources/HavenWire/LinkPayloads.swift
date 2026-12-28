@@ -44,6 +44,10 @@ public struct LinkHello: Codable, Equatable, Sendable {
     public var followsProjectOrder: Bool?
     // True from a new device that shows the check number of its pairing.
     public var showsCheckNumber: Bool?
+    // True from a client that knows the message `sharing changed`, for the same reason as
+    // `followsTemplates`. Portal of a different person must say it too: an older Portal shows actions
+    // that Haven refuses for a person.
+    public var knowsSharing: Bool?
 
     public init(
         client: ClientApp,
@@ -57,6 +61,7 @@ public struct LinkHello: Codable, Equatable, Sendable {
         followsAwake: Bool? = nil,
         followsProjectOrder: Bool? = nil,
         showsCheckNumber: Bool? = nil,
+        knowsSharing: Bool? = nil,
         version: UInt16 = LinkProtocol.version
     ) {
         self.version = version
@@ -71,6 +76,7 @@ public struct LinkHello: Codable, Equatable, Sendable {
         self.followsAwake = followsAwake
         self.followsProjectOrder = followsProjectOrder
         self.showsCheckNumber = showsCheckNumber
+        self.knowsSharing = knowsSharing
     }
 }
 
@@ -108,6 +114,11 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
     // the Mac with it after `addresses` changed. Nil from a Haven of before this field, and while
     // Haven does not listen on the home network.
     public var localName: String?
+    // True from a Haven that knows the messages about sharing, for a client of the user.
+    public var sharesSessions: Bool?
+    // True for a person with whom the user of the Haven shares a session. Portal can then only look at
+    // the sessions of this connection.
+    public var isForAPerson: Bool?
 
     public init(
         haven: HavenInfo,
@@ -122,6 +133,8 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         takesFiles: Bool? = nil,
         givesFiles: Bool? = nil,
         ordersProjects: Bool? = nil,
+        sharesSessions: Bool? = nil,
+        isForAPerson: Bool? = nil,
         version: UInt16 = LinkProtocol.version
     ) {
         self.version = version
@@ -137,6 +150,8 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         self.takesFiles = takesFiles
         self.givesFiles = givesFiles
         self.ordersProjects = ordersProjects
+        self.sharesSessions = sharesSessions
+        self.isForAPerson = isForAPerson
     }
 }
 
@@ -165,6 +180,8 @@ public struct LinkState: Codable, Equatable, Sendable {
     public var awake: AwakeState?
     // Only the Haven app gets it.
     public var blockedDevices: [BlockedDevice]?
+    // What the user shares. Only a client of the user gets it, from a Haven that shares sessions.
+    public var sharing: Sharing?
 
     public init(
         projects: [Project],
@@ -174,7 +191,8 @@ public struct LinkState: Codable, Equatable, Sendable {
         localPortal: LocalPortal? = nil,
         templates: TemplateList? = nil,
         awake: AwakeState? = nil,
-        blockedDevices: [BlockedDevice]? = nil
+        blockedDevices: [BlockedDevice]? = nil,
+        sharing: Sharing? = nil
     ) {
         self.projects = projects
         self.sessions = sessions
@@ -184,6 +202,7 @@ public struct LinkState: Codable, Equatable, Sendable {
         self.templates = templates
         self.awake = awake
         self.blockedDevices = blockedDevices
+        self.sharing = sharing
     }
 }
 
@@ -210,14 +229,17 @@ public struct LinkDone: Codable, Equatable, Sendable {
     public var device: UUID?
     public var group: UUID?
     public var path: String?
+    // The answer to `confirm pairing` of a code for a different person has this in place of `device`.
+    public var person: UUID?
 
-    public init(request: Int, project: UUID? = nil, session: SessionID? = nil, device: UUID? = nil, group: UUID? = nil, path: String? = nil) {
+    public init(request: Int, project: UUID? = nil, session: SessionID? = nil, device: UUID? = nil, group: UUID? = nil, path: String? = nil, person: UUID? = nil) {
         self.request = request
         self.project = project
         self.session = session
         self.device = device
         self.group = group
         self.path = path
+        self.person = person
     }
 }
 
@@ -941,14 +963,18 @@ public struct PairingInvitation: Codable, Equatable, Sendable {
     // True from a Haven that shows the check number of the pairing. Portal shows its own number only
     // then, because the user has nothing to compare it with on a Mac with an older Haven.
     public var showsCheckNumber: Bool?
+    // True for a code of "Share a session". Only the texts of Portal use it. Haven itself decides what
+    // the new pairing gives.
+    public var isForAPerson: Bool?
 
-    public init(haven: HavenInfo, key: NoisePublicKey, addresses: [HavenAddress], port: UInt16, code: String, showsCheckNumber: Bool? = nil) {
+    public init(haven: HavenInfo, key: NoisePublicKey, addresses: [HavenAddress], port: UInt16, code: String, showsCheckNumber: Bool? = nil, isForAPerson: Bool? = nil) {
         self.haven = haven
         self.key = key
         self.addresses = addresses
         self.port = port
         self.code = code
         self.showsCheckNumber = showsCheckNumber
+        self.isForAPerson = isForAPerson
     }
 
     // The code as bytes. Nil when the text does not hold a code.
@@ -970,10 +996,14 @@ public struct StartPairing: Codable, Equatable, Sendable {
     // True for an AI tool. While "Add a device" is open already, Haven then refuses the request, so the
     // code that the user looks at stays.
     public var keepsAnOpenPairing: Bool?
+    // The session that the code is for. The new pairing then is a person and no device of the user.
+    // Only the Haven app can send it.
+    public var share: NewShare?
 
-    public init(request: Int, keepsAnOpenPairing: Bool? = nil) {
+    public init(request: Int, keepsAnOpenPairing: Bool? = nil, share: NewShare? = nil) {
         self.request = request
         self.keepsAnOpenPairing = keepsAnOpenPairing
+        self.share = share
     }
 }
 
@@ -985,12 +1015,15 @@ public struct LinkPairing: Codable, Equatable, Sendable {
     // The code of 6 numbers that a Mac types in place of the QR code. It works as long as the
     // QR code. Nil from a Haven of before this code.
     public var macCode: String?
+    // The session that the code is for. Nil for a code of "Add a device".
+    public var share: NewShare?
 
-    public init(request: Int, invitation: PairingInvitation, expiresAt: Date, macCode: String? = nil) {
+    public init(request: Int, invitation: PairingInvitation, expiresAt: Date, macCode: String? = nil, share: NewShare? = nil) {
         self.request = request
         self.invitation = invitation
         self.expiresAt = expiresAt
         self.macCode = macCode
+        self.share = share
     }
 }
 
@@ -1030,20 +1063,27 @@ public struct ConfirmPairing: Codable, Equatable, Sendable {
     // The device that the user saw, from `pairing changed`. A different device can wait at the moment
     // of the click. Haven then refuses the answer.
     public var candidate: Int?
+    // The name that the user gives a person. The name that the person's own Portal sends can be "iPhone",
+    // or the name of somebody else. A device of the user keeps its own name.
+    public var name: String?
 
-    public init(request: Int, accepted: Bool, candidate: Int? = nil) {
+    public init(request: Int, accepted: Bool, candidate: Int? = nil, name: String? = nil) {
         self.request = request
         self.accepted = accepted
         self.candidate = candidate
+        self.name = name
     }
 }
 
 // The user closed "Add a device". The code stops.
 public struct CancelPairing: Codable, Equatable, Sendable {
     public var request: Int
+    // True when only the code stops. The window "Share a session" still shows then.
+    public var windowStaysOpen: Bool?
 
-    public init(request: Int) {
+    public init(request: Int, windowStaysOpen: Bool? = nil) {
         self.request = request
+        self.windowStaysOpen = windowStaysOpen
     }
 }
 

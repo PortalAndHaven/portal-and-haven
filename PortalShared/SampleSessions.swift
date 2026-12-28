@@ -18,28 +18,41 @@ import HavenWire
 //                             the sessions of the designs from a Haven of before the one order:
 //                             no project has a `listOrder`.
 //
+// --sample-sessions sharing   the sessions of the designs. A person looks at "TT-412 payment retry", and
+//                             the user knows a second person.
+// --sample-sessions shares-nothing
+//                             the sessions of the designs from a Haven that can share, and that knows
+//                             nobody yet.
+// --sample-sessions shared-with-you
+//                             the Haven of a different person, who shares "TT-412 payment retry".
+// --sample-sessions nothing-shared
+//                             the same Haven, and that person shares nothing now.
+//
+// --sample-shared-haven <name> with --sample-sessions: also adds the Haven of a different person with this
+//                             name, who shares "Refund report". Portal does not keep it.
+// --sample-shared-haven-state <state>
+//                             that Haven shares nothing (nothing), or it is offline (offline).
+//
 // A choice of "Colors and font" stays in the model. The config file of the engine is a copy of
 // the last file of a real Haven with the colors of the choice.
 enum SampleSessions {
-    private static let kind: String? = {
+    private static let kind = value(after: "--sample-sessions")
+    static let sharedHaven = value(after: "--sample-shared-haven")
+    private static let stateOfTheSharedHaven = value(after: "--sample-shared-haven-state")
+
+    private static func value(after argument: String) -> String? {
         let arguments = CommandLine.arguments
-        guard let index = arguments.firstIndex(of: "--sample-sessions"), index + 1 < arguments.count else {
+        guard let index = arguments.firstIndex(of: argument), index + 1 < arguments.count else {
             return nil
         }
         return arguments[index + 1]
-    }()
+    }
 
     static let isOn = kind != nil
     static let haven = HavenInfo(id: UUID(), name: "MacBook Pro")
 
     // --colors-and-font <portal_dark or portal_light> starts with that theme of Portal.
-    private static let colorsAndFont: ColorsAndFont = {
-        let arguments = CommandLine.arguments
-        guard let index = arguments.firstIndex(of: "--colors-and-font"), index + 1 < arguments.count else {
-            return .fromHaven
-        }
-        return ColorsAndFont(rawValue: arguments[index + 1]) ?? .fromHaven
-    }()
+    private static let colorsAndFont = value(after: "--colors-and-font").flatMap(ColorsAndFont.init(rawValue:)) ?? .fromHaven
 
     private struct Sample {
         let id: String
@@ -115,6 +128,7 @@ enum SampleSessions {
                     command: [],
                     folder: project.folder,
                     name: sample.name,
+                    nameOfTheUser: sample.name,
                     earlierNames: [],
                     programCanChangeTheName: false,
                     startedAt: start.addingTimeInterval(Double(sessions.count)),
@@ -131,9 +145,60 @@ enum SampleSessions {
             }
         }
         var snapshot = HavenSnapshot()
-        snapshot.apply(.welcome(LinkWelcome(haven: haven, colorsAndFont: colorsAndFont, ordersProjects: kind != "before-one-order")))
-        snapshot.apply(.state(LinkState(projects: listedProjects, sessions: sessions, templates: TemplateList(templates: templates))))
+        let shared = sessions.filter { $0.name == "TT-412 payment retry" }
+        if kind == "shared-with-you" || kind == "nothing-shared" {
+            return snapshotOfADifferentPerson(with: haven, sessions: kind == "nothing-shared" ? [] : shared)
+        }
+        let sharing = kind == "sharing" ? Self.sharing(of: shared) : kind == "shares-nothing" ? Sharing() : nil
+        snapshot.apply(.welcome(LinkWelcome(haven: haven, colorsAndFont: colorsAndFont, ordersProjects: kind != "before-one-order", sharesSessions: sharing.map { _ in true })))
+        snapshot.apply(.state(LinkState(projects: listedProjects, sessions: sessions, templates: TemplateList(templates: templates), sharing: sharing)))
         return snapshot
+    }
+
+    private static func snapshotOfADifferentPerson(with haven: HavenInfo, sessions: [SessionSummary]) -> HavenSnapshot {
+        var snapshot = HavenSnapshot(isForAPerson: true)
+        snapshot.apply(.welcome(LinkWelcome(haven: haven, macKind: .laptop, isForAPerson: true)))
+        snapshot.apply(.state(LinkState(projects: [], sessions: sessions)))
+        return snapshot
+    }
+
+    static func addTheSharedHaven(to paired: PairedHavens) {
+        guard isOn, let sharedHaven, let id = SessionID("eeeeeee2"), let address = NetworkAddress("192.0.2.11") else {
+            return
+        }
+        var haven = PairedHaven(id: UUID(), name: sharedHaven, addresses: [HavenAddress(kind: .homeNetwork, address: address)], port: 42837)
+        haven.macKind = .laptop
+        haven.onlyShares = true
+        let session = SessionSummary(
+            id: id,
+            project: UUID(),
+            program: .terminal,
+            command: [],
+            folder: "",
+            name: "Refund report",
+            nameOfTheUser: "Refund report",
+            earlierNames: [],
+            programCanChangeTheName: false,
+            startedAt: .now,
+            endedAt: nil,
+            exitCode: nil,
+            windows: nil
+        )
+        let info = HavenInfo(id: haven.id, name: sharedHaven)
+
+        paired.addForALookCheck(haven, first: false)
+        paired.portals[haven.id]?.showTheSamples(
+            snapshotOfADifferentPerson(with: info, sessions: stateOfTheSharedHaven == "nothing" ? [] : [session]),
+            of: info,
+            offline: stateOfTheSharedHaven == "offline"
+        )
+    }
+
+    private static func sharing(of sessions: [SessionSummary]) -> Sharing {
+        let anna = Person(id: UUID(), name: "Anna's MacBook Air", kind: .mac, isConnected: true)
+        let ben = Person(id: UUID(), name: "Ben's iPhone", kind: .iPhone, isConnected: false)
+        let until = Calendar.current.date(bySettingHour: 10, minute: 41, second: 0, of: .now)
+        return Sharing(people: [anna, ben], shares: sessions.map { SessionShare(session: $0.id, person: anna.id, until: until, isLooking: true) })
     }
 
     // The three templates of the designs.

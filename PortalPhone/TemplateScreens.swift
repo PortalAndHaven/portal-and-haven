@@ -57,7 +57,7 @@ struct TemplatesScreen: View {
         }
         .background(Palette.listBackground)
         .navigationTitle("Templates")
-        .navigationSubtitle(model.havens.count > 1 ? model.havens.first { $0.id == haven }?.name ?? "" : "")
+        .navigationSubtitle(model.ownHavens.count > 1 ? model.havens.first { $0.id == haven }?.name ?? "" : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {

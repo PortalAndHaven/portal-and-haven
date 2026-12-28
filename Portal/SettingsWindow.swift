@@ -305,7 +305,8 @@ private struct AppearanceSettings: View {
     @State private var previewHeight: CGFloat = 81
 
     var body: some View {
-        let slots = mac.slots
+        // A Haven of a different person has no such setting for this user.
+        let slots = mac.ownSlots
 
         VStack(alignment: .leading, spacing: 16) {
             SettingsField(label: "Colors and font") {
@@ -313,7 +314,7 @@ private struct AppearanceSettings: View {
                     Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
                         ForEach(slots, id: \.self) { slot in
                             GridRow {
-                                Icon(mac.macKind(of: slot).icon, size: 14)
+                                Icon(mac.icon(of: slot), size: 14)
                                     .foregroundStyle(Palette.secondaryLabel)
                                 // A long name takes more lines.
                                 Text(mac.name(of: slot))
@@ -378,7 +379,7 @@ private struct AppearanceSettings: View {
 
     // A Haven that left Portal leaves the preview too.
     private var shownHaven: HavenSlot {
-        mac.slots.contains(previewHaven) ? previewHaven : .thisMac
+        mac.ownSlots.contains(previewHaven) ? previewHaven : .thisMac
     }
 
     private var previewHavenSlot: Binding<HavenSlot> {

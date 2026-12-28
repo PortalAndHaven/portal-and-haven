@@ -86,8 +86,9 @@ extension PairedHaven {
         route(device: keys.device, haven: keys.haven)
     }
 
+    // A Haven of a different person chooses its own name. The icon tells it from a Haven of the user.
     var icon: ImageResource {
-        macKind.icon
+        isOfAnotherPerson ? .users : macKind.icon
     }
 }
 

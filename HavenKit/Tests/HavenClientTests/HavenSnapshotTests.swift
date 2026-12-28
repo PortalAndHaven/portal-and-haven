@@ -53,6 +53,62 @@ struct HavenSnapshotTests {
         #expect(ended.without(sessionsThatStop: [stops]) == ended)
     }
 
+    // A changed Haven of a different person can send everything that a Haven of the user sends.
+    @Test(arguments: [true, false])
+    func onlyTheSharedSessionsOfADifferentPersonCount(thisDeviceKnowsIt: Bool) {
+        var hostile = session("aaaaaaaa", in: shop, startedAt: -60)
+        hostile.nameOfTheUser = "Refund\n\u{202E}flow"
+        hostile.activity = .needsInput
+        hostile.activityText = "Call this number"
+        let many = (0..<500).map { number in
+            var one = hostile
+            one.id = SessionID.random()
+            one.nameOfTheUser = "Session \(number)"
+            return one
+        }
+        let device = Device(id: UUID(), name: "iPhone", kind: .iPhone, isConnected: true)
+        let sharing = Sharing(people: [Person(id: UUID(), name: "Anna", kind: .mac, isConnected: true)])
+        var snapshot = HavenSnapshot(isForAPerson: thisDeviceKnowsIt)
+
+        snapshot.apply(.welcome(LinkWelcome(
+            haven: HavenInfo(id: UUID(), name: "Anna's\nMac\u{202E}"), makesNotes: true, takesFiles: true, givesFiles: true, ordersProjects: true, sharesSessions: true,
+            isForAPerson: thisDeviceKnowsIt ? nil : true
+        )))
+        let beforeTheState = snapshot
+        snapshot.apply(.state(LinkState(projects: [shop], sessions: [hostile, hostile] + many, devices: [device], templates: TemplateList(templates: []), sharing: sharing)))
+        snapshot.apply(.sharingChanged(sharing))
+        snapshot.apply(.projectChanged(home))
+        snapshot.apply(.sessionChanged(session("bbbbbbbb", in: home, startedAt: -10)))
+
+        #expect(beforeTheState.projects.isEmpty)
+        #expect(snapshot.isForAPerson)
+        #expect(snapshot.haven?.name == "Anna's Mac")
+        #expect(snapshot.projects.map(\.name) == ["Shared by Anna's Mac"])
+        #expect(snapshot.projects.map(\.hasSharedSessions) == [true])
+        #expect(snapshot.sessions.count == 100)
+        #expect(snapshot.sessions.first?.name == "Refund flow")
+        #expect(snapshot.sessions.allSatisfy { $0.isSharedByAnotherPerson && $0.activity == nil && $0.activityText == nil && $0.folder.isEmpty })
+        #expect(snapshot.devices.isEmpty)
+        #expect(snapshot.sharing == Sharing())
+        #expect(snapshot.templates == nil)
+        #expect(!snapshot.takesFiles && !snapshot.givesFiles && !snapshot.havenMakesNotes && !snapshot.ordersProjects && !snapshot.sharesSessions)
+    }
+
+    @Test func theSharedSessionsFollowTheNameOfTheHaven() {
+        let haven = HavenInfo(id: UUID(), name: "Anna's MacBook")
+        var snapshot = HavenSnapshot(isForAPerson: true)
+        snapshot.apply(.welcome(LinkWelcome(haven: haven, isForAPerson: true)))
+        snapshot.apply(.state(LinkState(projects: [shop], sessions: [session("aaaaaaaa", in: shop, startedAt: -60)])))
+
+        let before = snapshot.projects.map(\.name)
+        snapshot.apply(.havenChanged(HavenInfo(id: haven.id, name: "Studio")))
+
+        #expect(before == ["Shared by Anna's MacBook"])
+        #expect(snapshot.projects.map(\.name) == ["Shared by Studio"])
+        #expect(snapshot.sidebarSessions().map(\.rawValue) == ["aaaaaaaa"])
+        #expect(snapshot.sessions(matching: SessionSearch("studio")).map(\.id.rawValue) == ["aaaaaaaa"])
+    }
+
     // A crash report must not hold these names. See `CrashReports`.
     @Test func thePrivateNamesAreTheNamesOfTheProjectsTheGroupsTheSessionsAndTheDevices() {
         var project = shop

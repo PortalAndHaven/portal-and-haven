@@ -26,6 +26,9 @@ extension PairingInvitation {
         if showsCheckNumber == true {
             parts.queryItems?.append(URLQueryItem(name: "check", value: "1"))
         }
+        if isForAPerson == true {
+            parts.queryItems?.append(URLQueryItem(name: "share", value: "1"))
+        }
         return parts.url!
     }
 
@@ -59,7 +62,15 @@ extension PairingInvitation {
             }
             return HavenAddress(kind: kind, address: address)
         }
-        self.init(haven: HavenInfo(id: id, name: name), key: key, addresses: addresses, port: port, code: code, showsCheckNumber: value("check") == "1" ? true : nil)
+        self.init(
+            haven: HavenInfo(id: id, name: name),
+            key: key,
+            addresses: addresses,
+            port: port,
+            code: code,
+            showsCheckNumber: value("check") == "1" ? true : nil,
+            isForAPerson: value("share") == "1" ? true : nil
+        )
         guard codeBytes != nil, !addresses.isEmpty else {
             return nil
         }

@@ -14,6 +14,10 @@ package enum ClientKind: String, Codable, Sendable {
     // Follows the session, as the daemon does. It gets the data of the session after each change
     // and no output.
     case watcher
+    // Shows the session to a different person, who can only look. It gets the present screen and the
+    // output after it. The session ignores everything that it sends, and does not count it as a
+    // window. Only the daemon opens such a connection.
+    case viewer
 }
 
 // Portal gives this size when it starts a session. So it is public.
@@ -47,12 +51,16 @@ package struct Hello: Codable, Equatable, Sendable {
     // True for a window that can show a session at a size that is not its own. The keeper then
     // sends it `session size`. Nil from a client of before that message, which does not know it.
     package var followsTheSize: Bool?
+    // True for a viewer that also gets the lines above the screen. Only Haven says hello for a viewer, so
+    // the choice of the user decides. Nil counts as no.
+    package var includesEarlierOutput: Bool?
 
-    package init(kind: ClientKind, size: TerminalSize? = nil, followsTheSize: Bool? = nil, version: UInt16 = WireProtocol.version) {
+    package init(kind: ClientKind, size: TerminalSize? = nil, followsTheSize: Bool? = nil, includesEarlierOutput: Bool? = nil, version: UInt16 = WireProtocol.version) {
         self.version = version
         self.kind = kind
         self.size = size
         self.followsTheSize = followsTheSize
+        self.includesEarlierOutput = includesEarlierOutput
     }
 }
 
@@ -130,12 +138,16 @@ package struct Welcome: Codable, Equatable, Sendable {
     // True from a keeper that knows `text request` and `typing`. Nil from a keeper of before the
     // two. The haven tool then reads and types as a window does.
     package var givesTextAndTypes: Bool?
+    // True from a keeper that knows the kind `viewer`. Nil from a keeper of before it, which closes
+    // the connection of a viewer. So Haven does not share such a session.
+    package var takesViewers: Bool?
 
-    package init(session: SessionInfo, clearsTheScreen: Bool? = nil, givesTextAndTypes: Bool? = nil, version: UInt16 = WireProtocol.version) {
+    package init(session: SessionInfo, clearsTheScreen: Bool? = nil, givesTextAndTypes: Bool? = nil, takesViewers: Bool? = nil, version: UInt16 = WireProtocol.version) {
         self.version = version
         self.session = session
         self.clearsTheScreen = clearsTheScreen
         self.givesTextAndTypes = givesTextAndTypes
+        self.takesViewers = takesViewers
     }
 }
 

@@ -86,7 +86,7 @@ struct SelectedSessionsMenuItems: View {
             running: menu.running.map(\.id),
             closeTitle: menu.closeTitle,
             endTitle: menu.endTitle,
-            isConnected: model.isConnected
+            isConnected: model.takesChanges
         )
 
         MoveMenu(title: menu.moveTitle, sessions: sessions, projectOfANewGroup: session.project)

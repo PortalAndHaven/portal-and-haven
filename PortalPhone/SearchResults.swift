@@ -23,7 +23,7 @@ struct SearchResults: View {
     }
 
     private var found: [Found] {
-        model.havens.flatMap { haven -> [Found] in
+        model.listed.all.flatMap { haven -> [Found] in
             guard let portal = model.portals[haven.id] else {
                 return []
             }
@@ -75,8 +75,7 @@ struct SearchResults: View {
     // "Acme Booking API · Working". With more than one Haven the path starts with the name of
     // the Haven, as in the other lists.
     private func detail(of item: Found) -> String {
-        let project = item.portal.path(of: item.session)
-        let place = model.havens.count > 1 ? (project.isEmpty ? item.haven.name : "\(item.haven.name) › \(project)") : project
+        let place = model.place(of: item.session, in: item.portal, haven: item.haven.name)
         return place.isEmpty ? item.session.stateLabel : "\(place) · \(item.session.stateLabel)"
     }
 }

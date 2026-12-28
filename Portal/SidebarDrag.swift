@@ -382,7 +382,7 @@ struct DragImageOfACheck: View {
                         ProjectDragImage(project: project)
                     }
                 case .haven:
-                    HavenDragImage(icon: mac.macKind(of: drag.slot).icon, name: mac.name(of: drag.slot))
+                    HavenDragImage(icon: mac.icon(of: drag.slot), name: mac.name(of: drag.slot))
                 }
             }
             .fixedSize()

@@ -5,8 +5,9 @@ import SwiftUI
 
 // The sidebar of the drawings "Home · iPad": the projects of each Haven with their groups and
 // sessions, and the bar with Overview, Havens and Settings below them. With one Haven the list has
-// the label "Projects". With more Havens each Haven has a row, and its projects are below it. The
-// search shows only the sessions that it finds, with their projects and groups.
+// the label "Projects". With more Havens each Haven has a row, and its projects are below it. The sessions
+// that a different person shares come last, below one row "Shared by ...". The search shows only the
+// sessions that it finds, with their projects and groups.
 struct PadSidebar: View {
     private static let sidePadding: CGFloat = 12
 
@@ -88,9 +89,11 @@ struct PadSidebar: View {
             VStack(alignment: .leading, spacing: 1) {
                 if !search.isEmpty, shownHavens.isEmpty {
                     PadListHeader(text: "No sessions match \"\(search.text)\"")
-                } else if model.havens.count > 1 {
+                } else if model.listed.hasMoreHavens {
                     ForEach(shownHavens) { haven in
-                        if let portal = model.portals[haven.id] {
+                        if let portal = model.portals[haven.id], portal.onlyLooks {
+                            projects(of: haven, portal: portal, indent: 0, gapAbove: haven.id == shownHavens.first?.id ? 0 : 7)
+                        } else if let portal = model.portals[haven.id] {
                             PadHavenRow(haven: haven, portal: portal, navigation: navigation, questions: questions)
                                 // During a search, the user does not see each Haven, so an order of
                                 // them makes no sense.
@@ -107,7 +110,7 @@ struct PadSidebar: View {
                             }
                         }
                     }
-                } else if let haven = model.havens.first, let portal = model.portals[haven.id] {
+                } else if let haven = model.listed.all.first, let portal = model.portals[haven.id] {
                     PadListHeader(text: "Projects")
                     projects(of: haven, portal: portal, indent: 0)
                 }
@@ -125,13 +128,13 @@ struct PadSidebar: View {
     // With a search, only the Havens that have a session that it finds.
     private var shownHavens: [PairedHaven] {
         guard !search.isEmpty else {
-            return model.havens
+            return model.listed.all
         }
-        return model.havens.filter { !(model.portals[$0.id]?.snapshot.sessions(matching: search).isEmpty ?? true) }
+        return model.listed.all.filter { !(model.portals[$0.id]?.snapshot.sessions(matching: search).isEmpty ?? true) }
     }
 
-    private func projects(of haven: PairedHaven, portal: PortalModel, indent: CGFloat) -> some View {
-        PadProjectList(haven: haven.id, portal: portal, indent: indent, search: search, navigation: navigation, questions: questions)
+    private func projects(of haven: PairedHaven, portal: PortalModel, indent: CGFloat, gapAbove: CGFloat = 0) -> some View {
+        PadProjectList(haven: haven.id, portal: portal, indent: indent, gapAbove: gapAbove, search: search, navigation: navigation, questions: questions)
             .opacity(portal.isConnected ? 1 : PadOverview.opacityWithoutConnection)
     }
 }
@@ -148,6 +151,8 @@ private struct PadProjectList: View {
     let portal: PortalModel
     // The rows below the row of a Haven move to the right, as in the designs.
     let indent: CGFloat
+    // Above the first row, for a list without the row of its Haven.
+    let gapAbove: CGFloat
     let search: SessionSearch
     let navigation: PhoneNavigation
     let questions: ListQuestions
@@ -211,7 +216,7 @@ private struct PadProjectList: View {
             let rows = portal.snapshot.rows(of: project.id, collapsed: portal.collapsedProjects, matching: search)
 
             PadFolderRow(
-                icon: project.isHomeFolder ? .house : .folder,
+                icon: project.icon,
                 iconColor: Palette.accent,
                 name: project.name,
                 nameColor: Palette.label,
@@ -220,7 +225,7 @@ private struct PadProjectList: View {
                 toggle: { toggle(project.id) }
             )
             .contextMenu {
-                if portal.isConnected {
+                if portal.takesChanges {
                     ProjectMenuItems(
                         project: project,
                         knowsGroups: portal.knowsGroups,
@@ -229,16 +234,19 @@ private struct PadProjectList: View {
                         rename: { questions.projectToRename = ProjectRoute(haven: haven, project: project) },
                         remove: { questions.projectToRemove = ProjectRoute(haven: haven, project: project) }
                     )
+                } else if portal.onlyLooks {
+                    ShowDetailsItem { navigation.showDetails(of: haven) }
                 }
             }
             .padDrag(of: .project(project.id), in: haven, isOn: portal.canOrderProjects && search.isEmpty) {
                 PadDragImage(name: project.name, weight: .semibold) {
-                    Icon(project.isHomeFolder ? .house : .folder, size: 18)
+                    Icon(project.icon, size: 18)
                         .foregroundStyle(Palette.accent)
                 }
             }
             .opacity(drag.isDragged(project: project.id, in: haven) ? 0.5 : 1)
             .padDrop(on: PadDrag.Place(haven: haven, row: .project(project.id), project: project.id, rows: rows), lines: lines)
+            .padding(.top, project.id == projects.first?.id ? gapAbove : 0)
 
             ForEach(rows) { row in
                 switch row {
@@ -253,7 +261,7 @@ private struct PadProjectList: View {
                         toggle: { toggle(group.id) }
                     )
                     .contextMenu {
-                        if portal.isConnected {
+                        if portal.takesChanges {
                             GroupMenuItems(
                                 newSession: { questions.newSession = NewSessionRequest(haven: haven, project: project.id, group: group.id) },
                                 rename: { questions.groupToRename = GroupQuestionRoute(portal: portal, project: project, group: group) },
@@ -262,7 +270,7 @@ private struct PadProjectList: View {
                         }
                     }
                     // A Haven of before the one order cannot move a group.
-                    .padDrag(of: .group(group.id), in: haven, isOn: portal.isConnected && portal.keepsOneOrder) {
+                    .padDrag(of: .group(group.id), in: haven, isOn: portal.takesChanges && portal.keepsOneOrder) {
                         PadDragImage(name: group.name, weight: .semibold, color: Palette.secondaryLabel) {
                             Icon(.layers, size: 18)
                                 .foregroundStyle(Palette.secondaryLabel)
@@ -276,11 +284,12 @@ private struct PadProjectList: View {
                     PadSessionRowInTheList(
                         session: session,
                         leading: 32 + indent + (group == nil ? 0 : groupIndent),
-                        isShown: navigation.shownSession == route
+                        isShown: navigation.shownSession == route,
+                        isShared: portal.isShared(session.id)
                     ) {
                         navigation.show(route)
                     }
-                    .padDrag(of: .session(session.id), in: haven, isOn: portal.isConnected && portal.knowsGroups) {
+                    .padDrag(of: .session(session.id), in: haven, isOn: portal.takesChanges && portal.knowsGroups) {
                         PadDragImage(name: session.displayName) {
                             StateIcon(session: session, isStill: true)
                         }
@@ -399,6 +408,8 @@ private struct PadSessionRowInTheList: View {
     let session: SessionSummary
     let leading: CGFloat
     let isShown: Bool
+    // A different person can look at the session.
+    let isShared: Bool
     let open: () -> Void
 
     var body: some View {
@@ -410,6 +421,10 @@ private struct PadSessionRowInTheList: View {
                     .foregroundStyle(isShown ? Palette.accent : session.isEnded ? Palette.secondaryLabel : Palette.label)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if isShared {
+                    Icon(.users, size: 15, label: "Shared")
+                        .foregroundStyle(Palette.secondaryLabel)
+                }
             }
             .padding(.leading, leading)
             .padding(.trailing, 8)

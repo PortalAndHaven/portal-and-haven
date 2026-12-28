@@ -3,6 +3,7 @@ import Testing
 @testable import HavenClient
 @testable import HavenCore
 @testable import HavenLink
+import HavenNoise
 
 struct PairedHavenTests {
     private func settings() -> UserDefaults {
@@ -53,6 +54,30 @@ struct PairedHavenTests {
         settings.set(Data("not json".utf8), forKey: "pairedHavens")
 
         #expect(PairedHavenStore(settings: settings).load().isEmpty)
+    }
+
+    @Test func theHavenOfAnotherPersonKeepsOnlyAddressesThatItCanHave() {
+        let sent = ["8.8.8.8"] + (1...30).map { "192.168.1.\($0)" }
+        var haven = PairedHaven(id: UUID(), name: "MacBook Pro", addresses: sent.map { HavenAddress(kind: .homeNetwork, address: NetworkAddress($0)!) }, port: 42837)
+
+        haven.becomesTheHavenOfAnotherPerson()
+
+        #expect(haven.isOfAnotherPerson)
+        #expect(haven.addresses.map(\.address.description) == (1...16).map { "192.168.1.\($0)" })
+    }
+
+    @Test func theRouteKnowsWhoseHavenItLeadsTo() {
+        var haven = PairedHaven(id: UUID(), name: "MacBook Pro", addresses: [], port: 42837)
+        let keys = (device: NoisePrivateKey(), haven: NoisePrivateKey().publicKey)
+
+        let ofTheUser = haven.route(device: keys.device, haven: keys.haven)
+        haven.becomesTheHavenOfAnotherPerson()
+        let ofAnotherPerson = haven.route(device: keys.device, haven: keys.haven)
+
+        #expect(!ofTheUser.isOfAnotherPerson)
+        #expect(ofAnotherPerson.isOfAnotherPerson)
+        #expect(!ofAnotherPerson.canLead(to: NetworkAddress("8.8.8.8")!))
+        #expect(ofAnotherPerson.canLead(to: NetworkAddress("192.168.1.20")!))
     }
 
     @Test func threeWrongCodesStopThePairing() {

@@ -51,6 +51,15 @@ public struct NetworkAddress: Hashable, Sendable, Codable, CustomStringConvertib
         isPrivate || isLoopback
     }
 
+    // The Haven of a different person is never on this Mac. Only a test puts the two on one Mac.
+    package var canBeOfAnotherPerson: Bool {
+        #if DEBUG
+        canBeOfAHaven
+        #else
+        isPrivate
+        #endif
+    }
+
     private func isIn(_ network: UInt32, bits: UInt32) -> Bool {
         let mask = UInt32.max << (32 - bits)
         return value & mask == network

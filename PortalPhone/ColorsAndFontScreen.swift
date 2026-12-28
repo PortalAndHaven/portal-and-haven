@@ -24,7 +24,7 @@ struct ColorsAndFontScreen: View {
     var body: some View {
         @Bindable var settings = settings
         let name = pairedHaven?.name ?? "Haven"
-        let hasMoreHavens = model.havens.count > 1
+        let hasMoreHavens = model.ownHavens.count > 1
 
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {

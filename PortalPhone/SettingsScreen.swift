@@ -117,9 +117,9 @@ struct TerminalSettings: View {
     // The group "Appearance" of the drawing "Settings · iPhone", or "Colors and font" with a row
     // for each Haven in "Settings · iPhone · Two Havens". Each Haven stores its own choice. Only
     // a Haven with a connection can change it, as in "Settings · iPhone · Haven offline" and
-    // "· Two Havens · One offline".
+    // "· Two Havens · One offline". A Haven of a different person has no such setting for this user.
     @ViewBuilder private var colorsAndFont: some View {
-        let havens = model.havens
+        let havens = model.ownHavens
 
         if havens.count == 1, let haven = havens.first {
             let isOffline = isOffline(haven)

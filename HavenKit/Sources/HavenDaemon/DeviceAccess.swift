@@ -208,12 +208,24 @@ final class DeviceAccess {
     // True when this start made the key of Haven.
     var hasANewKey: Bool { keys?.isNew == true }
 
-    // A new device gets access only when its key is in the store.
-    func remember(_ device: NoisePublicKey) throws {
-        guard var changed = keys else {
+    // The same for the people with whom the user shared a session.
+    var knownPeople: Set<NoisePublicKey>? { keys?.people }
+
+    // A new device gets access only when its key is in the store. A key is a device of the user or a
+    // different person, and never both.
+    func remember(_ key: NoisePublicKey, asAPerson isAPerson: Bool = false) throws {
+        guard let known = keys else {
             throw DeviceAccessError.noKey
         }
-        guard changed.devices.insert(device).inserted else {
+        var changed = known
+        if isAPerson {
+            changed.devices.remove(key)
+            changed.people.insert(key)
+        } else {
+            changed.people.remove(key)
+            changed.devices.insert(key)
+        }
+        guard changed.devices != known.devices || changed.people != known.people else {
             return
         }
         do {
@@ -227,11 +239,12 @@ final class DeviceAccess {
 
     // A removed device must not come back with an older state file. When the store takes no change now,
     // the next call tries again.
-    func forgetEachDevice(except paired: Set<NoisePublicKey>) {
-        guard var changed = keys, !changed.devices.isSubset(of: paired) else {
+    func forgetEachKey(exceptDevices paired: Set<NoisePublicKey>, andPeople people: Set<NoisePublicKey>) {
+        guard var changed = keys, !changed.devices.isSubset(of: paired) || !changed.people.isSubset(of: people) else {
             return
         }
         changed.devices.formIntersection(paired)
+        changed.people.formIntersection(people)
         do {
             try keyStore.save(changed)
             keys = changed
@@ -325,7 +338,7 @@ final class DeviceAccess {
         guard let key, let port, !addresses.isEmpty, let current = pairing, current.code == exchange.pairing, current.acceptsAnExchange(now: now) else {
             return nil
         }
-        let contact = HavenContact(haven: haven, key: key.publicKey, addresses: addresses, port: port, showsCheckNumber: true)
+        let contact = HavenContact(haven: haven, key: key.publicKey, addresses: addresses, port: port, showsCheckNumber: true, isForAPerson: current.isForAPerson ? true : nil)
         guard let result = try? exchange.server.result(answer: answer, contact: contact) else {
             pairing?.countWrongTry()
             return nil
@@ -357,8 +370,8 @@ final class DeviceAccess {
         pairing?.macCode
     }
 
-    // Makes a new code. The code before it stops.
-    func startPairing(haven: HavenInfo, now: ContinuousClock.Instant) throws -> PairingInvitation {
+    // Makes a new code. The code before it stops. `isForAPerson` changes only the texts of the other side.
+    func startPairing(haven: HavenInfo, isForAPerson: Bool = false, now: ContinuousClock.Instant) throws -> PairingInvitation {
         guard let key else {
             throw DeviceAccessError.noKey
         }
@@ -366,9 +379,17 @@ final class DeviceAccess {
             throw DeviceAccessError.noAddress
         }
 
-        let new = Pairing(now: now)
+        let new = Pairing(isForAPerson: isForAPerson, now: now)
         pairing = new
-        return PairingInvitation(haven: haven, key: key.publicKey, addresses: addresses, port: port, code: Data(new.code).base64EncodedString(), showsCheckNumber: true)
+        return PairingInvitation(
+            haven: haven,
+            key: key.publicKey,
+            addresses: addresses,
+            port: port,
+            code: Data(new.code).base64EncodedString(),
+            showsCheckNumber: true,
+            isForAPerson: isForAPerson ? true : nil
+        )
     }
 
     func endPairing() {

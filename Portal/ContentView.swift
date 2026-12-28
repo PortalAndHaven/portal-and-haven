@@ -157,6 +157,7 @@ private struct HavenSheet: View {
         case .addProject: AddProjectSheet()
         case .renameProject(let project): RenameProjectSheet(project: project)
         case .renameSession(let session): RenameSessionSheet(session: session)
+        case .shareSession(let session): ShareSessionSheet(session: session)
         case .removeProject(let project): RemoveProjectSheet(project: project)
         case .endActiveSessions(let project, let sessions): EndActiveSessionsSheet(project: project, sessions: sessions)
         case .endSession(let session): EndSessionSheet(session: session)

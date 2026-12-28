@@ -52,7 +52,15 @@ struct SessionsScreen: View {
     @Environment(\.sideSafeArea) private var sideSafeArea
     @Bindable var navigation: PhoneNavigation
     let questions: ListQuestions
+    let addHaven: () -> Void
     @State private var searchText = ""
+
+    // At the start of Portal, a Haven of a different person that connects is in no list yet. When it is the
+    // only one, the screen says that Portal connects to it.
+    private var shownHavens: [PairedHaven] {
+        let listed = model.listed
+        return listed.all.isEmpty && listed.sharingNothing.isEmpty ? Array(model.havens.prefix(1)) : listed.all
+    }
 
     var body: some View {
         NavigationStack(path: $navigation.path) {
@@ -75,12 +83,17 @@ struct SessionsScreen: View {
                         NeedsYouSection { route in
                             navigation.path.append(.session(route))
                         }
-                        ForEach(model.havens) { haven in
+                        if !model.listed.sharingNothing.isEmpty {
+                            InTheCenterOfTheList {
+                                NothingShared(haven: model.nameOfTheHavenThatSharesNothing, addHaven: addHaven)
+                            }
+                        }
+                        ForEach(shownHavens) { haven in
                             if let portal = model.portals[haven.id] {
                                 HavenSection(
                                     haven: haven,
                                     portal: portal,
-                                    showsHeader: model.havens.count > 1,
+                                    showsHeader: model.listed.hasMoreHavens && !portal.onlyLooks,
                                     open: { navigation.path.append(.session(SessionRoute(haven: haven.id, session: $0))) },
                                     newSession: { questions.newSession = NewSessionRequest(haven: haven.id, project: $0) },
                                     addProject: { questions.addProject = AddProjectRequest(haven: haven.id) },
@@ -185,7 +198,7 @@ struct SessionsScreen: View {
     // With one Haven, the list has no header that says "Offline". So the user cannot hide its banner.
     private func offlineBanner(of haven: PairedHaven, _ portal: PortalModel) -> some View {
         var hide: (() -> Void)?
-        if model.havens.count > 1 {
+        if model.listed.hasMoreHavens {
             hide = { portal.hideOfflineAlert() }
         }
         return WarningBanner(text: portal.offlineText(for: haven.name), retry: portal.retry, hide: hide)

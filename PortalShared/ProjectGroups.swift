@@ -48,7 +48,7 @@ extension PortalModel {
 
     // True when the Haven keeps the order of its projects, and there is an order to change.
     var canOrderProjects: Bool {
-        isConnected && snapshot.ordersProjects && snapshot.projects.count > 1
+        takesChanges && snapshot.ordersProjects && snapshot.projects.count > 1
     }
 
     // "Sort by name". It sorts the projects one time. A later drag still changes the order.

@@ -161,7 +161,7 @@ final class MacModel {
         paired.onForget = { [weak self] id in
             self?.forgot(id)
         }
-        paired.onPaired = { _ in
+        paired.onPaired = {
             MacSettings.shared.pairedWithANewHaven()
         }
         local.onStatus = { [weak self] status in
@@ -176,6 +176,7 @@ final class MacModel {
         paired.setInUse(true)
         #if DEBUG
         DebugLaunch.addTheSampleHaven(to: paired)
+        SampleSessions.addTheSharedHaven(to: paired)
         #endif
         if portal(active) == nil {
             active = .thisMac
@@ -226,10 +227,29 @@ final class MacModel {
 
     // MARK: - The Havens
 
+    // The Havens of Portal. A Mac without a Haven of its own can have only Havens of different persons, who
+    // share a session. Then this Mac is no Haven, so no list says that it is offline.
+    var slots: [HavenSlot] {
+        let others = everySlot.filter { $0 != .thisMac }
+        let hasAHavenHere = firstStart.hadAHaven || local.isConnected || local.refusal != nil
+        guard !hasAHavenHere, !others.isEmpty, others.allSatisfy({ portal($0)?.onlyLooks == true }) else {
+            return everySlot
+        }
+        return others
+    }
+
+    // Each Haven with a model. The sheets and the problems of the window use the model of the Haven on this
+    // Mac, also on a Mac without one.
+    //
     // The order that the user made with a drag. A Haven that is not in it comes after the others:
     // the Haven on this Mac first, then the paired Havens in the order of their pairing. A Mac that
     // is paired with its own Haven shows that Haven one time.
-    var slots: [HavenSlot] {
+    private var everySlot: [HavenSlot] {
+        #if DEBUG
+        if SampleSessions.isOn, DebugLaunch.sampleHaven == nil, SampleSessions.sharedHaven == nil {
+            return [.thisMac]
+        }
+        #endif
         let ownID = local.haven?.id
         let others = paired.havens
             .filter { $0.id != ownID && paired.portals[$0.id] != nil }
@@ -237,8 +257,13 @@ final class MacModel {
         return ([.thisMac] + others).inOrder(of: orderOfTheHavens, by: \.self)
     }
 
+    // What the sidebar and Overview show. The screen "Havens" shows each Haven.
+    var listed: ListedHavens<HavenSlot> {
+        ListedHavens(slots.compactMap { slot in portal(slot)?.listed(as: slot) })
+    }
+
     var hasMoreHavens: Bool {
-        slots.count > 1
+        listed.hasMoreHavens
     }
 
     func portal(_ slot: HavenSlot) -> PortalModel? {
@@ -253,7 +278,7 @@ final class MacModel {
     }
 
     func slot(of portal: PortalModel) -> HavenSlot? {
-        slots.first { self.portal($0) === portal }
+        everySlot.first { self.portal($0) === portal }
     }
 
     func pairedHaven(_ slot: HavenSlot) -> PairedHaven? {
@@ -270,21 +295,42 @@ final class MacModel {
         return local.havenName
     }
 
-    func macKind(of slot: HavenSlot) -> MacKind? {
-        pairedHaven(slot)?.macKind ?? portal(slot)?.snapshot.macKind
+    // A Haven of a different person has the icon of a shared session: see `PairedHaven.icon`.
+    func icon(of slot: HavenSlot) -> ImageResource {
+        guard portal(slot)?.onlyLooks != true else {
+            return .users
+        }
+        return (pairedHaven(slot)?.macKind ?? portal(slot)?.snapshot.macKind).icon
     }
 
     // "New session" and "Add project" start on the Haven of the chosen session. When that Haven
-    // is offline, a Haven with a connection is a better start.
+    // is offline, a Haven with a connection is a better start. A Haven of a different person takes
+    // neither of the two.
     var slotForANewSession: HavenSlot {
-        if activePortal.isConnected {
+        if activePortal.takesChanges {
             return active
         }
-        return slots.first { portal($0)?.isConnected == true } ?? active
+        return slots.first { portal($0)?.takesChanges == true } ?? ownSlots.first { $0 == active } ?? .thisMac
     }
 
-    var anyHavenIsConnected: Bool {
-        slots.contains { portal($0)?.isConnected == true }
+    var anyHavenTakesChanges: Bool {
+        slots.contains { portal($0)?.takesChanges == true }
+    }
+
+    // Without the Havens of a different person, who only shares sessions with this user.
+    var ownSlots: [HavenSlot] {
+        listed.own
+    }
+
+    // True when the user must choose the Haven for a new session or a new project.
+    var hasMoreOwnHavens: Bool {
+        ownSlots.count > 1
+    }
+
+    // Nil when more than one Haven shares nothing. The text then says "somebody".
+    var nameOfTheHavenThatSharesNothing: String? {
+        let sharingNothing = listed.sharingNothing
+        return sharingNothing.count == 1 ? name(of: sharingNothing[0]) : nil
     }
 
     // "Add project" of the menu bar.
@@ -307,9 +353,10 @@ final class MacModel {
         portal.startSession(in: place.project, group: place.group, program: .terminal)
     }
 
-    // Cmd+F. A sheet or a question is about something else, so the key does nothing then.
+    // Cmd+F. A sheet or a question is about something else, so the key does nothing then. The session of a
+    // different person has no search.
     func findInTheSession() {
-        if !lock.isLocked, sheet == nil {
+        if !lock.isLocked, sheet == nil, !activePortal.onlyLooks {
             find.open()
         }
     }
@@ -318,7 +365,7 @@ final class MacModel {
     func placeOfANewTerminal(on slot: HavenSlot? = nil) -> NewTerminalPlace<HavenSlot>? {
         let shown = screen == .sessions ? activePortal.selection.map { (haven: active, session: $0) } : nil
         let havens = (slot.map { [$0] } ?? slots).compactMap { slot in
-            portal(slot).map { (haven: slot, snapshot: $0.snapshot, isConnected: $0.isConnected) }
+            portal(slot).map { (haven: slot, snapshot: $0.snapshot, isConnected: $0.takesChanges) }
         }
         return NewTerminalPlace.find(shown: shown, havens: havens)
     }
@@ -336,7 +383,7 @@ final class MacModel {
     }
 
     func setTextSize(_ size: Float) {
-        for slot in slots {
+        for slot in everySlot {
             portal(slot)?.setTextSize(size)
         }
     }
@@ -351,10 +398,11 @@ final class MacModel {
     }
 
     // "Acme Booking API", or "Mac mini › Acme Booking API" with more Havens, as in the designs. A
-    // session in a group ends with its group: "Acme Booking API › PR Reviews".
+    // session in a group ends with its group: "Acme Booking API › PR Reviews". The place of a shared session
+    // names its Haven already.
     func place(of session: SessionSummary, in slot: HavenSlot) -> String {
         let project = portal(slot)?.path(of: session) ?? ""
-        guard hasMoreHavens else {
+        guard hasMoreHavens, portal(slot)?.onlyLooks != true else {
             return project
         }
         return project.isEmpty ? name(of: slot) : "\(name(of: slot)) › \(project)"
@@ -406,7 +454,7 @@ final class MacModel {
     // row, as in the three drawings "Rename in the sidebar". An ended session keeps its name, as
     // "Rename…" of its menu is off. A Haven with no connection can take no name.
     func renameInTheRow(_ row: RowWithAName, in slot: HavenSlot) {
-        guard let portal = portal(slot), portal.isConnected, portal.snapshot.canRename(row) else {
+        guard let portal = portal(slot), portal.takesChanges, portal.snapshot.canRename(row) else {
             return
         }
         renamedRow = RenamedRow(slot: slot, row: row)
@@ -505,7 +553,7 @@ final class MacModel {
             return true
         case .haven(let next):
             if let moved {
-                orderOfTheHavens = slots.moving(moved, before: next)
+                orderOfTheHavens = ownSlots.moving(moved, before: next)
             }
             return true
         case nil:
@@ -521,7 +569,7 @@ final class MacModel {
             return placeOfADraggedHaven(drag.slot, on: row, at: height, in: slot)
         }
         // A Haven with no connection can move nothing.
-        guard let row, let project, drag.slot == slot, let portal = portal(slot), portal.isConnected else {
+        guard let row, let project, drag.slot == slot, let portal = portal(slot), portal.takesChanges else {
             return nil
         }
         return portal.snapshot.drop(of: dragged, on: row, at: height, of: project, rows: rows).map { .inTheHaven($0) }
@@ -529,9 +577,11 @@ final class MacModel {
 
     // The row of a Haven and the rows below it are one block. The top half of the block puts the
     // dragged Haven above it, and the bottom half below it. A Haven with no connection moves too,
-    // because Portal keeps this order itself.
+    // because Portal keeps this order itself. The shared sessions of a different person are always below the
+    // Havens of the user.
     private func placeOfADraggedHaven(_ dragged: HavenSlot, on row: SidebarDrop.Row?, at height: Double, in slot: HavenSlot) -> SidebarDrag.Drop? {
-        guard dragged != slot else {
+        let havens = ownSlots
+        guard dragged != slot, havens.contains(slot) else {
             return nil
         }
         let rows = rowsOfTheHaven(slot)
@@ -539,7 +589,7 @@ final class MacModel {
         guard (Double(index) + height) / Double(rows.count + 1) >= 0.5 else {
             return .haven(before: slot)
         }
-        return .haven(before: slots.drop { $0 != slot }.dropFirst().first { $0 != dragged })
+        return .haven(before: havens.drop { $0 != slot }.dropFirst().first { $0 != dragged })
     }
 
     // The rows below the row of the Haven, as the sidebar shows them.
@@ -563,7 +613,7 @@ final class MacModel {
     }
 
     // The line for the place of a dragged Haven: above the row of the next Haven, or below the last
-    // row of the sidebar. The row of a Haven has no `row`.
+    // row of the last Haven of the user. The row of a Haven has no `row`.
     func lineOfAHaven(on row: SidebarDrop.Row?, in slot: HavenSlot) -> SidebarDrop.Edge? {
         guard case .haven(let next) = drag?.target?.drop else {
             return nil
@@ -571,7 +621,7 @@ final class MacModel {
         if let next {
             return next == slot && row == nil ? .above : nil
         }
-        return slot == slots.last && row == rowsOfTheHaven(slot).last ? .below : nil
+        return slot == ownSlots.last && row == rowsOfTheHaven(slot).last ? .below : nil
     }
 
     // True for each dragged row, and for each row below a dragged group, project or Haven.
@@ -598,7 +648,8 @@ final class MacModel {
 
     // The sessions of each Haven, as the sidebar shows them.
     var sidebarRows: SidebarRows<HavenSlot> {
-        let parts = slots.compactMap { slot -> (haven: HavenSlot, sessions: [SessionID])? in
+        let listed = listed
+        let parts = listed.all.compactMap { slot -> (haven: HavenSlot, sessions: [SessionID])? in
             guard let portal = portal(slot) else {
                 return nil
             }
@@ -606,8 +657,9 @@ final class MacModel {
             guard search.isEmpty else {
                 return (slot, portal.snapshot.sessions(matching: search).map(\.id))
             }
-            let shown = hasMoreHavens && collapsedHavens.contains(slot) ? [] : portal.snapshot.sidebarSessions(collapsed: portal.collapsedProjects)
-            return (slot, shown)
+            // Only a Haven of the user has a row of its own that closes.
+            let isCollapsed = listed.hasMoreHavens && listed.own.contains(slot) && collapsedHavens.contains(slot)
+            return (slot, isCollapsed ? [] : portal.snapshot.sidebarSessions(collapsed: portal.collapsedProjects))
         }
         return SidebarRows(parts)
     }
@@ -632,7 +684,8 @@ final class MacModel {
         guard case .session(let id) = PortalLink(link) else {
             return
         }
-        if let slot = slots.first(where: { portal($0)?.snapshot.listsSession(id) == true }) {
+        // A Haven chooses the ids of its sessions. So the Havens of this user come first.
+        if let slot = (ownSlots + slots).first(where: { portal($0)?.snapshot.listsSession(id) == true }) {
             show(id, in: slot)
             return
         }
@@ -643,7 +696,7 @@ final class MacModel {
     // MARK: - The window
 
     func windowChanged(isOpen: Bool) {
-        for slot in slots {
+        for slot in everySlot {
             portal(slot)?.hasWindow = isOpen
             if !isOpen {
                 portal(slot)?.sheet = nil
@@ -677,7 +730,7 @@ final class MacModel {
             if let removesDevice {
                 return .removeDevice(removesDevice)
             }
-            for slot in slots {
+            for slot in everySlot {
                 if let sheet = portal(slot)?.sheet {
                     return .ofAHaven(slot, sheet)
                 }
@@ -691,7 +744,7 @@ final class MacModel {
             addsAHaven = false
             removesHaven = nil
             removesDevice = nil
-            for slot in slots {
+            for slot in everySlot {
                 portal(slot)?.sheet = nil
             }
         }
@@ -699,13 +752,13 @@ final class MacModel {
 
     var problem: String? {
         get {
-            slots.lazy.compactMap { self.portal($0)?.problem }.first
+            everySlot.lazy.compactMap { self.portal($0)?.problem }.first
         }
         set {
             guard newValue == nil else {
                 return
             }
-            for slot in slots {
+            for slot in everySlot {
                 portal(slot)?.problem = nil
             }
         }
@@ -721,6 +774,7 @@ final class MacModel {
     private func forgot(_ haven: UUID) {
         let slot = HavenSlot.paired(haven)
         collapsedHavens.remove(slot)
+        orderOfTheHavens.removeAll { $0 == slot }
         if active == slot {
             active = .thisMac
         }

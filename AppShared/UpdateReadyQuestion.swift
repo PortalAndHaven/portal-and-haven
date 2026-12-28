@@ -155,7 +155,7 @@ private struct UpdateReadyView: View {
 
             Button(question.whatsNew) {
                 if let page = question.releaseNotes {
-                    NSWorkspace.shared.open(page)
+                    WebLinkOpener.open(page)
                 }
             }
             .buttonStyle(.plain)

@@ -210,7 +210,7 @@ struct PadRoot: View {
             if let shown {
                 session(shown.route, in: shown.portal)
             } else {
-                PadOverview(navigation: navigation, questions: questions)
+                PadOverview(navigation: navigation, questions: questions, addHaven: addHaven)
             }
         case .havens:
             PadHavens(navigation: navigation, addHaven: addHaven)

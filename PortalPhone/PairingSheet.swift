@@ -7,7 +7,7 @@ import UIKit
 struct PairingSheet: View {
     @Environment(PhoneModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    // "Show my sessions" after a pairing. The sheet closes itself.
+    // After a pairing. The sheet closes itself.
     let showSessions: () -> Void
     @State private var camera = CameraAccess.current
 
@@ -45,6 +45,17 @@ struct PairingSheet: View {
         switch model.pairing {
         case nil:
             scan
+        case .asksTheUser(let invitation) where invitation.isForAPerson == true:
+            Outcome(
+                icon: .users,
+                iconColor: Palette.accent,
+                fill: Palette.selectedRow,
+                title: "Look at a session from \(invitation.haven.name)?",
+                text: "A link opened Portal to start this. Only continue if you scanned the QR code of the person who shares the session with you.",
+                button: "Continue"
+            ) {
+                model.pair(with: invitation)
+            }
         case .asksTheUser(let invitation):
             Outcome(
                 icon: .monitor,
@@ -58,16 +69,18 @@ struct PairingSheet: View {
             }
         case .connects(let haven):
             Waiting(haven: haven)
-        case .waitsForTheMac(_, let checkNumber):
-            Confirm(checkNumber: checkNumber)
+        case .waitsForTheMac(_, let checkNumber, let isShared):
+            Confirm(checkNumber: checkNumber, isShared: isShared)
         case .done(let haven):
             Outcome(
                 icon: .check,
                 iconColor: Palette.greenText,
                 fill: Palette.greenFill,
-                title: "This \(ThisDevice.name) is paired with \(haven.name)",
-                text: "You can now open the sessions on \(haven.name) from this \(ThisDevice.name).",
-                button: "Show my sessions"
+                title: haven.isOfAnotherPerson ? SharingTexts.pairedTitle : "This \(ThisDevice.name) is paired with \(haven.name)",
+                text: haven.isOfAnotherPerson
+                    ? SharingTexts.paired(with: haven.name)
+                    : "You can now open the sessions on \(haven.name) from this \(ThisDevice.name).",
+                button: haven.isOfAnotherPerson ? "Show the session" : "Show my sessions"
             ) {
                 showSessions()
                 dismiss()
@@ -119,9 +132,15 @@ struct PairingSheet: View {
             (.qrCode, "This isn't a Haven QR code", "On your Mac, open Haven and choose Add a device. Scan the QR code that Haven shows.", "Scan again")
         case .notReachable(let haven):
             (.wifiOff, "Can't reach \(haven)", "Connect this \(ThisDevice.name) to the same network as \(haven), or turn on your VPN. If iOS asks whether Portal can find devices on your local network, choose Allow.", "Scan again")
-        case .notConfirmed(let haven, let reason):
+        case .isTheHavenOfTheUser(let haven):
+            (.users, "This \(ThisDevice.name) is already paired with \(haven)", SharingTexts.codeIsForSomebodyElse(haven: haven, device: ThisDevice.name), "Scan again")
+        case .notConfirmed(let haven, let reason, isShared: true):
+            (.x, "\(haven) didn't share the session", reason, "Scan again")
+        case .notConfirmed(let haven, let reason, _):
             (.x, "\(haven) didn't add this \(ThisDevice.name)", reason, "Scan again")
-        case .connectionClosed(let haven):
+        case .connectionClosed(let haven, isShared: true):
+            (.wifiOff, "Lost the connection to \(haven)", SharingTexts.connectionClosed, "Scan again")
+        case .connectionClosed(let haven, _):
             (.wifiOff, "Lost the connection to \(haven)", "The connection closed before your Mac answered. In Haven's settings on your Mac, check the Devices list. If this \(ThisDevice.name) is listed, remove it there, then scan the code again.", "Scan again")
         case .pairedWithADifferentMac(let haven):
             (.triangleAlert, "This \(ThisDevice.name) is already paired with \(haven)", "This QR code isn't from the Mac that this \(ThisDevice.name) knows as \(haven). If you set up Haven again on that Mac, first remove \(haven) in the Havens tab, then scan the code again.", "Scan again")
@@ -230,9 +249,14 @@ private struct Waiting: View {
 
 private struct Confirm: View {
     let checkNumber: CheckNumber?
+    let isShared: Bool
 
+    // Each Haven that shares a session shows the number.
     private var text: String {
-        checkNumber == nil
+        guard !isShared else {
+            return SharingTexts.compareTheNumber
+        }
+        return checkNumber == nil
             ? "Haven on your Mac now shows this \(ThisDevice.name)'s name. To finish, click Confirm there."
             : "Haven on your Mac now shows this \(ThisDevice.name)'s name and this number. If the number is the same, click Confirm there."
     }
@@ -252,7 +276,7 @@ private struct Confirm: View {
                     AppIconImage(name: "HavenIcon", size: 72)
                 }
                 VStack(spacing: 8) {
-                    Text("Confirm this \(ThisDevice.name) on your Mac")
+                    Text(isShared ? SharingTexts.compareTitle : "Confirm this \(ThisDevice.name) on your Mac")
                         .font(.system(size: 22, weight: .bold))
                         .multilineTextAlignment(.center)
                     Text(text)
@@ -266,7 +290,7 @@ private struct Confirm: View {
                 }
                 HStack(spacing: 8) {
                     Spinner(size: 18)
-                    Text("Waiting for you to confirm on your Mac…")
+                    Text(isShared ? SharingTexts.waitsForThem : "Waiting for you to confirm on your Mac…")
                         .font(.system(size: 15))
                         .foregroundStyle(.secondary)
                 }

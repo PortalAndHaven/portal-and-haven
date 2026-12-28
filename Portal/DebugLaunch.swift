@@ -27,7 +27,7 @@ import HavenLink
 // --drag-image-at <x,y>   with a drag: shows the drag image at this place, in points from the
 //                         top left corner of the sidebar. A real drag shows it at the pointer.
 // --project-name <name>   the project of a sheet.
-// --sheet <name>          opens one sheet: end-session, rename-session, rename-project,
+// --sheet <name>          opens one sheet: end-session, rename-session, share-session, rename-project,
 //                         remove-project, end-active-sessions, new-session, new-group, or for
 //                         the first group of the project rename-group, remove-group or
 //                         end-active-group. With --select-sessions: end-sessions, or
@@ -58,7 +58,8 @@ import HavenLink
 // --havens-screen         shows the screen "Havens".
 // --search <text>         types this text in the search field of the sidebar.
 // --pairing-step <name>   shows the sheet "Add a Haven" in one state with no Haven: code,
-//                         wrong-code, no-haven, too-many, no-local-network, confirm or done.
+//                         wrong-code, no-haven, too-many, no-local-network, confirm, confirm-shared,
+//                         done or done-shared.
 // --pairing-address <ip:port>
 //                         "Add a Haven" does the exchange at this address with no Bonjour
 //                         search, for a test Haven on this Mac.
@@ -76,6 +77,8 @@ import HavenLink
 //                         argument a Mac with Touch ID or a password starts locked too: give
 //                         none for a check of the other screens.
 // --owner-answer <answer> the answer of that check: yes or no. Without it, the answer is no.
+// --lock-after <seconds>  with the lock on: locks Portal this time after its start, as when the Mac
+//                         goes to sleep.
 // --first-start           shows the screen "Connect Portal to your Mac": Portal looks for the
 //                         Haven on this Mac at a socket where no Haven listens, and it acts as
 //                         a Portal that never had one. It stores nothing about this run.
@@ -170,10 +173,16 @@ enum DebugLaunch {
         if let search = value(after: "--search") {
             mac.searchText = search
         }
+        if let seconds = value(after: "--lock-after").flatMap(Double.init) {
+            Task {
+                try? await Task.sleep(for: .seconds(seconds))
+                NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
+            }
+        }
         await apply(to: mac.local)
         // Portal opens on the Overview. A chosen session must show.
-        if value(after: "--session-name") != nil, mac.local.selection != nil {
-            mac.screen = .sessions
+        if value(after: "--session-name") != nil, let session = mac.local.selection {
+            mac.select(session, in: .thisMac)
         }
         if let row = rowToRename(in: mac.local) {
             // The terminal of the chosen session takes the keyboard when it comes into the
@@ -309,6 +318,8 @@ enum DebugLaunch {
             model.sheet = .endSession(session)
         case ("rename-session", let session?, _):
             model.sheet = .renameSession(session)
+        case ("share-session", let session?, _):
+            model.sheet = .shareSession(session)
         case ("rename-project", _, let project?):
             model.sheet = .renameProject(project)
         case ("remove-project", _, let project?):

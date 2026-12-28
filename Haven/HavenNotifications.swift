@@ -5,8 +5,8 @@ import Observation
 import UserNotifications
 
 // The notifications that Haven itself shows on this Mac: a device wants to pair, the VPN on this Mac
-// is off, and Haven blocked a device that a different program added. The notifications for a session are a different thing. They go through iCloud
-// to the devices of the user, and Portal shows them.
+// is off, and Haven blocked a device that a different program added. The notifications for a session are
+// a different thing. They go through iCloud to the devices of the user, and Portal shows them.
 @Observable
 final class HavenNotifications: NSObject, UNUserNotificationCenterDelegate {
     enum Permission {
@@ -80,6 +80,10 @@ final class HavenNotifications: NSObject, UNUserNotificationCenterDelegate {
     // the moment that the device asks.
     func tellThatADeviceWantsToPair(name: String, kind: DeviceKind) {
         show(.pairing, title: "\(name) wants to pair with this Mac", text: "If this \(kind.title) is yours, you can confirm it in Haven.")
+    }
+
+    func tellThatAPersonWantsToLook(name: String) {
+        show(.pairing, title: "\(name) wants to look", text: "If you're sharing a session with them, you can confirm it in Haven.")
     }
 
     func takeBackThePairingNotice() {

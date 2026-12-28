@@ -135,6 +135,30 @@ struct MainButton: View {
     }
 }
 
+// The button below the text of a screen that has nothing to show, such as "No projects".
+struct CapsuleButton: View {
+    let title: String
+    let icon: ImageResource
+    let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Icon(icon, size: 18)
+                Text(title)
+                    .font(.system(size: 17, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 26)
+            .frame(height: 50)
+            .background(Palette.primaryButton, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .opacity(isEnabled ? 1 : 0.4)
+    }
+}
+
 struct NumberedSteps: View {
     let steps: [String]
     // The size of the drawings for a screen of the iPad without the sidebar.
@@ -288,7 +312,7 @@ struct HavenField: View {
 
     private var choice: MenuChoice<Option> {
         MenuChoice(
-            options: model.havens.map { Option(id: $0.id, name: $0.name, isReachable: model.portals[$0.id]?.isConnected == true) },
+            options: model.ownHavens.map { Option(id: $0.id, name: $0.name, isReachable: model.portals[$0.id]?.isConnected == true) },
             chosen: haven
         )
     }

@@ -121,7 +121,7 @@ enum HavenToolList {
             name: "list_devices",
             title: "List devices",
             access: .onlyLook,
-            description: "The devices that can open the sessions of the Haven, such as an iPhone with Portal.",
+            description: "The devices of the user that can open the sessions of the Haven, such as an iPhone with Portal. A different person who can look at a shared session is not in this list.",
             properties: ["haven": haven]
         ),
         HavenToolSpec(
@@ -268,7 +268,7 @@ enum HavenToolList {
             name: "pair_device",
             title: "Add a device",
             access: .lookAndChange,
-            description: "Opens the window \"Add a device\" of Haven on this Mac. The user finds the code there, connects the device with it and then confirms the device in that window. You don't get the code, and you can't confirm the device."
+            description: "Opens the window \"Add a device\" of Haven on this Mac. The user finds the code there, connects the device with it and then confirms the device in that window. You don't get the code, and you can't confirm the device. Only for a device of the user, because it can then type in every session. To let a different person look at one session, the user chooses Share… in the menu of that session in Portal."
         ),
 
         // MARK: Look, change and remove

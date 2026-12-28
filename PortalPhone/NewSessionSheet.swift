@@ -320,7 +320,7 @@ struct NewSessionSheet: View {
             // project at the right. Its side padding counts from the edge of the screen.
             HStack(alignment: .top, spacing: 24) {
                 VStack(spacing: 14) {
-                    if model.havens.count > 1 {
+                    if model.ownHavens.count > 1 {
                         HavenField(haven: $haven)
                     }
                     templateStep
@@ -338,7 +338,7 @@ struct NewSessionSheet: View {
             .padding(.bottom, 16)
         } else {
             VStack(spacing: 14) {
-                if model.havens.count > 1 {
+                if model.ownHavens.count > 1 {
                     HavenField(haven: $haven)
                 }
                 templateStep

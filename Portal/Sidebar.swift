@@ -5,7 +5,8 @@ import SwiftUI
 
 // The projects of each Haven with their groups and sessions, as in the approved designs. With one
 // Haven the list has the label "Projects". With more Havens each Haven has a row, and its projects
-// are below it. The search shows only the sessions that it finds, with their projects and groups.
+// are below it. The sessions that a different person shares come last, below one row "Shared by ...".
+// The search shows only the sessions that it finds, with their projects and groups.
 struct Sidebar: View {
     @Environment(MacModel.self) private var mac
 
@@ -33,7 +34,7 @@ struct Sidebar: View {
                     .buttonStyle(LabelOnlyButtonStyle(offOpacity: 0.35))
                     .help("New session")
                     .accessibilityLabel("New session")
-                    .disabled(!mac.anyHavenIsConnected)
+                    .disabled(!mac.anyHavenTakesChanges)
                 }
                 .frame(height: 28)
             }
@@ -54,29 +55,27 @@ struct Sidebar: View {
                         ListHeader(text: "No sessions match \"\(mac.search.text)\"")
                     } else if mac.hasMoreHavens {
                         ForEach(shownHavens, id: \.self) { slot in
-                            if let portal = mac.portal(slot) {
+                            if let portal = mac.portal(slot), portal.onlyLooks {
+                                projects(of: portal, in: slot, indent: 0, gapAbove: 9)
+                            } else if let portal = mac.portal(slot) {
                                 HavenRow(slot: slot)
                                     .environment(portal)
                                     // During a search, the user does not see each Haven, so an order
                                     // of them makes no sense.
                                     .sidebarDrag(of: .haven, in: slot, isOn: mac.search.isEmpty) {
-                                        HavenDragImage(icon: mac.macKind(of: slot).icon, name: mac.name(of: slot))
+                                        HavenDragImage(icon: mac.icon(of: slot), name: mac.name(of: slot))
                                     }
                                     .dimmedWhileDragged(in: slot)
                                     .havenDrop(on: slot, gap: 9)
                                 if !mac.search.isEmpty || !mac.collapsedHavens.contains(slot) {
-                                    ProjectList(slot: slot, indent: 14)
-                                        .environment(portal)
-                                        .opacity(portal.isConnected ? 1 : 0.45)
+                                    projects(of: portal, in: slot, indent: 14)
                                 }
                             }
                         }
-                    } else {
+                    } else if let slot = mac.listed.all.first, let portal = mac.portal(slot) {
                         ListHeader(text: "Projects")
 
-                        ProjectList(slot: .thisMac, indent: 0)
-                            .environment(mac.local)
-                            .opacity(mac.local.isConnected ? 1 : 0.45)
+                        projects(of: portal, in: slot, indent: 0)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -86,10 +85,10 @@ struct Sidebar: View {
             HStack {
                 Menu {
                     Button("Add project…") { mac.portal(mac.slotForANewSession)?.sheet = .addProject }
-                        .disabled(!mac.anyHavenIsConnected)
+                        .disabled(!mac.anyHavenTakesChanges)
                     if mac.portal(mac.slotForANewSession)?.knowsGroups == true {
                         Button("New group…") { mac.portal(mac.slotForANewSession)?.sheet = .newGroup(project: nil) }
-                            .disabled(!mac.anyHavenIsConnected)
+                            .disabled(!mac.anyHavenTakesChanges)
                     }
                 } label: {
                     BottomBarMenuLabel(icon: .plus, label: "Add project")
@@ -98,7 +97,7 @@ struct Sidebar: View {
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .opacity(mac.anyHavenIsConnected ? 1 : 0.45)
+                .opacity(mac.anyHavenTakesChanges ? 1 : 0.45)
                 .help("Add project")
 
                 Spacer()
@@ -134,12 +133,18 @@ struct Sidebar: View {
         #endif
     }
 
+    private func projects(of portal: PortalModel, in slot: HavenSlot, indent: CGFloat, gapAbove: CGFloat = 0) -> some View {
+        ProjectList(slot: slot, indent: indent, gapAbove: gapAbove)
+            .environment(portal)
+            .opacity(portal.isConnected ? 1 : 0.45)
+    }
+
     // With a search, only the Havens that have a session that it finds.
     private var shownHavens: [HavenSlot] {
         guard !mac.search.isEmpty else {
-            return mac.slots
+            return mac.listed.all
         }
-        return mac.slots.filter { !(mac.portal($0)?.snapshot.sessions(matching: mac.search).isEmpty ?? true) }
+        return mac.listed.all.filter { !(mac.portal($0)?.snapshot.sessions(matching: mac.search).isEmpty ?? true) }
     }
 
     private var foundASession: Bool {
@@ -152,7 +157,7 @@ struct Sidebar: View {
 
     // The projects of each Haven. With more Havens, the rows of the Havens too.
     private func collapseAll(_ collapsed: Bool) {
-        for slot in mac.slots {
+        for slot in mac.listed.all {
             guard let portal = mac.portal(slot) else {
                 continue
             }
@@ -160,7 +165,7 @@ struct Sidebar: View {
             portal.collapsedProjects = collapsed ? Set(portal.snapshot.projects.map(\.id) + groups) : []
         }
         if mac.hasMoreHavens {
-            mac.collapsedHavens = collapsed ? Set(mac.slots) : []
+            mac.collapsedHavens = collapsed ? Set(mac.ownSlots) : []
         }
     }
 }
@@ -172,6 +177,8 @@ private struct ProjectList: View {
     let slot: HavenSlot
     // The rows below the row of a Haven move to the right, as in the designs.
     let indent: CGFloat
+    // Above the first row, for a list without the row of its Haven.
+    let gapAbove: CGFloat
 
     // A search shows only the projects with a session that it finds, and it shows each of these
     // sessions, also in a collapsed project.
@@ -212,15 +219,22 @@ private struct ProjectList: View {
             } rename: {
                 mac.renameInTheRow(.project(project.id), in: slot)
             }
+            // A Haven of a different person takes no change. The row above its sessions is also the row of
+            // that Haven.
             .menuTargetRing()
             .contextMenu {
-                ProjectMenuItems(slot: slot, project: project)
+                if model.onlyLooks {
+                    ShowDetailsItem(slot: slot)
+                } else {
+                    ProjectMenuItems(slot: slot, project: project)
+                }
             }
             .sidebarDrag(of: .project(project.id), in: slot, isOn: model.canOrderProjects && mac.search.isEmpty) {
                 ProjectDragImage(project: project)
             }
             .dimmedWhileDragged(project: project.id, in: slot)
             .sidebarDrop(on: .project(project.id), of: project.id, rows: rows, in: slot, lines: lines)
+            .padding(.top, project.id == projects.first?.id ? gapAbove : 0)
 
             ForEach(rows) { row in
                 switch row {
@@ -230,19 +244,21 @@ private struct ProjectList: View {
                     } rename: {
                         mac.renameInTheRow(.group(group.id), in: slot)
                     }
-                    .menuTargetRing()
+                    .menuTargetRing(isOn: !model.onlyLooks)
                     .contextMenu {
-                        NewSessionItem(slot: slot, project: project.id, group: group.id)
-                        // The actions use the project with its groups.
-                        Steady(for: project) { project in
-                            Divider()
-                            Button("Rename…") { model.sheet = .renameGroup(project, project.group(group.id) ?? group) }
-                            Divider()
-                            Button("Remove…", role: .destructive) { model.askToRemove(group, of: project) }
+                        if !model.onlyLooks {
+                            NewSessionItem(slot: slot, project: project.id, group: group.id)
+                            // The actions use the project with its groups.
+                            Steady(for: project) { project in
+                                Divider()
+                                Button("Rename…") { model.sheet = .renameGroup(project, project.group(group.id) ?? group) }
+                                Divider()
+                                Button("Remove…", role: .destructive) { model.askToRemove(group, of: project) }
+                            }
                         }
                     }
                     // A Haven of before the one order cannot move a group.
-                    .sidebarDrag(of: .group(group.id), in: slot, isOn: model.keepsOneOrder) {
+                    .sidebarDrag(of: .group(group.id), in: slot, isOn: model.keepsOneOrder && !model.onlyLooks) {
                         GroupDragImage(group: group)
                     }
                     .dimmedWhileDragged(row, of: project.id, in: slot)
@@ -259,6 +275,7 @@ private struct ProjectList: View {
                         isShown: isShown,
                         isSelected: selected.isEmpty ? isShown : isInTheSelection,
                         indent: group == nil ? indent : indent + groupIndent,
+                        isShared: model.isShared(session.id),
                         isRenamed: mac.isRenamedInTheRow(.session(session.id), in: slot)
                     )
                     .onTapGesture { mac.clicked(session.id, in: slot) }
@@ -269,15 +286,17 @@ private struct ProjectList: View {
                     .accessibilityAction { mac.select(session.id, in: slot) }
                     .accessibilityAction(named: isInTheSelection ? "Remove from selection" : "Add to selection") { mac.addOrRemove(session.id, in: slot) }
                     // The fill already shows the rows that a menu of more sessions is for.
-                    .menuTargetRing(isOn: together.count == 1)
+                    .menuTargetRing(isOn: together.count == 1 && (!model.onlyLooks || isShown))
                     .contextMenu {
                         if together.count > 1 {
-                            SelectedSessionsMenuItems(session: session, sessions: together)
+                            if !model.onlyLooks {
+                                SelectedSessionsMenuItems(session: session, sessions: together)
+                            }
                         } else {
                             SessionMenuItems(session: session)
                         }
                     }
-                    .sidebarDrag(of: .session(session.id), in: slot) {
+                    .sidebarDrag(of: .session(session.id), in: slot, isOn: !model.onlyLooks) {
                         SessionDragImage(session: session, count: together.count)
                     }
                     .dimmedWhileDragged(row, of: project.id, in: slot)
@@ -514,7 +533,7 @@ private struct HavenRow: View {
 
         HStack(spacing: 0) {
             HStack(spacing: 8) {
-                Icon(mac.macKind(of: slot).icon, size: 15)
+                Icon(mac.icon(of: slot), size: 15)
                     .foregroundStyle(Palette.secondaryLabel)
                 Text(isOffline ? "\(name) · offline" : name)
                     .font(.system(size: 13, weight: .bold))
@@ -557,11 +576,20 @@ private struct HavenRow: View {
                 Button("Add project…") { model.sheet = .addProject }
                     .disabled(!isConnected)
                 Divider()
-                Button("Show details") {
-                    mac.chosenOnTheHavensScreen = slot
-                    mac.screen = .havens
-                }
+                ShowDetailsItem(slot: slot)
             }
+        }
+    }
+}
+
+private struct ShowDetailsItem: View {
+    @Environment(MacModel.self) private var mac
+    let slot: HavenSlot
+
+    var body: some View {
+        Button("Show details") {
+            mac.chosenOnTheHavensScreen = slot
+            mac.screen = .havens
         }
     }
 }
@@ -595,7 +623,7 @@ private struct ProjectRow: View {
 
     var body: some View {
         RowWithAnArrow(
-            icon: project.isHomeFolder ? .house : .folder,
+            icon: project.icon,
             iconColor: Palette.accent,
             name: project.name,
             nameStyle: AnyShapeStyle(.primary),
@@ -616,6 +644,8 @@ private struct SessionRow: View {
     // The row has the fill: the session of the window, or each session that the user selected.
     let isSelected: Bool
     let indent: CGFloat
+    // A different person can look at the session, as in the drawing "Session · Mac · Shared".
+    let isShared: Bool
     // The name is a field, as in the drawing "Session · Mac · Rename in the sidebar".
     let isRenamed: Bool
 
@@ -630,6 +660,10 @@ private struct SessionRow: View {
                     .foregroundStyle(isShown ? AnyShapeStyle(Palette.accent) : session.isEnded ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                     .lineLimit(1)
                 Spacer()
+                if isShared {
+                    Icon(.users, size: 13, label: "Shared")
+                        .foregroundStyle(Palette.secondaryLabel)
+                }
             }
         }
         .padding(.leading, 26 + indent)
@@ -681,9 +715,15 @@ struct SessionMenuItems: View {
         let isEnded: Bool
         let isConnected: Bool
         let isShown: Bool
+        // The text of a shared session follows the window of the user who shares it.
+        let canChangeTextSize: Bool
         let hasAChosenTextSize: Bool
         // Nil for a session on a different Mac: its files are not on this Mac.
         let folder: String?
+        // The session of a different person has only the text size.
+        let onlyLooks: Bool
+        let canShare: Bool
+        let shared: SharedWithValue
     }
 
     private var value: Value {
@@ -692,32 +732,49 @@ struct SessionMenuItems: View {
             isEnded: session.isEnded,
             isConnected: model.isConnected,
             isShown: isShown,
+            canChangeTextSize: !model.onlyLooks || !model.showsSmallerText,
             hasAChosenTextSize: model.textSize.chosen != nil,
-            folder: model.route.leadsToADifferentMac ? nil : session.filesFolder
+            folder: model.route.leadsToADifferentMac ? nil : session.filesFolder,
+            onlyLooks: model.onlyLooks,
+            canShare: model.canShare(session),
+            shared: SharedWithValue(session.id, in: model)
         )
     }
 
     var body: some View {
-        Steady(for: value) { value in
-            Button("Rename…") { model.sheet = .renameSession(current) }
-                .disabled(value.isEnded || !value.isConnected)
+        if !model.onlyLooks {
+            Steady(for: value) { value in
+                Button("Rename…") { model.sheet = .renameSession(current) }
+                    .disabled(value.isEnded || !value.isConnected)
+            }
+            MoveMenu(title: "Move to", sessions: [session], projectOfANewGroup: session.project)
         }
-        MoveMenu(title: "Move to", sessions: [session], projectOfANewGroup: session.project)
         Steady(for: value) { value in
             // The text size is the size of the terminal in the window. So only the session that the
             // window shows has these items.
             if value.isShown, !value.isEnded {
                 Menu("Text size") {
                     Button("Larger") { model.changeTextSize(.larger) }
+                        .disabled(!value.canChangeTextSize)
                     Button("Smaller") { model.changeTextSize(.smaller) }
+                        .disabled(!value.canChangeTextSize)
                     Button("Reset text size") { model.changeTextSize(.reset) }
-                        .disabled(!value.hasAChosenTextSize)
+                        .disabled(!value.canChangeTextSize || !value.hasAChosenTextSize)
                 }
+            }
+            if value.canShare {
+                Button("Share…") { model.sheet = .shareSession(current) }
             }
             if let folder = value.folder {
                 Button("Show files in Finder") { show(folder) }
             }
-            if value.isEnded {
+            if !value.shared.rows.isEmpty {
+                Divider()
+                StopSharingItems(model: model, value: value.shared)
+            }
+            if value.onlyLooks {
+                EmptyView()
+            } else if value.isEnded {
                 Button("Close") { model.close(current) }
                     .disabled(!value.isConnected)
             } else {

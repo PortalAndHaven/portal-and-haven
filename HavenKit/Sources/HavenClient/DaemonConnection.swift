@@ -154,7 +154,7 @@ public final class DevicePairing: @unchecked Sendable {
         }
         havenTookTheCode(invitation.showsCheckNumber == true ? CheckNumber(handshakeHash: reached.handshakeHash) : nil)
 
-        let hello = LinkHello(client: .portal, name: name, device: device, showsCheckNumber: true)
+        let hello = LinkHello(client: .portal, name: name, device: device, showsCheckNumber: true, knowsSharing: true)
         let answer = Result { try DaemonConnection.exchangeGreeting(on: opened, hello: hello, timeout: timeout) }
         let wasCancelled = releaseAndReportCancel()
         switch answer {

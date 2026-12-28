@@ -14,6 +14,8 @@ struct TerminalPane: NSViewRepresentable {
     let session: SessionID
     // The local socket for the Haven on this Mac, the network for a paired Haven.
     let route: HavenRoute
+    // True for the session of a different person: see `PortalTerminalView.onlyLooks`.
+    let onlyLooks: Bool
     let configFile: String?
     // The text size at the start. A later change does not make a new terminal.
     let textSize: TerminalTextSize
@@ -22,18 +24,21 @@ struct TerminalPane: NSViewRepresentable {
     let find: SessionFind
     let onSize: (TerminalSize) -> Void
     let onTextSize: (TerminalTextSize) -> Void
+    // The session is wider than this window, so its text is smaller here.
+    let onSmallerText: (Bool) -> Void
     let onEnd: @MainActor (SessionStream.End) -> Void
     // Nil for a Haven on this Mac that takes no files.
     let sendFiles: SendFiles?
     let openFile: (FileLink) -> Void
 
     func makeNSView(context: Context) -> TerminalHost {
-        let host = TerminalHost(session: session, route: route, configFile: configFile, textSize: textSize, onSize: onSize, onTextSize: onTextSize, onEnd: onEnd)
+        let host = TerminalHost(session: session, route: route, onlyLooks: onlyLooks, configFile: configFile, textSize: textSize, onSize: onSize, onTextSize: onTextSize, onEnd: onEnd)
         // A request of before this terminal is not for this terminal.
         host.lastTextSizeRequest = textSizeRequest?.number
         host.find = find
         host.sendFiles(with: sendFiles)
         host.openFile = openFile
+        host.onSmallerText = onSmallerText
         return host
     }
 
@@ -77,13 +82,14 @@ final class TerminalHost: NSView {
     init(
         session: SessionID,
         route: HavenRoute,
+        onlyLooks: Bool,
         configFile: String?,
         textSize: TerminalTextSize,
         onSize: @escaping (TerminalSize) -> Void,
         onTextSize: @escaping (TerminalTextSize) -> Void,
         onEnd: @escaping @MainActor (SessionStream.End) -> Void
     ) {
-        let stream = SessionStream(session: session, route: route)
+        let stream = SessionStream(session: session, route: route, onlyLooks: onlyLooks)
         self.session = session
         self.stream = stream
         self.onSize = onSize
@@ -108,6 +114,7 @@ final class TerminalHost: NSView {
         }
 
         terminalView.delegate = self
+        terminalView.onlyLooks = onlyLooks
         terminalView.sessionIsOnThisMac = !route.leadsToADifferentMac
         terminalView.onUserAction = { [weak self] in
             self?.theUserWorksInTheTerminal()
@@ -175,6 +182,7 @@ final class TerminalHost: NSView {
             stream.viewShows(columns: columns, rows: rows, forSizeReport: report)
         }
         fitter.onChange = { [weak self] showsSmallerText in
+            self?.onSmallerText(showsSmallerText)
             if !showsSmallerText {
                 self?.doTheTextSizeRequestThatWaited()
             }
@@ -290,6 +298,9 @@ final class TerminalHost: NSView {
         if find?.terminal === self {
             find?.terminal = nil
         }
+        if fitter.showsSmallerText {
+            onSmallerText(false)
+        }
         stream.leave()
     }
 
@@ -308,6 +319,7 @@ final class TerminalHost: NSView {
 
     // The user clicked with Cmd on a path or on a link to a file.
     var openFile: (FileLink) -> Void = { _ in }
+    var onSmallerText: (Bool) -> Void = { _ in }
 
     private func open(_ link: String) {
         if let file = file(of: link) {
@@ -357,7 +369,12 @@ final class TerminalHost: NSView {
         // The smaller text of a wider session is no text size of the user. The request shows
         // that the user is at this window. So the session comes here first, and the request
         // changes the normal text size after that.
+        //
+        // A person who only looks cannot take the session to this window. Its menu items are off then.
         if fitter.showsSmallerText {
+            guard !terminalView.onlyLooks else {
+                return
+            }
             textSizeRequestAfterTheSmallerText = request
             stream.userIsHere()
             return
@@ -468,6 +485,10 @@ extension TerminalHost: TerminalSurfaceGridResizeDelegate, TerminalSurfaceOpenUR
     // from the window, and the terminal view then calls the engine again. That call would wait
     // for the lock for ever. So the link opens after the engine has returned.
     func terminalShouldHandleOpenURL(_ url: String, kind: TerminalOpenURLKind) -> Bool {
+        // The program of a different person must not open something on this Mac.
+        guard !terminalView.onlyLooks else {
+            return true
+        }
         switch kind {
         case .text, .html:
             return false

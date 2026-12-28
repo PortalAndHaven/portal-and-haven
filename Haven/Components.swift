@@ -53,6 +53,24 @@ extension NSImage {
     }
 }
 
+struct HavenTextField: View {
+    let name: String
+    @Binding var text: String
+    let width: CGFloat
+
+    var body: some View {
+        TextField(name, text: $text)
+            .textFieldStyle(.plain)
+            .font(.system(size: 13))
+            .padding(.horizontal, 8)
+            .frame(width: width, height: 26)
+            .background(Palette.controlBackground, in: .rect(cornerRadius: 6))
+            .overlay {
+                RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.controlBorder)
+            }
+    }
+}
+
 struct HavenButtonStyle: ButtonStyle {
     enum Kind {
         case plain
@@ -202,7 +220,7 @@ struct DeviceStateLabel: View {
     // The settings also show when the device had its last connection.
     init(device: Device, fontSize: CGFloat = 11, showsLastSeen: Bool = false) {
         isConnected = device.isConnected
-        text = Self.text(for: device, showsLastSeen: showsLastSeen)
+        text = ConnectionText.text(isConnected: device.isConnected, lastSeen: showsLastSeen ? device.lastSeen : nil)
         self.fontSize = fontSize
     }
 
@@ -210,6 +228,13 @@ struct DeviceStateLabel: View {
         isConnected = portal.isConnected
         text = Self.text(for: portal)
         self.fontSize = fontSize
+    }
+
+    // The text tells what the person can look at, so the caller makes it.
+    init(person: Person, state: String) {
+        isConnected = person.isConnected
+        text = state
+        fontSize = 11
     }
 
     var body: some View {
@@ -226,33 +251,11 @@ struct DeviceStateLabel: View {
         }
     }
 
-    private static func text(for device: Device, showsLastSeen: Bool) -> String {
-        guard !device.isConnected else {
-            return "Connected"
-        }
-        guard showsLastSeen, let lastSeen = device.lastSeen else {
-            return "Not connected"
-        }
-        return "Not connected · Last seen \(Self.text(for: lastSeen))"
-    }
-
     private static func text(for portal: LocalPortal) -> String {
         if portal.isBlocked {
             return "Blocked"
         }
-        return portal.isConnected ? "Connected" : "Not connected"
-    }
-
-    // "today at 08:12", "yesterday at 17:40" or "3 Dec at 09:05".
-    static func text(for moment: Date, calendar: Calendar = .current) -> String {
-        let time = moment.formatted(date: .omitted, time: .shortened)
-        if calendar.isDateInToday(moment) {
-            return "today at \(time)"
-        }
-        if calendar.isDateInYesterday(moment) {
-            return "yesterday at \(time)"
-        }
-        return "\(moment.formatted(.dateTime.day().month(.abbreviated))) at \(time)"
+        return ConnectionText.text(isConnected: portal.isConnected, lastSeen: nil)
     }
 }
 

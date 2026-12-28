@@ -17,7 +17,7 @@ enum LinkOpener {
     static func open(_ text: String, in window: NSWindow?) {
         switch TerminalLink(text, permittedSchemes: permittedSchemes) {
         case .open(let link):
-            NSWorkspace.shared.open(link)
+            WebLinkOpener.open(link)
         case .ask(let link, let scheme):
             ask(about: link, scheme: scheme, in: window)
         case nil:

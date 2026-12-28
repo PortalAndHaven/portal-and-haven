@@ -9,7 +9,7 @@ import SwiftUI
 extension MacModel {
     // The templates of each Haven in the order of the sidebar.
     private var templatesOfEachHaven: [TemplateList?] {
-        slots.map { portal($0)?.templates }
+        ownSlots.map { portal($0)?.templates }
     }
 
     // What the menu of the setting offers. A template on a Haven that did not connect yet stays in

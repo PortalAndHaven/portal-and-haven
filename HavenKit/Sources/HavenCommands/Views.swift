@@ -214,7 +214,17 @@ enum Output {
         return line.count > longest ? "\(line.prefix(longest - 1))…" : line
     }
 
+    // A name can come from a different Mac. With a new line in it, the name could add a false row. The
+    // spaces at the start stay, because they belong to the table.
+    private static func onOneLine(_ cell: String) -> String {
+        let indent = cell.prefix { $0 == " " }
+        return indent + PlainText.name(String(cell.dropFirst(indent.count)), longest: longestCell)
+    }
+
+    private static let longestCell = 500
+
     static func table(header: [String], rows: [[String]]) -> String {
+        let rows = rows.map { $0.map(onOneLine) }
         let widths = header.indices.map { column in
             ([header] + rows).map { $0[column].count }.max() ?? 0
         }
@@ -231,7 +241,7 @@ enum Output {
 
     // The lines "Name:  value", without the ones with no value.
     static func lines(_ values: [(String, String?)]) -> String {
-        let shown = values.compactMap { name, value in value.map { (name: "\(name):", value: $0) } }
+        let shown = values.compactMap { name, value in value.map { (name: "\(name):", value: onOneLine($0)) } }
         let width = shown.map(\.name.count).max() ?? 0
         return shown.map { "  \($0.name.padding(toLength: width, withPad: " ", startingAt: 0))  \($0.value)" }.joined(separator: "\n")
     }

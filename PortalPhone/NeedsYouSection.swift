@@ -23,7 +23,7 @@ struct NeedsYouSection: View {
     }
 
     private var waiting: [Waiting] {
-        model.havens.flatMap { haven -> [Waiting] in
+        model.listed.all.flatMap { haven -> [Waiting] in
             guard let portal = model.portals[haven.id] else {
                 return []
             }
@@ -60,7 +60,7 @@ struct NeedsYouSection: View {
                             Button {
                                 open(item.id)
                             } label: {
-                                NeedsYouCard(place: place(of: item), session: item.session)
+                                NeedsYouCard(place: model.place(of: item.session, in: item.portal, haven: item.haven.name), session: item.session)
                             }
                             .buttonStyle(.plain)
                             .opacity(item.portal.isConnected ? 1 : Self.opacityWithoutConnection)
@@ -74,15 +74,6 @@ struct NeedsYouSection: View {
                 .padding(.horizontal, -sidePadding)
             }
         }
-    }
-
-    // With more than one Haven the path starts with the name of the Haven, as in the design.
-    private func place(of item: Waiting) -> String {
-        let project = item.portal.path(of: item.session)
-        guard model.havens.count > 1 else {
-            return project
-        }
-        return project.isEmpty ? item.haven.name : "\(item.haven.name) › \(project)"
     }
 }
 

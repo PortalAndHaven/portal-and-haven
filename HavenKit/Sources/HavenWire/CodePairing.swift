@@ -102,13 +102,15 @@ package struct HavenContact: Codable, Equatable, Sendable {
     package var port: UInt16
     // See `PairingInvitation`.
     package var showsCheckNumber: Bool?
+    package var isForAPerson: Bool?
 
-    package init(haven: HavenInfo, key: NoisePublicKey, addresses: [HavenAddress], port: UInt16, showsCheckNumber: Bool? = nil) {
+    package init(haven: HavenInfo, key: NoisePublicKey, addresses: [HavenAddress], port: UInt16, showsCheckNumber: Bool? = nil, isForAPerson: Bool? = nil) {
         self.haven = haven
         self.key = key
         self.addresses = addresses
         self.port = port
         self.showsCheckNumber = showsCheckNumber
+        self.isForAPerson = isForAPerson
     }
 }
 
@@ -214,7 +216,8 @@ package struct CodePairingClient: Sendable {
             addresses: contact.addresses,
             port: contact.port,
             code: Data(CodePairing.pairingCode(keys)).base64EncodedString(),
-            showsCheckNumber: contact.showsCheckNumber
+            showsCheckNumber: contact.showsCheckNumber,
+            isForAPerson: contact.isForAPerson
         )
     }
 }

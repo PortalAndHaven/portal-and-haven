@@ -3,7 +3,8 @@ import HavenCore
 import HavenLink
 import SwiftUI
 
-// The projects of one Haven. With more than one Haven, each Haven has a header.
+// The projects of one Haven. With more than one Haven, each Haven of the user has a header. The sessions that a
+// different person shares have one row above them, "Shared by ...", and no header.
 struct HavenSection: View {
     @Environment(PhoneModel.self) private var model
     @Environment(\.isOnItsSide) private var isOnItsSide
@@ -74,6 +75,7 @@ struct HavenSection: View {
                         newSession: { newSession(project.id) },
                         rename: { rename(project) },
                         remove: { remove(project) },
+                        showDetails: showDetails,
                         groupActions: groupActions
                     )
                 }
@@ -153,6 +155,14 @@ struct HavenMenuItems: View {
         }
         .disabled(!portal.isConnected)
         Divider()
+        ShowDetailsItem(showDetails: showDetails)
+    }
+}
+
+struct ShowDetailsItem: View {
+    let showDetails: () -> Void
+
+    var body: some View {
         Button(action: showDetails) {
             Label.inTheMenuOfARow("Show details", icon: .info)
         }
@@ -199,6 +209,8 @@ private struct ProjectSection: View {
     let newSession: () -> Void
     let rename: () -> Void
     let remove: () -> Void
+    // The details of the Haven. The row above the shared sessions is also the row of their Haven.
+    let showDetails: () -> Void
     let groupActions: GroupActions
 
     private var isCollapsed: Bool {
@@ -214,11 +226,12 @@ private struct ProjectSection: View {
         VStack(alignment: .leading, spacing: 8) {
             Button(action: toggle) {
                 HStack(spacing: 8) {
-                    Icon(project.isHomeFolder ? .house : .folder, size: 18)
+                    Icon(project.icon, size: 18)
                         .foregroundStyle(Palette.accent)
                     Text(project.name)
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(.primary)
+                        .lineLimit(project.hasSharedSessions ? 1 : nil)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Icon(isCollapsed ? .chevronRight : .chevronDown, size: 16)
                         .foregroundStyle(.tertiary)
@@ -229,20 +242,24 @@ private struct ProjectSection: View {
             }
             .buttonStyle(.plain)
             .contextMenu {
-                ProjectMenuItems(
-                    project: project,
-                    knowsGroups: portal.knowsGroups,
-                    newSession: newSession,
-                    newGroup: { groupActions.newGroup(project.id) },
-                    rename: rename,
-                    remove: remove
-                )
+                if portal.onlyLooks {
+                    ShowDetailsItem(showDetails: showDetails)
+                } else {
+                    ProjectMenuItems(
+                        project: project,
+                        knowsGroups: portal.knowsGroups,
+                        newSession: newSession,
+                        newGroup: { groupActions.newGroup(project.id) },
+                        rename: rename,
+                        remove: remove
+                    )
+                }
             }
             .accessibilityHint(isCollapsed ? "Shows the sessions" : "Hides the sessions")
 
             if !isCollapsed {
                 ListCard {
-                    if items.isEmpty {
+                    if items.isEmpty, !portal.onlyLooks {
                         Button(action: newSession) {
                             HStack(spacing: 12) {
                                 Icon(.plus, size: 18)
@@ -271,17 +288,19 @@ private struct ProjectSection: View {
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
-                                GroupMenuItems(
-                                    newSession: { groupActions.newSession(project.id, group.id) },
-                                    rename: { groupActions.rename(project, group) },
-                                    remove: { groupActions.remove(project, group) }
-                                )
+                                if !portal.onlyLooks {
+                                    GroupMenuItems(
+                                        newSession: { groupActions.newSession(project.id, group.id) },
+                                        rename: { groupActions.rename(project, group) },
+                                        remove: { groupActions.remove(project, group) }
+                                    )
+                                }
                             }
                         case .session(let session):
                             Button {
                                 open(session.id)
                             } label: {
-                                SessionRow(session: session)
+                                SessionRow(session: session, isShared: portal.isShared(session.id))
                             }
                             .buttonStyle(.plain)
                         }
@@ -302,6 +321,8 @@ private struct ProjectSection: View {
 
 private struct SessionRow: View {
     let session: SessionSummary
+    // A different person can look at the session.
+    let isShared: Bool
 
     var body: some View {
         HStack(spacing: 12) {
@@ -316,6 +337,10 @@ private struct SessionRow: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if isShared {
+                Icon(.users, size: 16, label: "Shared")
+                    .foregroundStyle(.secondary)
+            }
             Icon(.chevronRight, size: 16)
                 .foregroundStyle(.tertiary)
         }
@@ -333,14 +358,7 @@ private struct NoProjects: View {
     let addProject: () -> Void
 
     var body: some View {
-        HStack(spacing: 0) {
-            // As high as the free area of the list. So the block is in the center of that area.
-            // The list scrolls when the block does not fit.
-            Color.clear
-                .frame(width: 0)
-                .containerRelativeFrame(.vertical) { height, _ in
-                    max(height - SessionsScreen.paddingAtTheTop - SessionsScreen.paddingAtTheBottom, 0)
-                }
+        InTheCenterOfTheList {
             VStack(spacing: 12) {
                 Icon(.folder, size: 32)
                     .foregroundStyle(Palette.accent)
@@ -353,25 +371,31 @@ private struct NoProjects: View {
                     .designLineHeight(1.3)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                Button(action: addProject) {
-                    HStack(spacing: 8) {
-                        Icon(.folderPlus, size: 18)
-                        Text("Add project")
-                            .font(.system(size: 17, weight: .semibold))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 26)
-                    .frame(height: 50)
-                    .background(Palette.primaryButton, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(!canAdd)
-                .opacity(canAdd ? 1 : 0.4)
-                .padding(.top, 8)
+                CapsuleButton(title: "Add project", icon: .folderPlus, action: addProject)
+                    .disabled(!canAdd)
+                    .padding(.top, 8)
             }
             .frame(maxWidth: 300)
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, 150)
+        }
+    }
+}
+
+// A block in the place of the projects, for a list that has none to show.
+struct InTheCenterOfTheList<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 0) {
+            // As high as the free area of the list. So the block is in the center of that area.
+            // The list scrolls when the block does not fit.
+            Color.clear
+                .frame(width: 0)
+                .containerRelativeFrame(.vertical) { height, _ in
+                    max(height - SessionsScreen.paddingAtTheTop - SessionsScreen.paddingAtTheBottom, 0)
+                }
+            content
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 150)
         }
     }
 }

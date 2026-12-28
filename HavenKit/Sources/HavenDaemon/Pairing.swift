@@ -16,15 +16,18 @@ struct Pairing {
 
     let code: [UInt8]
     let macCode: String
+    // True for a code of "Share a session". The other side shows different texts for it.
+    let isForAPerson: Bool
     let expiresAt: ContinuousClock.Instant
     private(set) var wrongTries = 0
     // True after one exchange that passed. One code is for one Mac.
     private(set) var macCodeIsUsed = false
     private var exchangedCode: (bytes: [UInt8], expiresAt: ContinuousClock.Instant)?
 
-    init(code: [UInt8] = SecureLink.newCode(), macCode: String = CodePairing.newCode(), now: ContinuousClock.Instant) {
+    init(code: [UInt8] = SecureLink.newCode(), macCode: String = CodePairing.newCode(), isForAPerson: Bool = false, now: ContinuousClock.Instant) {
         self.code = code
         self.macCode = macCode
+        self.isForAPerson = isForAPerson
         expiresAt = now + Self.lifetime
     }
 

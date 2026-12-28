@@ -30,6 +30,12 @@ extension DeviceKind {
     }
 }
 
+extension Person {
+    init(_ stored: StoredDevice, isConnected: Bool) {
+        self.init(id: stored.id, name: stored.name, kind: stored.kind, isConnected: isConnected, lastSeen: stored.lastSeen)
+    }
+}
+
 extension Device {
     init(_ stored: StoredDevice, isConnected: Bool) {
         self.init(id: stored.id, name: stored.name, kind: stored.kind, isConnected: isConnected, lastSeen: stored.lastSeen)

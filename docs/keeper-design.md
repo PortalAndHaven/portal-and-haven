@@ -107,7 +107,7 @@ number. Portal will use the same messages in a later phase.
 
 | From | Message | Content |
 | --- | --- | --- |
-| client | `hello` | version, kind of client (terminal, control or watcher), columns, rows, size of a cell in pixels, and `followsTheSize` for a window that can show a session at a size that is not its own |
+| client | `hello` | version, kind of client (terminal, control, watcher or viewer), columns, rows, size of a cell in pixels, `followsTheSize` for a window that can show a session at a size that is not its own, and `includesEarlierOutput` for a viewer |
 | client | `input` | what the user typed, pasted or did with the mouse |
 | client | `reply` | an answer of the terminal of the client to a question of the program |
 | client | `focus` | the window of the client got or lost focus. A client that gets focus becomes the active client |
@@ -127,11 +127,30 @@ number. Portal will use the same messages in a later phase.
 | keeper | `session size` | the size of the session, and whether the session has the size of this window. Only for a terminal client whose `hello` has `followsTheSize` |
 | keeper | `session text`, `typed` | the answers to `text request` and `typing` |
 
-There are three kinds of client:
+There are four kinds of client:
 
 - A **terminal** client is a window. It shows the session and types in it.
 - A **control** client gets answers and no output. `haven list` is a control client.
 - A **watcher** follows the session. It gets no output. The daemon of Haven is a watcher.
+- A **viewer** shows the session to a different person, who only looks (since version 0.7.0).
+
+**The viewer.** The user can share a session with a different person: see "Share a session with a
+different person" in `docs/connection-design.md`. Haven opens the connection for that person.
+
+- A viewer gets the present screen and the output after it. It gets the lines above the screen only when
+  `hello` has `includesEarlierOutput`. Haven sets it from the choice of the user for that share. Those
+  lines go through `ViewerOutput` too.
+- The keeper ignores each message of a viewer. A viewer never changes the size, the focus or the
+  keyboard, and it gives no answer to a question of the program.
+- A viewer does not count in the number of terminal clients. A session has 16 viewers at most, so the
+  windows of the user always have room.
+- `ViewerOutput` lets only the text, the sequences for the cursor and the styles, and the sequences for
+  the colors pass. The title, the folder, the address behind a link, an image, a notification and a text
+  for the clipboard do not pass. It reads each byte as the engine of Portal does. A test asks that engine
+  for each byte that a program can put inside a sequence.
+- `welcome` and `program exit` tell a viewer nothing about the command, the folder or the exit code.
+- An older keeper does not know this kind. A keeper that knows it says so to its watcher with
+  `takesViewers` in `welcome`.
 
 **The watcher.** A watcher must not ask the keeper again and again. So the keeper sends it `info`
 with the data of the session each time that data changes. The data that changes is the title that

@@ -53,7 +53,7 @@ struct HavensScreen: View {
 
     // A Haven that the user removed is no longer in the list.
     private var chosen: HavenSlot {
-        mac.slots.contains(mac.chosenOnTheHavensScreen) ? mac.chosenOnTheHavensScreen : .thisMac
+        mac.slots.contains(mac.chosenOnTheHavensScreen) ? mac.chosenOnTheHavensScreen : mac.slots.first ?? .thisMac
     }
 }
 
@@ -81,7 +81,7 @@ private struct HavenListRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Icon(mac.macKind(of: slot).icon, size: 16)
+            Icon(mac.icon(of: slot), size: 16)
                 .foregroundStyle(isChosen ? Palette.accent : Palette.secondaryLabel)
             VStack(alignment: .leading, spacing: 2) {
                 Text(mac.name(of: slot))
@@ -170,7 +170,7 @@ private struct HavenDetails: View {
                     .font(.system(size: 13, weight: .semibold))
                 InfoBox {
                     ForEach(Array(devices.enumerated()), id: \.element.id) { index, device in
-                        DeviceRow(device: device, isThisDevice: device.id == ownDevice, canRemove: portal.isConnected, hasLine: index > 0) {
+                        DeviceRow(device: device, isThisDevice: device.id == ownDevice, canRemove: portal.takesChanges, hasLine: index > 0) {
                             mac.removesDevice = RemovedDevice(slot: slot, device: device)
                         }
                     }

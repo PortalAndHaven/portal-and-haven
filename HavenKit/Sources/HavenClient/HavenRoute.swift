@@ -39,6 +39,8 @@ public struct DeviceRoute: Sendable {
     public var haven: NoisePublicKey
     // The key of this device for this Haven. Portal keeps it in the Keychain.
     public var key: NoisePrivateKey
+    // Portal then connects to no address of this device itself, also when the local name leads to one.
+    public var isOfAnotherPerson = false
 
     public init(addresses: [NetworkAddress], localName: String? = nil, port: UInt16, haven: NoisePublicKey, key: NoisePrivateKey) {
         self.addresses = addresses
@@ -50,6 +52,11 @@ public struct DeviceRoute: Sendable {
 
     public init(invitation: PairingInvitation, key: NoisePrivateKey) {
         self.init(addresses: invitation.addresses, port: invitation.port, haven: invitation.key, key: key)
+        isOfAnotherPerson = invitation.isForAPerson == true
+    }
+
+    func canLead(to address: NetworkAddress) -> Bool {
+        isOfAnotherPerson ? address.canBeOfAnotherPerson : address.canBeOfAHaven
     }
 
     // The route to a Haven with the addresses that it sent. The address of the home network
@@ -170,7 +177,7 @@ enum SecurePipe {
     }
 
     private static func open(_ address: NetworkAddress, _ route: DeviceRoute, code: [UInt8]?) throws -> Reached {
-        guard address.canBeOfAHaven else {
+        guard route.canLead(to: address) else {
             throw DeviceRouteError.notReachable
         }
         let network = try TCPSocket.connect(to: address, port: route.port, milliseconds: connectTime)

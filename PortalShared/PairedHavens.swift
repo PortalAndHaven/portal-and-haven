@@ -11,8 +11,8 @@ enum PairingStep: Equatable {
     case asksTheUser(PairingInvitation)
     case connects(haven: String)
     // Haven took the code. The user must confirm this device at the Mac. The number is nil for a
-    // Haven that does not show one.
-    case waitsForTheMac(haven: String, checkNumber: CheckNumber?)
+    // Haven that does not show one. A shared session is on the Mac of a different person, who confirms.
+    case waitsForTheMac(haven: String, checkNumber: CheckNumber?, isShared: Bool = false)
     case done(PairedHaven)
     case failed(PairingFailure)
 }
@@ -23,12 +23,14 @@ enum PairingFailure: Equatable {
     // The code does not work anymore: it is too old, or a different device used it.
     case codeTooOld(haven: String)
     case notReachable(haven: String)
-    case notConfirmed(haven: String, reason: String)
+    case notConfirmed(haven: String, reason: String, isShared: Bool = false)
     // The connection closed before the answer of the Mac. Haven can have this device in its
     // list of devices then.
-    case connectionClosed(haven: String)
+    case connectionClosed(haven: String, isShared: Bool = false)
     // This device is paired with a Haven of the same id that has a different key.
     case pairedWithADifferentMac(haven: String)
+    // The code only shares a session, and this device can already open each session of that Haven.
+    case isTheHavenOfTheUser(haven: String)
     case other(String)
 }
 
@@ -69,8 +71,8 @@ final class PairedHavens {
     @ObservationIgnored private let store = PairedHavenStore()
     // The iPhone keeps its screen on while a pairing waits for the Mac.
     @ObservationIgnored var onPairingRunsChange: ((Bool) -> Void)?
-    // After each new pairing, with the number of paired Havens.
-    @ObservationIgnored var onPaired: ((Int) -> Void)?
+    // After each new pairing.
+    @ObservationIgnored var onPaired: (() -> Void)?
 
     private var removalsAsked: Set<UUID> = []
     private var runningPairing: DevicePairing?
@@ -123,8 +125,8 @@ final class PairedHavens {
 
     private func connect(_ haven: PairedHaven, with keys: HavenKeys) {
         let route = haven.route(with: keys)
-        let connection = HavenConnection(route: route, name: deviceName(), device: device, retryDelay: retryDelay, quickTries: quickTries)
-        let portal = PortalModel(connection: connection, route: .device(route), scope: Self.scope(of: haven.id))
+        let connection = HavenConnection(route: route, name: deviceName(), device: device, isOfAnotherPerson: haven.isOfAnotherPerson, retryDelay: retryDelay, quickTries: quickTries)
+        let portal = PortalModel(connection: connection, route: .device(route), scope: Self.scope(of: haven.id), onlyLooks: haven.isOfAnotherPerson)
         let id = haven.id
         portal.onSnapshot = { [weak self] snapshot in
             self?.havenChanged(id, to: snapshot, keys: keys)
@@ -169,6 +171,9 @@ final class PairedHavens {
             haven.lastSeen = .now
         }
         haven.device = snapshot.ownDevice ?? haven.device
+        if snapshot.isForAPerson {
+            haven.becomesTheHavenOfAnotherPerson()
+        }
         if snapshot.isLoaded, let replaced = haven.replacedDevices {
             let stillListed = replaced.filter { old in snapshot.devices.contains { $0.id == old } }
             haven.replacedDevices = stillListed.isEmpty ? nil : stillListed
@@ -200,11 +205,11 @@ final class PairedHavens {
 
     // "Remove this Haven from Portal". With a connection at this moment, Haven also removes this
     // device from its list of devices. Without a connection, the entry stays in that list until
-    // the user removes it at the Mac.
+    // the user removes it at the Mac. The same goes for a person in the list of a different user.
     func remove(_ haven: UUID) {
-        let device = havens.first { $0.id == haven }?.device
+        let removed = havens.first { $0.id == haven }
         HavenKeys.remove(for: haven)
-        forget(haven, removingFromHaven: device)
+        forget(haven, removingFromHaven: removed?.device)
     }
 
     // The owner of this model learns of each Haven that leaves, also of a Haven without keys.
@@ -305,6 +310,11 @@ final class PairedHavens {
         }
     }
 
+    // A code that shares a session would take away what this device can do now.
+    private func isTheHavenOfTheUser(_ id: UUID) -> Bool {
+        havens.contains { $0.id == id && !$0.isOfAnotherPerson }
+    }
+
     // True when this device is paired with a Haven of this id that has a different key. A link
     // can come from outside Portal, for example from a web page. Such a link must not replace
     // the keys of a paired Haven. The user removes that Haven first.
@@ -328,10 +338,15 @@ final class PairedHavens {
             pairing = .failed(.pairedWithADifferentMac(haven: pairedName(of: invitation.haven.id, or: invitation.haven.name)))
             return
         }
+        guard invitation.isForAPerson != true || !isTheHavenOfTheUser(invitation.haven.id) else {
+            pairing = .failed(.isTheHavenOfTheUser(haven: pairedName(of: invitation.haven.id, or: invitation.haven.name)))
+            return
+        }
         let number = pairingNumber
         let attempt = DevicePairing()
         runningPairing = attempt
         let haven = invitation.haven.name
+        let isShared = invitation.isForAPerson == true
         pairing = .connects(haven: haven)
 
         let name = deviceName()
@@ -340,7 +355,7 @@ final class PairedHavens {
         // The pairing waits until the user confirms at the Mac. So it has a thread of its own.
         Thread.detachNewThread { [weak self] in
             let outcome = Self.run(attempt, with: invitation, key: key, name: name, device: device) { checkNumber in
-                Task { @MainActor in self?.havenTookTheCode(of: number, haven: haven, checkNumber: checkNumber) }
+                Task { @MainActor in self?.havenTookTheCode(of: number, haven: haven, checkNumber: checkNumber, isShared: isShared) }
             }
             Task { @MainActor in self?.pairingEnded(number, invitation: invitation, key: key, outcome: outcome) }
         }
@@ -361,11 +376,11 @@ final class PairedHavens {
         pairing = nil
     }
 
-    private func havenTookTheCode(of number: Int, haven: String, checkNumber: CheckNumber?) {
+    private func havenTookTheCode(of number: Int, haven: String, checkNumber: CheckNumber?, isShared: Bool) {
         guard number == pairingNumber, case .connects = pairing else {
             return
         }
-        pairing = .waitsForTheMac(haven: haven, checkNumber: checkNumber)
+        pairing = .waitsForTheMac(haven: haven, checkNumber: checkNumber, isShared: isShared)
     }
 
     private nonisolated static func run(
@@ -391,7 +406,7 @@ final class PairedHavens {
 
     private func pairingEnded(_ number: Int, invitation: PairingInvitation, key: NoisePrivateKey, outcome: Result<LinkWelcome, any Error>) {
         // After "Cancel", Haven can still have this device in its list: the user confirmed it at
-        // the Mac in the same moment. Then the pairing counts. So the keys must stay.
+        // the Mac in the same moment. The key of that entry is gone then, so it gives nothing.
         let isCurrent = number == pairingNumber
         if isCurrent {
             runningPairing = nil
@@ -399,62 +414,75 @@ final class PairedHavens {
 
         switch outcome {
         case .success(let welcome):
+            guard isCurrent else {
+                return
+            }
             // The Mac that answered names its Haven itself. It cannot take the place of a
             // different Haven in this way.
             guard welcome.haven.id == invitation.haven.id else {
-                if isCurrent {
-                    pairing = .failed(.other("The Mac that answered isn't the one from the QR code."))
-                }
+                pairing = .failed(.other("The Mac that answered isn't the one from the QR code."))
                 return
             }
+            let name = PlainText.name(welcome.haven.name, longest: HavenInfo.longestName)
             guard !isPaired(with: welcome.haven.id, butNotWith: invitation.key) else {
-                if isCurrent {
-                    pairing = .failed(.pairedWithADifferentMac(haven: pairedName(of: welcome.haven.id, or: welcome.haven.name)))
-                }
+                pairing = .failed(.pairedWithADifferentMac(haven: pairedName(of: welcome.haven.id, or: name)))
                 return
             }
             var haven = PairedHaven(
                 id: welcome.haven.id,
-                name: welcome.haven.name,
+                name: name,
                 addresses: welcome.addresses.isEmpty ? invitation.addresses : welcome.addresses,
                 port: welcome.port ?? invitation.port
             )
             haven.device = welcome.device
             haven.macKind = welcome.macKind
             haven.localName = welcome.localName
-            // A new pairing with a Haven that this device knows leaves the old entry in the list
-            // of devices of that Haven.
-            if let earlier = havens.first(where: { $0.id == haven.id }) {
-                let old = (earlier.replacedDevices ?? []) + [earlier.device].compactMap { $0 }
-                haven.replacedDevices = old.isEmpty ? nil : old
-            }
             let keys = HavenKeys(device: key, haven: invitation.key)
-            guard keys.save(for: haven.id) else {
-                if isCurrent {
-                    pairing = .failed(.other(texts.keychainFailed))
-                }
+            // The code decides: a code that shares a session gives only that session, and each other code gives
+            // full access.
+            let onlyShares = invitation.isForAPerson == true || welcome.isForAPerson == true
+            guard !onlyShares || !isTheHavenOfTheUser(haven.id) else {
+                pairing = .failed(.isTheHavenOfTheUser(haven: pairedName(of: haven.id, or: name)))
                 return
             }
-            portals.removeValue(forKey: haven.id)?.close()
-            havens.removeAll { $0.id == haven.id }
-            havens.append(haven)
-            save()
-            if isInUse {
-                connect(haven, with: keys)
+            if onlyShares {
+                haven.becomesTheHavenOfAnotherPerson()
             }
-            if isCurrent {
-                pairing = .done(haven)
-            }
-            onPaired?(havens.count)
+            pairing = keep(haven, with: keys) ? .done(haven) : .failed(.other(texts.keychainFailed))
         case .failure(let error):
             guard isCurrent, !(error is CancellationError) else {
                 return
             }
-            pairing = .failed(failure(for: error, haven: invitation.haven.name))
+            pairing = .failed(failure(for: error, haven: invitation.haven.name, isShared: invitation.isForAPerson == true))
         }
     }
 
-    private func failure(for error: any Error, haven: String) -> PairingFailure {
+    // False when the keychain does not take the keys.
+    private func keep(_ new: PairedHaven, with keys: HavenKeys) -> Bool {
+        var haven = new
+        // A new pairing with a Haven that this device knows leaves the old entry in the list
+        // of devices of that Haven.
+        let earlier = havens.first { $0.id == haven.id }
+        if let earlier {
+            let old = (earlier.replacedDevices ?? []) + [earlier.device].compactMap { $0 }
+            haven.replacedDevices = old.isEmpty || haven.isOfAnotherPerson ? nil : old
+        }
+        guard keys.save(for: haven.id) else {
+            return false
+        }
+        // A person can take only themselves off the list. So the connection with the old key does it.
+        portals.removeValue(forKey: haven.id)?.close(removingFromHaven: earlier?.isOfAnotherPerson == true ? earlier?.device : nil)
+        havens.removeAll { $0.id == haven.id }
+        havens.append(haven)
+        save()
+        if isInUse {
+            connect(haven, with: keys)
+        }
+        onPaired?()
+        return true
+    }
+
+    private func failure(for error: any Error, haven: String, isShared: Bool) -> PairingFailure {
         switch error {
         case DeviceRouteError.notReachable:
             .notReachable(haven: haven)
@@ -463,11 +491,11 @@ final class PairedHavens {
         case DeviceRouteError.invitationNotValid:
             .notACodeOfHaven
         case ConnectionError.refused(let reason):
-            .notConfirmed(haven: haven, reason: reason)
+            .notConfirmed(haven: haven, reason: isShared ? ReasonForAPerson.shown(reason) : PlainText.name(reason, longest: 300), isShared: isShared)
         case ConnectionError.noAnswer:
-            .notConfirmed(haven: haven, reason: texts.noOneConfirmed)
+            .notConfirmed(haven: haven, reason: isShared ? SharingTexts.nobodyConfirmed : texts.noOneConfirmed, isShared: isShared)
         case ConnectionError.closed:
-            .connectionClosed(haven: haven)
+            .connectionClosed(haven: haven, isShared: isShared)
         default:
             .other((error as? any LocalizedError)?.errorDescription ?? "Something went wrong while pairing. Try again.")
         }

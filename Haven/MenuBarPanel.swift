@@ -43,6 +43,9 @@ struct MenuBarPanel: View {
             }
 
             if showsTheStateOfHaven {
+                if !model.sharing.shares.isEmpty {
+                    shares
+                }
                 sessions
                 devices
             }
@@ -272,6 +275,22 @@ struct MenuBarPanel: View {
         }
     }
 
+    private var shares: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Shared")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 2)
+
+            VStack(spacing: 0) {
+                ForEach(model.sharing.shares) { share in
+                    PanelShareRow(share: share)
+                }
+            }
+            .background(Palette.groupBackground, in: .rect(cornerRadius: 8))
+        }
+    }
+
     private var sessions: some View {
         let listed = model.listedSessions
 
@@ -352,6 +371,51 @@ struct MenuBarPanel: View {
                 window.close()
             }
         }
+    }
+}
+
+// One session that a different person can look at. The dot shows that they look at it now.
+private struct PanelShareRow: View {
+    @Environment(HavenModel.self) private var model
+    let share: SessionShare
+
+    private var person: String {
+        model.sharing.person(share.person)?.name ?? ""
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Icon(.users, size: 16)
+                .foregroundStyle(Palette.accent)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(model.sessionName(share.session))
+                    .font(.system(size: 12.5, weight: .medium))
+                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    if share.isLooking {
+                        Circle()
+                            .fill(Palette.green)
+                            .frame(width: 6, height: 6)
+                            .accessibilityElement()
+                            .accessibilityLabel("Looking now")
+                    }
+                    Text("\(person) · \(share.end)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button("Stop") {
+                model.stop(share)
+            }
+            .buttonStyle(HavenButtonStyle(kind: .removal, sidePadding: 10))
+            .accessibilityLabel("Stop sharing \(model.sessionName(share.session)) with \(person)")
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 40)
     }
 }
 

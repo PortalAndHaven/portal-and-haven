@@ -12,6 +12,8 @@ import UniformTypeIdentifiers
 @Observable
 final class TerminalControls {
     fileprivate(set) var keyboardIsOpen = false
+    // True while the session is wider than this terminal.
+    fileprivate(set) var showsSmallerText = false
     // The points at the bottom of the terminal that the keyboard and the row of keys cover. A
     // message on the terminal stays above them.
     fileprivate(set) var coveredByTheKeyboard: CGFloat = 0
@@ -206,6 +208,8 @@ final class TerminalControls {
 struct PhoneTerminal: UIViewControllerRepresentable {
     let session: SessionID
     let route: HavenRoute
+    // True for the session of a different person: see `PhoneTerminalView.onlyLooks`.
+    let onlyLooks: Bool
     let configFile: String?
     let settings: PhoneSettings
     let controls: TerminalControls
@@ -216,7 +220,7 @@ struct PhoneTerminal: UIViewControllerRepresentable {
     let onEnd: @MainActor (SessionStream.End) -> Void
 
     func makeUIViewController(context: Context) -> PhoneTerminalController {
-        PhoneTerminalController(session: session, route: route, configFile: configFile, settings: settings, controls: controls, insets: insets, onSize: onSize, onEnd: onEnd)
+        PhoneTerminalController(session: session, route: route, onlyLooks: onlyLooks, configFile: configFile, settings: settings, controls: controls, insets: insets, onSize: onSize, onEnd: onEnd)
     }
 
     func updateUIViewController(_ controller: PhoneTerminalController, context: Context) {}
@@ -228,6 +232,13 @@ struct PhoneTerminal: UIViewControllerRepresentable {
 
 // The view of the engine with the row of keys of Portal in the place of the row of the engine.
 final class PhoneTerminalView: TerminalView {
+    // True for the session of a different person. The user can scroll and change the text size. There is no
+    // keyboard, no selection, no copy, no link, no menu, no paste and no drop.
+    var onlyLooks = false {
+        didSet {
+            usesInlineTextSelection = !onlyLooks
+        }
+    }
     var keyRow: UIView?
     var onKeyboardChange: (Bool) -> Void = { _ in }
     var onTyping: () -> Void = {}
@@ -250,9 +261,68 @@ final class PhoneTerminalView: TerminalView {
     // get their end.
     private var takenPresses: Set<UIPress> = []
 
+    // Without the focus, no key and no keyboard of iOS reaches this view.
+    override var canBecomeFirstResponder: Bool {
+        !onlyLooks && super.canBecomeFirstResponder
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard !onlyLooks || !Self.areOfAPointer(touches) else {
+            return
+        }
         onTouch()
         super.touchesBegan(touches, with: event)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard !onlyLooks || !Self.areOfAPointer(touches) else {
+            return
+        }
+        super.touchesMoved(touches, with: event)
+    }
+
+    // A touch that ends is a click for the engine, and two clicks select a word. A touch that is cancelled
+    // only stops a scroll.
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard onlyLooks else {
+            super.touchesEnded(touches, with: event)
+            return
+        }
+        touchesCancelled(touches, with: event)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard !onlyLooks || !Self.areOfAPointer(touches) else {
+            return
+        }
+        super.touchesCancelled(touches, with: event)
+    }
+
+    // The button of a mouse or a trackpad. It starts a selection. A scroll is no touch.
+    private static func areOfAPointer(_ touches: Set<UITouch>) -> Bool {
+        touches.contains { $0.type == .indirectPointer }
+    }
+
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        let isOfAPointer = gestureRecognizer.allowedTouchTypes == [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
+        guard !onlyLooks || !isOfAPointer else {
+            return false
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        !onlyLooks && super.canPerformAction(action, withSender: sender)
+    }
+
+    // Each copy of the engine goes through this function.
+    @discardableResult
+    override func copySelectedTextToPasteboard() -> Bool {
+        !onlyLooks && super.copySelectedTextToPasteboard()
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+        onlyLooks ? nil : super.contextMenuInteraction(interaction, configurationForMenuAtLocation: location)
     }
 
     override var inputAccessoryView: UIView? {
@@ -324,6 +394,9 @@ final class PhoneTerminalView: TerminalView {
     }
 
     override func paste(_ sender: Any?) {
+        guard !onlyLooks else {
+            return
+        }
         if !pasteFiles() {
             super.paste(sender)
         }
@@ -333,11 +406,17 @@ final class PhoneTerminalView: TerminalView {
     // MARK: - The menu after a long press
 
     override func touchMenuItems(for context: TerminalTouchMenuContext) -> [UIMenuElement] {
-        linkItems(at: context.sourcePoint, selectedText: nil) + withThePasteOfPortal(super.touchMenuItems(for: context))
+        guard !onlyLooks else {
+            return []
+        }
+        return linkItems(at: context.sourcePoint, selectedText: nil) + withThePasteOfPortal(super.touchMenuItems(for: context))
     }
 
     override func touchSelectionMenuItems(for context: TerminalTouchSelectionMenuContext) -> [UIMenuElement] {
-        linkItems(at: context.sourcePoint, selectedText: context.selectedText) + withThePasteOfPortal(super.touchSelectionMenuItems(for: context))
+        guard !onlyLooks else {
+            return []
+        }
+        return linkItems(at: context.sourcePoint, selectedText: context.selectedText) + withThePasteOfPortal(super.touchSelectionMenuItems(for: context))
     }
 
     // The file is on the Mac with Haven, so "Open Link" cannot do something with it. A tap never opens
@@ -398,7 +477,7 @@ final class PhoneTerminalView: TerminalView {
     func takeTheTapsOnLinks() {
         LinkTap(target: self, action: #selector(tappedALink)) { [weak self] point in
             // A tap ends a selection first.
-            guard let self, !canPerformAction(#selector(copy(_:)), withSender: nil) else {
+            guard let self, !onlyLooks, !canPerformAction(#selector(copy(_:)), withSender: nil) else {
                 return nil
             }
             return links.webLink(near: point)
@@ -515,6 +594,7 @@ final class PhoneTerminalController: UIViewController {
     init(
         session: SessionID,
         route: HavenRoute,
+        onlyLooks: Bool,
         configFile: String?,
         settings: PhoneSettings,
         controls: TerminalControls,
@@ -522,8 +602,9 @@ final class PhoneTerminalController: UIViewController {
         onSize: @escaping (TerminalSize) -> Void,
         onEnd: @escaping @MainActor (SessionStream.End) -> Void
     ) {
-        let stream = SessionStream(session: session, route: route)
+        let stream = SessionStream(session: session, route: route, onlyLooks: onlyLooks)
         self.stream = stream
+        terminalView.onlyLooks = onlyLooks
         self.settings = settings
         self.controls = controls
         self.insets = insets
@@ -578,6 +659,7 @@ final class PhoneTerminalController: UIViewController {
             return
         }
         controls.terminal = self
+        controls.showsSmallerText = fitter.showsSmallerText
         controls.opensAgain()
         controls.pasteTheWaitingPaths()
         viewIfLoaded?.setNeedsLayout()
@@ -607,6 +689,7 @@ final class PhoneTerminalController: UIViewController {
             #if DEBUG
             DebugLog.write("smaller text \(showsSmallerText ? "on" : "off")")
             #endif
+            self?.controls.showsSmallerText = showsSmallerText
             if !showsSmallerText {
                 self?.doTheTextSizeStepThatWaited()
             }
@@ -654,6 +737,10 @@ final class PhoneTerminalController: UIViewController {
     private func waitsForTheNormalTextSize(with step: TextSizeStep) -> Bool {
         guard fitter.showsSmallerText else {
             return false
+        }
+        // A person who only looks cannot take the session to this iPhone. The menu items are off then.
+        guard !terminalView.onlyLooks else {
+            return true
         }
         textSizeStepAfterTheSmallerText = step
         stream.userIsHere()
@@ -1116,6 +1203,9 @@ final class PhoneTerminalController: UIViewController {
         for interaction in terminalView.interactions where interaction is UIDropInteraction {
             terminalView.removeInteraction(interaction)
         }
+        guard !terminalView.onlyLooks else {
+            return
+        }
         terminalView.addInteraction(UIDropInteraction(delegate: self))
     }
 
@@ -1398,6 +1488,10 @@ extension PhoneTerminalController: TerminalSurfaceGridResizeDelegate, TerminalSu
     // keyboard from the terminal, and the terminal view then calls the engine again. That call
     // would wait for the lock for ever. So the link opens after the engine has returned.
     func terminalShouldHandleOpenURL(_ url: String, kind: TerminalOpenURLKind) -> Bool {
+        // The program of a different person must not open something on this device.
+        guard !terminalView.onlyLooks else {
+            return true
+        }
         switch kind {
         case .text, .html:
             return false

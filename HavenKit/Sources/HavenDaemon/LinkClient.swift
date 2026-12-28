@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import HavenCore
+import HavenLink
 import HavenNoise
 import HavenWire
 
@@ -127,10 +128,13 @@ final class LinkClient {
         case local
         // A connection over the network. Its first message did not arrive yet, or it did not fit.
         case stranger
-        // A device with the code of the pairing. The user did not confirm it yet.
-        case newDevice(NoisePublicKey)
+        // A device with the code of the pairing with this number. The user did not confirm it yet.
+        case newDevice(NoisePublicKey, pairing: Int)
         // A paired device, with its id in the list of devices.
         case device(UUID)
+        // A different person, with their id in the list of people. They get only the sessions that the
+        // user shares with them, and they can change nothing.
+        case person(UUID)
     }
 
     // The network side of a connection of a device.
@@ -171,6 +175,16 @@ final class LinkClient {
     var followsAwake = false
     // True for a client that knows the message `project order changed`, from its `hello`.
     var followsProjectOrder = false
+    // True for a client that knows the message `sharing changed`, from its `hello`.
+    var followsSharing = false
+    // The session that a person looks at on this connection.
+    var watchedSession: SessionID?
+    // The bytes that a person sent on this connection. They do not go to the session.
+    var ignoredBytes = 0
+    // The messages that a person sent on this connection.
+    var messagesOfAPerson = 0
+    // What a person got last about each shared session. A change that they cannot see is no news for them.
+    var toldAboutSessions: [SessionID: SessionSummary] = [:]
     // True for a Haven app on the Mac that shows a pairing of the haven tool, from its `hello`.
     var showsPairings = false
     var name: String
@@ -228,6 +242,19 @@ final class LinkClient {
             return nil
         }
         return id
+    }
+
+    var person: UUID? {
+        guard case .person(let id) = origin else {
+            return nil
+        }
+        return id
+    }
+
+    // A program on the Mac with Haven or a paired device. Only these get the data of the user and can
+    // change something.
+    var isOfTheUser: Bool {
+        isLocal || device != nil
     }
 
     // True after the first message that fits: `hello` or `open session`.

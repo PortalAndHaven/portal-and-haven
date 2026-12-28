@@ -57,9 +57,9 @@ struct PortalApp: App {
                 // A terminal at once, with no sheet, as the key for a new tab of a terminal app.
                 WindowCommand(title: "New Terminal Session") { mac.startATerminalUnlessLocked() }
                     .keyboardShortcut("l")
-                    .disabled(!mac.anyHavenIsConnected || mac.lock.isLocked)
+                    .disabled(!mac.anyHavenTakesChanges || mac.lock.isLocked)
                 WindowCommand(title: "Add Project…") { mac.openUnlessLocked(.addProject) }
-                    .disabled(!mac.anyHavenIsConnected || mac.lock.isLocked)
+                    .disabled(!mac.anyHavenTakesChanges || mac.lock.isLocked)
             }
             // Cmd+W works on the chosen session, as it works on a tab in a terminal app. Without a
             // chosen session, it closes the window. Portal can run without its window. Then the
@@ -68,7 +68,7 @@ struct PortalApp: App {
             // state of the item: the window "Templates" opens from the sheet "New session", and
             // the key must close that window while the sheet is still open.
             CommandGroup(replacing: .saveItem) {
-                Button(mac.screen != .sessions || !model.hasASelectedSession || mac.lock.isLocked || TemplatesWindowKeyboard.shared.hasIt ? "Close Window" : "Close Session") {
+                Button(mac.screen != .sessions || !model.hasASelectedSession || model.onlyLooks || mac.lock.isLocked || TemplatesWindowKeyboard.shared.hasIt ? "Close Window" : "Close Session") {
                     // A sheet or a question has the keyboard. The key closes nothing then, also
                     // not the session of the window below a question of the window "Templates".
                     guard let window = NSApp.keyWindow, window.sheetParent == nil else {
@@ -248,7 +248,7 @@ private struct NewSessionCommand: View {
                     .keyboardShortcut("n")
             }
         }
-        .disabled(!mac.anyHavenIsConnected || mac.lock.isLocked)
+        .disabled(!mac.anyHavenTakesChanges || mac.lock.isLocked)
     }
 }
 

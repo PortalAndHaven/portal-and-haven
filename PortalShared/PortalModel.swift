@@ -13,6 +13,8 @@ enum PortalSheet: Identifiable {
     case addProject
     case renameProject(Project)
     case renameSession(SessionSummary)
+    // Only on the Mac with Haven.
+    case shareSession(SessionSummary)
     case removeProject(Project)
     // The second question, when sessions of the project are active.
     case endActiveSessions(Project, [SessionSummary])
@@ -32,6 +34,7 @@ enum PortalSheet: Identifiable {
         case .addProject: "add-project"
         case .renameProject(let project): "rename-project-\(project.id)"
         case .renameSession(let session): "rename-session-\(session.id)"
+        case .shareSession(let session): "share-session-\(session.id)"
         case .removeProject(let project): "remove-\(project.id)"
         case .endActiveSessions(let project, _): "end-active-\(project.id)"
         case .endSession(let session): "end-\(session.id)"
@@ -105,6 +108,10 @@ final class PortalModel {
     @ObservationIgnored private let paced = PacedSnapshots()
     @ObservationIgnored private var sessionsThatStop: Set<SessionID> = []
     private(set) var havenName = "Haven"
+    // True for the Haven of a different person, who shares sessions with this user. Portal then only
+    // shows them. It sends no request, no key and no file to that Haven, and that Haven gives Portal no
+    // notification. It never goes back to false: only a new pairing makes the Haven one of the user.
+    private(set) var onlyLooks: Bool
     // The config file for the engine. Haven sends the lines. The last file stays for a start
     // without Haven.
     private(set) var engineConfig: String?
@@ -127,6 +134,8 @@ final class PortalModel {
     var problem: String?
     // The size of the last terminal view. A new session starts with it.
     var lastTerminalSize: TerminalSize?
+    // True while the session that the window of the Mac shows is wider than that window.
+    var showsSmallerText = false
     // The sessions that Cmd+W or "End 4 sessions" ends or closes now. A second Cmd+W for such a
     // session does nothing, and the window does not go to such a session.
     private var sessionsThatClose: Set<SessionID> = []
@@ -195,10 +204,11 @@ final class PortalModel {
 
     // `scope` is empty for Portal on the Mac with Haven. Portal for the iPhone gives the id of
     // the Haven.
-    init(connection: HavenConnection, route: HavenRoute, scope: String = "") {
+    init(connection: HavenConnection, route: HavenRoute, scope: String = "", onlyLooks: Bool = false) {
         let stored = Stored(scope: scope)
         self.stored = stored
-        engineConfig = EngineConfig.existingFile(named: stored.engineConfigName)
+        self.onlyLooks = onlyLooks
+        engineConfig = onlyLooks ? EngineConfig.fileOfASharedSession : EngineConfig.existingFile(named: stored.engineConfigName)
         textSize = TerminalTextSize(
             chosen: UserDefaults.standard.object(forKey: Self.textSizeKey) as? Float,
             ofTheConfig: UserDefaults.standard.object(forKey: Self.configTextSizeKey) as? Float
@@ -266,6 +276,17 @@ final class PortalModel {
             return true
         }
         return false
+    }
+
+    // True when the Haven does what this user asks.
+    var takesChanges: Bool {
+        isConnected && !onlyLooks
+    }
+
+    // The config file of a shared session has the rules for a program that this user does not know. So
+    // Portal shows no such session when it cannot write that file.
+    var hasTheRulesForATerminal: Bool {
+        !onlyLooks || engineConfig != nil
     }
 
     var isOffline: Bool {
@@ -364,6 +385,10 @@ final class PortalModel {
         snapshot = newSnapshot
         haven = newSnapshot.haven
         countOfSessionsThatNeedTheUser = newSnapshot.sessionsThatNeedTheUser.count
+        if newSnapshot.isForAPerson, !onlyLooks {
+            onlyLooks = true
+            engineConfig = EngineConfig.fileOfASharedSession
+        }
         connectionCount = newSnapshot.loadCount
         knownSessions = Set(newSnapshot.sessions.map(\.id))
     }
@@ -383,9 +408,13 @@ final class PortalModel {
             return
         }
         let haven = HavenInfo(id: UUID(), name: name)
-        use(SampleSessions.snapshot(of: haven))
+        showTheSamples(SampleSessions.snapshot(of: haven), of: haven, offline: offline)
+    }
+
+    func showTheSamples(_ samples: HavenSnapshot, of haven: HavenInfo, offline: Bool) {
+        use(samples)
         lastFromHaven = snapshot
-        havenName = name
+        havenName = haven.name
         status = offline ? .offline("No Mac answers at the sample address.") : .connected(haven)
     }
     #endif
@@ -451,7 +480,7 @@ final class PortalModel {
     // The question "End session?" and the rename sheet have no use after the end of their session.
     private func closeQuestionOfASessionThatEnded() {
         switch sheet {
-        case .endSession(let session), .renameSession(let session):
+        case .endSession(let session), .renameSession(let session), .shareSession(let session):
             if snapshot.session(session.id)?.isEnded != false {
                 sheet = nil
             }
@@ -505,7 +534,7 @@ final class PortalModel {
     }
 
     private func loadAppearance() async {
-        guard let lines = try? await connection.appearance(), !isClosed else {
+        guard !onlyLooks, let lines = try? await connection.appearance(), !isClosed else {
             return
         }
         appearanceLines = lines
@@ -515,7 +544,7 @@ final class PortalModel {
     // The lines of Haven with the colors of the setting "Colors and font". A Haven of before the
     // themes gives no setting: its Ghostty config applies.
     private func writeTheEngineConfig() {
-        guard let lines = appearanceLines else {
+        guard !onlyLooks, let lines = appearanceLines else {
             return
         }
         let colors = snapshot.colorsAndFont
@@ -650,9 +679,15 @@ final class PortalModel {
     // MARK: - Actions
 
     // Runs a request. A failure shows its reason to the user.
+    //
+    // The screens show no action for the session of a different person. An action that gets here anyway,
+    // for example with a key, does nothing.
     @discardableResult
     func run(_ work: @escaping () async throws -> Void) -> Task<Void, Never> {
         Task {
+            guard !onlyLooks else {
+                return
+            }
             do {
                 try await work()
             } catch {
@@ -684,7 +719,7 @@ final class PortalModel {
     // Sends the files to the Mac with Haven and gives their paths there. A Haven of before the
     // files gets nothing, and the user gets the reason before Portal reads a file.
     func send(_ files: [OutgoingFile], for session: SessionID) async throws -> [String] {
-        guard isConnected else {
+        guard takesChanges else {
             throw HavenRequestError.offline
         }
         guard takesFiles else {
@@ -701,7 +736,7 @@ final class PortalModel {
     // Gets a copy of a file of the Mac with Haven. A Haven of before the message gets no request, and
     // the user gets the reason.
     func open(_ path: String, of session: SessionID, into files: OpenedFiles) async throws -> OpenedFile {
-        guard isConnected else {
+        guard takesChanges else {
             throw HavenRequestError.offline
         }
         return try await connection.open(path, of: session, into: files)
@@ -801,6 +836,9 @@ final class PortalModel {
     // not get its request, and when it still runs after a time in which each program is gone. A
     // session that ended by itself in the meantime needs no request.
     func end(_ sessions: [SessionID]) {
+        guard !onlyLooks else {
+            return
+        }
         let ids = runningSessions(sessions).map(\.id)
         sessionsThatStop.formUnion(ids)
         changed(lastFromHaven)
@@ -834,6 +872,9 @@ final class PortalModel {
 
     // The ended sessions of the selection.
     func close(_ sessions: [SessionSummary]) {
+        guard !onlyLooks else {
+            return
+        }
         let ids = sessions.map(\.id)
         sessionsThatClose.formUnion(ids)
         run { [self] in
@@ -863,7 +904,7 @@ final class PortalModel {
     // Haven starts the AI tool of an ended session again with its conversation. The new session
     // arrives with the sessions of Haven and takes the place of the ended one there.
     func continueSession(_ session: SessionSummary) {
-        guard !sessionsThatContinue.contains(session.id) else {
+        guard !onlyLooks, !sessionsThatContinue.contains(session.id) else {
             return
         }
         #if DEBUG
@@ -884,10 +925,11 @@ final class PortalModel {
 
     // Cmd+W, as in a terminal app on the Mac. A terminal with only its shell ends at once. Claude
     // Code, and a terminal in which a program runs, ask first. A crashed session closes. False
-    // when no session is chosen, so the window can close.
+    // when no session is chosen, so the window can close. The same for the session of a different
+    // person, which this user cannot end.
     @discardableResult
     func closeSelectedSession() -> Bool {
-        guard let session = selectedSession else {
+        guard !onlyLooks, let session = selectedSession else {
             return false
         }
         guard !sessionsThatClose.contains(session.id) else {

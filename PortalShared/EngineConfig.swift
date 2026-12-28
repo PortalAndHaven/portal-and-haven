@@ -10,6 +10,9 @@ enum EngineConfig {
     private static let backgroundKey = "background"
     // For a terminal of a Haven that did not send its look yet.
     static let fileWithNoLook = write([], toFileNamed: "ghostty-no-look.conf")?.path
+    // For the sessions that a different person shares. Their Haven sends no look, so they have the colors of
+    // Portal Dark on the black of the drawing "Session · Mac · Shared with you".
+    static let fileOfASharedSession = write(ColorsAndFont.portalDark.engineLines + ["background = #000000"], toFileNamed: "ghostty-shared.conf", isShared: true)?.path
 
     private static func file(named name: String) -> URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -53,8 +56,8 @@ enum EngineConfig {
         write(lines + (colors?.engineLines ?? []), toFileNamed: name)
     }
 
-    private static func write(_ look: [String], toFileNamed name: String) -> Written? {
-        let text = EngineLines.file(look: look)
+    private static func write(_ look: [String], toFileNamed name: String, isShared: Bool = false) -> Written? {
+        let text = EngineLines.file(look: look, ofASharedSession: isShared)
         let file = file(named: name)
         let path = file.path(percentEncoded: false)
         guard (try? String(contentsOf: file, encoding: .utf8)) != text else {

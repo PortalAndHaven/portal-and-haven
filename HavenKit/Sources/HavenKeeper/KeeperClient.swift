@@ -55,8 +55,25 @@ final class KeeperClient {
         self.refusal = refusal
     }
 
+    // True for the window of a different person, who can only look. It has the stages of a window, and
+    // it is no terminal of the user: nothing that it sends counts.
+    var isViewer: Bool { viewerOutput != nil }
+
+    private var viewerOutput: ViewerOutput?
+    // True for a viewer that also gets the lines above the screen.
+    private(set) var getsEarlierOutput = false
+
+    func becomeAViewer(withEarlierOutput getsEarlierOutput: Bool) {
+        viewerOutput = ViewerOutput()
+        followsTheSize = true
+        self.getsEarlierOutput = getsEarlierOutput
+    }
+
     var isTerminal: Bool {
-        switch stage {
+        guard !isViewer else {
+            return false
+        }
+        return switch stage {
         case .awaitingFirstScreen, .awaitingFreshScreen, .live: true
         case .greeting, .control, .watcher, .leaving: false
         }
@@ -96,6 +113,27 @@ final class KeeperClient {
             outbox.append(frame)
         }
         endOfScreen = outbox.appendedBytes
+    }
+
+    // `unfinished` is the start of the sequence that the program did not finish yet. Nil when nobody knows
+    // that start: the rest of the sequence then does not pass.
+    func sendScreen(toAViewer screen: [UInt8], _ unfinished: [UInt8]?) {
+        var ofTheScreen = ViewerOutput()
+        var live = ViewerOutput(startsInASequence: unfinished == nil)
+        sendScreen(ofTheScreen.pass(screen) + live.pass(unfinished ?? []))
+        viewerOutput = live
+    }
+
+    // `frame` is the message with `bytes`, which is the same for each window of the user.
+    func sendLiveOutput(_ frame: [UInt8], _ bytes: UnsafeRawBufferPointer) {
+        guard let passed = viewerOutput?.pass(bytes) else {
+            outbox.append(frame)
+            return
+        }
+        guard !passed.isEmpty else {
+            return
+        }
+        outbox.append(WireFrame.encode(.output(passed)))
     }
 
     // The bytes of live output that wait for this client, without a screen that is still on its way.

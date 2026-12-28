@@ -212,7 +212,7 @@ package final class ScreenCopy {
 
     // The sequences that draw the current screen again in the terminal of a client. The client
     // must have an empty window with the cursor in the top left corner.
-    package func redraw(includeScrollback: Bool = true) -> [UInt8] {
+    package func redraw(includeScrollback: Bool = true, includeTitle: Bool = true) -> [UInt8] {
         withoutSynchronizedOutput {
             var output: [UInt8] = []
 
@@ -220,7 +220,9 @@ package final class ScreenCopy {
                 output += scrollbackPart()
             }
             output += visiblePart()
-            output += titlePart()
+            if includeTitle {
+                output += titlePart()
+            }
             output += cursorShapePart()
 
             return output
@@ -245,9 +247,9 @@ package final class ScreenCopy {
     //
     // A client that missed a clear of the output has output in its history that the session does
     // not have anymore. So that client erases its history too.
-    package func resynchronize(erasesTheHistory: Bool = false) -> [UInt8] {
+    package func resynchronize(erasesTheHistory: Bool = false, includeTitle: Bool = true) -> [UInt8] {
         let history = erasesTheHistory ? Self.eraseHistory : ""
-        return Array((TerminalReset.fromAnyScreen + TerminalReset.emptyWindow + history).utf8) + redraw(includeScrollback: false)
+        return Array((TerminalReset.fromAnyScreen + TerminalReset.emptyWindow + history).utf8) + redraw(includeScrollback: false, includeTitle: includeTitle)
     }
 
     private static let eraseHistory = "\u{1B}[3J"

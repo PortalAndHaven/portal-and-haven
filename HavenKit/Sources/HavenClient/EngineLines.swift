@@ -22,6 +22,17 @@ public enum EngineLines {
         "title-report = false",
     ]
 
+    // For the session of a different person, who shares it. This user only looks at it: no text is a link,
+    // a selection copies nothing, and the mouse is never for the program, so a scroll always moves the text.
+    //
+    // This user does not know the programs of that session. So they cannot write to the clipboard, and there
+    // are no images. An image can name a file of this Mac or fill the memory. Haven removes this too, but a
+    // changed Haven does not.
+    static let ofASharedSession = [
+        "clipboard-write = deny", "copy-on-select = false", "link-osc8 = false", "link-url = false",
+        "image-storage-limit = 0", "mouse-reporting = false",
+    ] + EngineKeys.linesOfASharedSession
+
     // One setting of a config text. Nil for a comment and for a line that is no setting.
     public struct Setting: Equatable, Sendable {
         public let key: String
@@ -53,7 +64,7 @@ public enum EngineLines {
 
     // The complete text of the file. In Ghostty the last line of a key wins, so the lines of Portal
     // come last.
-    public static func file(look lines: [String]) -> String {
-        (ofTheLook(lines) + ofPortal).joined(separator: "\n") + "\n"
+    public static func file(look lines: [String], ofASharedSession isShared: Bool = false) -> String {
+        (ofTheLook(lines) + ofPortal + (isShared ? ofASharedSession : [])).joined(separator: "\n") + "\n"
     }
 }

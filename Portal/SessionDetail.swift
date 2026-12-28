@@ -40,7 +40,12 @@ struct SessionDetail: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(Palette.neutralFill, in: Capsule())
+                } else if model.onlyLooks {
+                    SharingBadge(kind: .viewOnly)
                 } else {
+                    if model.isShared(session.id) {
+                        SharedMenu(session: session)
+                    }
                     StateBadge(session: session)
                 }
 
@@ -72,16 +77,18 @@ struct SessionDetail: View {
 
             ZStack {
                 RoundedRectangle(cornerRadius: 10).fill(.black)
-                if hasScreen {
+                if hasScreen, model.hasTheRulesForATerminal {
                     TerminalPane(
                         session: session.id,
                         route: model.route,
+                        onlyLooks: model.onlyLooks,
                         configFile: model.engineConfig,
                         textSize: model.textSize,
                         textSizeRequest: model.textSizeRequest,
                         find: mac.find,
                         onSize: { model.lastTerminalSize = $0 },
                         onTextSize: { model.terminalReported($0) },
+                        onSmallerText: { model.showsSmallerText = $0 },
                         onEnd: ended,
                         sendFiles: sendFiles,
                         openFile: open
@@ -140,7 +147,12 @@ struct SessionDetail: View {
 
     // A file of this Mac opens itself, and never as a copy: the user can change it. A different Mac
     // gives a copy. A change there would be lost, so the copy is read-only.
+    //
+    // A different person shares only the screen of their session, and no files.
     private func open(_ link: FileLink) {
+        guard !model.onlyLooks else {
+            return
+        }
         guard model.route.leadsToADifferentMac else {
             model.run { [model, session] in
                 let path = if let path = link.fullPath(home: NSHomeDirectory()) {
@@ -162,9 +174,10 @@ struct SessionDetail: View {
         }
     }
 
-    // Nil for a Haven on this Mac of before the files. Portal then keeps an image itself.
+    // Nil for a Haven on this Mac of before the files. Portal then keeps an image itself. The terminal of
+    // a different person takes no file at all: see `onlyLooks` of the view.
     private var sendFiles: TerminalPane.SendFiles? {
-        guard model.route.leadsToADifferentMac || model.takesFiles else {
+        guard !model.onlyLooks, model.route.leadsToADifferentMac || model.takesFiles else {
             return nil
         }
         return { [session] files, paste in
@@ -177,6 +190,9 @@ struct SessionDetail: View {
     // "Mac mini › Acme Booking API" with more Havens, as in the drawing "Session · Mac · Two
     // Havens". With one Haven only the project. A session in a group ends with its group.
     private var place: String {
+        guard !model.onlyLooks else {
+            return SharingTexts.shared(by: mac.slot(of: model).map(mac.name) ?? model.havenName)
+        }
         let project = model.path(of: session)
         guard mac.hasMoreHavens, let slot = mac.slot(of: model) else {
             return project
@@ -217,6 +233,43 @@ struct SessionDetail: View {
             streamProblem = "The connection to this session was lost. The session is still running."
         }
         isBehind = true
+    }
+}
+
+// The label "Shared" with its menu, as in the drawing "Session · Mac · Shared · Menu". The first lines
+// tell who can look and until when.
+private struct SharedMenu: View {
+    @Environment(PortalModel.self) private var model
+    let session: SessionSummary
+
+    private struct Value: Equatable {
+        let shared: SharedWithValue
+        let canShare: Bool
+    }
+
+    var body: some View {
+        Steady(for: Value(shared: SharedWithValue(session.id, in: model), canShare: model.canShare(session))) { value in
+            Menu {
+                ForEach(value.shared.rows) { row in
+                    Text(row.isLooking ? "\(row.name) · Looking now" : row.name)
+                    Text(row.end.prefix(1).uppercased() + row.end.dropFirst())
+                }
+                Divider()
+                if value.canShare {
+                    // The name can change after `Steady` made this item.
+                    Button("Share with somebody else…") { model.sheet = .shareSession(model.snapshot.session(session.id) ?? session) }
+                }
+                StopSharingItems(model: model, value: value.shared)
+            } label: {
+                SharingBadge(kind: .shared)
+                    .contentShape(Capsule())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Shared")
+        }
     }
 }
 
@@ -293,11 +346,13 @@ private struct EndedPanel: View {
             }
             Spacer()
             HStack(spacing: 10) {
-                Button("Close") {
-                    model.close(session)
+                if !model.onlyLooks {
+                    Button("Close") {
+                        model.close(session)
+                    }
+                    .buttonStyle(PortalButtonStyle(kind: .neutral))
                 }
-                .buttonStyle(PortalButtonStyle(kind: .neutral))
-                if session.canContinue == true {
+                if session.canContinue == true, !model.onlyLooks {
                     Button("Continue session") {
                         model.continueSession(session)
                     }
@@ -334,6 +389,9 @@ struct EmptyDetail: View {
         guard model.knowsTheSessions else {
             return nil
         }
+        guard !model.sharesNothingWithThisUser else {
+            return SharingTexts.nothingShared(by: nil)
+        }
         return SessionCount.line(
             sessions: model.snapshot.sidebarSessions().count,
             needingTheUser: model.countOfSessionsThatNeedTheUser
@@ -355,6 +413,12 @@ struct EmptyDetail: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 440)
+        case .connected where model.sharesNothingWithThisUser:
+            NothingShared(haven: model.havenName, addHaven: mac.ownSlots.isEmpty ? { mac.addsAHaven = true } : nil)
+        case .connected where model.onlyLooks:
+            Text("Choose a session to look at it.")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
         case .connected:
             Text("Choose a session, or start a new one.")
                 .font(.system(size: 13))

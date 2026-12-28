@@ -141,10 +141,17 @@ struct SessionScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if portal.isOffline {
                     PadOfflineBadge()
+                } else if portal.onlyLooks {
+                    SharingBadge(kind: .viewOnly, isLarge: true)
                 } else if let session {
+                    if portal.isShared(session.id) {
+                        SharingBadge(kind: .shared, isLarge: true)
+                    }
                     StateBadge(session: session, isLarge: true)
                 }
-                imageMenu
+                if !portal.onlyLooks {
+                    imageMenu
+                }
                 menu
             }
             .padding(.leading, max(showSidebar == nil ? 16 : 8, widthOfTheWindowButtons - PadSize.edge))
@@ -165,10 +172,11 @@ struct SessionScreen: View {
 
             ZStack {
                 terminalBackground
-                if hasScreen {
+                if hasScreen, portal.hasTheRulesForATerminal {
                     PhoneTerminal(
                         session: id,
                         route: portal.route,
+                        onlyLooks: portal.onlyLooks,
                         configFile: portal.engineConfig,
                         settings: settings,
                         controls: controls,
@@ -395,10 +403,11 @@ struct SessionScreen: View {
             ZStack {
                 Color.black
                     .ignoresSafeArea(edges: [.bottom, .horizontal])
-                if hasScreen {
+                if hasScreen, portal.hasTheRulesForATerminal {
                     PhoneTerminal(
                         session: id,
                         route: portal.route,
+                        onlyLooks: portal.onlyLooks,
                         configFile: portal.engineConfig,
                         settings: settings,
                         controls: controls,
@@ -423,7 +432,7 @@ struct SessionScreen: View {
                 }
             }
             .overlay {
-                if hasScreen, !controls.keyboardIsOpen, runs, portal.isConnected {
+                if hasScreen, !controls.keyboardIsOpen, runs, portal.takesChanges {
                     // The design measures the place of the button from the edges of the screen.
                     KeyboardButton {
                         controls.openKeyboard()
@@ -491,12 +500,18 @@ struct SessionScreen: View {
             HStack(spacing: 5) {
                 if portal.isOffline {
                     Icon(.wifiOff, size: 14)
+                } else if portal.onlyLooks {
+                    Icon(.eye, size: 14)
                 } else if let session {
                     StateIcon(session: session)
                 }
                 Text(stateLine)
                     .font(.system(size: 12))
                     .lineLimit(1)
+                if portal.isShared(id) {
+                    Icon(.users, size: 14, label: "Shared")
+                        .foregroundStyle(Palette.accent)
+                }
             }
             .foregroundStyle(Palette.secondaryLabel)
         }
@@ -518,9 +533,12 @@ struct SessionScreen: View {
         guard let session else {
             return portal.havenName
         }
+        guard !portal.onlyLooks else {
+            return "\(SharingTexts.shared(by: portal.havenName)) · \(portal.isOffline ? "Offline" : SharingTexts.viewOnly)"
+        }
         let project = portal.path(of: session)
-        if model.havens.count > 1 {
-            return project.isEmpty ? portal.havenName : "\(portal.havenName) › \(project)"
+        if model.listed.hasMoreHavens {
+            return model.place(of: session, in: portal, haven: portal.havenName)
         }
         let place = project.isEmpty ? portal.havenName : project
         guard portal.isOffline || session.hasAStateOfItsOwn else {
@@ -535,11 +553,7 @@ struct SessionScreen: View {
         guard let session else {
             return portal.havenName
         }
-        let project = portal.path(of: session)
-        guard model.havens.count > 1 else {
-            return project
-        }
-        return project.isEmpty ? portal.havenName : "\(portal.havenName) › \(project)"
+        return model.place(of: session, in: portal, haven: portal.havenName)
     }
 
     // The title bar next to the sidebar of the iPad has room for this button. In the narrow bar, the
@@ -558,7 +572,7 @@ struct SessionScreen: View {
     }
 
     private var menu: some View {
-        Steady(for: SessionMenuValue(of: session, in: portal, canOpenAWindow: supportsMultipleWindows, isNextToTheSidebar: isNextToTheSidebar)) { value in
+        Steady(for: SessionMenuValue(of: session, in: portal, showsSmallerText: controls.showsSmallerText, canOpenAWindow: supportsMultipleWindows, isNextToTheSidebar: isNextToTheSidebar)) { value in
             Menu {
                 items(of: value)
             } label: {
@@ -579,7 +593,40 @@ struct SessionScreen: View {
 
     // Without a connection the button stays at full strength. Only the items that need Haven
     // are off. An ended session can only move.
+    //
+    // The session of a different person has only the text size and the new window.
     @ViewBuilder private func items(of value: SessionMenuValue) -> some View {
+        if !value.onlyLooks {
+            itemsThatChangeTheSession(of: value)
+        }
+        TextSizeMenu(canChange: { value.canChangeTheTextSize && settings.canChangeTextSize($0) }, change: controls.changeTextSize)
+            .disabled(value.isEnded)
+        // Only the iPad has more windows. An ended session has no text for a new window.
+        if value.canOpenAWindow {
+            Button {
+                openWindow(value: SessionWindow(route))
+            } label: {
+                Label("Open in new window", icon: .appWindow, size: 19)
+            }
+            .disabled(value.isEnded)
+        }
+        if !value.shared.rows.isEmpty {
+            StopSharingItems(model: portal, value: value.shared)
+        }
+        if !value.onlyLooks {
+            Section {
+                Button(role: .destructive) {
+                    asksToEnd = true
+                } label: {
+                    // iOS makes only the text of an item that is off lighter.
+                    Label("End session", icon: .circleX, size: 19, color: value.canChange ? Palette.red : nil)
+                }
+                .disabled(!value.canChange)
+            }
+        }
+    }
+
+    @ViewBuilder private func itemsThatChangeTheSession(of value: SessionMenuValue) -> some View {
         if !value.isNextToTheSidebar {
             ControlGroup {
                 AddImageItems(isARow: true, choose: controls.chooseImage)
@@ -620,25 +667,6 @@ struct SessionScreen: View {
             }
             .disabled(!value.isConnected)
         }
-        TextSizeMenu(canChange: settings.canChangeTextSize, change: controls.changeTextSize)
-            .disabled(value.isEnded)
-        // Only the iPad has more windows. An ended session has no text for a new window.
-        if value.canOpenAWindow {
-            Button {
-                openWindow(value: SessionWindow(route))
-            } label: {
-                Label("Open in new window", icon: .appWindow, size: 19)
-            }
-            .disabled(value.isEnded)
-        }
-        Divider()
-        Button(role: .destructive) {
-            asksToEnd = true
-        } label: {
-            // iOS makes only the text of an item that is off lighter.
-            Label("End session", icon: .circleX, size: 19, color: value.canChange ? Palette.red : nil)
-        }
-        .disabled(!value.canChange)
     }
 
     private func move(to place: MovePlace) {
@@ -922,8 +950,13 @@ private struct SessionMenuValue: Equatable {
     let moveRows: [MoveRow]
     let canOpenAWindow: Bool
     let isNextToTheSidebar: Bool
+    let onlyLooks: Bool
+    // The text of a shared session follows the window of the user who shares it.
+    let canChangeTheTextSize: Bool
+    let shared: SharedWithValue
 
-    init(of session: SessionSummary?, in portal: PortalModel, canOpenAWindow: Bool, isNextToTheSidebar: Bool) {
+    init(of session: SessionSummary?, in portal: PortalModel, showsSmallerText: Bool, canOpenAWindow: Bool, isNextToTheSidebar: Bool) {
+        canChangeTheTextSize = !portal.onlyLooks || !showsSmallerText
         self.portal = ObjectIdentifier(portal)
         isConnected = portal.isConnected
         isEnded = session?.isEnded == true
@@ -931,6 +964,8 @@ private struct SessionMenuValue: Equatable {
         moveRows = portal.moveRows
         self.canOpenAWindow = canOpenAWindow
         self.isNextToTheSidebar = isNextToTheSidebar
+        onlyLooks = portal.onlyLooks
+        shared = SharedWithValue(session?.id, in: portal)
     }
 
     var canChange: Bool {

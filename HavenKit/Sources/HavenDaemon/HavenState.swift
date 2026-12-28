@@ -12,6 +12,7 @@ enum StateError: Error, Equatable, CustomStringConvertible {
     case homeFolderStays
     case sessionNotFound
     case deviceNotFound
+    case personNotFound
     case emptyGroupName
     case groupNotFound
 
@@ -27,6 +28,7 @@ enum StateError: Error, Equatable, CustomStringConvertible {
         case .homeFolderStays: "The Home folder project can't be removed."
         case .sessionNotFound: "This session no longer exists."
         case .deviceNotFound: "This device is no longer paired with this Haven."
+        case .personNotFound: "This person is no longer in Haven's list."
         }
     }
 }
@@ -43,6 +45,9 @@ struct HavenState: Codable, Equatable {
     var projects: [Project]
     var sessions: [StoredSession] = []
     var devices: [StoredDevice] = []
+    // The different people with whom the user shared a session. What they can see now is only in memory:
+    // see `ShareDesk`.
+    var people: [StoredDevice] = []
     // On: the user removed Portal on the Mac with Haven from the devices.
     var blocksLocalPortal = false
     // The templates that the user made in Portal.
@@ -87,6 +92,7 @@ struct HavenState: Codable, Equatable {
         }
         sessions = stored
         devices = try values.decodeIfPresent([StoredDevice].self, forKey: .devices) ?? []
+        people = try values.decodeIfPresent([StoredDevice].self, forKey: .people) ?? []
         blocksLocalPortal = try values.decodeIfPresent(Bool.self, forKey: .blocksLocalPortal) ?? false
         templates = try values.decodeIfPresent(TemplateList.self, forKey: .templates) ?? TemplateList()
         colorsAndFont = try values.decodeIfPresent(ColorsAndFont.self, forKey: .colorsAndFont) ?? .fromHaven
@@ -522,16 +528,51 @@ struct HavenState: Codable, Equatable {
     // A device that pairs again with the same key replaces its old line.
     @discardableResult
     mutating func addDevice(name: String, kind: DeviceKind, publicKey: NoisePublicKey, at time: Date) -> StoredDevice {
-        let device = StoredDevice(
+        let device = newLine(name: name, kind: kind, publicKey: publicKey, at: time)
+        devices.append(device)
+        return device
+    }
+
+    // The same for a different person, who gets only the sessions that the user shares. The user chooses a
+    // person by name for the next share, so a second "iPhone" gets the name "iPhone 2".
+    @discardableResult
+    mutating func addPerson(name: String, kind: DeviceKind, publicKey: NoisePublicKey, at time: Date) -> StoredDevice {
+        var person = newLine(name: name, kind: kind, publicKey: publicKey, at: time)
+        let first = person.name
+        var number = 2
+        while people.contains(where: { $0.name == person.name }) {
+            person.name = "\(first) \(number)"
+            number += 1
+        }
+        people.append(person)
+        return person
+    }
+
+    // One key is in one of the two lists, so the last choice of the user counts.
+    private mutating func newLine(name: String, kind: DeviceKind, publicKey: NoisePublicKey, at time: Date) -> StoredDevice {
+        devices.removeAll { $0.publicKey == publicKey }
+        people.removeAll { $0.publicKey == publicKey }
+        return StoredDevice(
             id: UUID(),
             name: StoredDevice.cleanName(name, kind: kind),
             kind: kind,
             publicKey: publicKey,
             pairedAt: time.toTheSecond
         )
-        devices.removeAll { $0.publicKey == publicKey }
-        devices.append(device)
-        return device
+    }
+
+    mutating func removePerson(_ id: UUID) throws {
+        guard people.contains(where: { $0.id == id }) else {
+            throw StateError.personNotFound
+        }
+        people.removeAll { $0.id == id }
+    }
+
+    mutating func personWasSeen(_ id: UUID, at time: Date) {
+        guard let index = people.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        people[index].lastSeen = time.toTheSecond
     }
 
     mutating func removeDevice(_ id: UUID) throws {
@@ -583,6 +624,7 @@ struct HavenState: Codable, Equatable {
         var names = Set(projects.flatMap(\.privateNames))
         names.formUnion(sessions.flatMap(\.privateNames))
         names.formUnion(devices.map(\.name))
+        names.formUnion(people.map(\.name))
         names.formUnion(templates.templates.map(\.name))
         names.insert(haven.name)
         return names

@@ -19,8 +19,8 @@ final class AddHavenModel {
         case tooManyWrongCodes
         case noLocalNetwork
         // Haven took the code. The user must confirm this Mac in Haven.
-        case confirm(haven: String, checkNumber: CheckNumber?)
-        case done(haven: String)
+        case confirm(haven: String, checkNumber: CheckNumber?, isShared: Bool = false)
+        case done(haven: String, isShared: Bool = false)
 
         #if DEBUG
         init?(debugName: String) {
@@ -32,7 +32,9 @@ final class AddHavenModel {
             case "no-local-network": self = .noLocalNetwork
             case "confirm": self = .confirm(haven: "MacBook Pro", checkNumber: CheckNumber(rawValue: "48219375"))
             case "confirm-older": self = .confirm(haven: "MacBook Pro", checkNumber: nil)
+            case "confirm-shared": self = .confirm(haven: "MacBook Pro", checkNumber: CheckNumber(rawValue: "48219375"), isShared: true)
             case "done": self = .done(haven: "MacBook Pro")
+            case "done-shared": self = .done(haven: "MacBook Pro", isShared: true)
             default: return nil
             }
         }
@@ -146,6 +148,17 @@ final class AddHavenModel {
         }
     }
 
+    // The sheet closes when Portal locks, and a new sheet opens after the unlock. The pairing continued in
+    // that time, so the new sheet shows its step or its result.
+    func followThePairingThatRuns() {
+        guard stage == .code, paired.pairing != nil else {
+            return
+        }
+        searchNumber += 1
+        stage = .searching
+        follow(searchNumber)
+    }
+
     // The steps of the pairing of a new device, until its end.
     private func follow(_ number: Int) {
         guard number == searchNumber else {
@@ -168,10 +181,10 @@ final class AddHavenModel {
         switch paired.pairing {
         case .connects, .asksTheUser, nil:
             break
-        case .waitsForTheMac(let haven, let checkNumber):
-            stage = .confirm(haven: haven, checkNumber: checkNumber)
+        case .waitsForTheMac(let haven, let checkNumber, let isShared):
+            stage = .confirm(haven: haven, checkNumber: checkNumber, isShared: isShared)
         case .done(let haven):
-            stage = .done(haven: haven.name)
+            stage = .done(haven: haven.name, isShared: haven.isOfAnotherPerson)
             return
         case .failed(let failure):
             onProblem?(Self.text(of: failure))
@@ -186,14 +199,16 @@ final class AddHavenModel {
     // that Portal has already.
     private static func text(of failure: PairingFailure) -> String {
         switch failure {
-        case .notConfirmed(_, let reason): reason
+        case .notConfirmed(_, let reason, _): reason
+        case .connectionClosed(_, isShared: true): SharingTexts.connectionClosed
+        case .isTheHavenOfTheUser(let haven): SharingTexts.codeIsForSomebodyElse(haven: haven, device: "Mac")
         case .other(let reason): reason
         default: "Something went wrong while pairing. Try again."
         }
     }
 
     // "Cancel", "Close" and "Done". After "Cancel" Haven can still have this Mac in its list:
-    // the user confirmed it at the other Mac in the same moment. Then the pairing counts.
+    // the user confirmed it at the other Mac in the same moment. That entry gives nothing.
     func close() {
         searchNumber += 1
         paired.closePairing()
@@ -221,14 +236,17 @@ struct AddHavenSheet: View {
         content(model)
             .frame(width: 440)
             .designTextColors()
+            .onAppear {
+                model.followThePairingThatRuns()
+            }
     }
 
     @ViewBuilder private func content(_ model: AddHavenModel) -> some View {
         switch model.stage {
-        case .confirm(let haven, let checkNumber):
-            ConfirmStage(haven: haven, checkNumber: checkNumber) { close() }
-        case .done(let haven):
-            DoneStage(haven: haven) { close() }
+        case .confirm(let haven, let checkNumber, let isShared):
+            ConfirmStage(haven: haven, checkNumber: checkNumber, isShared: isShared) { close() }
+        case .done(let haven, let isShared):
+            DoneStage(haven: haven, isShared: isShared) { close() }
         case .noLocalNetwork:
             NoLocalNetworkStage {
                 close()
@@ -399,10 +417,15 @@ private struct CodeBox: View {
 private struct ConfirmStage: View {
     let haven: String
     let checkNumber: CheckNumber?
+    let isShared: Bool
     let cancel: () -> Void
 
+    // Each Haven that shares a session shows the number.
     private var text: String {
-        checkNumber == nil
+        guard !isShared else {
+            return SharingTexts.compareTheNumber
+        }
+        return checkNumber == nil
             ? "Haven on \(haven) now shows this Mac's name. To finish, click Confirm there."
             : "Haven on \(haven) now shows this Mac's name and this number. If the number is the same, click Confirm there."
     }
@@ -421,7 +444,7 @@ private struct ConfirmStage: View {
                     }
                     AppIconImage(name: "HavenIcon", size: 48)
                 }
-                Text("Confirm this Mac in Haven")
+                Text(isShared ? SharingTexts.compareTitle : "Confirm this Mac in Haven")
                     .font(.system(size: 15, weight: .semibold))
                 SheetText(text: text)
                     .multilineTextAlignment(.center)
@@ -431,7 +454,7 @@ private struct ConfirmStage: View {
                 HStack(spacing: 8) {
                     Spinner(size: 16)
                         .foregroundStyle(Palette.secondaryLabel)
-                    Text("Waiting for you to confirm on \(haven)…")
+                    Text(isShared ? SharingTexts.waitsForThem : "Waiting for you to confirm on \(haven)…")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 }
@@ -454,6 +477,7 @@ private struct ConfirmStage: View {
 
 private struct DoneStage: View {
     let haven: String
+    let isShared: Bool
     let done: () -> Void
 
     var body: some View {
@@ -463,9 +487,9 @@ private struct DoneStage: View {
                     .foregroundStyle(Palette.greenText)
                     .frame(width: 52, height: 52)
                     .background(Palette.greenFill, in: Circle())
-                Text("This Mac is paired with \(haven)")
+                Text(isShared ? SharingTexts.pairedTitle : "This Mac is paired with \(haven)")
                     .font(.system(size: 15, weight: .semibold))
-                SheetText(text: "You can now open the sessions on \(haven) from this Mac.")
+                SheetText(text: isShared ? SharingTexts.paired(with: haven) : "You can now open the sessions on \(haven) from this Mac.")
                     .multilineTextAlignment(.center)
             }
             .padding(.top, 10)

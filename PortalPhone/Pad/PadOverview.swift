@@ -13,6 +13,7 @@ struct PadOverview: View {
     @Environment(PhoneModel.self) private var model
     let navigation: PhoneNavigation
     let questions: ListQuestions
+    let addHaven: () -> Void
     @State private var width: CGFloat = 0
 
     private struct Item: Identifiable {
@@ -35,9 +36,11 @@ struct PadOverview: View {
         }
     }
 
+    // The shared sessions are the first of "Other sessions", as in the drawing "Home · iPad · Shared with you".
     private var blocks: Blocks {
         var blocks = Blocks()
-        for haven in model.havens {
+        let listed = model.listed
+        for haven in listed.shared + listed.own {
             guard let portal = model.portals[haven.id] else {
                 continue
             }
@@ -50,7 +53,7 @@ struct PadOverview: View {
     }
 
     private var offlineHavens: [PairedHaven] {
-        model.havens.filter { model.portals[$0.id]?.isOffline == true }
+        model.ownHavens.filter { model.portals[$0.id]?.isOffline == true }
     }
 
     // A Haven that connects, or whose sessions did not arrive yet, can still have sessions. So
@@ -65,7 +68,7 @@ struct PadOverview: View {
             return false
         }
         #endif
-        return model.portals.values.contains { !$0.snapshot.projects.isEmpty }
+        return model.ownHavens.contains { model.portals[$0.id]?.snapshot.projects.isEmpty == false }
     }
 
     var body: some View {
@@ -126,7 +129,7 @@ struct PadOverview: View {
 
     // With one Haven, the sidebar has no row that says "offline". So the user cannot hide its alert.
     private func hideAlert(of portal: PortalModel) -> (() -> Void)? {
-        guard model.havens.count > 1 else {
+        guard model.listed.hasMoreHavens else {
             return nil
         }
         return { portal.hideOfflineAlert() }
@@ -134,7 +137,10 @@ struct PadOverview: View {
 
     // The drawings "Home · iPad · No projects" and "Home · Mac · No sessions".
     @ViewBuilder private var emptyState: some View {
-        if waitsForSessions {
+        if !model.listed.sharingNothing.isEmpty {
+            NothingShared(haven: model.nameOfTheHavenThatSharesNothing, isLarge: true, addHaven: addHaven)
+                .padding(.bottom, 90)
+        } else if waitsForSessions {
             VStack(spacing: 12) {
                 Spinner(size: 24)
                 Text("Connecting to Haven…")
@@ -151,7 +157,7 @@ struct PadOverview: View {
             PadEmptyState(
                 icon: .folder,
                 title: "No projects",
-                text: "A session needs a project folder. Add a folder on \(model.havens.count == 1 ? model.havens[0].name : "your Mac") as a project.",
+                text: "A session needs a project folder. Add a folder on \(model.ownHavens.count == 1 ? model.ownHavens[0].name : "your Mac") as a project.",
                 button: "Add project",
                 buttonIcon: .folderPlus,
                 isOn: model.havenForANewProject != nil
@@ -162,38 +168,39 @@ struct PadOverview: View {
     }
 
     // "MacBook Pro · 9 sessions · 2 need you", or "2 Havens · ..." with more Havens. A Haven
-    // with no connection has the last count that it gave.
+    // with no connection has the last count that it gave. The line counts what the sidebar shows.
     private func subtitle(sessions: Int, needingTheUser: Int) -> String {
+        let listed = model.listed
         let offline = offlineHavens
-        guard model.havens.count > 1 else {
-            let name = model.havens.first?.name ?? ""
+        guard listed.sharingNothing.isEmpty else {
+            return SharingTexts.nothingShared(by: model.nameOfTheHavenThatSharesNothing)
+        }
+        guard listed.hasMoreHavens else {
+            let haven = listed.all.first ?? model.havens.first
+            let name = haven?.name ?? ""
             if !offline.isEmpty {
                 return "\(name) · offline · \(SessionCount.text(sessions))"
             }
-            guard model.portals.values.first?.knowsTheSessions == true else {
+            guard haven.flatMap({ model.portals[$0.id] })?.knowsTheSessions == true else {
                 return name
             }
             return "\(name) · \(SessionCount.line(sessions: sessions, needingTheUser: needingTheUser))"
         }
-        let havens = "\(model.havens.count) Havens"
+        let havens = "\(listed.all.count) Havens"
         if offline.count == 1 {
             return "\(havens) · \(offline[0].name) is offline"
         }
         if offline.count > 1 {
             return "\(havens) · \(offline.count) are offline"
         }
-        guard model.portals.values.allSatisfy(\.knowsTheSessions) else {
+        guard listed.all.allSatisfy({ model.portals[$0.id]?.knowsTheSessions == true }) else {
             return havens
         }
         return "\(havens) · \(SessionCount.line(sessions: sessions, needingTheUser: needingTheUser))"
     }
 
     private func place(of item: Item) -> String {
-        let project = item.portal.path(of: item.session)
-        guard model.havens.count > 1 else {
-            return project
-        }
-        return project.isEmpty ? item.haven.name : "\(item.haven.name) › \(project)"
+        model.place(of: item.session, in: item.portal, haven: item.haven.name)
     }
 
     private func block<Content: View>(_ title: String, count: Int, isWarning: Bool = false, @ViewBuilder content: () -> Content) -> some View {
@@ -408,21 +415,9 @@ private struct PadEmptyState: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            Button(action: action) {
-                HStack(spacing: 8) {
-                    Icon(buttonIcon, size: 18)
-                    Text(button)
-                        .font(.system(size: 17, weight: .semibold))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 26)
-                .frame(height: 50)
-                .background(Palette.primaryButton, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .disabled(!isOn)
-            .opacity(isOn ? 1 : 0.4)
-            .padding(.top, 8)
+            CapsuleButton(title: button, icon: buttonIcon, action: action)
+                .disabled(!isOn)
+                .padding(.top, 8)
         }
         .frame(maxWidth: 340)
     }

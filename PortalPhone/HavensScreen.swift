@@ -188,7 +188,7 @@ struct HavenDetails: View {
                     }
                     let devices = devices(of: haven, portal: portal)
                     if !devices.isEmpty {
-                        let canRemove = portal?.isConnected == true
+                        let canRemove = portal?.takesChanges == true
                         GroupLabel(text: "DEVICES THAT USE THIS HAVEN")
                         ListCard {
                             ForEach(devices) { device in

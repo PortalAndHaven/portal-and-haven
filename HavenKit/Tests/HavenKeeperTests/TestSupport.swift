@@ -112,9 +112,20 @@ final class TestTerminal {
 
     private var connection: KeeperConnection?
 
-    init(_ session: TestSession, size: TerminalSize = TerminalSize(columns: 80, rows: 24), followsTheSize: Bool = false) throws {
+    // A test sets this to read the bytes themselves.
+    var keepsTheOutput = false
+    private(set) var output: [UInt8] = []
+
+    init(
+        _ session: TestSession,
+        size: TerminalSize = TerminalSize(columns: 80, rows: 24),
+        followsTheSize: Bool = false,
+        kind: ClientKind = .terminal,
+        includesEarlierOutput: Bool? = nil
+    ) throws {
         screen = try ScreenCopy(columns: size.columns, rows: size.rows)
-        connection = try KeeperConnection.open(socket: session.socket, hello: Hello(kind: .terminal, size: size, followsTheSize: followsTheSize ? true : nil))
+        let hello = Hello(kind: kind, size: size, followsTheSize: followsTheSize ? true : nil, includesEarlierOutput: includesEarlierOutput)
+        connection = try KeeperConnection.open(socket: session.socket, hello: hello)
     }
 
     func type(_ text: String) throws {
@@ -210,6 +221,9 @@ final class TestTerminal {
         switch message {
         case .output(let bytes):
             receivedBytes += bytes.count
+            if keepsTheOutput {
+                output += bytes
+            }
             screen.write(bytes)
             let ownAnswers = screen.takeReplies()
             if answersAsGhostty, !ownAnswers.isEmpty {

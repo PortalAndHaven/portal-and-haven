@@ -173,15 +173,7 @@ private struct GeneralSettings: View {
             }
 
             SettingsField(label: "Name", labelOffset: 5) {
-                TextField("Name", text: $name)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .padding(.horizontal, 8)
-                    .frame(width: 220, height: 26)
-                    .background(Palette.controlBackground, in: .rect(cornerRadius: 6))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.controlBorder)
-                    }
+                HavenTextField(name: "Name", text: $name, width: 220)
                     .focused($nameHasFocus)
                     .onSubmit(saveName)
                     .disabled(!model.isConnected)
@@ -534,6 +526,7 @@ private struct AddressSwitch: View {
 private struct DeviceSettings: View {
     @Environment(HavenModel.self) private var model
     @State private var deviceToRemove: Device?
+    @State private var personToRemove: Person?
     @State private var asksToRemoveThisMac = false
 
     var body: some View {
@@ -581,12 +574,33 @@ private struct DeviceSettings: View {
             if model.hasDevices {
                 FieldHint("Remove a device you've lost or no longer use.")
             }
+
+            if !model.people.isEmpty {
+                Text("These people can only look at the sessions you share with them.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .designLineHeight()
+                    .fixedSize(horizontal: false, vertical: true)
+                RowGroup(rowHeight: 52) {
+                    ForEach(model.people) { person in
+                        row(for: person)
+                    }
+                }
+            }
         }
         .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))
         .frame(maxWidth: .infinity, alignment: .leading)
         .sheet(item: $deviceToRemove) { device in
             RemoveDeviceSheet(device: device) {
                 model.remove(device)
+            }
+        }
+        .sheet(item: $personToRemove) { person in
+            RemoveDeviceSheet(
+                title: "Remove \(person.name)?",
+                text: "Everything you share with them stops at once, and their Portal can't connect to this Mac anymore. You can share with them again with a new code."
+            ) {
+                model.remove(person)
             }
         }
         .sheet(isPresented: $asksToRemoveThisMac) {
@@ -659,6 +673,45 @@ private struct DeviceSettings: View {
             .disabled(!model.isConnected)
         }
         .padding(.horizontal, 2)
+    }
+
+    private func row(for person: Person) -> some View {
+        HStack(spacing: 12) {
+            Icon(person.kind.icon, size: 18, label: person.kind.title)
+                .foregroundStyle(.secondary)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(person.name)
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
+                DeviceStateLabel(person: person, state: state(of: person))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button("Remove") {
+                personToRemove = person
+            }
+            .buttonStyle(.havenRemoval)
+            .disabled(!model.isConnected)
+        }
+        .padding(.horizontal, 2)
+    }
+
+    private func state(of person: Person) -> String {
+        let shares = model.sharing.shares(with: person.id)
+        if let share = shares.first(where: \.isLooking) {
+            return "Looking at \(model.sessionName(share.session)) · \(share.end)"
+        }
+        if let share = shares.first, shares.count == 1 {
+            return "Can look at \(model.sessionName(share.session)) · \(share.end)"
+        }
+        guard shares.isEmpty else {
+            return "Can look at \(shares.count) sessions"
+        }
+        if person.isConnected {
+            return "Nothing shared · Connected"
+        }
+        return person.lastSeen.map { "Nothing shared · Last seen \(ConnectionText.text(for: $0))" } ?? "Nothing shared"
     }
 
     private var emptyList: some View {

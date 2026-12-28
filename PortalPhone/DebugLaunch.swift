@@ -10,8 +10,9 @@ import HavenWire
 //
 // --pair-link <link>      starts a pairing with the link of a QR code of Haven Dev.
 // --pairing-step <name>   shows "Add a Haven" in one state without a pairing: scan, connects,
-//                         confirm, confirm-older, done, too-old, no-code, not-reachable, not-confirmed,
-//                         connection-closed, different-mac or other.
+//                         confirm, confirm-older, confirm-shared, done, done-shared, too-old, no-code,
+//                         not-reachable, not-confirmed, connection-closed, different-mac, own-haven
+//                         or other.
 // --ask-link <link>       shows the question of a pairing link from outside Portal.
 // --tab <name>            starts at the tab sessions, havens or settings.
 // --screen <name>         opens one screen: session (the first session), new-session, haven
@@ -156,19 +157,28 @@ enum DebugLaunch {
     static let textToType = value(after: "--type")?.replacingOccurrences(of: "\\n", with: "\n")
     static let keysToPress = (value(after: "--press") ?? "").split(separator: ",").compactMap { ReadyKey(rawValue: String($0)).map(RowKey.ready) }
 
+    private static func sharedHaven(named name: String) -> PairedHaven {
+        var haven = PairedHaven(id: UUID(), name: name, addresses: [], port: 42837)
+        haven.onlyShares = true
+        return haven
+    }
+
     static let pairingStep: PairingStep? = {
         let haven = "MacBook Pro"
         return switch value(after: "--pairing-step") {
         case "connects": .connects(haven: haven)
         case "confirm": .waitsForTheMac(haven: haven, checkNumber: CheckNumber(rawValue: "48219375"))
         case "confirm-older": .waitsForTheMac(haven: haven, checkNumber: nil)
+        case "confirm-shared": .waitsForTheMac(haven: haven, checkNumber: CheckNumber(rawValue: "48219375"), isShared: true)
         case "done": .done(PairedHaven(id: UUID(), name: haven, addresses: [], port: 42837))
+        case "done-shared": .done(sharedHaven(named: haven))
         case "too-old": .failed(.codeTooOld(haven: haven))
         case "no-code": .failed(.notACodeOfHaven)
         case "not-reachable": .failed(.notReachable(haven: haven))
         case "not-confirmed": .failed(.notConfirmed(haven: haven, reason: "This device wasn't confirmed on the Mac."))
         case "connection-closed": .failed(.connectionClosed(haven: haven))
         case "different-mac": .failed(.pairedWithADifferentMac(haven: haven))
+        case "own-haven": .failed(.isTheHavenOfTheUser(haven: haven))
         case "other": .failed(.other(HavenRequestError.offline.localizedDescription))
         default: nil
         }

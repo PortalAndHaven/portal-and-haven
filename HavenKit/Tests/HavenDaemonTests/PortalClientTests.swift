@@ -428,6 +428,28 @@ struct PortalClientTests {
         stream.leave()
     }
 
+    // Haven gives a person no reason that Portal does not know. A changed Haven can.
+    @Test func aSharedSessionShowsNoReasonThatPortalDoesNotKnow() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let missing = try #require(SessionID("abcdefgh"))
+        let route = HavenRoute.local(haven.paths.daemonSocket)
+        let ends = [false, true].map { onlyLooks in
+            let stream = SessionStream(session: missing, route: route, onlyLooks: onlyLooks)
+            let ends = Recorder<SessionStream.End>()
+            stream.onEnd = { ends.add($0) }
+            stream.layoutChanged(to: haven.size)
+            stream.engineChanged(columns: haven.size.columns, rows: haven.size.rows)
+            return ends
+        }
+
+        _ = try haven.wait { ends.allSatisfy { $0.last != nil } }
+
+        #expect(ends.map(\.last) == [.refused(StateError.sessionNotFound.description), .refused(ReasonForAPerson.isNotKnown)])
+    }
+
     @Test func aStreamThatLeavesKeepsTheSessionAndReportsNoEnd() async throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }

@@ -15,6 +15,9 @@ import UniformTypeIdentifiers
 // Cmd+K, the clear key: the engine clears only its own terminal. Haven keeps the output of the
 // session, and each window that opens later shows it again. So Portal asks Haven for the clear.
 final class PortalTerminalView: TerminalView {
+    // True for the session of a different person. The user can scroll and change the text size. There is no
+    // selection, no copy, no link, no paste and no drop. `EngineLines.ofASharedSession` has the keys.
+    var onlyLooks = false
     // True while an image goes to its file. A key that repeats then makes no second file.
     private var storesAnImage = false
     // The user clicked or scrolled in the terminal. A key needs no call: Haven sees each key.
@@ -35,13 +38,29 @@ final class PortalTerminalView: TerminalView {
     // The engine tells its link during the click.
     var theClickHasALink = false
 
+    // The engine starts a selection with a press of the mouse. So it gets no press for a session that only
+    // shows. The terminal still takes the keyboard, for the keys of a scroll.
+    private func takesThePress() -> Bool {
+        guard onlyLooks else {
+            return true
+        }
+        window?.makeFirstResponder(self)
+        return false
+    }
+
     override func mouseDown(with event: NSEvent) {
+        guard takesThePress() else {
+            return
+        }
         onUserAction()
         clickedPoint = convert(event.locationInWindow, from: nil)
         super.mouseDown(with: event)
     }
 
     override func mouseUp(with event: NSEvent) {
+        guard !onlyLooks else {
+            return
+        }
         theClickHasALink = false
         super.mouseUp(with: event)
         // A program that takes the mouse got this click.
@@ -62,13 +81,35 @@ final class PortalTerminalView: TerminalView {
     }
 
     override func rightMouseDown(with event: NSEvent) {
+        guard takesThePress() else {
+            return
+        }
         onUserAction()
         super.rightMouseDown(with: event)
     }
 
+    override func rightMouseUp(with event: NSEvent) {
+        if !onlyLooks {
+            super.rightMouseUp(with: event)
+        }
+    }
+
     override func otherMouseDown(with event: NSEvent) {
+        guard takesThePress() else {
+            return
+        }
         onUserAction()
         super.otherMouseDown(with: event)
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        if !onlyLooks {
+            super.otherMouseUp(with: event)
+        }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        onlyLooks ? nil : super.menu(for: event)
     }
 
     override func scrollWheel(with event: NSEvent) {
@@ -77,6 +118,9 @@ final class PortalTerminalView: TerminalView {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if onlyLooks, Self.isPasteKey(event) || Self.isClearKey(event), window?.firstResponder === self {
+            return true
+        }
         if Self.isPasteKey(event), window?.firstResponder === self, pasteFiles(from: .general, isRepeat: event.isARepeat) {
             return true
         }
@@ -92,8 +136,23 @@ final class PortalTerminalView: TerminalView {
         return super.performKeyEquivalent(with: event)
     }
 
+    // Each copy of the engine goes through this function.
+    @discardableResult
+    override func copySelectedTextToPasteboard() -> Bool {
+        !onlyLooks && super.copySelectedTextToPasteboard()
+    }
+
+    @IBAction override func selectAll(_ sender: Any?) {
+        if !onlyLooks {
+            super.selectAll(sender)
+        }
+    }
+
     // The item Paste of the Edit menu.
     @IBAction override func paste(_ sender: Any?) {
+        guard !onlyLooks else {
+            return
+        }
         if !pasteFiles(from: .general) {
             super.paste(sender)
         }
@@ -119,6 +178,9 @@ final class PortalTerminalView: TerminalView {
     // The engine takes a drop of a text and of a web link. It decides what the pointer shows
     // during the drag, and it takes the same images.
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard !onlyLooks else {
+            return false
+        }
         guard let onFiles else {
             return super.performDragOperation(sender)
         }
@@ -184,6 +246,17 @@ final class PortalTerminalView: TerminalView {
     private static func isKey(_ letter: String, withOnlyCommand event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
         return event.type == .keyDown && modifiers == .command && event.characters?.lowercased() == letter
+    }
+}
+
+extension PortalTerminalView: NSMenuItemValidation {
+    private static let itemsOfTheEditMenu: Set<Selector> = [#selector(copy(_:)), #selector(paste(_:)), #selector(selectAll(_:))]
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        guard onlyLooks, let action = item.action else {
+            return true
+        }
+        return !Self.itemsOfTheEditMenu.contains(action)
     }
 }
 

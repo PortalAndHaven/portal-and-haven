@@ -220,11 +220,41 @@ extension PhoneModel {
 // What the menus of the list and of the sidebar can do now.
 extension PhoneModel {
     var havenForANewProject: UUID? {
-        havens.first { portals[$0.id]?.isConnected == true }?.id
+        havens.first { portals[$0.id]?.takesChanges == true }?.id
     }
 
     var havenForANewGroup: UUID? {
-        havens.first { portals[$0.id]?.isConnected == true && portals[$0.id]?.knowsGroups == true }?.id
+        havens.first { portals[$0.id]?.takesChanges == true && portals[$0.id]?.knowsGroups == true }?.id
+    }
+
+    // What the list of sessions, the sidebar and Overview show. The screen "Havens" shows each Haven.
+    var listed: ListedHavens<PairedHaven> {
+        ListedHavens(havens.map { haven in
+            // A Haven without its keys has no connection.
+            portals[haven.id]?.listed(as: haven)
+                ?? .init(haven, isOfAnotherPerson: haven.isOfAnotherPerson, isOffline: false, isLoaded: false, hasSessions: false)
+        })
+    }
+
+    // Without the Havens of a different person, who only shares sessions with this user.
+    var ownHavens: [PairedHaven] {
+        listed.own
+    }
+
+    // Nil when more than one Haven shares nothing. The text then says "somebody".
+    var nameOfTheHavenThatSharesNothing: String? {
+        let sharingNothing = listed.sharingNothing
+        return sharingNothing.count == 1 ? sharingNothing[0].name : nil
+    }
+
+    // "Acme Booking API", or "Mac mini › Acme Booking API" with more Havens, as in the designs. A session in
+    // a group ends with its group. The place of a shared session names its Haven already.
+    func place(of session: SessionSummary, in portal: PortalModel, haven: String) -> String {
+        let project = portal.path(of: session)
+        guard listed.hasMoreHavens, !portal.onlyLooks else {
+            return project
+        }
+        return project.isEmpty ? haven : "\(haven) › \(project)"
     }
 
     var havenForANewSession: UUID? {
@@ -232,7 +262,7 @@ extension PhoneModel {
             guard let portal = portals[haven.id] else {
                 return false
             }
-            return portal.isConnected && !portal.snapshot.projects.isEmpty
+            return portal.takesChanges && !portal.snapshot.projects.isEmpty
         }?.id
     }
 
@@ -242,13 +272,16 @@ extension PhoneModel {
 
     // The banner of a Haven that is offline is above the list, also with more than one Haven.
     // The reason of a Haven that refuses this device does not name the Haven. So that banner
-    // shows only when Portal has one Haven.
+    // shows only when the list has one Haven. A Haven of a different person that is offline leaves the list,
+    // with no banner.
     var havensWithABanner: [PairedHaven] {
-        havens.filter { haven in
+        let listed = listed
+
+        return listed.own.filter { haven in
             guard let portal = portals[haven.id], portal.isOffline else {
                 return false
             }
-            return havens.count == 1 || (portal.refusal == nil && !portal.hidesOfflineAlert)
+            return !listed.hasMoreHavens || (portal.refusal == nil && !portal.hidesOfflineAlert)
         }
     }
 }

@@ -55,8 +55,11 @@ struct MenuBarPanel: View {
         }
     }
 
+    // A shared session never needs the user. So the Haven of a different person has no line, unless this user
+    // has no Haven of their own.
     private var portals: [(slot: HavenSlot, portal: PortalModel)] {
-        mac.slots.compactMap { slot in mac.portal(slot).map { (slot, $0) } }
+        let own = mac.ownSlots
+        return (own.isEmpty ? mac.slots : own).compactMap { slot in mac.portal(slot).map { (slot, $0) } }
     }
 
     // With one Haven only a Haven that gave its sessions shows them. With more Havens an
