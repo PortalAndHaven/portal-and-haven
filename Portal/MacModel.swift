@@ -681,6 +681,10 @@ final class MacModel {
     // Haven. Portal can start because of the link. Then the sessions are not there yet, and only
     // the Haven on this Mac can have it.
     func open(_ link: URL) {
+        if PortalLink(link) == .checkForUpdates {
+            AppUpdater.shared.check()
+            return
+        }
         guard case .session(let id) = PortalLink(link) else {
             return
         }
@@ -706,6 +710,21 @@ final class MacModel {
             addsAHaven = false
             removesHaven = nil
             removesDevice = nil
+        }
+    }
+
+    // Nil for a Haven that is only offline, and for a Haven on a different Mac.
+    func appThatNeedsAnUpdate(toReach slot: HavenSlot) -> AppPair.App? {
+        guard slot == .thisMac, local.isOffline else {
+            return nil
+        }
+        return AppPairOnThisMac.shared.appThatNeedsAnUpdate
+    }
+
+    func update(_ app: AppPair.App) {
+        switch app {
+        case .portal: AppUpdater.shared.check()
+        case .haven: WebLinkOpener.open(AppUpdates.newestRelease)
         }
     }
 

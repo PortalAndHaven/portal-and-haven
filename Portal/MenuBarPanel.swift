@@ -81,7 +81,7 @@ struct MenuBarPanel: View {
                 sessions
                 PanelDivider()
                 ForEach(portals, id: \.slot) { slot, portal in
-                    HavenLine(name: mac.name(of: slot), portal: portal)
+                    HavenLine(name: mac.name(of: slot), portal: portal, appThatNeedsAnUpdate: mac.appThatNeedsAnUpdate(toReach: slot))
                 }
             } else {
                 connection
@@ -106,6 +106,7 @@ struct MenuBarPanel: View {
         .frame(width: 320)
         .background(Palette.windowBackground)
         .background(WindowReader(window: $window))
+        .looksForAnOlderApp(while: mac.local.isOffline)
         .designTextColors()
     }
 
@@ -160,7 +161,12 @@ struct MenuBarPanel: View {
     // count then. With more Havens this is the state of each Haven: while one of them connects
     // the panel waits for it, and with each one offline it has no connection.
     @ViewBuilder private var connection: some View {
-        if portals.allSatisfy({ $0.portal.isOffline }) {
+        if portals.count == 1, let app = portals.first.flatMap({ mac.appThatNeedsAnUpdate(toReach: $0.slot) }) {
+            PanelState(text: AppPair.noticeInPortal(for: app).title) {
+                Icon(.refreshCw, size: 16)
+                    .foregroundStyle(Palette.warning)
+            }
+        } else if portals.allSatisfy({ $0.portal.isOffline }) {
             PanelState(text: "No connection to Haven") {
                 Icon(.wifiOff, size: 16)
                     .foregroundStyle(Palette.warning)
@@ -250,6 +256,7 @@ private struct PanelRow<Label: View>: View {
 private struct HavenLine: View {
     let name: String
     let portal: PortalModel
+    let appThatNeedsAnUpdate: AppPair.App?
 
     var body: some View {
         if portal.knowsTheSessions {
@@ -259,9 +266,9 @@ private struct HavenLine: View {
         } else if portal.isOffline {
             PanelInfo {
                 HStack(spacing: 6) {
-                    Icon(.wifiOff, size: 13)
+                    Icon(appThatNeedsAnUpdate == nil ? .wifiOff : .refreshCw, size: 13)
                         .foregroundStyle(Palette.warning)
-                    Text("\(name) is offline")
+                    Text(appThatNeedsAnUpdate.map { AppPair.noticeInPortal(for: $0).title } ?? "\(name) is offline")
                 }
                 .accessibilityElement(children: .combine)
             }

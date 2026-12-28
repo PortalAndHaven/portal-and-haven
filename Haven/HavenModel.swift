@@ -214,6 +214,7 @@ final class HavenModel {
         }
         followTheLaunchJob()
         refreshPortal()
+        AppPairOnThisMac.shared.refreshAtEachStartOfPortal()
         aiTools.bringPluginsUpToDate()
         terminalCommand.bringUpToDate()
         notifications.start()
@@ -314,6 +315,14 @@ final class HavenModel {
             return
         }
         NSWorkspace.shared.openApplication(at: portal, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    func updatePortal() {
+        guard AppPairOnThisMac.shared.portalKnowsTheUpdateLink else {
+            WebLinkOpener.open(AppUpdates.newestRelease)
+            return
+        }
+        NSWorkspace.shared.open(PortalLink.checkForUpdates.url())
     }
 
     // Portal for the Mac is a download from GitHub.

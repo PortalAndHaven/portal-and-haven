@@ -37,7 +37,7 @@ private struct MenuBarIcon: View {
 
     @ViewBuilder
     private var icon: some View {
-        if let update = WaitingUpdateNotice.shared.update {
+        if let update = WaitingUpdateNotice.shared.update ?? AppPairOnThisMac.shared.appThatNeedsAnUpdate.map(AppPair.boxInHaven) {
             Image("MenuBarIconUpdate")
                 .accessibilityLabel(update.iconLabel)
         } else {

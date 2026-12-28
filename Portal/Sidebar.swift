@@ -530,18 +530,19 @@ private struct HavenRow: View {
         let isCollapsed = mac.collapsedHavens.contains(slot)
         let name = mac.name(of: slot)
         let isOffline = model.isOffline
+        let needsAnUpdate = mac.appThatNeedsAnUpdate(toReach: slot) != nil
 
         HStack(spacing: 0) {
             HStack(spacing: 8) {
                 Icon(mac.icon(of: slot), size: 15)
                     .foregroundStyle(Palette.secondaryLabel)
-                Text(isOffline ? "\(name) · offline" : name)
+                Text(isOffline ? "\(name) · \(needsAnUpdate ? "update" : "offline")" : name)
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(isOffline ? AnyShapeStyle(Palette.warningText) : AnyShapeStyle(.primary))
                     .lineLimit(1)
                 Spacer()
                 if isOffline {
-                    Icon(.wifiOff, size: 14)
+                    Icon(needsAnUpdate ? .refreshCw : .wifiOff, size: 14)
                         .foregroundStyle(Palette.warning)
                 } else if model.isConnected {
                     Circle()

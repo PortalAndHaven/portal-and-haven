@@ -40,6 +40,14 @@ struct MenuBarPanel: View {
                     AppUpdater.shared.check()
                     close()
                 }
+            } else if let app = AppPairOnThisMac.shared.appThatNeedsAnUpdate {
+                WaitingUpdateBox(update: AppPair.boxInHaven(for: app)) {
+                    switch app {
+                    case .haven: AppUpdater.shared.check()
+                    case .portal: model.updatePortal()
+                    }
+                    close()
+                }
             }
 
             if showsTheStateOfHaven {
@@ -83,6 +91,7 @@ struct MenuBarPanel: View {
         }
         model.daemon.refresh()
         model.refreshPortal()
+        AppPairOnThisMac.shared.refresh()
         await model.loadMemory()
     }
 

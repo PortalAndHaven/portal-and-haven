@@ -6,6 +6,8 @@
 	<array>
 		<string>$(PAIRING_SERVICE_TYPE)</string>
 	</array>
+	<key>OldestPortalBuild</key>
+	<integer>212</integer>
 	<key>SUAllowsAutomaticUpdates</key>
 	<true/>
 	<key>SUAutomaticallyUpdate</key>

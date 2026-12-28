@@ -89,7 +89,7 @@ private struct HavenListRow: View {
                     .foregroundStyle(isChosen ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(.primary))
                     .lineLimit(1)
                 if let portal = mac.portal(slot) {
-                    HavenStatus(portal: portal, problem: mac.reachProblem(of: slot))
+                    HavenStatus(portal: portal, problem: mac.reachProblem(of: slot), needsAnUpdate: mac.appThatNeedsAnUpdate(toReach: slot) != nil)
                 }
             }
             Spacer(minLength: 0)
@@ -109,6 +109,7 @@ private struct HavenListRow: View {
 private struct HavenStatus: View {
     let portal: PortalModel
     let problem: ReachProblem?
+    let needsAnUpdate: Bool
 
     var body: some View {
         HStack(spacing: 6) {
@@ -120,6 +121,11 @@ private struct HavenStatus: View {
                 Text("Online · \(count) \(count == 1 ? "session" : "sessions")")
             } else if portal.isConnecting {
                 Text("Connecting…")
+            } else if needsAnUpdate {
+                Icon(.refreshCw, size: 11)
+                    .foregroundStyle(Palette.warning)
+                Text("Update needed")
+                    .foregroundStyle(Palette.warningText)
             } else {
                 Icon(.wifiOff, size: 11)
                     .foregroundStyle(Palette.warning)
@@ -146,7 +152,9 @@ private struct HavenDetails: View {
             Text(name)
                 .font(.system(size: 17, weight: .semibold))
 
-            if portal.isOffline {
+            if let app = mac.appThatNeedsAnUpdate(toReach: slot) {
+                updateBox(for: app)
+            } else if portal.isOffline {
                 problemBox(name: name)
             }
 
@@ -200,6 +208,29 @@ private struct HavenDetails: View {
             }
         }
         .padding(.bottom, 22)
+    }
+
+    private func updateBox(for app: AppPair.App) -> some View {
+        let notice = AppPair.noticeInPortal(for: app)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Icon(.refreshCw, size: 14)
+                Text(notice.title)
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundStyle(Palette.warningText)
+            Text(notice.message)
+                .font(.system(size: 13))
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                Button(notice.button) { mac.update(app) }
+                    .buttonStyle(PortalButtonStyle(kind: .main))
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.warningFill, in: RoundedRectangle(cornerRadius: 10))
     }
 
     private func problemBox(name: String) -> some View {

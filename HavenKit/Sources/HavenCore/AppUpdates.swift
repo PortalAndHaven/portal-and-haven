@@ -13,6 +13,9 @@ public enum AppUpdates {
     // The repository with the releases, as the start of an address without `https://`.
     public static let repository = "github.com/PortalAndHaven/portal-and-haven"
 
+    // The page of the newest release, with the two apps for the Mac.
+    public static let newestRelease = URL(string: "https://\(repository)/releases/latest")!
+
     // After "Not now", the question about a downloaded update comes again after this time.
     public static let timeUntilTheQuestionComesAgain: TimeInterval = 3600
 

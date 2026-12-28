@@ -685,6 +685,7 @@ This part has no code yet.
 
 ### Not in this rule
 
+- The way that Haven and Portal connect on the same Mac. A change of it needs a higher `OldestPortalBuild` and `OldestHavenBuild`: see "An app that is too old for the other one" in `haven-design.md`.
 - The state file of Haven has a version of its own. A newer Haven reads the file of an older Haven. An older Haven does not read the file of a newer Haven. So a return to an older release is not possible with the same state file.
 - The stored bytes cover the start of a connection. The messages after the start have no stored bytes yet. Some of them have a test for the names in their JSON in `LinkFrameTests`.
 

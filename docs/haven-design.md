@@ -1520,6 +1520,30 @@ other apps, and the window stayed there for a night with nobody who saw it.
 - The icon and the panel read the update from `WaitingUpdateNotice`, not from `AppUpdater`. So
   the icon does not start Sparkle before the app delegate does, after the crash reports.
 
+### An app that is too old for the other one
+
+Added for 0.7.2. The user updates Haven and Portal one after the other. Normally the two still work
+together in between: see "The rule for versions" in `connection-design.md`. After 0.7.1 they did not on the
+same Mac, and Portal said that Haven was offline.
+
+- The Info.plist of Haven has `OldestPortalBuild`, and the one of Portal for the Mac has
+  `OldestHavenBuild`. Each is the oldest build of the other app that works with this app on the same
+  Mac. It is 212 now, the build of 0.7.1. **A release that changes the connection on one Mac must raise
+  the two numbers.** `AppPairTests` reads the two files.
+- Each app reads the Info.plist of the other app (`AppPairOnThisMac`) and compares the numbers
+  (`AppPair`). So an older app also learns of a change that came after it. A build of the source has the
+  number 1 and never needs an update.
+- Portal looks only while it has no connection to Haven on this Mac, each 2 seconds. It then shows the bar
+  of the drawing "Home · Mac · Portal needs an update" in place of "... is offline". The screen "Havens",
+  the sidebar and the menu bar panel say it too.
+- Haven shows the box of the drawing "Menu bar panel · Portal needs an update" and the mark on its icon. An
+  update of Haven itself goes first. Haven looks at its start, when its panel opens and when Portal starts.
+- "Update…" of Haven opens `portal://check-for-updates`. A Portal of before 0.7.2 does not know that link,
+  so Haven then opens the page of the newest release. Portal opens that page too when Haven is the older one.
+
+`--app-needs-update haven` or `portal` shows the state in a debug build. Portal shows it only without a
+connection, for example with `HAVEN_HOME` set to an empty folder.
+
 ### The address of the update list
 
 | App | Address |

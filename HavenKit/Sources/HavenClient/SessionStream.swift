@@ -17,6 +17,11 @@ public final class SessionStream: @unchecked Sendable {
         case connectionLost
     }
 
+    private struct LaterSize {
+        var note: SessionSizeNote
+        var output: [Data] = []
+    }
+
     // The most bytes that one call of `onOutput` gives. The first output is the screen of the session, and a
     // long one comes in pieces of this size.
     public static let largestOutput = WireFrame.largestOutputPiece
@@ -48,6 +53,8 @@ public final class SessionStream: @unchecked Sendable {
     // an engine keeps.
     private static let mostKeptBytesOfASharedSession = 64 * 1024 * 1024
     private static let longestReason = 300
+    // A window that the user drags gives many sizes. The view must not run behind for long.
+    private static let mostLaterSizes = 4
     // A view that does not answer must not keep the output forever. A test sets a different time.
     var longestWaitForTheView = DispatchTimeInterval.seconds(1)
 
@@ -83,6 +90,9 @@ public final class SessionStream: @unchecked Sendable {
     private var keptBytes = 0
     // The last size report. Haven drew the output after it for this size.
     private var sizeOfTheOutput: SessionSizeNote?
+    // The sizes that arrived while the view still worked on the last size report, each with its output.
+    // The view gets them one after the other, so it shows each screen at the size of that screen.
+    private var laterSizes: [LaterSize] = []
     // The grid that the view shows for the last size report. Nil until the view answered.
     private var gridOfTheView: (columns: UInt16, rows: UInt16)?
     // True after the view got output.
@@ -273,7 +283,11 @@ public final class SessionStream: @unchecked Sendable {
             switch message {
             case .output(let bytes):
                 if keptOutput != nil {
-                    keptOutput?.append(Data(bytes))
+                    if laterSizes.isEmpty {
+                        keptOutput?.append(Data(bytes))
+                    } else {
+                        laterSizes[laterSizes.count - 1].output.append(Data(bytes))
+                    }
                     keptBytes += bytes.count
                     if onlyLooks, keptBytes > Self.mostKeptBytesOfASharedSession {
                         close(reporting: .connectionLost)
@@ -284,13 +298,13 @@ public final class SessionStream: @unchecked Sendable {
                     onOutput(Data(bytes))
                 }
             case .sessionSize(let note):
-                keepTheOutput(after: onlyLooks ? Self.withinTheLimits(note) : note)
+                sizeArrived(onlyLooks ? Self.withinTheLimits(note) : note)
             case .programExit(let exit):
                 // The last screen of the program must show, also when the view did not answer yet.
-                giveTheKeptOutput()
+                giveAllOutput()
                 close(reporting: .programEnded(code: exit.shellCode))
             case .detached:
-                giveTheKeptOutput()
+                giveAllOutput()
                 close(reporting: .detached)
             case .refused(let reason):
                 close(reporting: .refused(reason))
@@ -308,6 +322,25 @@ public final class SessionStream: @unchecked Sendable {
         return SessionSizeNote(size: size, isOfThisWindow: false)
     }
 
+    private func sizeArrived(_ note: SessionSizeNote) {
+        guard onSessionSize != nil else {
+            return
+        }
+        if let last = laterSizes.last {
+            if last.output.isEmpty || last.note.size == note.size || laterSizes.count == Self.mostLaterSizes {
+                laterSizes[laterSizes.count - 1].note = note
+            } else {
+                laterSizes.append(LaterSize(note: note))
+            }
+            return
+        }
+        if let keptOutput, !keptOutput.isEmpty, let sizeOfTheOutput, sizeOfTheOutput.size != note.size {
+            laterSizes.append(LaterSize(note: note))
+            return
+        }
+        keepTheOutput(after: note)
+    }
+
     private func keepTheOutput(after note: SessionSizeNote) {
         guard let onSessionSize else {
             return
@@ -316,7 +349,6 @@ public final class SessionStream: @unchecked Sendable {
         let number = sizeReports
         if keptOutput == nil {
             keptOutput = []
-            keptBytes = 0
         }
         sizeOfTheOutput = note
         gridOfTheView = nil
@@ -338,9 +370,15 @@ public final class SessionStream: @unchecked Sendable {
     private func giveTheOutputOrAskAgain() {
         if theWindowHasADifferentSizeNow {
             askForANewScreen()
-        } else {
-            giveTheKeptOutput()
+            return
         }
+        giveTheKeptOutput()
+        guard !isClosed, !laterSizes.isEmpty else {
+            return
+        }
+        let next = laterSizes.removeFirst()
+        keptOutput = next.output
+        keepTheOutput(after: next.note)
     }
 
     // The window changed its size while the screen for its size of before was on its way. A screen for more
@@ -348,6 +386,10 @@ public final class SessionStream: @unchecked Sendable {
     // that window, so its screen is right.
     private var theWindowHasADifferentSizeNow: Bool {
         guard keptOutput != nil, let sizeOfTheOutput, sizeOfTheOutput.isOfThisWindow, let layoutSize, layoutSize.isUsable, let engineGrid else {
+            return false
+        }
+        // The user is at a different window by now. To open the session again would take it back.
+        if let last = laterSizes.last, !last.note.isOfThisWindow {
             return false
         }
         // While the engine is not at the size of the window yet, the next size comes soon.
@@ -369,6 +411,8 @@ public final class SessionStream: @unchecked Sendable {
         readSource = nil
         connection = nil
         keptOutput = nil
+        keptBytes = 0
+        laterSizes = []
         sizeOfTheOutput = nil
         gridOfTheView = nil
         sentSize = nil
@@ -389,6 +433,7 @@ public final class SessionStream: @unchecked Sendable {
             return
         }
         keptOutput = nil
+        keptBytes -= kept.reduce(0) { $0 + $1.count }
         gridOfTheView = nil
         guard !isClosed, !hasLeft.load(ordering: .sequentiallyConsistent) else {
             return
@@ -396,6 +441,16 @@ public final class SessionStream: @unchecked Sendable {
         viewHasAScreen = viewHasAScreen || !kept.isEmpty
         for data in kept {
             onOutput(data)
+        }
+    }
+
+    private func giveAllOutput() {
+        giveTheKeptOutput()
+        let later = laterSizes
+        laterSizes = []
+        for size in later {
+            keptOutput = size.output
+            giveTheKeptOutput()
         }
     }
 
@@ -471,6 +526,7 @@ public final class SessionStream: @unchecked Sendable {
         connection = nil
         waitingEvents = []
         keptOutput = nil
+        laterSizes = []
 
         // The engine and this stream hold each other through these callbacks. Without this, both
         // stay in memory after the window closed.

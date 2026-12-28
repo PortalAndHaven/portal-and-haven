@@ -577,12 +577,14 @@ struct PortalClientTests {
     }
 
     // The terminal of a window that gets smaller at the moment that a screen for its size of before arrives.
+    // With `answersAfter`, its view needs that time for each size, as the view of an app does.
     private final class TerminalThatGetsSmaller: Sendable {
         let screen: Mutex<ScreenCopy>
         let notes = Recorder<SessionSizeNote>()
         let output = Recorder<Data>()
+        private let answers = DispatchQueue(label: "test.view")
 
-        init(_ stream: SessionStream, from size: TerminalSize, to smaller: TerminalSize) throws {
+        init(_ stream: SessionStream, from size: TerminalSize, to smaller: TerminalSize, answersAfter delay: DispatchTimeInterval? = nil) throws {
             screen = Mutex(try ScreenCopy(columns: size.columns, rows: size.rows))
             stream.longestWaitForTheView = .seconds(60)
             stream.onOutput = { [self] data in
@@ -592,12 +594,19 @@ struct PortalClientTests {
             stream.onSessionSize = { [self, weak stream] note, number in
                 notes.add(note)
                 let now = note.isOfThisWindow ? smaller : note.size
-                screen.withLock { $0.resize(columns: now.columns, rows: now.rows, cellWidth: now.cellWidth, cellHeight: now.cellHeight) }
-                if note.isOfThisWindow {
-                    stream?.layoutChanged(to: now)
+                let answer: @Sendable () -> Void = { [self, weak stream] in
+                    screen.withLock { $0.resize(columns: now.columns, rows: now.rows, cellWidth: now.cellWidth, cellHeight: now.cellHeight) }
+                    if note.isOfThisWindow {
+                        stream?.layoutChanged(to: now)
+                    }
+                    stream?.engineChanged(columns: now.columns, rows: now.rows)
+                    stream?.viewShows(columns: now.columns, rows: now.rows, forSizeReport: number)
                 }
-                stream?.engineChanged(columns: now.columns, rows: now.rows)
-                stream?.viewShows(columns: now.columns, rows: now.rows, forSizeReport: number)
+                guard let delay else {
+                    answer()
+                    return
+                }
+                answers.asyncAfter(deadline: .now() + delay, execute: answer)
             }
             stream.layoutChanged(to: size)
             stream.engineChanged(columns: size.columns, rows: size.rows)
@@ -665,6 +674,32 @@ struct PortalClientTests {
         #expect(sawTheSessionOfTheOther)
         #expect(tookTheSession)
         #expect(gotTheScreen)
+        #expect(terminal.text.components(separatedBy: "first-7").count == 2)
+    }
+
+    // Haven sends the screen for the size of the other window, and directly after it the one for this window.
+    @Test func eachScreenShowsAtItsOwnSizeWhenTheViewNeedsAMoment() async throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let id = try haven.launchKeeper(in: haven.userHome)
+        _ = try haven.wait { (try? KeeperConnection.open(session: id, throughDaemon: haven.paths.daemonSocket, hello: Hello(kind: .control))) != nil }
+        let other = try window(on: id, of: haven, size: Self.wide)
+        other.stream.typed(Data(Self.emptyWindowWithOneLine.utf8))
+        _ = try haven.wait { other.text().contains("first-7") }
+        let stream = SessionStream(session: id, socket: haven.paths.daemonSocket)
+        defer {
+            other.stream.leave()
+            stream.leave()
+        }
+
+        stream.userIsHere()
+        let terminal = try TerminalThatGetsSmaller(stream, from: Self.narrow, to: Self.narrow, answersAfter: .milliseconds(150))
+        let gotTheScreen = try haven.wait { terminal.notes.last?.size == Self.narrow && terminal.window.hasPrefix("first-7") && terminal.output.all.count > 1 }
+
+        #expect(gotTheScreen)
+        #expect(terminal.notes.all.map(\.size) == [Self.wide, Self.narrow])
         #expect(terminal.text.components(separatedBy: "first-7").count == 2)
     }
 

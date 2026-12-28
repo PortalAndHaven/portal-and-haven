@@ -419,6 +419,9 @@ has its normal size again.
 - The screen after a `session size` is drawn for that size. So Portal keeps the output that follows
   the message until its terminal engine has the grid for it. A view that does not answer in one
   second gets the output anyway.
+- A second `session size` can arrive before the view answered the first one, for example when a window
+  opens a session that a different window has. Portal then shows the two screens one after the other,
+  each at its own size. Otherwise the lines of the first screen appear twice in the history.
 - The window can change its size while that screen is on its way. In a window with fewer rows, the
   first lines of the screen would move out of the window. So Portal drops that screen and opens the
   session again with the new size.

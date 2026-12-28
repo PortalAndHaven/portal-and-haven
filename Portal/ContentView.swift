@@ -25,6 +25,7 @@ struct ContentView: View {
         .background(WindowButtonPlacer(center: windowButtonCenter))
         .background(FullScreenReader(isFullScreen: $windowIsFullScreen))
         .environment(\.windowIsFullScreen, windowIsFullScreen)
+        .looksForAnOlderApp(while: mac.local.isOffline)
         .designTextColors()
         .containerBackground(Palette.windowBackground, for: .window)
         // A locked Portal shows no sheet and no message. They can name a session.

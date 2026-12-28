@@ -1,4 +1,5 @@
 import HavenClient
+import HavenCore
 import HavenLink
 import SwiftUI
 
@@ -55,7 +56,9 @@ struct OverviewScreen: View {
 
     // With one Haven, the sidebar has no row that says "offline". So the user cannot hide its alert.
     private var havensWithAnAlert: [HavenSlot] {
-        offlineHavens.filter { !mac.hasMoreHavens || mac.portal($0)?.hidesOfflineAlert != true }
+        offlineHavens.filter { slot in
+            !mac.hasMoreHavens || mac.portal(slot)?.hidesOfflineAlert != true || mac.appThatNeedsAnUpdate(toReach: slot) != nil
+        }
     }
 
     // A Haven that connects, or whose sessions did not arrive yet, can still have sessions. So
@@ -100,7 +103,9 @@ struct OverviewScreen: View {
                         if !havensWithAnAlert.isEmpty {
                             VStack(spacing: 8) {
                                 ForEach(havensWithAnAlert, id: \.self) { slot in
-                                    if let portal = mac.portal(slot) {
+                                    if let app = mac.appThatNeedsAnUpdate(toReach: slot) {
+                                        UpdateBanner(notice: AppPair.noticeInPortal(for: app)) { mac.update(app) }
+                                    } else if let portal = mac.portal(slot) {
                                         OfflineBanner(name: mac.name(of: slot), portal: portal, canHide: mac.hasMoreHavens)
                                     }
                                 }
@@ -142,13 +147,16 @@ struct OverviewScreen: View {
     // with no connection has the last count that it gave. The line counts what the sidebar shows.
     private func subtitle(sessions: Int, needingTheUser: Int) -> String {
         let listed = mac.listed
-        let offline = offlineHavens
+        let offline = offlineHavens.filter { mac.appThatNeedsAnUpdate(toReach: $0) == nil }
         guard listed.sharingNothing.isEmpty else {
             return SharingTexts.nothingShared(by: mac.nameOfTheHavenThatSharesNothing)
         }
         guard listed.hasMoreHavens else {
             let slot = listed.all.first ?? mac.slots.first ?? .thisMac
             let name = mac.name(of: slot)
+            if mac.appThatNeedsAnUpdate(toReach: slot) != nil {
+                return sessions == 0 ? name : "\(name) · \(SessionCount.text(sessions))"
+            }
             if mac.portal(slot)?.isOffline == true {
                 return "\(name) · offline · \(SessionCount.text(sessions))"
             }
@@ -354,6 +362,32 @@ private struct CrashReportBox: View {
         .padding(.vertical, 11)
         .padding(.horizontal, 14)
         .background(Palette.groupBackground, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+// The bar of the drawing "Home · Mac · Portal needs an update". A new try does not help here, so it has
+// no "Retry now", and the user cannot hide it.
+private struct UpdateBanner: View {
+    let notice: AppPair.Notice
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Icon(.refreshCw, size: 15)
+                .foregroundStyle(Palette.warningText)
+            Text(notice.message)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Palette.warningText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(notice.button, action: action)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.accent)
+                .buttonStyle(.plain)
+        }
+        .padding(.vertical, 11)
+        .padding(.horizontal, 14)
+        .background(Palette.warningFill, in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
