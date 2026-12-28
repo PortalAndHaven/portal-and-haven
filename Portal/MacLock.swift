@@ -117,6 +117,13 @@ final class MacLock {
         }
     }
 
+    // The check of the paired Havens can turn the lock on after this object was made.
+    func lockAtTheStart() {
+        if !isLocked {
+            lock()
+        }
+    }
+
     func atEachLock(_ work: @escaping () -> Void) {
         workAtEachLock.append(work)
     }

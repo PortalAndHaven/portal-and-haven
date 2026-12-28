@@ -16,7 +16,6 @@ final class MacSettings {
         static let done = "notifiesWhenASessionIsDone"
         static let locksPortal = "locksPortal"
         static let letsTheToolReachOtherMacsWhileLocked = "letsTheToolReachOtherMacsWhileLocked"
-        static let lockProofs = "lockProofs"
         static let newSessionChoice = "newSessionChoice"
         static let knowsAboutCrashReports = "knowsAboutCrashReports"
     }
@@ -51,6 +50,7 @@ final class MacSettings {
     var locksPortal: Bool {
         didSet {
             UserDefaults.standard.set(locksPortal, forKey: Key.locksPortal)
+            theLockWasChosenNow = true
             proveTheChoicesOfTheLock()
         }
     }
@@ -60,12 +60,44 @@ final class MacSettings {
     var letsTheToolReachOtherMacsWhileLocked: Bool {
         didSet {
             UserDefaults.standard.set(letsTheToolReachOtherMacsWhileLocked, forKey: Key.letsTheToolReachOtherMacsWhileLocked)
+            theLockWasChosenNow = true
             proveTheChoicesOfTheLock()
         }
     }
 
-    // Each paired Haven needs its own proof. So Portal makes them again after a new pairing.
-    func proveTheChoicesOfTheLock() {
+    // The paired Havens whose proof counted at the start.
+    @ObservationIgnored private var provenHavens: Set<UUID> = []
+    // True after a change of one of the two choices since the start. Only Portal itself can do that.
+    @ObservationIgnored private var theLockWasChosenNow = false
+
+    // A program can change the list of the Havens too, also between two reads of it. So each Haven that
+    // Portal really uses must have a proof.
+    func checkTheLock(for havens: [UUID]) {
+        if !theLockWasChosenNow, !provenHavens.isSuperset(of: havens) {
+            useTheSafeLock()
+        }
+    }
+
+    // Without a paired Haven at the start, there was no proof to check. So the first other Mac turns the
+    // lock on again, unless the user chose just now. A later Haven gets a proof of the choices that count.
+    func pairedWithANewHaven() {
+        if !theLockWasChosenNow, provenHavens.isEmpty {
+            useTheSafeLock()
+        }
+        proveTheChoicesOfTheLock()
+    }
+
+    private func useTheSafeLock() {
+        if !locksPortal {
+            locksPortal = true
+        }
+        if letsTheToolReachOtherMacsWhileLocked {
+            letsTheToolReachOtherMacsWhileLocked = false
+        }
+    }
+
+    // Each paired Haven needs its own proof.
+    private func proveTheChoicesOfTheLock() {
         var choices: Set<LockProofs.Choice> = []
         if !locksPortal {
             choices.insert(.lockIsOff)
@@ -73,8 +105,7 @@ final class MacSettings {
         if letsTheToolReachOtherMacsWhileLocked {
             choices.insert(.toolReachesOtherMacsWhileLocked)
         }
-        let proofs = LockProofs(of: choices, with: Self.keysOfThePairedHavens() ?? [:])
-        UserDefaults.standard.set(try? JSONEncoder().encode(proofs), forKey: Key.lockProofs)
+        LockProofStore.save(LockProofs(of: choices, with: Self.keysOfThePairedHavens() ?? [:]))
     }
 
     // Nil while macOS does not give a key.
@@ -113,7 +144,8 @@ final class MacSettings {
     private init() {
         let defaults = UserDefaults.standard
         let keys = Self.keysOfThePairedHavens()
-        let proofs = defaults.data(forKey: Key.lockProofs).flatMap { try? JSONDecoder().decode(LockProofs.self, from: $0) } ?? LockProofs()
+        let proofs = LockProofStore.load()
+        provenHavens = Set((keys ?? [:]).keys)
         let isProven = { (choice: LockProofs.Choice) in keys.map { proofs.prove(choice, with: $0) } ?? false }
         newSessionChoice = defaults.data(forKey: Key.newSessionChoice).flatMap { try? JSONDecoder().decode(NewSessionChoice.self, from: $0) }
         notifiesWhenASessionNeedsInput = defaults.object(forKey: Key.needsInput) as? Bool ?? NoteWishes.standard.needsInput

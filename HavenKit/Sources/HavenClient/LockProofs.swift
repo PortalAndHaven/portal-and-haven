@@ -5,9 +5,9 @@ import HavenNoise
 // The proof that Portal itself stored a choice that makes its lock weaker.
 //
 // Each program of the user can change the settings file of an app. The haven command and the AI tools run
-// as such a program, and the lock is there to stop them. So Portal stores a proof next to the choice. It
-// makes the proof with its private key for each paired Haven, and macOS gives those keys only to Portal. A
-// program that replaces the keys cannot reach the other Macs anymore.
+// as such a program, and the lock is there to stop them. So a choice in that file only counts with a proof
+// in the keychain. Portal makes the proof with its private key for each paired Haven, and macOS gives those
+// keys only to Portal. A program that replaces the keys cannot reach the other Macs anymore.
 public struct LockProofs: Codable, Equatable, Sendable {
     public enum Choice: String, Sendable {
         case lockIsOff = "lock_is_off"
@@ -20,6 +20,10 @@ public struct LockProofs: Codable, Equatable, Sendable {
     private var proofs: [String: Data] = [:]
 
     public init() {}
+
+    public var isEmpty: Bool {
+        proofs.isEmpty
+    }
 
     public init(of choices: Set<Choice>, with keys: Keys) {
         for choice in choices {

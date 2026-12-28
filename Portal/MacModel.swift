@@ -162,7 +162,7 @@ final class MacModel {
             self?.forgot(id)
         }
         paired.onPaired = { _ in
-            MacSettings.shared.proveTheChoicesOfTheLock()
+            MacSettings.shared.pairedWithANewHaven()
         }
         local.onStatus = { [weak self] status in
             self?.firstStart.took(status)
@@ -170,6 +170,8 @@ final class MacModel {
         lock.atEachLock {
             LinkOpener.closeTheQuestion()
         }
+        MacSettings.shared.checkTheLock(for: paired.havens.map(\.id))
+        lock.lockAtTheStart()
         // Portal for the Mac is in use while it runs.
         paired.setInUse(true)
         #if DEBUG
