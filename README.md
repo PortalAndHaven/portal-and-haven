@@ -136,19 +136,12 @@ You do this once for each device.
 
 </details>
 
-<details>
-<summary><b>Use it away from home, through a VPN</b></summary>
+**Guides**
 
-<br>
-
-Haven never accepts connections from the internet. Away from home, your devices reach your Mac through a VPN:
-
-- **The VPN of your router.** Your device connects to your home network first.
-- **A VPN app on your Mac**, such as Tailscale or WireGuard. Your devices use the same VPN.
-
-You choose one during the setup. You can change it later in Haven's settings, under Network.
-
-</details>
+- [A Mac at home](docs/guides/mac-at-home.md)
+- [Away from home, through a VPN](docs/guides/away-from-home.md)
+- [A client's MacBook](docs/guides/client-macbook.md)
+- [When a device can't connect](docs/guides/cannot-connect.md)
 
 ## Features
 
@@ -188,6 +181,7 @@ haven send fix "Also run the linter"
 ## Security
 
 - **Direct and encrypted.** Your sessions go from your Mac to your device, with no server in between and no account.
+- **Never from the internet.** Your devices reach Haven over your own network or through your VPN.
 - **Only your devices.** You approve each one, and you can remove it at any time.
 - **Locked** with Touch ID or Face ID.
 - **Private notifications.** They go through your own iCloud and never contain text from the terminal.
