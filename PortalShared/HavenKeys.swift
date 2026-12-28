@@ -28,10 +28,43 @@ nonisolated struct HavenKeys: Sendable {
 
     // The name of the items since the first build of Portal for the iPhone. A new build must find
     // the keys of an older build.
-    private static let service = "\(HavenIdentifiers.portal).haven-keys"
+    private static let firstService = "\(HavenIdentifiers.portal).haven-keys"
+    // On the Mac, the items have a new name since 0.7.1. An older Portal then does not find them.
+    #if os(macOS)
+    private static let service = "\(firstService)-2"
+    #else
+    private static let service = firstService
+    #endif
 
     static func stored(for haven: UUID) -> Stored {
-        var query = item(for: haven)
+        #if os(macOS)
+        let stored = stored(for: haven, in: service)
+        switch stored {
+        case .found:
+            removeTheItemOfBefore(for: haven)
+            return stored
+        case .notAvailable:
+            // The old item can be the only one.
+            return stored
+        case .missing:
+            let before = self.stored(for: haven, in: firstService)
+            // Without the new item, the old one stays and the next read tries again.
+            if case .found(let keys) = before, keys.save(for: haven) {
+                removeTheItemOfBefore(for: haven)
+            }
+            return before
+        }
+        #else
+        return stored(for: haven, in: service)
+        #endif
+    }
+
+    private static func removeTheItemOfBefore(for haven: UUID) {
+        SecItemDelete(item(for: haven, in: firstService) as CFDictionary)
+    }
+
+    private static func stored(for haven: UUID, in service: String) -> Stored {
+        var query = item(for: haven, in: service)
         query[kSecReturnData] = true
         query[kSecMatchLimit] = kSecMatchLimitOne
 
@@ -57,8 +90,8 @@ nonisolated struct HavenKeys: Sendable {
 
     // False when the keychain did not take the keys.
     func save(for haven: UUID) -> Bool {
-        Self.remove(for: haven)
-        var item = Self.item(for: haven)
+        SecItemDelete(Self.item(for: haven, in: Self.service) as CFDictionary)
+        var item = Self.item(for: haven, in: Self.service)
         item[kSecValueData] = Data(device.bytes + self.haven.bytes)
         #if os(iOS)
         item[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
@@ -69,10 +102,11 @@ nonisolated struct HavenKeys: Sendable {
     }
 
     static func remove(for haven: UUID) {
-        SecItemDelete(item(for: haven) as CFDictionary)
+        SecItemDelete(item(for: haven, in: service) as CFDictionary)
+        removeTheItemOfBefore(for: haven)
     }
 
-    private static func item(for haven: UUID) -> [CFString: Any] {
+    private static func item(for haven: UUID, in service: String) -> [CFString: Any] {
         [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,

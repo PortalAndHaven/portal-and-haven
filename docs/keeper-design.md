@@ -33,7 +33,7 @@ Start of a session:
 1. `haven start` starts `haven-keeper` as a separate process in a new session (`setsid`).
 2. The keeper opens a pseudo-terminal and sets its size.
 3. The keeper starts the program (`claude` or a shell) with the pseudo-terminal as its controlling terminal.
-4. The keeper opens a local socket for clients.
+4. The keeper offers its session to `havend`. A keeper without a developer team opens a local socket.
 5. `haven start` connects as the first client.
 
 The keeper has no controlling terminal of its own. So macOS does not stop it when the window closes
@@ -42,11 +42,11 @@ or when the terminal app quits.
 Swift code must not run between `fork` and `exec`. So one small C file in the package does that step
 for the program.
 
-The keeper runs one event loop on one thread. The loop watches the pseudo-terminal, the socket and
-the clients. No state is shared between threads.
+The keeper runs one event loop on one thread. The loop watches the pseudo-terminal, the new connections
+and the clients. Only the list of new connections is shared with the thread of XPC (`Inbox`).
 
 ```
-program <-> pseudo-terminal <-> haven-keeper <-> local socket <-> haven attach <-> your terminal
+program <-> pseudo-terminal <-> haven-keeper <-> connection <-> haven attach <-> your terminal
                                      |
                                      +--> libghostty-vt: a copy of the screen, only for the redraw
 ```
@@ -56,7 +56,7 @@ client. So it cannot slow down or change the live session.
 
 End of a session:
 
-- When the program exits, the keeper sends the exit code to each client. Then it removes its socket and exits.
+- When the program exits, the keeper sends the exit code to each client. Then it removes its file and exits.
 - `haven end` asks the keeper to stop the program. The keeper sends SIGHUP first. After a wait it sends SIGKILL.
 
 ## The library that tracks the screen
@@ -95,12 +95,16 @@ terminal of the client. Then a redraw after a resize can differ from the real sc
 
 ## How a client attaches
 
-**The socket.** Each session has one socket: `~/.haven/run/<session id>.sock`. The folder is only
-readable for the user. The keeper also checks that the other side is the same macOS user. Since version
-0.6.2, a signed keeper accepts only a program of the same developer team, as the daemon does
-(`ClientCheck`). Another program gets `refused` with the reason. The path
-is short on purpose, because macOS permits only 104 bytes for a socket path. The log of a session
-is `~/.haven/log/<session id>.log`. The variable `HAVEN_HOME` gives another folder than `~/.haven`.
+**The connection.** Since version 0.7.1, a signed keeper has no socket of its own. It offers its session to
+`havend` over XPC, and `havend` passes each new connection on. macOS checks the program at the other side.
+See "How a program on the Mac connects" in `haven-design.md`. The file `~/.haven/run/<session id>.sock`
+holds the process id of the keeper, so a new `havend` knows which sessions run (`KeeperMark`).
+
+**The socket.** A keeper of a debug build without a developer team, or with a home folder of its own, listens
+on a socket at that path. The folder is only readable for the user. The keeper also checks that the other side is the
+same macOS user (`ClientCheck`). The path is short on purpose, because macOS permits only 104 bytes for a
+socket path. The log of a session is `~/.haven/log/<session id>.log`. The variable `HAVEN_HOME` gives
+another folder than `~/.haven`.
 
 **The messages.** Each message has a type, a length and the data. The first message carries a version
 number. Portal will use the same messages in a later phase.
@@ -494,8 +498,8 @@ the memory of real sessions.
 
 ## Safety
 
-- The socket is local. The keeper does not listen on the network.
-- Only the same macOS user can connect.
+- The keeper does not listen on the network.
+- Only a program of the same macOS user and the same developer team can connect.
 - The log of the keeper never contains bytes from the session.
 - The keeper starts the unchanged program. It does not read the output to build another interface.
   The library reads the output only to keep the copy of the screen.

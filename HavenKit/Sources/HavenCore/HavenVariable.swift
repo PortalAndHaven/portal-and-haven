@@ -1,4 +1,17 @@
 package enum HavenVariable {
+    // The value of a variable for a test or for a look at the drawings. Only a debug build uses these:
+    // `home`, `keeper`, `adapters`, `listen` and `samplePower`.
+    package static func ofATest(_ name: String, in environment: [String: String]) -> String? {
+        #if DEBUG
+        guard let value = environment[name], !value.isEmpty else {
+            return nil
+        }
+        return value
+        #else
+        return nil
+        #endif
+    }
+
     // Another folder than ~/.haven or ~/.haven-dev for the sockets and the logs. A test uses it to stay away from the real sessions.
     package static let home = "HAVEN_HOME"
     // The id of the session that a program runs in. The keeper sets it for the program.

@@ -18,6 +18,8 @@ struct SentFileTests {
         private let listener: Int32
         private let lock = NSLock()
         private var messages: [LinkMessage] = []
+        // In a run of all tests, an async test can wait more than ten seconds for a free thread.
+        private static let longestWait: Int32 = 60_000
 
         init() throws {
             try paths.prepare()
@@ -35,12 +37,12 @@ struct SentFileTests {
         }
 
         private func serve() {
-            guard Descriptor.waitUntilReadable(listener, milliseconds: 10_000), let client = try? UnixSocket.accept(listener) else {
+            guard Descriptor.waitUntilReadable(listener, milliseconds: Self.longestWait), let client = try? UnixSocket.accept(listener) else {
                 return
             }
             defer { Descriptor.close(client) }
             var decoder = LinkDecoder()
-            while let message = try? SocketReading.nextMessage(from: client, &decoder, timeout: 10_000) {
+            while let message = try? SocketReading.nextMessage(from: client, &decoder, timeout: Self.longestWait) {
                 switch message {
                 case .hello:
                     try? Descriptor.writeAll(client, LinkFrame.encode(.welcome(LinkWelcome(haven: HavenInfo(id: UUID(), name: "Older Haven")))))

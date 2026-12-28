@@ -93,7 +93,7 @@ package enum KeeperLauncher {
     }
 
     package static func keeperExecutable(environment: [String: String]) -> String? {
-        if let override = environment[HavenVariable.keeper], !override.isEmpty {
+        if let override = HavenVariable.ofATest(HavenVariable.keeper, in: environment) {
             return override
         }
         if let ownPath = Bundle.main.executableURL?.resolvingSymlinksInPath() {
@@ -102,7 +102,11 @@ package enum KeeperLauncher {
                 return sibling
             }
         }
+        #if DEBUG
         return ExecutableFinder.find("haven-keeper", environment: environment, workingDirectory: "/")
+        #else
+        return nil
+        #endif
     }
 
     private static func arguments(for request: LaunchRequest) -> [String] {

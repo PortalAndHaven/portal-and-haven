@@ -68,7 +68,7 @@ struct DeviceOfAnotherProgramTests {
         defer { test.cleanUp() }
         _ = try test.pair()
         test.haven.stop(test.daemon)
-        try FileManager.default.removeItem(at: test.haven.paths.support.appending(path: "connection-keys"))
+        try FileManager.default.removeItem(at: test.haven.paths.support.appending(path: "connection-keys-2"))
 
         let daemon = try test.haven.startDaemon(forDevices: true)
         defer { test.haven.stop(daemon) }

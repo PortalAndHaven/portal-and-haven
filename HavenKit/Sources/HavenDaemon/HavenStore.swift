@@ -34,6 +34,8 @@ final class HavenStore {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
 
         if var stored = try Self.read(stateFile, setAsideAt: now) {
+            // The file gets the new version soon after the start, so an older Haven leaves it alone.
+            hasUnsavedChanges = stored.version != HavenState.currentVersion
             stored.version = HavenState.currentVersion
             state = stored
         } else {

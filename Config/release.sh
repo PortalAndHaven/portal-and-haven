@@ -80,7 +80,9 @@ if [ "$MODE" != "--test" ]; then
     fi
 fi
 
-swift test --package-path "$ROOT/HavenKit"
+# Some tests have control characters in their names. The terminal answers those as if a program asked
+# it something. The shell then gets the answers as typed text after the release.
+swift test --package-path "$ROOT/HavenKit" 2>&1 | LC_ALL=C tr -d '\000-\010\013-\037'
 
 WORK="$(mktemp -d)"
 mkdir -p "$WORK/release"

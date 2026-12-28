@@ -121,6 +121,7 @@ final class LinkServer {
     private let engine: HavenEngine
     private let paths: HavenPaths
     private let check: ClientCheck
+    private let service: LocalServiceServer?
     private let appearance: GhosttyAppearance
     private let access: DeviceAccess
     private let files: ReceivedFiles
@@ -151,7 +152,9 @@ final class LinkServer {
     private static let mostBlockedDevices = 20
     // The loop of the daemon sets this. It runs after a client changed the settings.
     var onSettingsChange: () -> Void = {}
-    private var listener: Int32
+    // Stays -1 with a service.
+    private var listener: Int32 = -1
+    private var isStopped = false
     // The file of the socket of this daemon. A different daemon can put its own socket at the same path.
     private var socketFile: ino_t?
     private var clients: [LinkClient] = []
@@ -174,10 +177,12 @@ final class LinkServer {
     private var polled: [Polled] = []
     private var buffer = [UInt8](repeating: 0, count: Limits.readBufferSize)
 
-    init(engine: HavenEngine, paths: HavenPaths, check: ClientCheck, appearance: GhosttyAppearance, access: DeviceAccess, log: @escaping (String) -> Void) throws {
+    // With a service, macOS checks each client on the Mac, and this server opens no socket for them.
+    init(engine: HavenEngine, paths: HavenPaths, check: ClientCheck, service: LocalServiceServer? = nil, appearance: GhosttyAppearance, access: DeviceAccess, log: @escaping (String) -> Void) throws {
         self.engine = engine
         self.paths = paths
         self.check = check
+        self.service = service
         self.appearance = appearance
         self.access = access
         self.log = log
@@ -188,10 +193,12 @@ final class LinkServer {
             isOn: engine.state.settings.sendsNotifications,
             sessions: engine.sessions().map { Self.noted($0, in: engine.state) }
         )
-        // After a restart of the daemon, Portal connects each window again at the same moment.
-        // macOS refuses a connection when more connections wait than the backlog permits.
-        listener = try UnixSocket.listen(at: paths.daemonSocket, backlog: Int32(Limits.clients))
-        socketFile = Self.fileNumber(of: paths.daemonSocket)
+        if service == nil {
+            // After a restart of the daemon, Portal connects each window again at the same moment.
+            // macOS refuses a connection when more connections wait than the backlog permits.
+            listener = try UnixSocket.listen(at: paths.daemonSocket, backlog: Int32(Limits.clients))
+            socketFile = Self.fileNumber(of: paths.daemonSocket)
+        }
         files.removePartsOfTheRunBefore()
         reportedLocalPortal.isBlocked = engine.state.blocksLocalPortal
 
@@ -205,6 +212,10 @@ final class LinkServer {
     // Makes the sockets for the devices follow the settings and the addresses that the Mac has
     // now. The loop of the daemon calls this each few seconds.
     func listenForDevices() {
+        // Without this list, the keychain is closed now. The next look tries again.
+        guard service?.readTheOlderSessions() != false else {
+            return
+        }
         let earlier = access.networks
         let closed = access.update(settings: engine.state.settings, pairedDevices: pairedKeys)
         removeTheDevicesOfAnotherProgram()
@@ -236,11 +247,14 @@ final class LinkServer {
 
     // At the stop of the daemon. A client then finds no socket. So it knows that the daemon does not run.
     func stop() {
-        guard listener >= 0 else {
+        guard !isStopped else {
             return
         }
-        Descriptor.close(listener)
-        listener = -1
+        isStopped = true
+        if listener >= 0 {
+            Descriptor.close(listener)
+            listener = -1
+        }
         access.close()
         if let socketFile, Self.fileNumber(of: paths.daemonSocket) == socketFile {
             unlink(paths.daemonSocket.path(percentEncoded: false))
@@ -267,7 +281,7 @@ final class LinkServer {
     // The entries for poll. The loop gives the same entries back to `handle` after poll.
     func pollEntries() -> [pollfd] {
         polled = [.listener, .fileReader]
-        var entries = [listener, fileReader.descriptor].map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
+        var entries = [service?.clients.descriptor ?? listener, fileReader.descriptor].map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
 
         for descriptor in access.descriptors {
             polled.append(.deviceListener(descriptor))
@@ -427,6 +441,17 @@ final class LinkServer {
     // MARK: - Clients
 
     private func acceptClients(now: ContinuousClock.Instant) {
+        if let service {
+            for new in service.clients.take() {
+                guard (try? Descriptor.setNonBlocking(new.descriptor)) != nil else {
+                    Descriptor.close(new.descriptor)
+                    continue
+                }
+                _ = take(LinkClient(descriptor: new.descriptor, program: new.program), now: now)
+            }
+            return
+        }
+
         while true {
             let descriptor: Int32?
             do {
@@ -440,9 +465,7 @@ final class LinkServer {
             }
 
             let client = LinkClient(descriptor: descriptor)
-            clients.append(client)
-            if clients.count(where: { $0.network == nil }) > Limits.clients {
-                refuse(client, "Haven has too many connections right now.", now: now)
+            guard take(client, now: now) else {
                 continue
             }
             if let reason = check.refusal(for: descriptor) {
@@ -450,6 +473,15 @@ final class LinkServer {
                 refuse(client, reason, now: now)
             }
         }
+    }
+
+    private func take(_ client: LinkClient, now: ContinuousClock.Instant) -> Bool {
+        clients.append(client)
+        guard clients.count(where: { $0.network == nil }) <= Limits.clients else {
+            refuse(client, "Haven has too many connections right now.", now: now)
+            return false
+        }
+        return true
     }
 
     // A device gets no refusal: Haven closes the connection without an answer.
@@ -970,6 +1002,11 @@ final class LinkServer {
 
         switch client.origin {
         case .local:
+            guard client.canSayThatItIs(hello.client) else {
+                log("A program says that it is \"\(hello.client.rawValue)\", and its signature is of a different program. Its connection ends.")
+                client.endpoint.close()
+                return
+            }
             if hello.client == .portal, let process = client.process {
                 localPortalProcesses.insert(process)
             }
@@ -1072,7 +1109,7 @@ final class LinkServer {
             refuse(client, StateError.sessionNotFound.description, now: now)
             return
         }
-        guard let descriptor = try? UnixSocket.connect(to: paths.socket(for: request.session)) else {
+        guard let descriptor = try? engine.openKeeper(request.session) else {
             refuse(client, EngineError.noConnection.description, now: now)
             return
         }

@@ -25,9 +25,14 @@ write_job() {
 write_job LaunchAgents daemon
 write_job LaunchDaemons helper
 
-HELPER="$PRODUCT_BUNDLE_IDENTIFIER.helper"
-/usr/libexec/PlistBuddy \
-    -c "Delete :MachServices" \
-    -c "Add :MachServices dict" \
-    -c "Add :MachServices:$HELPER bool true" \
-    "$LIBRARY/LaunchDaemons/$HELPER.plist"
+# The other programs of Haven and Portal find a job by this name. It is the label of the job.
+add_service() {
+    /usr/libexec/PlistBuddy \
+        -c "Delete :MachServices" \
+        -c "Add :MachServices dict" \
+        -c "Add :MachServices:$2 bool true" \
+        "$LIBRARY/$1/$2.plist"
+}
+
+add_service LaunchAgents "$PRODUCT_BUNDLE_IDENTIFIER.daemon"
+add_service LaunchDaemons "$PRODUCT_BUNDLE_IDENTIFIER.helper"

@@ -193,12 +193,23 @@ final class LinkClient {
     // The process of a client on the Mac. A session connection of Portal has the process of the
     // control connection of Portal.
     let process: PeerProcess?
+    // The program of a client on the Mac, by its signature. Nil for a client of the socket.
+    let program: LocalProgram?
 
     init(descriptor: Int32) {
         endpoint = Endpoint(descriptor: descriptor)
         origin = .local
         name = "a client"
         process = UnixSocket.peerProcess(descriptor)
+        program = nil
+    }
+
+    init(descriptor: Int32, program: LocalProgram) {
+        endpoint = Endpoint(descriptor: descriptor)
+        origin = .local
+        name = "a client"
+        process = nil
+        self.program = program
     }
 
     init(descriptor: Int32, peer: NetworkAddress, address: NetworkAddress, greetingDeadline: ContinuousClock.Instant) {
@@ -207,6 +218,17 @@ final class LinkClient {
         network = Network(peer: peer, address: address, greetingDeadline: greetingDeadline)
         name = "a device at \(peer)"
         process = nil
+        program = nil
+    }
+
+    func canSayThatItIs(_ app: ClientApp) -> Bool {
+        switch program {
+        case nil: true
+        case .havenApp: app == .havenApp
+        case .portal: app == .portal
+        case .tool: app == .tool
+        case .keeper: false
+        }
     }
 
     // True for the control connection of Portal on the Mac with Haven.
@@ -214,10 +236,14 @@ final class LinkClient {
         isLocal && app == .portal
     }
 
-    // True for a connection on the Mac without a `hello` that one of these processes opened.
+    // True for a connection of Portal on the Mac without a `hello`. The signature tells it, or for a
+    // client of the socket one of these processes.
     func isSessionConnection(ofOneOf processes: Set<PeerProcess>) -> Bool {
-        guard isLocal, app == nil, let process else {
+        guard isLocal, app == nil else {
             return false
+        }
+        guard let process else {
+            return program == .portal
         }
         return processes.contains(process)
     }

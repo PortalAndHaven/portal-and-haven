@@ -89,7 +89,7 @@ public enum CrashReports {
     // the Haven app. A havend with a home folder of its own is a havend of a test, and it sends
     // nothing.
     public static func applyInHavend(isOn: Bool, environment: [String: String] = ProcessInfo.processInfo.environment) {
-        guard environment[HavenVariable.home, default: ""].isEmpty else {
+        guard HavenVariable.ofATest(HavenVariable.home, in: environment) == nil else {
             return
         }
         MainActor.assumeIsolated {
@@ -107,7 +107,7 @@ public enum CrashReports {
     public static func rememberInHavend(names: Set<String>, environment: [String: String] = ProcessInfo.processInfo.environment) {
         #if DEBUG
         let defaults = UserDefaults(suiteName: HavenIdentifiers.haven)
-        if SentrySDK.isEnabled, environment[HavenVariable.home, default: ""].isEmpty,
+        if SentrySDK.isEnabled, HavenVariable.ofATest(HavenVariable.home, in: environment) == nil,
            let name = defaults?.string(forKey: debugCrashNameSetting), !name.isEmpty {
             // The setting goes first. With it, the next start would stop again.
             defaults?.removeObject(forKey: debugCrashNameSetting)

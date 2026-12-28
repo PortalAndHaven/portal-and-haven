@@ -72,7 +72,7 @@ struct HavenKeyStoreTests {
         let first = try store.loadOrCreate(devicesOfBefore: [NoisePrivateKey().publicKey])
         let second = try store.loadOrCreate(devicesOfBefore: [NoisePrivateKey().publicKey])
 
-        let file = folder.appending(path: "support/connection-keys")
+        let file = folder.appending(path: "support/connection-keys-2")
         let permissions = try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.posixPermissions] as? Int
         #expect(first.key.publicKey == second.key.publicKey)
         #expect(first.devices.isEmpty)
@@ -80,7 +80,65 @@ struct HavenKeyStoreTests {
         #expect(permissions == 0o600)
     }
 
-    @Test(arguments: ["connection-key", "connection-keys"])
+    @Test func theKeysOfAnOlderHavenMoveOneTime() throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let device = NoisePrivateKey().publicKey
+        let person = NoisePrivateKey().publicKey
+        let earlier = HavenKeys(devices: [device], people: [person])
+        let file = folder.appending(path: "connection-keys")
+        try JSONEncoder().encode(earlier).write(to: file)
+
+        let moved = try HavenKeyStore.folder(folder).loadOrCreate()
+
+        #expect(moved.key.publicKey == earlier.key.publicKey)
+        #expect(moved.devices == [device])
+        #expect(moved.people == [person])
+        #expect(!moved.isNew)
+        #expect(!FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
+    }
+
+    @Test func theKeysThatAnOlderHavenWritesLaterDoNotCount() throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = HavenKeyStore.folder(folder)
+        let keys = try store.loadOrCreate()
+        let file = folder.appending(path: "connection-keys")
+        try JSONEncoder().encode(HavenKeys(devices: [NoisePrivateKey().publicKey])).write(to: file)
+
+        let next = try store.loadOrCreate()
+
+        #expect(next.key.publicKey == keys.key.publicKey)
+        #expect(next.devices.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
+    }
+
+    @Test func theSessionsOfBeforeTheUpdateCountOnlyAtTheFirstStart() throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = HavenKeyStore.folder(folder)
+        let first = SessionID.random()
+        let second = SessionID.random()
+
+        #expect(try store.olderSessions(running: [first, second]) == [first, second])
+        _ = try store.loadOrCreate()
+
+        #expect(try store.olderSessions(running: [first, .random()]) == [first])
+        #expect(try store.olderSessions(running: [first, second]) == [first])
+        #expect(try store.olderSessions(running: []) == [])
+        #expect(try store.olderSessions(running: [first]) == [])
+    }
+
+    @Test func aSessionWithASocketDoesNotCountWhenTheListIsGoneAfterTheFirstStart() throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = HavenKeyStore.folder(folder)
+        _ = try store.loadOrCreate()
+
+        #expect(try store.olderSessions(running: [.random()]).isEmpty)
+    }
+
+    @Test(arguments: ["connection-key", "connection-keys", "connection-keys-2"])
     func aKeyFileThatIsNotValidIsNotReplaced(_ name: String) throws {
         let folder = try folder()
         defer { try? FileManager.default.removeItem(at: folder) }

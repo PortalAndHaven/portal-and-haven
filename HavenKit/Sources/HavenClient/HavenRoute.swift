@@ -103,7 +103,11 @@ public enum HavenRoute: Sendable {
     package func reach() throws -> (descriptor: Int32, address: NetworkAddress?) {
         switch self {
         case .local(let socket):
+            #if os(macOS)
+            return (try LocalConnection.open(to: socket), nil)
+            #else
             return (try UnixSocket.connect(to: socket), nil)
+            #endif
         case .device(let route):
             let reached = try SecurePipe.reach(route)
             return (reached.descriptor, reached.address)

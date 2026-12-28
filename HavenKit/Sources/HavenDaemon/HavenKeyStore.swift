@@ -72,31 +72,39 @@ enum HavenKeyStore: Equatable {
     // takes each such build as a different program.
     case folder(URL)
 
+    // Each version of the keys has a name of its own. An older Haven then does not find the keys of a
+    // newer one, and what it writes does not count for the newer one.
     private enum Item: String {
-        case keys = "connection-keys"
+        case keys = "connection-keys-2"
+        // The same content, from a Haven of 0.6.2 up to 0.7.0.
+        case keysOfBefore = "connection-keys"
         // Only the private key, from a Haven of before 0.6.2.
         case keyOfBefore = "connection-key"
+        // The sessions that ran at the update to 0.7.1.
+        case olderSessions = "sessions-of-before"
     }
 
     static func standard(paths: HavenPaths, environment: [String: String], team: String?) -> HavenKeyStore {
-        let hasOwnHome = !(environment[HavenVariable.home] ?? "").isEmpty
-        guard team != nil, !hasOwnHome else {
+        #if DEBUG
+        guard team != nil, HavenVariable.ofATest(HavenVariable.home, in: environment) == nil else {
             return .folder(paths.support)
         }
+        #endif
         return .keychain(service: HavenIdentifiers.daemon)
     }
 
     // `devicesOfBefore` are the devices of the state file. They count one time: when the keys of a Haven of
     // before 0.6.2 become the keys of this one.
     func loadOrCreate(devicesOfBefore: Set<NoisePublicKey> = []) throws -> HavenKeys {
-        if let stored = try load(.keys) {
-            guard let keys = try? JSONDecoder().decode(HavenKeys.self, from: stored) else {
-                throw HavenKeyError.keyNotValid
-            }
-            try? remove(.keyOfBefore)
+        if let keys = try keys(in: .keys) {
+            removeTheItemsOfBefore()
             return keys
         }
 
+        if let keys = try keys(in: .keysOfBefore) {
+            move(keys)
+            return keys
+        }
         guard let stored = try load(.keyOfBefore) else {
             var keys = HavenKeys()
             try save(keys)
@@ -107,33 +115,71 @@ enum HavenKeyStore: Equatable {
             throw HavenKeyError.keyNotValid
         }
         let keys = HavenKeys(key: key, devices: devicesOfBefore)
-        // Without the new item, the old one stays and the next start tries again.
-        if (try? save(keys)) != nil, (try? load(.keys)) != nil {
-            try? remove(.keyOfBefore)
+        move(keys)
+        return keys
+    }
+
+    private func keys(in item: Item) throws -> HavenKeys? {
+        guard let stored = try load(item) else {
+            return nil
+        }
+        guard let keys = try? JSONDecoder().decode(HavenKeys.self, from: stored) else {
+            throw HavenKeyError.keyNotValid
         }
         return keys
+    }
+
+    // Without the new item, the old one stays and the next start tries again.
+    private func move(_ keys: HavenKeys) {
+        if (try? save(keys)) != nil, (try? load(.keys)) != nil {
+            removeTheItemsOfBefore()
+        }
+    }
+
+    private func removeTheItemsOfBefore() {
+        try? remove(.keysOfBefore)
+        try? remove(.keyOfBefore)
+    }
+
+    // The sessions of before the update to 0.7.1 that still run. `running` has the sessions of the state
+    // file with a socket. It counts one time, at the first start of 0.7.1. Later, the list only gets shorter.
+    // With the keys of 0.7.1 and without a list, the first start is over. So this comes before the keys.
+    func olderSessions(running: Set<SessionID>) throws -> Set<SessionID> {
+        let known: Set<SessionID>?
+        if let stored = try load(.olderSessions) {
+            known = (try? JSONDecoder().decode(Set<SessionID>.self, from: stored)) ?? []
+        } else {
+            known = try load(.keys) == nil ? nil : []
+        }
+        let left = known.map(running.intersection) ?? running
+        if left != known {
+            try save(try JSONEncoder().encode(left), as: .olderSessions)
+        }
+        return left
     }
 
     func save(_ keys: HavenKeys) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let data = try encoder.encode(keys)
+        try save(try encoder.encode(keys), as: .keys)
+    }
 
+    private func save(_ data: Data, as item: Item) throws {
         switch self {
         case .folder(let folder):
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            let file = Self.file(.keys, in: folder)
+            let file = Self.file(item, in: folder)
             try data.write(to: file, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path(percentEncoded: false))
         case .keychain(let service):
             _ = haven_keychain_never_asks()
-            let query = Self.query(.keys, service)
+            let query = Self.query(item, service)
             var status = SecItemUpdate(query as CFDictionary, [kSecValueData: data] as CFDictionary)
             if status == errSecItemNotFound {
-                var item = query
-                item[kSecValueData] = data
-                item[kSecAttrLabel] = "\(HavenVariant.current.havenName) connection keys"
-                status = SecItemAdd(item as CFDictionary, nil)
+                var new = query
+                new[kSecValueData] = data
+                new[kSecAttrLabel] = "\(HavenVariant.current.havenName) \(item == .olderSessions ? "sessions" : "connection keys")"
+                status = SecItemAdd(new as CFDictionary, nil)
             }
             guard status == errSecSuccess else {
                 throw HavenKeyError.keychain(status)

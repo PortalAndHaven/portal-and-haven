@@ -36,7 +36,9 @@ enum StateError: Error, Equatable, CustomStringConvertible {
 // Everything that the daemon keeps between two starts, except the ended sessions. The order of
 // the projects is the order in the list.
 struct HavenState: Codable, Equatable {
-    static let currentVersion = 4
+    // Version 5 has the same fields as version 4. The keys of its devices are in a new item of the
+    // keychain, so a Haven of before 0.7.1 must not use this file.
+    static let currentVersion = 5
     static let homeFolderName = "Home folder"
 
     var version = currentVersion

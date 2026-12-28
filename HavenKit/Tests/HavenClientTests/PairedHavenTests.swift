@@ -42,11 +42,24 @@ struct PairedHavenTests {
 
         PairedHavenStore(settings: settings).save([haven])
 
-        let json = settings.data(forKey: "pairedHavens").map { String(decoding: $0, as: UTF8.self) } ?? ""
+        let json = settings.data(forKey: "pairedHavens-2").map { String(decoding: $0, as: UTF8.self) } ?? ""
 
         #expect(PairedHavenStore(settings: settings).load() == [haven])
         #expect(json.contains(#""address":"192.168.1.20""#))
         #expect(json.contains(#""kind":"home_network""#))
+    }
+
+    @Test func theListOfAnOlderPortalMovesOneTime() throws {
+        let settings = settings()
+        let first = PairedHaven(id: UUID(), name: "Mac mini", addresses: [], port: 42837)
+        let later = PairedHaven(id: UUID(), name: "MacBook Pro", addresses: [], port: 42837)
+        settings.set(try JSONEncoder().encode([first]), forKey: "pairedHavens")
+
+        #expect(PairedHavenStore(settings: settings).load() == [first])
+        #expect(settings.data(forKey: "pairedHavens") == nil)
+
+        settings.set(try JSONEncoder().encode([later]), forKey: "pairedHavens")
+        #expect(PairedHavenStore(settings: settings).load() == [first])
     }
 
     @Test func aListThatCannotBeReadIsEmpty() {

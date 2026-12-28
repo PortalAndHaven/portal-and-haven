@@ -101,9 +101,11 @@ package struct KeeperOptions: Sendable {
 package enum KeeperError: Error, Equatable, CustomStringConvertible {
     case commandNotFound(String)
     case cannotStartProgram(String, Int32)
+    case havenDoesNotRun
 
     package var description: String {
         switch self {
+        case .havenDoesNotRun: "Haven isn't running. Open Haven and try again."
         case .commandNotFound(let command): "The command \(command) wasn't found."
         case .cannotStartProgram(let command, let code): "The program \(command) didn't start: \(String(cString: strerror(code)))."
         }

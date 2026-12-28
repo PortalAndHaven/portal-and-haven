@@ -64,7 +64,14 @@ extension [HavenAddress] {
 // The list of the paired Havens in the settings of the app.
 public struct PairedHavenStore {
     // The name of the setting since the first build of Portal for the iPhone.
-    public static let key = "pairedHavens"
+    static let firstKey = "pairedHavens"
+    // On the Mac, the setting has a new name since 0.7.1, together with the keys of the Havens. An older
+    // Portal does not find those keys, and it would remove each Haven from its list.
+    #if os(macOS)
+    static let key = "\(firstKey)-2"
+    #else
+    static let key = firstKey
+    #endif
 
     private let settings: UserDefaults
 
@@ -74,7 +81,13 @@ public struct PairedHavenStore {
 
     // An empty list when the setting is missing or cannot be read.
     public func load() -> [PairedHaven] {
-        settings.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([PairedHaven].self, from: $0) } ?? []
+        #if os(macOS)
+        if settings.data(forKey: Self.key) == nil, let before = settings.data(forKey: Self.firstKey) {
+            settings.set(before, forKey: Self.key)
+            settings.removeObject(forKey: Self.firstKey)
+        }
+        #endif
+        return settings.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([PairedHaven].self, from: $0) } ?? []
     }
 
     public func save(_ havens: [PairedHaven]) {

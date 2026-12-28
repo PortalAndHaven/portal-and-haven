@@ -86,7 +86,7 @@ haven start                 # start your shell in a new session
 haven start claude          # start Claude Code in a new session
 haven start --name ticket-12 -- claude --continue
 
-haven list                  # show the sessions that run, with project and memory when Haven runs
+haven list                  # show the sessions that run, with project and memory
 haven attach ticket-12      # open a session in this window
 haven detach ticket-12      # close each window of a session
 haven end ticket-12         # stop the program and end the session
@@ -125,8 +125,8 @@ compares what two windows show. That group only runs when you ask for it. See
 
 ## Safety
 
-- A keeper is only reachable through a socket file on the same Mac. Only your own macOS user can
-  open it. The keeper does not listen on the network.
+- A keeper is only reachable on the same Mac, through Haven. macOS checks that each program that connects
+  is Haven, Portal or the `haven` command. The keeper does not listen on the network.
 - A different device reaches a session only through Haven, over an encrypted connection. You confirm
   each new device on the Mac.
 - The keeper starts the unchanged program. It does not read, store or pass on a login of an AI tool.

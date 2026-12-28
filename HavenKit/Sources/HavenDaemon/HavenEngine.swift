@@ -7,6 +7,14 @@ import HavenLink
 import HavenNoise
 import HavenWire
 
+// How the engine reaches the keepers.
+struct KeeperDoors {
+    // The errors are those of a socket.
+    var open: (SessionID) throws -> Int32
+    // The sessions whose keeper told havend that it runs.
+    var offered: () -> Set<SessionID>
+}
+
 enum EngineError: Error, Equatable, CustomStringConvertible {
     case cannotStartProgram
     case emptySessionName
@@ -79,6 +87,8 @@ final class HavenEngine {
     private enum Keeper {
         case connected(KeeperConnection)
         case gone
+        // It runs, and it did not offer its session to this havend yet. The next look costs nothing.
+        case notReady
         case silent
     }
 
@@ -92,6 +102,7 @@ final class HavenEngine {
     private let terminfoFolder: String?
     // The adapters of the AI tools. An adapter tells how its tool opens an old conversation.
     private let adapters: [AdapterDefinition]
+    private let keepers: KeeperDoors
 
     private var watchers: [SessionID: Watcher] = [:]
     private var reported: [SessionID: Reported] = [:]
@@ -119,6 +130,7 @@ final class HavenEngine {
         environment: [String: String],
         terminfoFolder: String?,
         adapters: [AdapterDefinition] = [],
+        keepers: KeeperDoors? = nil,
         now: Date = .now
     ) throws {
         self.store = store
@@ -126,6 +138,7 @@ final class HavenEngine {
         self.environment = environment
         self.terminfoFolder = terminfoFolder
         self.adapters = adapters
+        self.keepers = keepers ?? KeeperDoors(open: { try UnixSocket.connect(to: paths.socket(for: $0)) }, offered: { [] })
 
         try refresh(now: now)
     }
@@ -170,6 +183,8 @@ final class HavenEngine {
             case .gone:
                 gone.insert(id)
                 removeOldSocket(of: id, now: now)
+            case .notReady:
+                continue
             case .silent:
                 silentUntil[id] = now.addingTimeInterval(Self.waitAfterNoAnswer)
             }
@@ -219,16 +234,24 @@ final class HavenEngine {
         try handle(messages, from: id, now: now)
     }
 
+    // A keeper that offers its session counts too, also when a program removed its file.
     private func keeperSockets() -> Set<SessionID> {
         let files = (try? FileManager.default.contentsOfDirectory(at: paths.run, includingPropertiesForKeys: nil)) ?? []
-        return Set(files.compactMap { paths.sessionID(ofSocket: $0) })
+        return Set(files.compactMap { paths.sessionID(ofSocket: $0) }).union(keepers.offered())
+    }
+
+    // A new connection to the keeper of a session, before the greeting.
+    func openKeeper(_ id: SessionID) throws -> Int32 {
+        try keepers.open(id)
     }
 
     private func keeper(of id: SessionID) -> Keeper {
         do {
-            return .connected(try KeeperConnection.open(socket: paths.socket(for: id), hello: Hello(kind: .watcher), timeout: Self.keeperWait))
+            return .connected(try KeeperConnection.open(on: try openKeeper(id), hello: Hello(kind: .watcher), timeout: Self.keeperWait))
         } catch let error as SystemError where error.code == ECONNREFUSED || error.code == ENOENT {
             return .gone
+        } catch let error as SystemError where error.code == EAGAIN {
+            return .notReady
         } catch {
             return .silent
         }
@@ -824,7 +847,7 @@ final class HavenEngine {
     private func stopKeeperWithoutASession(_ id: SessionID) {
         // The keeper has nothing to send to a new control client. So it reads this request, also
         // when the connection closes directly after it.
-        guard let control = try? KeeperConnection.open(socket: paths.socket(for: id), hello: Hello(kind: .control), timeout: Self.keeperWait) else {
+        guard let control = try? KeeperConnection.open(on: try openKeeper(id), hello: Hello(kind: .control), timeout: Self.keeperWait) else {
             return
         }
         guard (try? control.send(.endProgram)) != nil else {
@@ -1107,7 +1130,7 @@ final class HavenEngine {
         guard let connection = watchers.removeValue(forKey: id)?.connection else {
             // The keeper has nothing to send to a new control client. So it reads this request,
             // also when the connection closes directly after it.
-            let control = try? KeeperConnection.open(socket: paths.socket(for: id), hello: Hello(kind: .control), timeout: Self.keeperWait)
+            let control = try? KeeperConnection.open(on: try openKeeper(id), hello: Hello(kind: .control), timeout: Self.keeperWait)
             try? control?.send(.endProgram)
             return
         }

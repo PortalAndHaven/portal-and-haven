@@ -45,7 +45,11 @@ package final class KeeperConnection {
     }
 
     package static func open(socket: URL, hello: Hello, timeout: Int32 = 2000) throws -> KeeperConnection {
-        let descriptor = try UnixSocket.connect(to: socket)
+        try open(on: try HavenRoute.local(socket).open(), hello: hello, timeout: timeout)
+    }
+
+    // This takes the descriptor over, also after an error.
+    package static func open(on descriptor: Int32, hello: Hello, timeout: Int32 = 2000) throws -> KeeperConnection {
         do {
             return try greet(descriptor, hello: hello, timeout: timeout)
         } catch {

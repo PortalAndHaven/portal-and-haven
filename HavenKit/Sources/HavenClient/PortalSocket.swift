@@ -78,7 +78,11 @@ package enum PortalSocket {
 
     private static func connect(to socket: URL) throws -> Int32 {
         do {
+            #if os(macOS)
+            return try LocalConnection.open(to: socket)
+            #else
             return try UnixSocket.connect(to: socket)
+            #endif
         } catch let error as SystemError where error.code == ENOENT || error.code == ECONNREFUSED {
             throw PortalSocketError.portalIsNotOpen
         }
@@ -152,8 +156,18 @@ public final class PortalServer: Sendable {
 
     // The socket stays until the end of Portal. A tool that finds the file of a Portal that is
     // gone gets no connection.
+    //
+    // A signed Portal has no socket. havend passes each connection of the tool on, and macOS checked the
+    // tool. A Mac without Haven also has no tool, so Portal then only looks for havend from time to time.
     public func start() throws {
         try paths.prepare()
+        if let service = LocalServiceClient.forHaven(at: paths) {
+            unlink(paths.portalSocket.path(percentEncoded: false))
+            Thread.detachNewThread { [self] in
+                service.offer(.portal) { [self] in take($0, isChecked: true) }
+            }
+            return
+        }
         let descriptor = try UnixSocket.listen(at: paths.portalSocket)
         listener.withLock { $0 = descriptor }
         Thread.detachNewThread { [self] in
@@ -192,27 +206,31 @@ public final class PortalServer: Sendable {
             guard let connection = try? UnixSocket.accept(descriptor) else {
                 continue
             }
-            guard connections.add(1, ordering: .relaxed).newValue <= Self.mostConnections else {
-                connections.subtract(1, ordering: .relaxed)
-                Descriptor.close(connection)
-                continue
-            }
-            Thread.detachNewThread { [self] in
-                serve(connection)
-                connections.subtract(1, ordering: .relaxed)
-            }
+            take(connection, isChecked: false)
+        }
+    }
+
+    private func take(_ connection: Int32, isChecked: Bool) {
+        guard connections.add(1, ordering: .relaxed).newValue <= Self.mostConnections else {
+            connections.subtract(1, ordering: .relaxed)
+            Descriptor.close(connection)
+            return
+        }
+        Thread.detachNewThread { [self] in
+            serve(connection, isChecked: isChecked)
+            connections.subtract(1, ordering: .relaxed)
         }
     }
 
     // The first message of a refused client is read before the refusal goes out. A client can
     // lose the reason when the socket closes with bytes that nobody read.
-    private func serve(_ connection: Int32) {
+    private func serve(_ connection: Int32, isChecked: Bool) {
         var decoder = LinkDecoder()
         guard let message = try? SocketReading.nextMessage(from: connection, &decoder, timeout: Self.firstMessageTime) else {
             Descriptor.close(connection)
             return
         }
-        if let reason = check.refusal(for: connection) {
+        if !isChecked, let reason = check.refusal(for: connection) {
             finish(connection, with: .refused(LinkRefusal(reason: reason)))
             return
         }

@@ -74,7 +74,10 @@ final class BackgroundService {
         setOn(true)
     }
 
-    func setOn(_ on: Bool) {
+    // False when macOS did not take the change.
+    @discardableResult
+    func setOn(_ on: Bool) -> Bool {
+        defer { status = service.status }
         do {
             if on {
                 try service.register()
@@ -85,11 +88,11 @@ final class BackgroundService {
                 try service.unregister()
             }
             lastError = nil
+            return true
         } catch {
             lastError = error.localizedDescription
+            return false
         }
-
-        status = service.status
     }
 
     // The user can change the approval in System Settings while Haven runs.
@@ -136,23 +139,52 @@ final class BackgroundService {
     // macOS reads this file only at the registration. After an update with a different file, a plain
     // new start of havend keeps the old settings until the next login.
     var needsANewRegistration: Bool {
+        #if DEBUG
+        guard DebugLaunch.sampleLoginItemStatus == nil else {
+            return false
+        }
+        #endif
+        guard !registrationIsGone else {
+            return true
+        }
         guard isEnabled, let launchJobFile else {
             return false
         }
         return launchJobFile != UserDefaults.standard.data(forKey: Self.registeredFileKey)
     }
 
+    // True after this app removed the old registration and macOS did not take the new one yet.
+    private var registrationIsGone = false
+    private var isRegistering = false
+
+    // The old havend stops here, and macOS starts the new one. Each session continues.
+    func renewTheRegistration() async {
+        guard needsANewRegistration else {
+            return
+        }
+        _ = await registerAgain()
+    }
+
     // Without a registration havend does not run at all. macOS can refuse the new one for a moment,
     // while it still removes the old one. False when the old registration is still there.
     private func registerAgain() async -> Bool {
-        do {
-            try await service.unregister()
-        } catch {
-            return false
+        guard !isRegistering else {
+            return true
+        }
+        isRegistering = true
+        defer { isRegistering = false }
+        if !registrationIsGone {
+            do {
+                try await service.unregister()
+            } catch {
+                return false
+            }
+            registrationIsGone = true
         }
         for _ in 0..<Self.mostTriesToRegister {
-            setOn(true)
-            guard !isOn else {
+            // With an approval that waits, macOS knows the job, and only the user can go on.
+            guard !setOn(true), !needsApproval else {
+                registrationIsGone = false
                 break
             }
             try? await Task.sleep(for: .seconds(1))

@@ -17,7 +17,7 @@ package struct HavenPaths: Sendable, Equatable {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         variant: HavenVariant = .current
     ) -> HavenPaths {
-        if let override = environment[HavenVariable.home], !override.isEmpty {
+        if let override = HavenVariable.ofATest(HavenVariable.home, in: environment) {
             return HavenPaths(home: URL(filePath: override, directoryHint: .isDirectory))
         }
 

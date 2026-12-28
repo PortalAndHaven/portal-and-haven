@@ -1,7 +1,13 @@
 #ifndef C_HAVEN_SYSTEM_H
 #define C_HAVEN_SYSTEM_H
 
+#include <TargetConditionals.h>
+#include <stdbool.h>
 #include <sys/types.h>
+
+#if TARGET_OS_OSX
+#include <xpc/xpc.h>
+#endif
 
 /// Starts a program on a new pseudo-terminal.
 ///
@@ -50,5 +56,12 @@ int haven_signal_ignore(int signal_number);
 /// macOS shows a question to the user. A program in the background must not do that.
 /// Returns 0 on success or a status of the Security framework. Only on macOS.
 int haven_keychain_never_asks(void);
+
+#if TARGET_OS_OSX
+/// True when an XPC message came from a program with this signing identifier and with the developer team
+/// of this process. It looks at the program that runs. So it also works after an update replaced the file
+/// of that program.
+bool haven_message_is_from(xpc_object_t message, const char *signing_identifier);
+#endif
 
 #endif

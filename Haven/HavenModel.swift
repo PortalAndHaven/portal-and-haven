@@ -116,6 +116,8 @@ final class HavenModel {
     private var connectionCount = 0
     private var lastChangeOfTheSettings: Task<Void, Never>?
     private var restartedTheDaemonThatDoesNotFit = false
+    private var launchJobWatch: Task<Void, Never>?
+    private static let timeBetweenLaunchJobLooks = Duration.seconds(10)
     private var codesShown = 0
     // Goes up at each new code and at each stop. An answer of the daemon for an earlier round is
     // too late and changes nothing.
@@ -210,6 +212,7 @@ final class HavenModel {
         if Self.firstRunIsDone || daemon.isOn {
             daemon.registerIfNeeded()
         }
+        followTheLaunchJob()
         refreshPortal()
         aiTools.bringPluginsUpToDate()
         terminalCommand.bringUpToDate()
@@ -219,6 +222,25 @@ final class HavenModel {
         #endif
         followTheICloudAccount()
         connection.start()
+    }
+
+    // With the settings of an older launchd job, a new havend cannot run. So this does not wait for a
+    // connection. It looks again later, because macOS can refuse a registration for a moment, and the
+    // user can turn Haven on in Login Items after an update.
+    private func followTheLaunchJob() {
+        launchJobWatch?.cancel()
+        launchJobWatch = Task { [weak self] in
+            while !Task.isCancelled, let self {
+                daemon.refresh()
+                if daemon.needsANewRegistration {
+                    Self.log.notice("The launchd job of havend has a new file. The app registers it again.")
+                    await daemon.renewTheRegistration()
+                } else if Self.firstRunIsDone, !daemon.isOn {
+                    daemon.registerIfNeeded()
+                }
+                try? await Task.sleep(for: Self.timeBetweenLaunchJobLooks)
+            }
+        }
     }
 
     func finishFirstRun() {
@@ -1117,9 +1139,6 @@ final class HavenModel {
 
         switch newStatus {
         case .connected:
-            if daemon.needsANewRegistration {
-                startTheDaemonOfThisAppAgain(after: "Its launchd job has a new file.")
-            }
             Task {
                 await loadSettings()
                 if let settings, settings.sendsCrashReports != sendsCrashReports {

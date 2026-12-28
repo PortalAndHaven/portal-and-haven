@@ -2,7 +2,8 @@
 
 Status: base for phase 2 since 7 December 2026. Tim chose Noise and told the work to continue. The other proposals of the section "Decisions for Tim" stand until he says something different.
 Scope: phase 2. Portal on an iPhone reaches Haven on the Mac over a private network. Portal on the
-same Mac keeps the local socket of phase 1.
+same Mac keeps the local socket of phase 1. Since 0.7.1, "the local socket" in this document is the
+connection that `havend` hands out: see "How a program on the Mac connects" in `haven-design.md`.
 The section "A Mac that pairs with a code of 6 numbers" is of phase 4. It is a proposal of
 2026-12-14.
 The section "The rule for versions" is of phase 6. Tim approved it on 2026-12-19.
@@ -964,12 +965,12 @@ So the `haven` tool cannot open such a connection itself. A pairing of its own f
 more device in the list of each Haven. So Portal for the Mac opens the connection for the tool. Portal
 must be open, and it must be able to reach that Haven.
 
-### The socket of Portal
+### The door of Portal
 
-Portal for the Mac listens on `~/.haven/portal.sock` while it runs (`PortalServer`). Portal Dev uses
-`~/.haven-dev/portal.sock`. Portal checks each client as the daemon does: the same macOS user and, for a
-signed build, the same developer team. Each request is a connection of its own, with no greeting. The
-messages have the frame and the types of the daemon messages.
+Portal for the Mac offers the door `portal` to `havend` while it runs (`PortalServer`). `havend` passes each
+connection of the `haven` tool on, and macOS checks the programs. See "How a program on the Mac connects"
+in `haven-design.md`. Each request is a connection of its own, with no greeting. The messages have the
+frame and the types of the daemon messages.
 
 | From | Message | Content |
 | --- | --- | --- |

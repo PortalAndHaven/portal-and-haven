@@ -33,6 +33,8 @@ package final class Keeper {
     // Made at the start of the keeper. The app of the keeper can be gone or updated later, while the
     // session still runs.
     private let check: ClientCheck
+    // Nil for a build without a team, and for a home folder of its own. The clients then use the socket.
+    private let service: LocalServiceClient?
     private var olderHavend = OlderHavend()
     private let log: EventLog
     private let clock = ContinuousClock()
@@ -42,7 +44,21 @@ package final class Keeper {
     // starts as the command of the options. In a session that keeps a terminal after its program,
     // it is empty from the moment that the shell took the place of that program.
     private var command: [String]
-    private var listener: Int32 = -1
+    // How a client reaches this keeper.
+    private enum Door {
+        case socket(Int32)
+        // havend passes each connection on, and macOS checked the program at its other side.
+        case service(LocalServiceClient, Inbox<Int32>)
+
+        var descriptor: Int32 {
+            switch self {
+            case .socket(let listener): listener
+            case .service(_, let connections): connections.descriptor
+            }
+        }
+    }
+
+    private var door: Door?
     private var signalPipe: Int32 = -1
     private var program: ProgramTerminal?
     private var screen: ScreenCopy?
@@ -99,6 +115,7 @@ package final class Keeper {
         self.options = options
         self.paths = paths
         self.check = check
+        service = .forHaven(at: paths)
         command = options.command
         // Haven asks for the shell after the command only for an AI tool.
         startText = StartText(isForAnAITool: options.shellAfterTheCommand)
@@ -148,12 +165,31 @@ package final class Keeper {
         screen.terminalVersion = options.terminalVersion
         self.screen = screen
 
-        listener = try UnixSocket.listen(at: paths.socket(for: options.id))
+        door = try openTheDoor()
         program = try ProgramTerminal.start(programCommand, environment: environment, workingDirectory: options.workingDirectory, size: sessionSize)
         programFileAtTheStart = URL(filePath: programCommand.executable).resolvingSymlinksInPath().path(percentEncoded: false)
         programStartedAt = clock.now
 
         log.write("started session \(options.id) with program \(programCommand.executable), process \(program?.processID ?? 0)")
+    }
+
+    // The session starts only when havend can reach it. The file tells havend after a new start which
+    // sessions it must wait for. It comes after the offer, so a second keeper with the same id does not
+    // touch the file of the first one.
+    private func openTheDoor() throws -> Door {
+        let file = paths.socket(for: options.id)
+        guard let service else {
+            return .socket(try UnixSocket.listen(at: file))
+        }
+        let connections = try Inbox<Int32>()
+        guard service.offer(.session(options.id), take: { connections.put($0) }) else {
+            service.withdraw(.session(options.id))
+            throw KeeperError.havenDoesNotRun
+        }
+        let door = Door.service(service, connections)
+        self.door = door
+        try KeeperMark.write(to: file)
+        return door
     }
 
     private func finish() {
@@ -212,12 +248,20 @@ package final class Keeper {
     }
 
     private func removeSocket() {
-        guard listener >= 0 else {
+        guard let door else {
             return
         }
-        Descriptor.close(listener)
-        listener = -1
-        unlink(paths.socket(for: options.id).path(percentEncoded: false))
+        self.door = nil
+        let file = paths.socket(for: options.id)
+        switch door {
+        case .socket(let listener):
+            Descriptor.close(listener)
+            unlink(file.path(percentEncoded: false))
+        case .service(let service, let connections):
+            service.withdraw(.session(options.id))
+            connections.take().forEach(Descriptor.close)
+            KeeperMark.remove(at: file)
+        }
     }
 
     private func reportStatus(_ line: String) {
@@ -233,7 +277,7 @@ package final class Keeper {
     private func turn() {
         let polled = clients
         var entries = [
-            pollfd(fd: listener, events: Int16(POLLIN), revents: 0),
+            pollfd(fd: door?.descriptor ?? -1, events: Int16(POLLIN), revents: 0),
             pollfd(fd: signalPipe, events: Int16(POLLIN), revents: 0),
             pollfd(fd: program?.descriptor ?? -1, events: Int16(POLLIN) | (program?.hasPendingInput == true ? Int16(POLLOUT) : 0), revents: 0),
         ]
@@ -564,6 +608,25 @@ package final class Keeper {
     // MARK: - Clients
 
     private func acceptClients() {
+        switch door {
+        case .socket(let listener): acceptClients(on: listener)
+        case .service(_, let connections): takeClients(from: connections)
+        case nil: return
+        }
+    }
+
+    private func takeClients(from connections: Inbox<Int32>) {
+        for descriptor in connections.take() {
+            guard clients.count < Limits.clients, (try? Descriptor.setNonBlocking(descriptor)) != nil else {
+                Descriptor.close(descriptor)
+                continue
+            }
+            lastClientNumber += 1
+            clients.append(KeeperClient(descriptor: descriptor, number: lastClientNumber, refusal: nil))
+        }
+    }
+
+    private func acceptClients(on listener: Int32) {
         while true {
             let descriptor: Int32?
             do {

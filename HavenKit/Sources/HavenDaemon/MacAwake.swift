@@ -24,7 +24,7 @@ final class MacAwake {
     // The daemon of a test has a home of its own or a sample Mac. It must not change how the lid of
     // the real Mac works.
     init(environment: [String: String]) {
-        let isOfATest = environment[HavenVariable.home] != nil || environment[HavenVariable.samplePower] != nil
+        let isOfATest = [HavenVariable.home, HavenVariable.samplePower].contains { HavenVariable.ofATest($0, in: environment) != nil }
         lid = isOfATest ? nil : LidHold()
         readPower = Self.sample(environment) ?? MacPower.now
 
@@ -36,7 +36,7 @@ final class MacAwake {
 
     // A file with the state of a Mac, for a test and for a look at the drawings.
     private static func sample(_ environment: [String: String]) -> (() -> MacPower)? {
-        guard let path = environment[HavenVariable.samplePower] else {
+        guard let path = HavenVariable.ofATest(HavenVariable.samplePower, in: environment) else {
             return nil
         }
         return {

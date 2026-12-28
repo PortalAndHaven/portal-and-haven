@@ -49,10 +49,10 @@ registers its daemon. macOS starts `havend` at login and starts it again when it
 At its start, `havend` does this:
 
 1. It reads the state file.
-2. It looks for the keepers that are alive. Each keeper has a socket in `~/.haven/run`.
+2. It looks for the keepers that are alive. Each keeper has a file in `~/.haven/run` and offers its session.
 3. It connects to each keeper and reads the data of its session.
 4. It marks a session as ended when the state says that it runs and no keeper is there.
-5. It opens its sockets for the clients.
+5. It answers its clients.
 
 A restart or an update of `havend` must never end a session. A keeper is the leader of a session
 of its own, so it is not a part of the process group of the daemon. The launchd job also tells
@@ -76,9 +76,8 @@ understand.
 | --- | --- | --- |
 | The state file | `~/Library/Application Support/Haven/state.json` | The usual place on a Mac, as in Nexus. |
 | The log of the daemon | `~/Library/Application Support/Haven/logs` | As in Nexus. The log never holds bytes from a session. |
-| The sockets of the keepers | `~/.haven/run` | As in phase 0. The path of a socket must be short. |
-| The socket of the daemon for each client | `~/.haven/havend.sock` | Same reason. |
-| The socket of Portal for the `haven` tool | `~/.haven/portal.sock` | Same reason. |
+| One file for each session, with the process id of its keeper | `~/.haven/run` | As in phase 0. A new daemon finds the sessions there. |
+| Only for a build without a team: the sockets of the daemon, of Portal and of each keeper | `~/.haven/havend.sock`, `~/.haven/portal.sock` and `~/.haven/run` | The path of a socket must be short. |
 | The images and files that Portal sends | `~/.haven/files/<session id>` | One folder for each session is easy to find. A restart of the Mac does not empty it. |
 
 ## What Haven stores
@@ -144,7 +143,7 @@ once". Tim decided this on 2026-12-21. The setting applies to this Mac only.
 - `NewSessionChoice` has these rules, and `NewSessionChoiceTests` checks them.
 
 **From the `haven` tool.** The tool starts the keeper by itself, as in phase 0. The daemon sees the
-new socket and adds the session to its list. The session goes to the project with the deepest
+new keeper and adds the session to its list. The session goes to the project with the deepest
 folder that contains the folder of the session. When no project fits, it goes to "Home folder".
 The session goes to the end of that project.
 
@@ -354,32 +353,68 @@ phase 1, the user starts a new session and uses `/resume` of Claude Code, as in 
 ## The connection between a client and the daemon
 
 **One kind of connection for each client.** Portal, `Haven.app` and the `haven` tool use the same
-messages. On one Mac they go through a local socket. In phase 2, the same messages go through an
-encrypted connection to a paired device.
+messages. On one Mac they go through a pair of connected sockets that XPC hands out. In phase 2, the
+same messages go through an encrypted connection to a paired device.
 
-**Who can connect.** The sockets are local, so nothing leaves the Mac. The daemon accepts only a
-client of the same macOS user. When the daemon is a signed build, it also accepts only a client
-that the same developer team signed. There is no pairing and no encryption in phase 1. Phase 2
-adds the two for each connection that goes over a network.
+**Who can connect.** Nothing leaves the Mac. macOS lets only a program of the same macOS user and the
+same developer team talk to the daemon. There is no pairing and no encryption in phase 1. Phase 2 adds
+the two for each connection that goes over a network.
 
-**Portal on the same Mac needs no pairing.** It finds the socket by itself. Haven shows it in its
+**Portal on the same Mac needs no pairing.** It finds the daemon by itself. Haven shows it in its
 list of devices as the Portal on this Mac. "Remove" blocks it. Portal on a different Mac pairs with
 the 6-digit code, in phase 2.
 
-**Why a local socket.** These ways were compared:
+**How a program on the Mac connects (since 0.7.1).** The launchd job of `havend` has an XPC service with
+the name of the job. macOS checks the signature of the two sides for each XPC message.
+
+1. The program asks `havend` over XPC for a connection to a door: the daemon, a session or Portal.
+2. `havend` makes a pair of connected sockets. It gives one end back in the answer.
+3. For the daemon, `havend` keeps the other end. For a session or Portal, the other end goes to the
+   program that offers that door. That program always has some messages at `havend` that wait for the next
+   connection, and the answer to such a message carries the end.
+4. The messages then go over the sockets. No other program can reach the two ends.
+
+| Door | Who offers it | Who can open it |
+| --- | --- | --- |
+| `daemon` | `havend` | `Haven.app`, Portal and the `haven` tool |
+| `session <id>` | the keeper of that session | the `haven` tool. Portal opens a session through the daemon. |
+| `portal` | Portal for the Mac | the `haven` tool |
+
+- `havend` sends an end only in the answer to a message that macOS checked. Only the sender gets the answer.
+- A keeper and Portal offer their door again when `havend` starts again. `havend` waits at most 3 seconds
+  for the keepers of the files in `~/.haven/run` before its first client gets an answer. A keeper without
+  its file counts too, and `havend` restores the file.
+- The check looks at the program that runs. So a keeper still counts after an update replaced its file.
+- `havend` knows the program of each client by its signature. The app in the `hello` must fit it.
+- A session that ran at the update to 0.7.1 has a socket of its own. At its first start, 0.7.1 stores the
+  ids of these sessions in the keychain. `havend` connects only to those sockets, until the session ends.
+- When the service does not answer, a program tells that Haven does not run. It does not use a socket then.
+- macOS reads the file of the job only at the registration. After an update that changes the job, the Haven
+  app registers it again. It looks at its start and each 10 seconds. When Haven is closed, the new `havend`
+  opens it in the background, because only the app can register the job. It tries this three times at most.
+- Since 0.7.1, the items with the keys of Haven and of Portal for the Mac have new names in the keychain.
+  Haven and Portal move the keys at their first start.
+
+The code is in `LocalService.swift`, `LocalServiceServer.swift`, `KeeperMark.swift` and
+`HavenAppStart.swift`.
+
+**Why XPC and a pair of sockets.** These ways were compared:
 
 | Way | Good | Not good |
 | --- | --- | --- |
-| A local socket in `~/.haven` (chosen) | macOS checks who connects: the user and the code signature. No key exists that can leak. The daemon refuses each program without the signature of our team. The user does nothing. | It only works on one Mac. |
+| XPC hands out a pair of connected sockets (chosen for 0.7.1) | macOS checks the two sides. No key exists that can leak. The messages have one form for each device. The user does nothing. | It only works on one Mac. Each connection needs `havend`. |
+| A local socket in `~/.haven` (before 0.7.1) | The same messages for each device. It works without `havend`. | Each program has a socket and a check of its own. |
 | A network connection inside the Mac (127.0.0.1) | One way for each device. | Each app on the Mac can try to connect. So it needs the pairing and the encryption of phase 2 at once. The user must type a code from one window in a different window on the same screen. |
-| XPC, the way that macOS gives an app and its own background program | macOS checks who connects. | Only on a Mac. The iPhone needs a different way, so the messages get two forms. |
+| XPC for each message | macOS checks who connects. | Only on a Mac. The iPhone needs a different way, so the messages get two forms. |
 
-A build without a developer team has no signature that the daemon can check. For such a build,
-the daemon checks only the user.
+A debug build without a developer team has no signature that macOS can check. Such a build uses the
+sockets in `~/.haven-dev` and checks only the user. A debug build with a home folder of its own
+(`HAVEN_HOME`), such as a test, uses the sockets too. A release build has no such way: it ignores the
+variables for tests, and it needs a signature.
 
-Portal for the Mac does not run in the App Sandbox, so it can reach the socket in `~/.haven`. If
-Portal for the Mac goes to the Mac App Store later, it must run in the sandbox. A test showed that
-the socket then works in the folder of an app group, when one developer team signs the two apps.
+Portal for the Mac does not run in the App Sandbox, so it can reach the service. If Portal for the Mac
+goes to the Mac App Store later, it must run in the sandbox. The name of the service must then start
+with the name of an app group.
 
 **The messages.** They use the frame of phase 0: one byte for the type, four bytes for the length
 and then the content. The content of a control message is JSON. The keeper messages use the types
@@ -1914,14 +1949,14 @@ only the user can confirm the device, in that window. Without the Haven app, the
 ## What changes in the code of phase 0
 
 - The keeper gets the watcher client and sends it the changes of the session.
-- `haven list` asks the daemon when it runs, and shows the project and the memory. Without a
-  daemon it works as in phase 0.
+- `haven list` asks the daemon when it runs, and shows the project and the memory. Without the
+  daemon, a signed `haven` says that Haven isn't running. Another build then works as in phase 0.
 - `haven start` does not change.
 
 ## Safety
 
-- The daemon listens only on local sockets in phase 1.
-- Only the same macOS user can connect. A signed daemon also checks the developer team of the client.
+- In phase 1, the daemon has no connection to a network.
+- Only a program of the same macOS user and the same developer team can connect. See "Who can connect".
 - The state file and the logs never hold bytes from a session.
 - Haven starts the unmodified program. It does not read the output to make a different interface.
 - Haven does not read or store a login of an AI tool.

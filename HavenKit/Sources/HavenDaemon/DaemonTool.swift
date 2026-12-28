@@ -6,10 +6,14 @@ import HavenCore
 
 enum DaemonError: Error, Equatable, CustomStringConvertible {
     case alreadyRuns(String)
+    case noCheckOfTheClients
+    case notOfTheLaunchdJob
 
     var description: String {
         switch self {
+        case .notOfTheLaunchdJob: "macOS must start havend. Open the Haven app."
         case .alreadyRuns(let socket): "A different havend runs already and answers on \(socket)."
+        case .noCheckOfTheClients: "macOS can't check which programs connect to havend."
         }
     }
 }
@@ -50,6 +54,26 @@ public enum DaemonTool {
         }
     }
 
+    private static let keeperWait: TimeInterval = 3
+
+    private static func localService(paths: HavenPaths, sessions: Set<SessionID>, keyStore: HavenKeyStore, environment: [String: String]) throws -> LocalServiceServer {
+        // A havend of before this service leaves its socket when macOS stops it in the middle of its work.
+        unlink(paths.daemonSocket.path(percentEncoded: false))
+
+        let sessionsWithASocket = sessions.filter { KeeperMark(at: paths.socket(for: $0)) == .socket }
+        let service = try LocalServiceServer.ofTheLaunchdJob(
+            paths: paths,
+            olderSessions: { try keyStore.olderSessions(running: sessionsWithASocket) }
+        ) { report($0) }
+        service.start {
+            report("macOS did not give the name \(HavenIdentifiers.daemon) to this havend.")
+            HavenAppStart.open(paths: paths, environment: environment)
+            exit(1)
+        }
+        service.waitForTheKeepers(atMost: keeperWait)
+        return service
+    }
+
     // Runs until SIGTERM, or until an update replaced its file. The stop changes nothing: each keeper
     // continues, and the next start of the daemon finds it again.
     static func run(environment: [String: String], crashReports: DaemonCrashReports = .none) throws {
@@ -67,8 +91,13 @@ public enum DaemonTool {
         try paths.prepare()
 
         // Only one daemon may own the state file and the socket. macOS starts one daemon. But a
-        // person can start a second one by hand.
-        if let other = try? UnixSocket.connect(to: paths.daemonSocket) {
+        // person can start a second one by hand. With a service, only the havend of the launchd job goes on,
+        // and macOS gives the name of the service to that one.
+        let usesTheService = LocalServiceClient.forHaven(at: paths) != nil
+        guard !usesTheService || HavenAppStart.isOfTheLaunchdJob(environment) else {
+            throw DaemonError.notOfTheLaunchdJob
+        }
+        if !usesTheService, let other = try? UnixSocket.connect(to: paths.daemonSocket) {
             Descriptor.close(other)
             throw DaemonError.alreadyRuns(paths.daemonSocket.path(percentEncoded: false))
         }
@@ -85,24 +114,31 @@ public enum DaemonTool {
         crashReports.remember(privateNames)
         crashReports.apply(store.state.settings.sendsCrashReports)
 
+        let check = ClientCheck.ofThisProgram()
+        let keyStore = HavenKeyStore.standard(paths: paths, environment: environment, team: check.team)
+        let service = usesTheService
+            ? try localService(paths: paths, sessions: Set(store.state.sessions.map(\.id)), keyStore: keyStore, environment: environment)
+            : nil
+        defer { service?.stop() }
+
         let engine = try HavenEngine(
             store: store,
             paths: paths,
             environment: environment,
             terminfoFolder: SessionEnvironment.terminfoFolder(forExecutable: Bundle.main.executableURL),
             adapters: adaptersFolder(environment: environment, executable: Bundle.main.executableURL)
-                .map { Adapter.all(in: $0).map(\.definition) } ?? []
+                .map { Adapter.all(in: $0).map(\.definition) } ?? [],
+            keepers: service.map { service in KeeperDoors(open: { try service.openKeeper(of: $0) }, offered: { service.offeredSessions }) }
         )
         // The socket for the clients opens after the engine found the keepers. So the first
         // client gets each session that runs.
-        let check = ClientCheck.ofThisProgram()
         let access = DeviceAccess(
-            keyStore: .standard(paths: paths, environment: environment, team: check.team),
-            fixedAddress: DeviceAccess.FixedAddress(environment[HavenVariable.listen]),
+            keyStore: keyStore,
+            fixedAddress: DeviceAccess.FixedAddress(HavenVariable.ofATest(HavenVariable.listen, in: environment)),
             port: HavenVariant.current.devicePort,
             log: report
         )
-        let server = try LinkServer(engine: engine, paths: paths, check: check, appearance: .standard(), access: access, log: report)
+        let server = try LinkServer(engine: engine, paths: paths, check: check, service: service, appearance: .standard(), access: access, log: report)
         defer { server.stop() }
 
         let awake = MacAwake(environment: environment)
@@ -140,7 +176,9 @@ public enum DaemonTool {
                 awake.look(engine, server, now: clock.now)
             }
             if clock.now >= nextRefresh {
+                service?.restoreTheFiles()
                 attempt { try engine.refresh() }
+                service?.keepOlderSessions(of: Set(engine.state.sessions.map(\.id)))
                 attempt { try engine.removeToolsThatAreGone() }
                 attempt { try engine.save() }
                 privateNames.formUnion(engine.state.privateNames)
@@ -181,7 +219,7 @@ public enum DaemonTool {
     // The adapters are in the folder Resources of the Haven app, and the daemon is in its folder
     // Helpers. A daemon outside an app gets the folder from its environment.
     static func adaptersFolder(environment: [String: String], executable: URL?) -> URL? {
-        if let folder = environment[HavenVariable.adapters], !folder.isEmpty {
+        if let folder = HavenVariable.ofATest(HavenVariable.adapters, in: environment) {
             return URL(filePath: folder, directoryHint: .isDirectory)
         }
         return executable?

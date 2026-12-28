@@ -201,7 +201,7 @@ struct ToolSessionPlaceStateTests {
         fields["sessions"] = sessions
         let older = try JSONDecoder().decode(HavenState.self, from: JSONSerialization.data(withJSONObject: fields))
 
-        #expect(state.version == 4)
+        #expect(state.version == HavenState.currentVersion)
         #expect(field == "aaaaaaaa")
         #expect(read.sessions.map(\.nextTo) == [nil, SessionID("aaaaaaaa")])
         #expect(older.sessions.map(\.nextTo) == [nil, nil])

@@ -83,6 +83,10 @@ struct ListCommand: ParsableCommand {
             let paths = HavenPaths.standard()
             let sessions = SessionDirectory(paths: paths).sessions()
             let report = HavenReport.ask(paths.daemonSocket)
+            // A session is only reachable through Haven then. So an empty list says nothing.
+            guard report != nil || !sessions.isEmpty || LocalServiceClient.forHaven(at: paths) == nil else {
+                throw CommandFailure("Haven isn't running. Open Haven and try again.")
+            }
             show(sessions.map { ListedSession(info: $0, haven: report) }, isEmpty: sessions.isEmpty) {
                 SessionTable.text(for: sessions, haven: report)
             }
@@ -99,7 +103,7 @@ struct ListCommand: ParsableCommand {
 }
 
 // What the daemon knows of the sessions: the project, the name, the state and the memory. The
-// keepers do not know these. The list also works without the daemon, as in phase 0.
+// keepers do not know these. In a build without a team, the list also works without the daemon.
 struct HavenReport {
     var snapshot: HavenSnapshot
     var memory: [SessionID: UInt64]

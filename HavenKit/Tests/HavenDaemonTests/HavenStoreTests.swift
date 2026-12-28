@@ -73,6 +73,19 @@ struct HavenStoreTests {
         #expect(try String(contentsOf: stateFile, encoding: .utf8).contains("99"))
     }
 
+    @Test func aFileOfAnOlderVersionGetsTheNewVersionWithoutAChange() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        _ = try store()
+        let newFile = try String(contentsOf: stateFile, encoding: .utf8)
+        let oldFile = newFile.replacingOccurrences(of: "\"version\" : \(HavenState.currentVersion)", with: "\"version\" : 4")
+        try #require(oldFile != newFile)
+        try oldFile.write(to: stateFile, atomically: true, encoding: .utf8)
+
+        try store().saveIfNeeded()
+
+        #expect(try String(contentsOf: stateFile, encoding: .utf8) == newFile)
+    }
+
     @Test func aFileOfAnOlderVersionGetsTheNewVersionAtTheNextChange() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         _ = try store()
