@@ -248,6 +248,11 @@ final class HavenModel {
         UserDefaults.standard.set(true, forKey: Self.firstRunDoneKey)
     }
 
+    static func forgetTheFirstRun() {
+        UserDefaults.standard.removeObject(forKey: firstRunDoneKey)
+        AITools.forgetTheChoice()
+    }
+
     // MARK: - What the panel shows
 
     var isConnected: Bool {

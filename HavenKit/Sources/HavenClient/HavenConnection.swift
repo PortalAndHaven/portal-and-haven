@@ -730,25 +730,38 @@ extension HavenConnection {
     // it in the terminal of the session. A task that is canceled stops at once, also while Haven
     // waits for a slow disk, and leaves no file.
     public func open(_ path: String, of session: SessionID, into files: OpenedFiles) async throws -> OpenedFile {
-        let connection = try await connection(with: \.givesFiles, orElse: FileOpenError.havenGivesNoFiles)
         var part: OpenedFiles.Part?
         do {
-            while true {
-                let (offset, version) = (part?.byteCount ?? 0, part?.version)
-                let piece = try await piece(on: connection) {
-                    .readFile(ReadFile(request: $0, session: session, path: path, offset: offset, version: version))
-                }
-                if part == nil {
-                    part = try files.start(piece)
-                }
-                try part?.add(piece)
-                if piece.isLast, let part {
-                    return try part.finish()
-                }
+            try await read(path, of: session) { piece in
+                let open = try part ?? files.start(piece)
+                part = open
+                try open.add(piece)
             }
+            guard let part else {
+                throw HavenRequestError.failed("Haven gave an unexpected answer.")
+            }
+            return try part.finish()
         } catch {
             part?.remove()
             throw error
+        }
+    }
+
+    // Gives each piece of a file of the Mac with Haven, in its order. All of them come from one
+    // connection, and a task that is canceled stops at once.
+    func read(_ path: String, of session: SessionID, take: (LinkFilePiece) async throws -> Void) async throws {
+        let connection = try await connection(with: \.givesFiles, orElse: FileOpenError.havenGivesNoFiles)
+        var arrived = ArrivedPieces()
+        while true {
+            let (offset, version) = (arrived.byteCount, arrived.version)
+            let piece = try await piece(on: connection) {
+                .readFile(ReadFile(request: $0, session: session, path: path, offset: offset, version: version))
+            }
+            try arrived.add(piece)
+            try await take(piece)
+            if piece.isLast {
+                return
+            }
         }
     }
 

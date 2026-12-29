@@ -64,7 +64,7 @@
 ![A notification on an iPhone, a Markdown file in Portal on an iPad, and the menu to send a photo on an iPhone](.github/iphone-and-ipad.png)
 
 - 🔔 **Get a notification** when Claude Code needs you or is done.
-- 📄 **Read every file**, from code and Markdown to CSV and JSON.
+- 📄 **Read every file**, from code and Markdown to CSV, JSON and HTML pages.
 - 📷 **Send photos and screenshots** to Claude Code on your Mac.
 
 ## Compare
@@ -112,6 +112,47 @@ You may know Claude Remote Control. Portal and Haven give you more:
   <sub>Early test version · Mac with Apple silicon · macOS 27, iOS 27 or iPadOS 27</sub>
 </p>
 
+### Or with Homebrew
+
+<table>
+  <tr>
+    <td width="110" align="center"><img src=".github/icon-haven.png" width="56" alt="The icon of Haven, a lighthouse"></td>
+    <td width="1090">
+      <b>Haven</b>, for the Mac with your projects
+
+```sh
+brew install --cask portalandhaven/tap/haven-app
+```
+
+</td>
+  </tr>
+  <tr>
+    <td align="center"><img src=".github/icon-portal.png" width="56" alt="The icon of Portal, a stone gate"></td>
+    <td>
+      <b>Portal</b>, for the Mac you work on
+
+```sh
+brew install --cask portalandhaven/tap/portal-app
+```
+
+</td>
+  </tr>
+</table>
+
+<details>
+<summary><b>Questions about Homebrew</b></summary>
+
+<br>
+
+- **Homebrew asks if it may trust the app.** Press `y`. Does it stop with "untrusted tap" instead? Then run
+  `brew trust --cask portalandhaven/tap/haven-app` and try again. For Portal, use `portal-app`.
+- **You have the apps already.** Then you don't need Homebrew, because they update themselves.
+- **You want Homebrew to take over your app**, for example for a Brewfile. First turn on your terminal app in System
+  Settings > Privacy & Security > App Management. Without it, macOS stops Homebrew with "Operation not
+  permitted". Then run `brew install --cask --adopt portalandhaven/tap/haven-app`.
+
+</details>
+
 ## Install
 
 1. Open **Haven** on the Mac with your projects. The setup has five short steps.
@@ -133,6 +174,28 @@ You may know Claude Remote Control. Portal and Haven give you more:
 You do this once for each device.
 
 <br clear="right">
+
+</details>
+
+<details>
+<summary><b>Uninstall</b></summary>
+
+<br>
+
+End your sessions first. Then do this on the Mac with Haven, in a terminal app other than Portal:
+
+```sh
+brew uninstall --cask haven-app portal-app
+```
+
+Did you install without Homebrew? Then do this:
+
+1. In Haven's settings, turn off Claude Code under AI tools. Turn off "Use the haven command in your terminal"
+   under Advanced.
+2. Quit Haven and Portal, and move them from the Applications folder to the Trash.
+
+Your projects stay where they are. Haven also keeps your templates and settings, in case you install it again.
+`brew uninstall --zap` removes those too.
 
 </details>
 
@@ -163,14 +226,20 @@ You do this once for each device.
 
 Turn on "Use the haven command in your terminal" in Haven's settings, under Advanced.
 
-```sh
-haven start claude          # start Claude Code in a new session
-haven list                  # show your sessions
-haven attach ticket-12      # open a session in this window
+| Command | What it does |
+| --- | --- |
+| `haven start claude` | Starts Claude Code in a new session |
+| `haven list` | Shows your sessions |
+| `haven attach ticket-12` | Opens a session in this window |
+| `haven wait ticket-12` | Waits until it's done or needs you |
+| `haven read ticket-12` | Shows its last lines |
 
+This script gives Claude Code some work, waits for it and then asks for more:
+
+```sh
 haven start --detached --project Shop --name fix --prompt "Fix the failing tests"
-haven wait fix              # wait until it's done or needs you
-haven read fix              # show the last lines
+haven wait fix
+haven read fix
 haven send fix "Also run the linter"
 ```
 

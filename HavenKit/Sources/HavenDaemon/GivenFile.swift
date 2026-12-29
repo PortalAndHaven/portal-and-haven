@@ -59,8 +59,10 @@ struct GivenFile: Sendable {
         }
         try Self.check(found)
         // Without O_NONBLOCK, the open of a pipe waits for a program that writes to it. The file
-        // can become a pipe between the check and the open.
-        let descriptor = open(path, O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC)
+        // can become a pipe between the check and the open. A path that has no links anymore must not get
+        // one in that time: the client checks if this path is in the folder of a page.
+        let noLinks = Self.hasSteps(self.path) ? O_NOFOLLOW_ANY : 0
+        let descriptor = open(path, O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC | noLinks)
         guard descriptor >= 0 else {
             throw FileReadError(code: errno)
         }
@@ -112,11 +114,15 @@ struct GivenFile: Sendable {
     // "/shop/app/../README.md" is "/shop/README.md". The user of Portal on the same Mac sees this path
     // in the app that opens the file.
     private static func withoutSteps(_ path: String) -> String {
-        guard path.split(separator: "/").contains(where: { $0 == "." || $0 == ".." }), let resolved = realpath(path, nil) else {
+        guard hasSteps(path), let resolved = realpath(path, nil) else {
             return path
         }
         defer { free(resolved) }
         return String(cString: resolved)
+    }
+
+    private static func hasSteps(_ path: String) -> Bool {
+        path.split(separator: "/").contains { $0 == "." || $0 == ".." }
     }
 
     private static func name(of path: String) -> String {

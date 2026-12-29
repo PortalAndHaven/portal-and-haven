@@ -177,8 +177,8 @@ struct RootView: View {
             await navigation.openTheScreenOfTheLaunchArguments(in: model, questions: questions)
         }
         .task {
-            if let file = DebugLaunch.fileToShow.flatMap({ try? OpenedFile(copyOf: $0) }) {
-                fileOfTheLaunchArguments = ShownFile(file: file, line: DebugLaunch.lineOfTheFile)
+            if let url = DebugLaunch.fileToShow, let file = try? OpenedFile(copyOf: url) {
+                fileOfTheLaunchArguments = ShownFile(file: file, line: DebugLaunch.lineOfTheFile, folder: PageFolder(on: url.deletingLastPathComponent()))
             }
             navigation.tab = DebugLaunch.tab.flatMap(AppTab.init) ?? navigation.tab
             if let link = DebugLaunch.pairLink {

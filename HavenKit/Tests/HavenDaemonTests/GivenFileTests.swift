@@ -240,6 +240,44 @@ struct GivenFileTests {
         #expect(onlyInTheSession == "of the session")
     }
 
+    @Test func thePageOfAnHTMLFileGetsOnlyTheFilesInItsFolder() async throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        let paired = try test.pair()
+        let connection = HavenConnection(route: paired.route, name: "iPhone", device: .iPhone, retryDelay: 0.2)
+        defer { connection.stop() }
+        try connected(connection, test.haven)
+        let folder = try test.haven.folder("shop")
+        _ = try test.haven.folder("shop/report/img")
+        let image = bytes(ReadFile.largestPiece + 3)
+        try image.write(to: URL(filePath: "\(folder)/report/img/logo.png"))
+        try write("page", to: "\(folder)/report/index.html")
+        try write("", to: "\(folder)/report/empty.css")
+        try write("secret", to: "\(folder)/secret.png")
+        try write("secret", to: "\(folder)/report/.env")
+        for (link, target) in [("outside.png", "../secret.png"), ("hidden.css", ".env"), ("inside.png", "img/logo.png"), ("up", "..")] {
+            try FileManager.default.createSymbolicLink(atPath: "\(folder)/report/\(link)", withDestinationPath: target)
+        }
+        let project = try #require(try await connection.addProject(name: "Shop", folder: folder))
+        let session = try #require(try await connection.startSession(in: project, program: .terminal, size: test.haven.size))
+        let page = try await connection.open("report/index.html", of: session, into: openedFiles(test.haven))
+        defer { page.remove() }
+        let files = try #require(PageFolder(of: page, in: session, on: connection))
+        func read(_ place: String) async throws -> Data {
+            let pieces = Recorder<Data>()
+            try await files.read(try #require(PageFile(place: place))) { pieces.add($0.bytes) }
+            return pieces.all.reduce(Data(), +)
+        }
+
+        #expect(try await read("img/logo.png") == image)
+        #expect(try await read("inside.png") == image)
+        #expect(try await read("empty.css").isEmpty)
+        for place in ["outside.png", "hidden.css", "up/secret.png"] {
+            await #expect(throws: FileOpenError.notFound) { try await read(place) }
+        }
+        await #expect(throws: HavenRequestError.self) { try await read("nothing.png") }
+    }
+
     @Test func portalOnTheSameMacGetsOnlyThePath() async throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }

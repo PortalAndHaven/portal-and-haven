@@ -15,6 +15,7 @@
 # - the gh tool with a login that can write to the repository
 # - for crash reports with files and lines: the sentry-cli tool, and a token of the Sentry
 #   organization in the Keychain. SENTRY_TOKEN_ITEM is the name of that Keychain item.
+# - for the update of the recipes in Homebrew: what the top of Config/homebrew.sh lists
 #
 # The script also builds Portal for the iPhone with the same version, for the registered devices
 # of the team. That app is no part of the release on GitHub.
@@ -208,3 +209,7 @@ for pair in "haven-appcast.xml:Haven.dmg" "portal-appcast.xml:Portal.dmg"; do
 done
 
 echo "Published https://github.com/$REPOSITORY/releases/tag/v$VERSION"
+
+# The release is public now. So a problem with Homebrew does not make the release fail.
+"$ROOT/Config/homebrew.sh" "$VERSION" \
+    || echo "Warning: Homebrew does not have Portal and Haven $VERSION yet. Run: Config/homebrew.sh $VERSION"

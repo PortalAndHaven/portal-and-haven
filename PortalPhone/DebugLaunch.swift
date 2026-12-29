@@ -83,10 +83,12 @@ import HavenWire
 // --show-file <path>      shows this file of the Mac in the viewer, with no session.
 // --file-line <number>    with --show-file: the line of the path.
 // --file-text             with --show-file: shows "Text" and not "Preview".
+// --page-internet         with --show-file: turns the internet on for the page in an HTML file.
 enum DebugLaunch {
     static let fileToShow = value(after: "--show-file").map { URL(filePath: $0) }
     static let lineOfTheFile = value(after: "--file-line").flatMap(Int.init)
     static let showsTheTextOfTheFile = CommandLine.arguments.contains("--file-text")
+    static let turnsTheInternetOn = CommandLine.arguments.contains("--page-internet")
     static let sampleNotifications = value(after: "--sample-notifications").flatMap(SampleNotifications.init(rawValue:))
     static let textAfterTheKeys = value(after: "--then-type")?.replacingOccurrences(of: "\\n", with: "\n")
     static let templateToStart = value(after: "--start")

@@ -31,24 +31,27 @@ public struct OpenedFile: Identifiable, Equatable, Sendable {
     public let url: URL
     // The number of bytes.
     public let size: Int
+    // The complete path on the Mac with Haven. Nil from a Haven that does not give it.
+    public let path: String?
 
     public var name: String { url.lastPathComponent }
+
+    init(id: UUID, url: URL, size: Int, path: String? = nil) {
+        self.id = id
+        self.url = url
+        self.size = size
+        self.path = path
+    }
 
     #if DEBUG
     // For the launch argument that shows a file with no session.
     public init(copyOf file: URL) throws {
-        id = UUID()
+        let id = UUID()
         let folder = FileManager.default.temporaryDirectory.appending(path: id.uuidString, directoryHint: .isDirectory)
-        url = folder.appending(path: file.lastPathComponent, directoryHint: .notDirectory)
+        let url = folder.appending(path: file.lastPathComponent, directoryHint: .notDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: file, to: url)
-        size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-    }
-
-    init(id: UUID, url: URL, size: Int) {
-        self.id = id
-        self.url = url
-        self.size = size
+        self.init(id: id, url: url, size: try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0, path: file.path(percentEncoded: false))
     }
     #endif
 
@@ -60,6 +63,28 @@ public struct OpenedFile: Identifiable, Equatable, Sendable {
     // The file has a folder of its own, so it keeps its name.
     public func remove() {
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+    }
+}
+
+// How much of a file arrived. Haven refuses a piece of a different version. These checks are for an
+// answer that does not follow the rules: it could otherwise fill the disk or ask for pieces without an
+// end.
+struct ArrivedPieces {
+    private(set) var byteCount = 0
+    private(set) var version: String?
+    private var size: Int?
+
+    mutating func add(_ piece: LinkFilePiece) throws {
+        let count = byteCount + piece.bytes.count
+        guard
+            piece.version == version ?? piece.version,
+            piece.size == size ?? piece.size,
+            piece.size <= ReadFile.largestFile,
+            piece.isLast ? count == piece.size : count < piece.size && !piece.bytes.isEmpty
+        else {
+            throw HavenRequestError.failed("Haven gave an unexpected answer.")
+        }
+        (byteCount, version, size) = (count, piece.version, piece.size)
     }
 }
 
@@ -105,7 +130,7 @@ public struct OpenedFiles: Sendable {
             #if os(macOS)
             try Self.markAsDownloaded(url)
             #endif
-            return Part(file: OpenedFile(id: id, url: url, size: piece.size), version: piece.version, handle: try FileHandle(forWritingTo: url))
+            return Part(file: OpenedFile(id: id, url: url, size: piece.size, path: piece.path), handle: try FileHandle(forWritingTo: url))
         } catch {
             try? FileManager.default.removeItem(at: folder)
             throw Self.problem(error)
@@ -137,35 +162,20 @@ public struct OpenedFiles: Sendable {
 
     // A file that did not get its last piece yet. A large file is never in memory as a whole.
     struct Part {
-        private(set) var byteCount = 0
-        let version: String
         private let file: OpenedFile
         private let handle: FileHandle
 
-        fileprivate init(file: OpenedFile, version: String, handle: FileHandle) {
+        fileprivate init(file: OpenedFile, handle: FileHandle) {
             self.file = file
-            self.version = version
             self.handle = handle
         }
 
-        // Haven refuses a piece of a different version. These checks are for an answer that does
-        // not follow the rules: it could otherwise fill the disk or ask for pieces without an end.
-        mutating func add(_ piece: LinkFilePiece) throws {
-            let count = byteCount + piece.bytes.count
-            guard
-                piece.version == version,
-                piece.size == file.size,
-                file.size <= ReadFile.largestFile,
-                piece.isLast ? count == file.size : count < file.size && !piece.bytes.isEmpty
-            else {
-                throw HavenRequestError.failed("Haven gave an unexpected answer.")
-            }
+        func add(_ piece: LinkFilePiece) throws {
             do {
                 try handle.write(contentsOf: piece.bytes)
             } catch {
                 throw OpenedFiles.problem(error)
             }
-            byteCount = count
         }
 
         func finish() throws -> OpenedFile {

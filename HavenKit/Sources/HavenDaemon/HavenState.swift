@@ -104,6 +104,14 @@ struct HavenState: Codable, Equatable {
         projects.first { $0.isHomeFolder } ?? projects[0]
     }
 
+    // The user can rename the home folder of the Mac after the first start of Haven.
+    mutating func followHomeFolder(_ folder: String) {
+        guard let index = projects.firstIndex(where: \.isHomeFolder) else {
+            return
+        }
+        projects[index].folder = Self.clean(folder)
+    }
+
     // MARK: - The Haven
 
     mutating func renameHaven(to name: String) throws {

@@ -178,6 +178,35 @@ struct AdaptersTests {
         #expect(!FileManager.default.fileExists(atPath: haven.folder.file(haven.copy).path(percentEncoded: false)))
     }
 
+    @Test func theRemovalOfHavenTurnsOffEachToolWithTheExtension() async throws {
+        let haven = try Haven()
+        defer { haven.folder.remove() }
+        _ = await haven.adapters.turnOn(haven.adapter)
+
+        let stayed = await haven.adapters.turnEachOff()
+
+        #expect(stayed.isEmpty)
+        #expect(haven.folder.lines(of: "extensions").isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: haven.folder.file(haven.copy).path(percentEncoded: false)))
+    }
+
+    @Test func theRemovalOfHavenDoesNotStartAToolThatNeverHadTheExtension() async throws {
+        let haven = try Haven()
+        defer { haven.folder.remove() }
+
+        #expect(await haven.adapters.turnEachOff().isEmpty)
+        #expect(haven.folder.lines(of: "commands").isEmpty)
+    }
+
+    @Test func theRemovalOfHavenNamesAToolThatKeepsTheExtension() async throws {
+        let haven = try Haven()
+        defer { haven.folder.remove() }
+        _ = await haven.adapters.turnOn(haven.adapter)
+        try haven.folder.write("#!/bin/sh\nexit 0\n", to: "bin/testtool", isProgram: true)
+
+        #expect(await haven.adapters.turnEachOff().map(\.name) == ["Test Tool"])
+    }
+
     @Test func aToolThatDoesNotTakeTheExtensionStaysOff() async throws {
         let haven = try Haven()
         defer { haven.folder.remove() }

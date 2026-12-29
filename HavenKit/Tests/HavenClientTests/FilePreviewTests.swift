@@ -160,12 +160,12 @@ struct MarkdownPageTests {
 }
 
 struct FilePreviewTests {
-    @Test(arguments: [("README.md", "# One"), ("a.CSV", "a,b\n1,2"), ("a.tsv", "a\tb\n1\t2"), ("a.json", "{\"a\": 1}"), ("composer.lock", "{\"a\": 1}")])
+    @Test(arguments: [("README.md", "# One"), ("a.CSV", "a,b\n1,2"), ("a.tsv", "a\tb\n1\t2"), ("a.json", "{\"a\": 1}"), ("composer.lock", "{\"a\": 1}"), ("report.html", "<h1>One</h1>"), ("a.HTM", "One")])
     func aFileOfAKnownKindHasAPreview(name: String, text: String) {
         #expect(FilePreview(of: text, fileName: name) != nil)
     }
 
-    @Test(arguments: [("a.php", "<?php"), ("a.txt", "# One"), ("a.json", "// no\n{}"), ("a.csv", "one"), ("a.md", ""), ("md", "# One\n"), ("yarn.lock", "{\"a\": 1}")])
+    @Test(arguments: [("a.php", "<?php"), ("a.txt", "# One"), ("a.json", "// no\n{}"), ("a.csv", "one"), ("a.md", ""), ("md", "# One\n"), ("yarn.lock", "{\"a\": 1}"), ("a.html", " \n"), ("a.vue", "<h1>One</h1>")])
     func eachOtherFileOnlyHasItsText(name: String, text: String) {
         #expect(FilePreview(of: text, fileName: name) == nil)
     }

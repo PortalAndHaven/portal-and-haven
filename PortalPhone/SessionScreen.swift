@@ -693,7 +693,7 @@ struct SessionScreen: View {
                     return
                 }
                 parts.controls.viewerOpens()
-                parts.shownFile = ShownFile(file: file, line: link.line)
+                parts.shownFile = ShownFile(file: file, line: link.line, folder: portal.folder(of: file, in: id))
             }
         }
     }

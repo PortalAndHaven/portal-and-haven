@@ -49,6 +49,9 @@ disk image for each Mac app, with the check of Apple, and the update lists that 
 script lists what your Mac needs. A build of your own needs its own update key: see
 `UPDATE_PUBLIC_KEY` in `Config/Signing.xcconfig`.
 
+As its last step, that script runs `Config/homebrew.sh <version>`, which gives the release to Homebrew.
+`Config/homebrew.sh <version> --test` makes the same files and pushes nothing.
+
 ## Tests
 
 ```sh

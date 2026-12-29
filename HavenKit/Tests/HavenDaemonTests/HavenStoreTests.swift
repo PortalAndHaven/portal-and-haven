@@ -50,6 +50,20 @@ struct HavenStoreTests {
         #expect(second.state.haven.id == first.state.haven.id)
     }
 
+    @Test func aHomeFolderWithANewNameIsThereAfterANewStart() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = try store()
+        try first.update { try $0.addProject(name: "Shop", folder: "/tmp") }
+
+        let second = try HavenStore(folder: folder, havenName: "Test Mac", homeFolder: "/Users/new-name/")
+        try second.saveIfNeeded()
+
+        #expect(second.state.homeFolderProject.folder == "/Users/new-name")
+        #expect(second.state.homeFolderProject.id == first.state.homeFolderProject.id)
+        #expect(second.state.projects.last == first.state.projects.last)
+        #expect(try String(contentsOf: stateFile, encoding: .utf8).contains("new-name"))
+    }
+
     @Test func aFileThatCannotBeReadStaysUnderADifferentName() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -1,12 +1,9 @@
 # Roadmap
 
-This file lists the work that is planned after version 0.7.0, in its order. The order can still change. The phases themselves are in the project plan.
+This file lists the work that is planned after version 0.8.0, in its order. The order can still change. The phases themselves are in the project plan.
 
 | Version | Work |
 | --- | --- |
-| 0.8.0 | Guides for the setup, and an overhaul of the GitHub page and its security |
-| 0.8.x | HTML files as a page in the file viewer of the iPhone and the iPad |
-| 0.8.x | Install Haven and Portal with Homebrew |
 | 0.9.0 | Codex and Gemini CLI in the tab "AI tools" of Haven |
 | 0.9.x | TestFlight |
 | 1.0.0 | The App Store |
@@ -26,12 +23,11 @@ A different service, such as Jira, cannot start a session by itself. Since versi
 - **Example**: a new Jira ticket starts "Pick up Jira ticket" with the ticket number, with no program of the user that looks for new tickets.
 - **Open points**: Haven listens only on the Mac itself and on private addresses. So a service on the internet cannot reach it.
 
-## 0.8.x: HTML files in the file viewer
+## Later: more for an HTML file
 
-The file viewer shows Markdown, CSV and JSON in "Preview". An HTML file shows only its text. It gets a "Preview" too, so a page that Claude Code made can be seen on the iPhone and the iPad.
+Since version 0.8.0, the file viewer shows an HTML file as a page. See "An HTML file" in `docs/haven-design.md`.
 
-- **The rule**: it shows a file and is no browser. The scripts in the file run, and the page has no internet. When a file needs something from the internet, such as a chart library, a bar says so and the user can turn the internet on for that page.
-- **Open points**: a security check of the preview, and files in the folder next to the HTML file, such as an image or a style sheet.
+- **Open points**: a link to a different HTML file in the same folder, a video or a sound next to the page, and drawings in 3D.
 
 ## 0.9.0: Codex and Gemini CLI
 

@@ -156,6 +156,10 @@ final class AITools {
         return keptThePlugin
     }
 
+    static func forgetTheChoice() {
+        UserDefaults.standard.removeObject(forKey: choiceIsMadeKey)
+    }
+
     // A new version of Haven can have a new version of a plugin.
     func bringPluginsUpToDate() {
         let adapters = adapters

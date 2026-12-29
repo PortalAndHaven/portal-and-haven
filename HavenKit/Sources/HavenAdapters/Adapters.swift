@@ -110,10 +110,27 @@ public struct Adapters: Sendable {
         return state
     }
 
+    // For the removal of Haven. Gives the tools that can still have the extension after it.
+    public func turnEachOff() async -> [Adapter] {
+        var stayed: [Adapter] = []
+        for adapter in all where hasACopy(of: adapter) {
+            let state = await turnOff(adapter)
+            if state == .on || state == .unknown {
+                stayed.append(adapter)
+            }
+        }
+        return stayed
+    }
+
+    // A tool without the extension has no copy.
+    private func hasACopy(of adapter: Adapter) -> Bool {
+        FileManager.default.fileExists(atPath: copy(of: adapter).path(percentEncoded: false))
+    }
+
     // A new version of Haven can have a new version of an extension. The tool loads the copy in
-    // the support folder, so that copy gets the new files. A tool without the extension has no copy.
+    // the support folder, so that copy gets the new files.
     public func bringCopiesUpToDate() {
-        for adapter in all where FileManager.default.fileExists(atPath: copy(of: adapter).path(percentEncoded: false)) {
+        for adapter in all where hasACopy(of: adapter) {
             do {
                 try ExtensionCopy(of: adapter, marks: marks).write(to: copy(of: adapter))
             } catch {

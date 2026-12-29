@@ -748,7 +748,7 @@ A text shows with a monospaced font and with the numbers of its lines (`FileText
 - With "Wrap lines" off, the text moves to the side and the numbers stay in their place.
 - A turn of the iPhone and a change in the menu keep the first line on the screen.
 
-A Markdown, CSV or JSON file opens in "Preview", with "Text" next to it (`FilePreview`). A path with a
+A Markdown, CSV, JSON or HTML file opens in "Preview", with "Text" next to it (`FilePreview`). A path with a
 line opens in "Text", because a preview has no lines. "Find" goes to "Text" first. A file that is too
 large for a preview, or that has a fault in its form, shows only its text.
 
@@ -757,6 +757,56 @@ large for a preview, or that has a fault in its form, shows only its text.
 | Markdown | A page. Only a link to the web or to mail works. An image shows its description, and nothing loads from the web. HTML shows only its words. | 1 MB |
 | CSV and TSV | A table. The names of the columns stay at the top. | 10 MB |
 | JSON | Rows that open and close with a tap. A file with more than 200 rows opens with only its first level. | 5 MB |
+| HTML | The page, with its scripts and with no internet. | 10 MB |
+
+**An HTML file** (since 0.8.0). The drawings are "Session · iPhone · File · HTML" and "· HTML · Internet
+off". The viewer shows a file and is no browser (`HTMLPageView`):
+
+- The scripts in the file run, and the page has no internet. The content rules of WebKit stop each request
+  (`HTMLPageRules`). When WebKit cannot read the rules, the viewer shows only the text. Each other
+  connection goes to a proxy where nothing answers.
+- Lockdown Mode of WebKit takes away what goes past the rules, such as a connection for a video call. It
+  also takes away WebGL and WebAssembly. So a drawing in 3D stays empty, also with the internet on.
+- The bar "Internet is off for this page" shows only for a page that loads something from the internet
+  (`HTMLPage.needsTheInternet`). It looks at the text of the file. So it misses an address that a script
+  puts together.
+- "Turn on" loads the page again with the internet. It counts until the viewer closes. The page still gets
+  no address of the network at home, because Portal may reach that network and a page has no reason for it.
+  The rules stop such an address, and the proxy stops it after a redirect of a server. What Portal cannot
+  see is a name on the internet that points to such an address.
+- A page never goes to a different page. A link to the web or to mail asks "Open this link?" with its
+  address first, and it then opens outside Portal. A script can press a link too, again and again. So one
+  touch gives one question at most. Without a touch, as with the Return key or VoiceOver, a link asks only
+  when there was no question for 10 seconds. An address with the name of a user in it does not open, because
+  that name hides where the link goes.
+- The page gets no file of the iPhone, no camera and no microphone, and it keeps nothing on the iPhone. After a
+  tap it can put a text on the clipboard, as each page in Safari can. A button "Copy" needs that.
+
+**The files next to an HTML file.** A page can load the images, the style sheets, the scripts and the fonts in the
+folder of its HTML file and in the folders below it (`PageFile`, `PageFolder` and `PageLoader`). Tim asked for
+this on 2026-12-29.
+
+- The page has an address of its own, such as `portal-page://page/report.html`. So "css/style.css" and
+  "/css/style.css" in the page both lead to that folder. WebKit asks Portal for each file, and Portal asks
+  Haven with the same message as for a file that the user opens. So this also works with an older Haven.
+- Portal gives only these kinds of files, by the end of the name. It gives no hidden file, no file in a
+  hidden folder and nothing outside the folder. Haven resolves each link and tells where a file really is,
+  and the same rules count for that place. So a link with the name "logo.png" gives no other file.
+- The page has no origin (`Content-Security-Policy: sandbox`), as a file that a browser opens. It shows an
+  image, and its scripts cannot read the bytes of that image. `fetch` reads no file. A script in the folder
+  runs in the page, so the page can use what that script gives it. The page can also read the rules of a
+  style sheet. With the internet on, the page can send all of that away.
+- An HTML file directly in the home folder, or in a folder above it, gets no files. Its page could otherwise reach
+  the scripts of all projects. The same counts for a second path of such a folder, such as
+  "/System/Volumes/Data/Users/tim". When the home folder of the Mac gets a new name, Haven uses it from its next
+  start (`followHomeFolder`).
+- Portal asks for the real place of a file first, so Haven reads no file outside the folder.
+- A frame in the page gets no file, because it can be of a different website.
+- At most two files load at the same time, because Haven reads four files at the same time for one device. A page
+  gets 1000 files and 200 MB at most (`PageAllowance`). A page that loads itself again may load as much again after
+  a minute. Nothing of these files stays on the iPhone.
+- Three things do not work: a video or a sound next to the page, a file that the page reads with `fetch`, such as
+  "data.json", and a link to a different HTML file. Such a link does nothing.
 
 **The Mac.** Portal for the Mac has no viewer. Tim decided this on 2026-12-22. A click with Cmd on a
 path or on a link to a file opens the file as a double click in Finder does (`FileInItsApp`). The
@@ -786,7 +836,9 @@ click itself.
 
 **Tests.** `FileLinkTests` and `PathInTerminalTests` have the forms of a path and of a link.
 `FileContentTests` and `FileImageTests` have the kinds of files, the encodings and the place of a line.
-`CodeTokensTests` has the colors, and `FilePreviewTests` has the previews.
+`CodeTokensTests` has the colors, and `FilePreviewTests` has the previews. `HTMLPageTests` has the pages
+that need the internet, and it gives the two lists of rules to WebKit. `PageFileTests` has the addresses that
+give a file, and `GivenFileTests` gets the files of a folder with links through the daemon.
 `FileOnAMacTests` has the rule for a file that would run.
 
 ### The themes of Portal (phase 4)
@@ -1652,6 +1704,83 @@ the window would open behind other windows, and the texts of the box.
 | An app with "Install updates automatically" on downloads an update by itself and asks the question "Update ready". | Checked on 2026-12-20 with the update from 0.0.3 to 0.0.4: Haven and Portal for the Mac downloaded the update by themselves, and Tim saw the question in each app. |
 | "Restart and install" installs the update and starts the app again, and "Not now" brings the question again after one hour. | "Restart and install" is checked with the same update: each app started again as 0.0.4. "Not now" is checked only with the debug argument. |
 | The switch of the tab follows the checkbox in the update window of Sparkle. | The first update of an app that has this code. |
+
+## Homebrew
+
+Haven and Portal have a recipe each in a tap of our own, `PortalAndHaven/homebrew-tap`:
+`portalandhaven/tap/haven-app` and `portalandhaven/tap/portal-app`. The choices are those of Nexus where
+they fit. The official list of Homebrew asks for more stars than the project has.
+
+### The parts
+
+- `Config/Homebrew` has the two recipes and the README of the tap. The version and the checksum in the
+  recipes are zeros. `Config/homebrew.sh <version>` fills them in and pushes one signed commit to the tap.
+  It reads the checksum from the disk image on GitHub.
+- `Config/release.sh` runs that script as its last step. The release is public then. So a problem with
+  Homebrew gives only a warning with the command for a new try.
+- `auto_updates true`: the apps update themselves with Sparkle, and `brew upgrade` works too.
+- The first version in the tap must be later than 0.7.2. An older Haven does not know the removal step. It
+  would open as an app, and Homebrew would wait for its end. The script refuses such a version.
+
+### The removal of Haven
+
+Homebrew alone removes only the app. The background items, the plugin in Claude Code and the lines in the
+shell files would stay. macOS gives the background items only to the app that registered them. So the recipe
+runs the program of the app: `Haven.app/Contents/MacOS/Haven homebrew-uninstall`. `HomebrewUninstall` in
+HavenCore has the rules, and `Haven/HomebrewRemoval.swift` has the steps.
+
+1. It reads the arguments of its parent process, because Homebrew runs the step also at `upgrade` and
+   `reinstall` and does not tell which command runs. Only `uninstall`, `remove`, `rm` and `untap` count as a
+   removal. With each other command, and with a parent that is not Homebrew, it changes nothing.
+2. While a session runs, it stops with a message and the status 1. Homebrew then keeps the app. It counts the
+   keepers from the files in `~/.haven/run`, so it needs no `havend`.
+3. It closes the Haven app, because an open app registers its background items again.
+4. It takes the helper for the lid, the login item and `havend` from macOS. When macOS refuses one, it stops,
+   and Homebrew keeps the app.
+5. It removes the plugin from each AI tool that has it, and the lines from the shell files. When that fails,
+   it tells the user and goes on, because an AI tool with a problem must not block the removal. A plugin that
+   stays only shows that the MCP server of Haven does not start. A line that stays names a folder with no
+   command that works.
+6. It forgets that the first run is done. So a new install asks again for each part that is gone.
+
+The step is an `early_script`. Homebrew closes the app before a normal `script`. A removal that stops because
+of a session would then leave Haven closed, and the devices would get no notifications.
+
+**What stays after `brew uninstall`:** `~/Library/Application Support/Haven` with the projects, the templates,
+the settings and the devices, `~/.haven` with the logs and the files that Portal sent, the settings of the app,
+the caches and the keys of Haven in the keychain. So a device can connect again after a new install. macOS
+keeps its own record of the background items, and it is off. Claude Code keeps an old copy of the plugin in its
+cache.
+
+**What `--zap` removes too:** all of that, except the keys in the keychain and the two records of macOS and
+Claude Code. It goes to the Trash. A key in the keychain alone lets no device in, because the list of the
+devices is gone.
+
+### Tests
+
+`HomebrewUninstallTests` checks which commands count as a removal, the order of the steps and each stop.
+`SessionsThatRunTests` checks the count of the sessions, and `AdaptersTests` checks the removal of the plugin.
+No test does a step on the Mac that it runs on.
+
+By hand on 2026-12-28 on a virtual Mac with macOS 27.2 and Homebrew 7.0.23. The new versions were test builds
+with the signature of the team and without the check of Apple.
+
+| Test | Result |
+| --- | --- |
+| `brew upgrade` of the public 0.7.2 to a test build, with two sessions | Good. It took 3 seconds. The sessions went on, and Haven opened again. |
+| `brew upgrade` and `brew reinstall` between two versions that both have the step | Good. The step changed nothing, and the sessions went on. Homebrew does not open Haven after a reinstall. |
+| `brew upgrade` in a session of Haven | Good. The session went on. |
+| `brew uninstall` with two sessions, and in a session | Good. It stopped with the message. Haven stayed open. |
+| `brew uninstall` with no session | Good. The plugin, the lines, the login item and `havend` were gone. The projects stayed. |
+| The same with the helper for the lid turned on | Good. The helper was gone, with no question for a password. |
+| The same after the user turned Haven off in Login Items, and with Portal in the same command | Good. |
+| Install and uninstall without a first open | Good. No file was made. |
+| `brew uninstall --zap`, and `brew install --adopt` | Good. |
+| The program of the public 0.7.2 before its first open, with Gatekeeper on | macOS let it run with no question. |
+
+Not tested: a removal while the helper keeps a closed MacBook awake, because a virtual Mac has no lid. The
+helper gives the setting back when macOS stops it. Also not tested: an update of Sparkle that waits for the end
+of Haven while Homebrew removes the app.
 
 ## Crash reports (phase 6)
 

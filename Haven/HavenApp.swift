@@ -47,8 +47,17 @@ private struct MenuBarIcon: View {
     }
 }
 
-// Haven lives in the menu bar and has no Dock icon. Its windows are the first run and the settings.
 @main
+enum HavenStart {
+    static func main() {
+        guard !HomebrewRemoval.isAsked else {
+            HomebrewRemoval.run()
+        }
+        HavenApp.main()
+    }
+}
+
+// Haven lives in the menu bar and has no Dock icon. Its windows are the first run and the settings.
 struct HavenApp: App {
     // SwiftUI can make the app value more than one time. So there is one model for the launch.
     static let launchModel = HavenModel()

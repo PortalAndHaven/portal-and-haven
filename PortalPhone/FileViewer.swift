@@ -7,12 +7,14 @@ import UIKit
 struct ShownFile: Identifiable {
     let file: OpenedFile
     let line: Int?
+    // For the page in an HTML file, which can load the files next to it.
+    let folder: PageFolder?
 
     var id: UUID { file.id }
 }
 
-// The screens "Session · iPhone · File · Image", "· Text", "· Markdown", "· Table" and "· JSON". The
-// file is a copy. `SessionParts` removes it after the user closed this screen.
+// The screens "Session · iPhone · File · Image", "· Text", "· Markdown", "· Table", "· JSON" and "· HTML".
+// The file is a copy. `SessionParts` removes it after the user closed this screen.
 struct FileViewer: View {
     private enum Mode: String, CaseIterable {
         case preview = "Preview"
@@ -31,6 +33,8 @@ struct FileViewer: View {
     @State private var content: Content?
     @State private var mode = Mode.preview
     @State private var find = FileFind()
+    // The user turned the internet on for the page in an HTML file.
+    @State private var pageHasInternet = false
     // The three buttons of iPadOS at the top left of a narrow window. This screen covers the whole
     // window then, so it measures them itself.
     @State private var widthOfTheButtonsAboveThisScreen: CGFloat = 0
@@ -65,6 +69,7 @@ struct FileViewer: View {
             if DebugLaunch.showsTheTextOfTheFile {
                 mode = .text
             }
+            pageHasInternet = DebugLaunch.turnsTheInternetOn
             #endif
             content = await Content.read(shown)
         }
@@ -234,8 +239,14 @@ struct FileViewer: View {
         switch content {
         case .text(let text, let preview):
             if let preview, mode == .preview {
-                FilePreviewView(preview: preview, scale: Double(settings.fileTextSize) / Double(PhoneSettings.standardTextSize))
-                    .ignoresSafeArea(edges: .bottom)
+                FilePreviewView(
+                    preview: preview,
+                    shown: shown,
+                    scale: Double(settings.fileTextSize) / Double(PhoneSettings.standardTextSize),
+                    pageHasInternet: $pageHasInternet,
+                    showText: { mode = .text }
+                )
+                .ignoresSafeArea(edges: .bottom)
             } else {
                 FileTextView(text: text, textSize: settings.fileTextSize, wrapsLines: settings.wrapsFileLines, find: find)
                     .ignoresSafeArea(edges: .bottom)
@@ -282,13 +293,18 @@ private struct BarIcon: View {
 
 private struct FilePreviewView: View {
     let preview: FilePreview
+    let shown: ShownFile
     let scale: Double
+    @Binding var pageHasInternet: Bool
+    let showText: () -> Void
 
     var body: some View {
         switch preview {
         case .markdown(let page): MarkdownPageView(page: page, scale: scale)
         case .table(let table): DelimitedTableView(table: table, scale: scale)
         case .json(let tree): JSONTreeView(tree: tree, scale: scale)
+        case .html(let page):
+            HTMLPageView(page: page, name: shown.file.name, folder: shown.folder, scale: scale, hasInternet: $pageHasInternet, showText: showText)
         }
     }
 }

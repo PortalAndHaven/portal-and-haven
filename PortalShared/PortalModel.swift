@@ -742,6 +742,11 @@ final class PortalModel {
         return try await connection.open(path, of: session, into: files)
     }
 
+    // The files next to an HTML file that came from `open`.
+    func folder(of file: OpenedFile, in session: SessionID) -> PageFolder? {
+        PageFolder(of: file, in: session, on: connection)
+    }
+
     // MARK: - Templates
 
     // The templates of the user. Nil from a Haven of before the templates. Portal then shows

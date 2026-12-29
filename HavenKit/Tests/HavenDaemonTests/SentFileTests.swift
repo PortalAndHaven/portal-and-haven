@@ -356,6 +356,6 @@ struct SentFileTests {
         defer { haven.stop(restarted) }
 
         #expect(afterTheKill.count == 1)
-        #expect(names(in: haven) == [])
+        #expect(try haven.wait { names(in: haven) == [] })
     }
 }

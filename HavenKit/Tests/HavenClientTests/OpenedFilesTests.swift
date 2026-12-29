@@ -13,7 +13,7 @@ struct OpenedFilesTests {
     @Test func aFileOfTwoPiecesIsCompleteAndGoesAwayWithItsFolder() throws {
         let files = OpenedFiles(folder: folder)
 
-        var part = try files.start(piece("one ", size: 7, isLast: false))
+        let part = try files.start(piece("one ", size: 7, isLast: false))
         try part.add(piece("one ", size: 7, isLast: false))
         try part.add(piece("two", size: 7, isLast: true))
         let file = try part.finish()
@@ -33,7 +33,7 @@ struct OpenedFilesTests {
         let files = OpenedFiles(folder: folder)
         defer { files.removeAll() }
 
-        var part = try files.start(piece("one", size: 3, isLast: true))
+        let part = try files.start(piece("one", size: 3, isLast: true))
         try part.add(piece("one", size: 3, isLast: true))
         let file = try part.finish()
         file.makeReadOnly()
@@ -48,7 +48,7 @@ struct OpenedFilesTests {
         defer { files.removeAll() }
 
         let opened = try ["one", "two"].map { text in
-            var part = try files.start(piece(text, size: 3, isLast: true))
+            let part = try files.start(piece(text, size: 3, isLast: true))
             try part.add(piece(text, size: 3, isLast: true))
             return try part.finish()
         }
@@ -59,7 +59,7 @@ struct OpenedFilesTests {
     @Test func aFileGoesAwayAfter24Hours() throws {
         let files = OpenedFiles(folder: folder)
         defer { files.removeAll() }
-        var part = try files.start(piece("one", size: 3, isLast: true))
+        let part = try files.start(piece("one", size: 3, isLast: true))
         try part.add(piece("one", size: 3, isLast: true))
         let file = try part.finish()
         file.makeReadOnly()
@@ -73,10 +73,8 @@ struct OpenedFilesTests {
     }
 
     @Test func aPieceThatDoesNotFitIsRefused() throws {
-        let files = OpenedFiles(folder: folder)
-        defer { files.removeAll() }
-        var part = try files.start(piece("one ", size: 7, isLast: false))
-        try part.add(piece("one ", size: 7, isLast: false))
+        var arrived = ArrivedPieces()
+        try arrived.add(piece("one ", size: 7, isLast: false))
 
         for wrong in [
             piece("two", size: 7, isLast: true, version: "2"),
@@ -85,20 +83,17 @@ struct OpenedFilesTests {
             piece("two", size: 7, isLast: false),
             piece("", size: 7, isLast: false),
         ] {
-            #expect(throws: HavenRequestError.self) { try part.add(wrong) }
+            #expect(throws: HavenRequestError.self) { try arrived.add(wrong) }
         }
-        try part.add(piece("two", size: 7, isLast: true))
+        try arrived.add(piece("two", size: 7, isLast: true))
 
-        #expect(try part.finish().size == 7)
+        #expect(arrived.byteCount == 7)
     }
 
-    @Test func aFileThatIsTooLargeIsRefused() throws {
-        let files = OpenedFiles(folder: folder)
-        defer { files.removeAll() }
-        let first = piece("one", size: ReadFile.largestFile + 1, isLast: false)
-        var part = try files.start(first)
+    @Test func aFileThatIsTooLargeIsRefused() {
+        var arrived = ArrivedPieces()
 
-        #expect(throws: HavenRequestError.self) { try part.add(first) }
+        #expect(throws: HavenRequestError.self) { try arrived.add(piece("one", size: ReadFile.largestFile + 1, isLast: false)) }
     }
 
     @Test(arguments: [
