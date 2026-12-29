@@ -1,10 +1,10 @@
 <p align="center">
-  <img src=".github/banner.png" width="820" alt="Portal and Haven. Your projects stay at home. You don't have to. Run Claude Code, Codex or Antigravity CLI on your Mac at home. Work on it from any Mac, iPhone or iPad.">
+  <img src=".github/banner.png" width="820" alt="Portal and Haven. Your projects stay at home. You don't have to. Run Claude Code, Codex and other AI tools on your Mac at home. Work from any Mac, iPhone or iPad.">
 </p>
 
 <p align="center">
   <b>Your sessions run on one Mac. You open them on every device you own.</b><br>
-  Made for Claude Code, Codex and Antigravity CLI. Free and open source.
+  Made for Claude Code, Codex and other AI tools. Free and open source.
 </p>
 
 <p align="center">
@@ -63,7 +63,7 @@
 
 ![A notification on an iPhone, a Markdown file in Portal on an iPad, and the menu to send a photo on an iPhone](.github/iphone-and-ipad.png)
 
-- 🔔 **Get a notification** when Claude Code, Codex or Antigravity CLI needs you or is done.
+- 🔔 **Get a notification** when Claude Code, Codex or another AI tool needs you or is done.
 - 📄 **Read every file**, from code and Markdown to CSV, JSON and HTML pages.
 - 📷 **Send photos and screenshots** to Claude Code on your Mac.
 
