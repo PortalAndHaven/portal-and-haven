@@ -12,6 +12,10 @@ haven='{{haven}}'
 
 [ -n "$HAVEN_SESSION" ] && [ -x "$HAVEN_TOOL" ] || exit 0
 
+# Grok Build and the Cursor CLI also run the plugins of Claude Code. Their session is no session of
+# Claude Code, and Grok Build tells its state through the terminal.
+[ -z "$GROK_PLUGIN_ROOT$CURSOR_PLUGIN_ROOT" ] || exit 0
+
 exec >/dev/null 2>&1
 umask 077
 

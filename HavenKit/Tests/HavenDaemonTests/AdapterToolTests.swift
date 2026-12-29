@@ -17,7 +17,7 @@ struct AdapterToolTests {
         let engine: HavenEngine
         let project: Project
 
-        init(on tools: [String] = ["test-tool"], shell: String? = nil, runsSlashCommands: Bool? = nil) throws {
+        init(on tools: [String] = ["test-tool"], shell: String? = nil, runsSlashCommands: AdapterDefinition.SlashCommands? = nil) throws {
             haven = try TestHaven()
             store = try haven.store()
             for tool in tools {
@@ -50,7 +50,7 @@ struct AdapterToolTests {
             project = try engine.addProject(name: "Shop", folder: haven.folder("user/shop"))
         }
 
-        private static func adapter(_ id: String, name: String, program: String, prompt: String?, runsSlashCommands: Bool? = nil) -> AdapterDefinition {
+        private static func adapter(_ id: String, name: String, program: String, prompt: String?, runsSlashCommands: AdapterDefinition.SlashCommands? = nil) -> AdapterDefinition {
             AdapterDefinition(
                 id: id,
                 name: name,
@@ -131,12 +131,17 @@ struct AdapterToolTests {
         #expect(tools.haven.text(in: tools.haven.file("arguments")) == "--prompt= !touch file|")
     }
 
-    @Test(arguments: [(nil, "--prompt=/goal make tea|"), (true, "--prompt=\u{200B}/goal make tea|")] as [(Bool?, String)])
-    func onlyAToolThatRunsSlashCommandsGetsAMarkBeforeTheSlash(runsSlashCommands: Bool?, arguments: String) throws {
+    @Test(arguments: [
+        (nil, "--prompt=\u{200B}/goal make \u{200B}/tea|"),
+        (.nowhere, "--prompt=/goal make /tea|"),
+        (.atTheStart, "--prompt=\u{200B}/goal make /tea|"),
+        (.everywhere, "--prompt=\u{200B}/goal make \u{200B}/tea|"),
+    ] as [(AdapterDefinition.SlashCommands?, String)])
+    func onlyAToolThatRunsSlashCommandsGetsAMarkBeforeTheSlash(runsSlashCommands: AdapterDefinition.SlashCommands?, arguments: String) throws {
         let tools = try Tools(runsSlashCommands: runsSlashCommands)
         defer { tools.haven.cleanUp() }
 
-        _ = try tools.start(text: "/goal make tea")
+        _ = try tools.start(text: "/goal make /tea")
 
         #expect(tools.haven.text(in: tools.haven.file("arguments")) == arguments)
     }

@@ -14,8 +14,8 @@ import ServiceManagement
 // --step <name>            starts the first run at the step ai-tools, connection, devices or ready.
 // --sample-ai-tools <name> shows the AI tools in one state, with no look at this Mac and no
 //                          change to a tool: found (the plugin is not added yet), on, off, more
-//                          (three tools, two of them on), none, failed, no-answer (no check gave an answer), one-no-answer
-//                          (only Codex gave none), looking (the look never ends) or adding (the work on a plugin never ends).
+//                          (three tools, two of them on), all (each tool, two of them on), none, failed, no-answer (no
+//                          check gave an answer), one-no-answer (only Codex gave none), looking (the look never ends) or adding (the work on a plugin never ends).
 // --settings-tab <name>    opens the settings at the start, with the tab general, ai-tools,
 //                          devices, network, updates or advanced.
 // --sample-mcp-access <name>
@@ -183,7 +183,7 @@ enum DebugLaunch {
     static let sampleAIToolsName = value(after: "--sample-ai-tools")
 
     static let sampleAIToolsWithNoAnswer: [String] = switch sampleAIToolsName {
-    case "no-answer": ["claude-code", "codex", "antigravity-cli"]
+    case "no-answer": ["claude-code", "codex", "antigravity-cli", "opencode", "grok-build"]
     case "one-no-answer": ["codex"]
     default: []
     }
@@ -196,6 +196,13 @@ enum DebugLaunch {
         AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: true),
         AITools.Tool(id: "codex", name: "Codex", isOn: true, hasPlugin: true),
         AITools.Tool(id: "antigravity-cli", name: "Antigravity CLI", isOn: false, hasPlugin: false),
+    ]
+    case "all": [
+        AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: true),
+        AITools.Tool(id: "codex", name: "Codex", isOn: true, hasPlugin: true),
+        AITools.Tool(id: "antigravity-cli", name: "Antigravity CLI", isOn: false, hasPlugin: false),
+        AITools.Tool(id: "opencode", name: "OpenCode", isOn: false, hasPlugin: false),
+        AITools.Tool(id: "grok-build", name: "Grok Build", isOn: false, hasPlugin: false),
     ]
     case "one-no-answer": [
         AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: true),

@@ -30,6 +30,8 @@ import HavenWire
 // --sample-sessions more-ai-tools
 //                             the sessions of the designs from a Haven with Codex and Antigravity CLI turned on.
 //                             Codex needs the user, and it starts the template "Hotfix release".
+// --sample-sessions all-ai-tools
+//                             the same, with each AI tool turned on that Haven has an adapter for.
 //
 // --sample-shared-haven <name> with --sample-sessions: also adds the Haven of a different person with this
 //                             name, who shares "Refund report". Portal does not keep it.
@@ -52,7 +54,8 @@ enum SampleSessions {
     }
 
     static let isOn = kind != nil
-    private static let hasMoreAITools = kind == "more-ai-tools"
+    private static let hasEachAITool = kind == "all-ai-tools"
+    private static let hasMoreAITools = kind == "more-ai-tools" || hasEachAITool
     static let haven = HavenInfo(id: UUID(), name: "MacBook Pro")
 
     // --colors-and-font <portal_dark or portal_light> starts with that theme of Portal.
@@ -213,7 +216,9 @@ enum SampleSessions {
         var templates = templates
         templates[0].program = .other
         templates[0].tool = "codex"
-        return TemplateList(templates: templates, tools: [AITool(id: "codex", name: "Codex"), AITool(id: "antigravity-cli", name: "Antigravity CLI")])
+        let tools = [AITool(id: "codex", name: "Codex"), AITool(id: "antigravity-cli", name: "Antigravity CLI")]
+        let otherTools = [AITool(id: "opencode", name: "OpenCode"), AITool(id: "grok-build", name: "Grok Build")]
+        return TemplateList(templates: templates, tools: hasEachAITool ? tools + otherTools : tools)
     }
 
     // The three templates of the designs.

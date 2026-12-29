@@ -121,7 +121,17 @@ public struct Adapters: Sendable {
         } else if result.status == 0 {
             removeTheMark(of: adapter)
         }
+        if state == .off {
+            forget(adapter)
+        }
         return state
+    }
+
+    // The background program offers a tool while the copy is there. So a tool that surely does not have the
+    // extension keeps no copy.
+    private func forget(_ adapter: Adapter) {
+        try? FileManager.default.removeItem(at: copy(of: adapter))
+        removeTheMark(of: adapter)
     }
 
     public func turnOff(_ adapter: Adapter) async -> AdapterState {
@@ -136,8 +146,7 @@ public struct Adapters: Sendable {
             Self.log.error("\(adapter.id, privacy: .public) still has the extension. \(result.output, privacy: .public)")
             return state
         }
-        try? FileManager.default.removeItem(at: copy(of: adapter))
-        removeTheMark(of: adapter)
+        forget(adapter)
         return state
     }
 

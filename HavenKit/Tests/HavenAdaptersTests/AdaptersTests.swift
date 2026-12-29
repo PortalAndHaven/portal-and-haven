@@ -62,9 +62,10 @@ struct AdaptersTests {
     @Test func theAdaptersOfTheRepositoryHaveADefinitionThatHavenCanRead() throws {
         let adapters = Adapter.all(in: Repository.adapters)
 
-        #expect(adapters.map(\.id) == ["claude-code", "codex", "antigravity-cli"])
-        #expect(adapters.map(\.name) == ["Claude Code", "Codex", "Antigravity CLI"])
+        #expect(adapters.map(\.id) == ["claude-code", "codex", "antigravity-cli", "opencode", "grok-build"])
+        #expect(adapters.map(\.name) == ["Claude Code", "Codex", "Antigravity CLI", "OpenCode", "Grok Build"])
         #expect(adapters.filter { $0.definition.startWithAPrompt == nil }.map(\.id) == ["claude-code"])
+        #expect(adapters.map(\.definition.runsSlashCommands) == [nil, .nowhere, .everywhere, .atTheStart, .atTheStart])
         // `LoginShellCommand` can put the line between single quotes.
         #expect(adapters.compactMap(\.definition.startWithAPrompt).allSatisfy { !$0.contains { "'$`".contains($0) } })
     }
@@ -158,7 +159,7 @@ struct AdaptersTests {
     }
 
     // The real check of each adapter, with a tool that gives this list.
-    @Test(arguments: ["claude-code", "codex", "antigravity-cli"])
+    @Test(arguments: ["claude-code", "codex", "antigravity-cli", "grok-build"])
     func theCheckOfAnAdapterReadsTheListOfItsTool(id: String) async throws {
         let folder = try TestFolder()
         defer { folder.remove() }
@@ -179,7 +180,7 @@ struct AdaptersTests {
             return await adapters.state(of: adapter)
         }
         func entry(_ name: String, enabled: Bool) -> String {
-            "[\n  {\n    \"id\": \"\(name)@\(name)\",\n    \"pluginId\": \"\(name)@\(name)\",\n    \"name\": \"\(name)\",\n    \"enabled\": \(enabled)\n  }\n]\n"
+            "[\n  {\n    \"id\": \"\(name)@\(name)\",\n    \"pluginId\": \"\(name)@\(name)\",\n    \"name\": \"\(name)\",\n    \"path\": \"/Users/someone/.grok/installed-plugins/grok-build-8f74e22d\",\n    \"enabled\": \(enabled)\n  }\n]\n"
         }
 
         #expect(try await state(withTheList: entry("haven-test", enabled: true)) == .on)
@@ -300,6 +301,7 @@ struct AdaptersTests {
         try haven.folder.write("#!/bin/sh\nexit 1\n", to: "bin/testtool", isProgram: true)
 
         #expect(await haven.adapters.turnOn(haven.adapter) == .off)
+        #expect(!FileManager.default.fileExists(atPath: haven.folder.file(haven.copy).path(percentEncoded: false)))
     }
 
     @Test func aNewVersionOfTheExtensionGoesIntoACopyThatExists() async throws {

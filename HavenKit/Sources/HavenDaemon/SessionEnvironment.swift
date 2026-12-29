@@ -100,7 +100,7 @@ extension SessionProgram {
 
     // The prompt as an argument. `claude` also has commands, such as `claude update`, and it runs one
     // when the argument is exactly its name, also after "--". A space at the end makes one word a
-    // prompt. Claude Code, Codex and Antigravity CLI ignore that space.
+    // prompt. Claude Code and the tools of the adapters ignore that space.
     //
     // Codex runs a prompt that starts with "!" as a command of the shell, and it asks nothing first.
     // The prompt can come from a ticket that somebody else wrote. A space before it makes it a prompt.

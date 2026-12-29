@@ -26,7 +26,7 @@ struct SessionTitle: Equatable {
         guard !programAsks else {
             return
         }
-        windowTitle = title.map(Self.withoutTheTurningMark)
+        windowTitle = title.map(Self.withoutTheTurningMark).map(Self.withoutTheNameOfTheProgram)
         if hasAWindowTitle {
             statusTitle = nil
         }
@@ -60,6 +60,27 @@ struct SessionTitle: Equatable {
             return title
         }
         let rest = title.unicodeScalars.drop { turningMarks.contains($0.value) || $0.properties.isWhitespace }
-        return rest.isEmpty ? title : String(rest)
+        return rest.isEmpty ? title : withoutTheWork(String(rest))
+    }
+
+    // Grok Build puts what it does now between the turning mark and its title, as in
+    // "⠙ - Waiting for response… - Fix the tests - grok". So its name in the lists would change all the time.
+    private static func withoutTheWork(_ title: String) -> String {
+        guard title.hasPrefix("- "), let end = title.dropFirst(2).firstRange(of: " - "), end.upperBound < title.endIndex else {
+            return title
+        }
+        return String(title[end.upperBound...])
+    }
+
+    // OpenCode sends "OC | Fix the tests", and Grok Build sends "Fix the tests - grok". In a narrow list,
+    // that takes the place of the name itself.
+    private static func withoutTheNameOfTheProgram(_ title: String) -> String {
+        for start in ["OC | "] where title.hasPrefix(start) && title.count > start.count {
+            return String(title.dropFirst(start.count))
+        }
+        for end in [" - grok"] where title.hasSuffix(end) && title.count > end.count {
+            return String(title.dropLast(end.count))
+        }
+        return title
     }
 }

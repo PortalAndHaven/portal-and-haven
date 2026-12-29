@@ -312,6 +312,25 @@ struct ClaudeCodeExtensionTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: session.environment["TMPDIR"] ?? "").isEmpty)
     }
 
+    // Grok Build 2.0.31 runs the hooks of the plugins of Claude Code, with these variables.
+    @Test(arguments: ["GROK_PLUGIN_ROOT", "CURSOR_PLUGIN_ROOT"])
+    func aDifferentToolThatRunsThePluginOfClaudeCodeReportsNothing(variable: String) throws {
+        var session = try Session()
+        defer { session.folder.remove() }
+        session.environment[variable] = "/Users/someone/.claude/plugins/cache/haven/haven/1.2.0"
+
+        #expect(try session.send("SessionStart", "{\"session_id\":\"510edebf\"}") == nil)
+        #expect(try session.send("UserPromptSubmit") == nil)
+        #expect(try session.send("PermissionRequest", session.bash) == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: session.environment["TMPDIR"] ?? "").isEmpty)
+    }
+
+    // Grok Build reads the copy that Claude Code made at the install. Claude Code makes a new one only for
+    // a plugin with a new version.
+    @Test func theCopyOfClaudeCodeGetsANewVersionToo() throws {
+        #expect(try Repository.adapter("claude-code").definition.update == "claude plugin update {haven}@{haven}")
+    }
+
     @Test func eachHookRunsTheScriptWithTheNameOfItsEvent() throws {
         let adapter = try Repository.adapter("claude-code")
         let file = adapter.template.appending(path: "plugin/hooks/hooks.json", directoryHint: .notDirectory)

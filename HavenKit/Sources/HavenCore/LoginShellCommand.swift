@@ -29,7 +29,7 @@ package enum LoginShellCommand {
     }
 
     // For a tool that must never get a typed prompt: a shell that Haven does not know starts sh for the
-    // line. Codex and Antigravity CLI first ask if the user trusts the folder. The Enter key after a
+    // line. A tool such as Codex first asks if the user trusts the folder. The Enter key after a
     // typed prompt would answer that question. The line has no single quote of its own. It has
     // no "$" either: xonsh puts the value of a variable into a text in single quotes, and sh would then
     // run a part of the prompt.

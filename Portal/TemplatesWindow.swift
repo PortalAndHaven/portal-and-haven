@@ -598,8 +598,15 @@ private struct TemplateForm: View {
                 IconChoice(icon: Binding(get: { TemplateIcon(of: template) }, set: { template.icon = $0.rawValue }))
             }
             row("Program") {
+                let programs = TemplateProgram.all(for: template, with: tools)
+
                 HStack {
-                    Segments(options: TemplateProgram.all(for: template, with: tools), title: \.name, selection: program)
+                    // With more AI tools than the row has room for, the row has a menu.
+                    ViewThatFits(in: .horizontal) {
+                        Segments(options: programs, title: \.name, selection: program)
+                        MenuField(name: "Program", options: programs, title: \.name, selection: program)
+                            .frame(width: 240)
+                    }
                     Spacer(minLength: 0)
                 }
             }

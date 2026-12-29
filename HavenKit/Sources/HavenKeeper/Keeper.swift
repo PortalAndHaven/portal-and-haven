@@ -521,8 +521,10 @@ package final class Keeper {
         }
         title.take(screen.title, whileTheProgramAsks: signals.programAsks)
 
-        // A connected terminal answers the questions of the program itself. The copy answers only
-        // when nobody else can, so the program never gets two answers. A viewer never answers.
+        program?.queueReplies(screen.takeRepliesAboutTheStatus())
+
+        // A connected terminal answers the other questions of the program itself. The copy answers
+        // only when nobody else can, so the program never gets two answers. A viewer never answers.
         let replies = screen.takeReplies()
         let liveClients = clients.filter { $0.isLive && !$0.isClosed }
         if liveClients.allSatisfy(\.isViewer) {
@@ -731,6 +733,10 @@ package final class Keeper {
             program?.queueInput(bytes)
         case .reply(let bytes):
             guard client.isLive, client === activeClient else {
+                return
+            }
+            // The program has the answer of the keeper already.
+            guard !ScreenCopy.isAReplyAboutTheStatus(bytes) else {
                 return
             }
             program?.queueInput(bytes)

@@ -76,7 +76,7 @@ You may know Claude Remote Control. Portal and Haven give you more:
 | The real terminal, with every key and command | ✅ | - |
 | Amazon Bedrock, Google Cloud, Foundry and gateways | ✅ | - |
 | Works with an API key | ✅ | - |
-| Codex, Antigravity CLI and every other terminal program | ✅ | - |
+| Codex, Antigravity CLI, OpenCode, Grok Build and every other terminal program | ✅ | - |
 | Goes on when you close the terminal window | ✅ | - |
 | Directly from your Mac, with no server in between | ✅ | - |
 

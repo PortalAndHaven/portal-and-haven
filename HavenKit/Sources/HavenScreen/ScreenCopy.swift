@@ -83,7 +83,9 @@ package final class ScreenCopy {
     private static let mostPendingSignals = 256
 
     private let terminal: GhosttyTerminal
+    private static let startOfAReplyAboutTheStatus = Array("\u{1B}]7501;".utf8)
     private var pendingReplies: [UInt8] = []
+    private var pendingRepliesAboutTheStatus: [UInt8] = []
     private var pendingSignals: [TerminalSignal] = []
 
     package private(set) var columns: UInt16
@@ -142,10 +144,23 @@ package final class ScreenCopy {
         bytes.withUnsafeBytes { write($0) }
     }
 
-    // The answers of the copy to questions of the program, since the last call.
+    // The answers of the copy to questions of the program, since the last call. The terminal of a
+    // window answers the same questions.
     package func takeReplies() -> [UInt8] {
         defer { pendingReplies.removeAll(keepingCapacity: true) }
         return pendingReplies
+    }
+
+    // The answers to "do you know the program status?" (OSC 7501), since the last call. Only the
+    // keeper gives this answer, because the keeper reads the status. The terminal of Portal does not
+    // answer this question, and a program such as Grok Build then tells no status.
+    package func takeRepliesAboutTheStatus() -> [UInt8] {
+        defer { pendingRepliesAboutTheStatus.removeAll(keepingCapacity: true) }
+        return pendingRepliesAboutTheStatus
+    }
+
+    package static func isAReplyAboutTheStatus(_ bytes: some Sequence<UInt8>) -> Bool {
+        bytes.starts(with: startOfAReplyAboutTheStatus)
     }
 
     // The signals of the program since the last call, in the order of their arrival.
@@ -597,7 +612,12 @@ package final class ScreenCopy {
             return
         }
         let screen = Unmanaged<ScreenCopy>.fromOpaque(userdata).takeUnretainedValue()
-        screen.pendingReplies.append(contentsOf: UnsafeBufferPointer(start: data, count: length))
+        let reply = UnsafeBufferPointer(start: data, count: length)
+        guard !isAReplyAboutTheStatus(reply) else {
+            screen.pendingRepliesAboutTheStatus.append(contentsOf: reply)
+            return
+        }
+        screen.pendingReplies.append(contentsOf: reply)
     }
 
     private static let collectBell: @convention(c) (GhosttyTerminal?, UnsafeMutableRawPointer?) -> Void = { _, userdata in

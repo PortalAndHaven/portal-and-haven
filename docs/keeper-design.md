@@ -456,6 +456,10 @@ A program asks the terminal questions, for example "which keyboard protocol do y
   pixel size comes from the last active client.
 - The keeper does not know the colors of the terminal. So a question about a color gets no answer
   while no client is connected.
+- **"Do you know the program status?" (`OSC 7501 ; ?`)** always gets its answer from the keeper, also
+  while a client is connected. The keeper reads the status, and the terminal in Portal does not
+  answer this question. An answer of a client to this question does not reach the program, so the
+  program gets one answer. (Changed for 0.9.1)
 
 Claude Code 2.1 asks these questions at its start: the name and version of the terminal, the
 keyboard protocol, the device attributes, synchronized output, the kitty graphics protocol, the

@@ -17,6 +17,33 @@ struct SessionTitleTests {
         #expect(title(after: [sent]) == "Fix the tests | shop")
     }
 
+    // Grok Build 2.0.31 sends titles of this form while it works.
+    @Test(arguments: [
+        ("⠙ - Waiting for response… - Fix the tests - grok", "Fix the tests"),
+        ("⠹ - Running swift test - grok", "grok"),
+        ("⠹ - Running", "- Running"),
+        ("⠹ - Running - ", "- Running - "),
+        ("⠹ Fix the tests - grok", "Fix the tests"),
+        ("- Running - Fix the tests", "- Running - Fix the tests"),
+    ])
+    func whatAProgramDoesNowIsNoPartOfTheTitle(sent: String, shown: String) {
+        #expect(title(after: [sent]) == shown)
+    }
+
+    @Test(arguments: [
+        ("OC | Fix the tests", "Fix the tests"),
+        ("Fix the tests - grok", "Fix the tests"),
+        ("OC | ", "OC | "),
+        (" - grok", " - grok"),
+        ("grok", "grok"),
+        ("OpenCode", "OpenCode"),
+        ("Fix OC | the tests", "Fix OC | the tests"),
+        ("Fix - grok - the tests", "Fix - grok - the tests"),
+    ])
+    func theNameOfTheProgramIsNoPartOfTheTitle(sent: String, shown: String) {
+        #expect(title(after: [sent]) == shown)
+    }
+
     @Test(arguments: ["⠋", "⠋ ", "", "✳ Fix the tests"])
     func aDifferentTitleStaysAsItIs(sent: String) {
         #expect(title(after: [sent]) == sent)

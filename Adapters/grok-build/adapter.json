@@ -1,0 +1,11 @@
+{
+  "id": "grok-build",
+  "name": "Grok Build",
+  "place": 5,
+  "program": "grok",
+  "check": "list=$(grok inspect --json) || exit 2; printf '%s' \"$list\" | /usr/bin/tr -d ' \\n' | /usr/bin/grep -q '\"name\":\"{haven}\"[^}]*/installed-plugins/grok-build-[^}]*\"enabled\":true'",
+  "install": "grok plugin uninstall {haven}; grok plugin install {extension} --trust && grok plugin enable {haven}",
+  "remove": "grok plugin uninstall {haven}",
+  "prompt": "grok -- {prompt}",
+  "runs_slash_commands": "at_the_start"
+}

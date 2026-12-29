@@ -67,6 +67,24 @@ struct KeeperQuestionTests {
     sleep 60
     """
 
+    private static let questionAboutTheStatus = "\u{1B}]7501;?\u{1B}\\"
+    private static let answerAboutTheStatus = "\u{1B}]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\u{1B}\\"
+
+    // Asks "do you know the program status?" and prints each byte of the answers in hex, up to the
+    // letter X.
+    private static let askAboutTheStatus = """
+    IFS= read -r go
+    stty raw -echo
+    printf 'ready \\033]7501;?\\033\\\\'
+    while IFS= read -r -n 1 -t 10 byte; do
+      [ "$byte" = X ] && break
+      printf '%s' "$byte" | od -An -tx1 | tr -d ' \\n'
+    done
+    stty sane
+    printf ' end'
+    sleep 60
+    """
+
     private func containsQuestion(_ bytes: [UInt8]) -> Bool {
         bytes.count >= Self.question.count && bytes.indices.dropLast(Self.question.count - 1).contains { index in
             Array(bytes[index..<index + Self.question.count]) == Self.question
@@ -171,6 +189,22 @@ struct KeeperQuestionTests {
         try terminal.type("go\r")
 
         #expect(terminal.waitForText("got=\("\u{1B}[?1;2".hexOfUTF8)="))
+    }
+
+    @Test(arguments: [nil, "\u{1B}]7501;?:states=idle\u{1B}\\"])
+    func theProgramGetsOneAnswerAboutTheStatusWhileAWindowShowsTheSession(answerOfTheWindow: String?) throws {
+        let session = try TestSession(command: ["/bin/bash", "-c", Self.askAboutTheStatus])
+        defer { session.end() }
+        let terminal = try TestTerminal(session, size: TerminalSize(columns: 400, rows: 24))
+        terminal.answer = { output in
+            String(decoding: output, as: UTF8.self).contains(Self.questionAboutTheStatus) ? answerOfTheWindow.map { .reply(Array($0.utf8)) } : nil
+        }
+
+        try terminal.type("go\r")
+        #expect(terminal.waitForText("ready \(Self.answerAboutTheStatus.hexOfUTF8)"))
+        try terminal.type("X")
+
+        #expect(terminal.waitForText("ready \(Self.answerAboutTheStatus.hexOfUTF8) end"))
     }
 
     @Test func onlyTheAnswerOfTheActiveClientReachesTheProgram() throws {

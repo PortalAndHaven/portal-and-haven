@@ -323,9 +323,10 @@ struct ScreenCopyTests {
     }
 
     @Test func aProgramThatAsksForTheProtocolOfTheStatusGetsAnAnswer() throws {
-        let session = try screen("\(escape)]7501;?\(escape)\\")
+        let session = try screen("\(escape)]7501;?\(escape)\\\(escape)[5n")
 
-        #expect(String(decoding: session.takeReplies(), as: UTF8.self) == "\(escape)]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\(escape)\\")
+        #expect(String(decoding: session.takeReplies(), as: UTF8.self) == "\(escape)[0n")
+        #expect(String(decoding: session.takeRepliesAboutTheStatus(), as: UTF8.self) == "\(escape)]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\(escape)\\")
         #expect(session.takeSignals() == [])
     }
 

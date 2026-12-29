@@ -80,7 +80,7 @@ A program has one main record, and it can have more records with an id of their 
 - When the program is gone, its records are gone. An error stays until a key of the user. An error also counts from a program that ended before the keeper read it.
 - A shell on a different computer, inside `ssh`, marks its prompt (`OSC 133`). At such a prompt, the records "working" and "blocked" go away, because their program does not run anymore.
 - A program can keep 256 records.
-- The keeper answers a program that asks if the terminal knows the protocol, when no window shows the session. A window answers itself. While 64 KB of input wait for a program that reads nothing, the keeper gives no more answers.
+- The keeper answers a program that asks if the terminal knows the protocol, also while a window shows the session. The terminal in Portal does not answer this question. In 0.9.0 the keeper left the question to the window, so Claude Code (without its plugin) and Grok Build told no status when a window was open at their start. (Changed for 0.9.1) While 64 KB of input wait for a program that reads nothing, the keeper gives no more answers.
 
 ## Layer 2: the report command
 
@@ -135,9 +135,9 @@ An adapter connects one AI tool to the report command. It is a folder in the Hav
 | The definition | The name of the tool, the name of its program, and the commands that install the adapter, remove it and check it |
 | The extension | What the tool needs: a plugin, a hooks file or a config part |
 | The continue command | How the tool opens an old conversation, with a place for the id |
-| The update command | For a tool that makes a copy of the extension of its own: how it takes a new version. (Added for 0.9.0) |
+| The update command | For a tool that makes a copy of the extension of its own: how it takes a new version. (Added for 0.9.0) Claude Code reads the copy of Haven, but Grok Build reads the one of Claude Code. So Claude Code has this command too. (Added for 0.9.1) |
 | The prompt command | How the tool starts with a prompt, with a place for the prompt. Haven offers only a tool with this command in "New session". (Added for 0.9.0) |
-| The mark for slash commands | For a tool that runs a slash command in the prompt that it starts with. Haven then makes that command plain text. (Added for 0.9.0) |
+| The mark for slash commands | For a tool that runs a slash command in the prompt that it starts with. Haven then makes that command plain text. (Added for 0.9.0) Its value tells where such a command runs: nowhere, only at the start of the prompt, or at each place in it. An adapter without it gets the protection at each place. (Added for 0.9.1) |
 | The place | The place of the tool in the lists of the apps. A tool without one comes last. (Added for 0.9.0) |
 
 Haven shows each adapter whose program it finds on the Mac, in the step "AI tools" of the first run and on the tab "AI tools" of the settings. For a tool with its switch on, Haven runs the install command of the definition. For a switch that goes off, it runs the remove command. Haven runs these commands in the login shell of the user, as it starts a session.
@@ -160,11 +160,16 @@ The build added these points:
 
 Added for version 0.9.0. See `docs/codex-and-antigravity-design.md`.
 
+### The adapters for OpenCode and Grok Build
+
+Added for version 0.9.1. See `docs/opencode-and-grok-build-design.md`.
+
 ### The adapter for Claude Code
 
 - The extension is a plugin of Claude Code with a hooks file. Haven installs it with the plugin command of Claude Code (`claude plugin install <name> --marketplace <folder>`). Claude Code writes its own settings.
 - Each hook runs one script of the plugin with the name of its event. The script calls `"$HAVEN_TOOL" report ... --tool claude-code --process $PPID --haven <name>`. Claude Code does not wait for a hook: it starts the script in the background in 1 to 5 milliseconds. In a hook, `$PPID` is the process of Claude Code.
 - The script uses only programs of macOS: `/bin/sh` and `plutil`, which reads one value of the event.
+- Grok Build and the Cursor CLI also run the plugins of Claude Code. The script does nothing then, because the session is not one of Claude Code. (Added for 0.9.1)
 
 The events changed in the build, after a test with Claude Code 2.1.346 in a test Haven on 2026-12-12. The reason is that more than one question can wait for the user at the same time. Claude Code and each of its subagents can ask one. Claude Code tells when a question starts. It gives no event when the next question comes on the screen. With the first table of this note, a question of a subagent that waited behind a question of Claude Code showed as "done".
 

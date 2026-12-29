@@ -8,6 +8,16 @@ import Foundation
 // `{haven}` is the name of this Haven in the extension, and `{extension}` is the folder of the
 // copy of the extension, with quotes for the shell.
 public struct AdapterDefinition: Codable, Equatable, Sendable {
+    // Where a tool runs a slash command of the prompt that it starts with.
+    public enum SlashCommands: String, Codable, Sendable {
+        // The tool takes that prompt as plain text.
+        case nowhere
+        // Only as the first word. Spaces before it do not stop it in each tool.
+        case atTheStart = "at_the_start"
+        // At each place in the text where a word can start.
+        case everywhere
+    }
+
     // The id that the extension gives with each report, such as claude-code.
     public let id: String
     // The name of the tool for the user.
@@ -23,19 +33,20 @@ public struct AdapterDefinition: Codable, Equatable, Sendable {
     // place of the id of the conversation. Nil for a tool that cannot open an old conversation.
     let continueCommand: String?
     // Brings the extension that the tool has up to date, after a new version of Haven changed the
-    // copy of the extension. Nil for a tool that reads the files of that copy itself.
+    // copy of the extension. Nil when nothing reads a different copy than the one of Haven.
     let update: String?
     // The command that starts the tool with a prompt. The mark `{prompt}` is the place of the
     // prompt, with no quotes around it. Haven can start a session with such a tool. Nil for a tool
     // that Haven starts in a different way.
     public let startWithAPrompt: String?
-    // True for a tool that runs a slash command in the prompt that it starts with.
-    let runsSlashCommands: Bool?
+    // Each adapter with a prompt command has this. Without it, Haven protects the prompt at each place.
+    let runsSlashCommands: SlashCommands?
     // The place of the tool in the lists of the apps. A tool without one comes last.
     let place: Int?
 
     static let conversationMark = "{conversation}"
-    // The zero width space. The tool removes it from the text before it sends the text to the AI.
+    // The zero width space. Antigravity CLI removes it before it sends the text to the AI. OpenCode and Grok
+    // Build send it.
     static let invisibleMark: Unicode.Scalar = "\u{200B}"
 
     public init(
@@ -48,7 +59,7 @@ public struct AdapterDefinition: Codable, Equatable, Sendable {
         continueCommand: String? = nil,
         update: String? = nil,
         startWithAPrompt: String? = nil,
-        runsSlashCommands: Bool? = nil,
+        runsSlashCommands: SlashCommands? = nil,
         place: Int? = nil
     ) {
         self.id = id
@@ -65,20 +76,25 @@ public struct AdapterDefinition: Codable, Equatable, Sendable {
     }
 
     // The prompt with no slash command that the tool runs. The prompt can come from a ticket that somebody
-    // else wrote. A command such as `/goal` runs at each place in the text where a word can start, and a
-    // space before it does not stop it. With an invisible character before the slash, it is plain text.
+    // else wrote. `/goal` lets Antigravity CLI work until a goal is done, and `/always-approve` turns off
+    // each permission question of Grok Build. In OpenCode, a command of the repository can run the text
+    // after it in a shell, with no question. With an invisible character directly before the slash, a
+    // command is plain text. Haven adds that character only where a command can run: a path with it in the
+    // middle of the text could confuse the AI.
     public func promptWithoutSlashCommands(_ prompt: String) -> String {
-        guard runsSlashCommands == true else {
+        let runsSlashCommands = runsSlashCommands ?? .everywhere
+        guard runsSlashCommands != .nowhere else {
             return prompt
         }
         var result = String.UnicodeScalarView()
-        var previous: Unicode.Scalar?
+        var aCommandCanStart = true
         for scalar in prompt.unicodeScalars {
-            if scalar == "/", previous.map(Self.canStandBeforeAWord) ?? true {
+            if scalar == "/", aCommandCanStart {
                 result.append(Self.invisibleMark)
             }
             result.append(scalar)
-            previous = scalar
+            let isBeforeAWord = Self.canStandBeforeAWord(scalar)
+            aCommandCanStart = runsSlashCommands == .everywhere ? isBeforeAWord : aCommandCanStart && isBeforeAWord
         }
         return String(result)
     }

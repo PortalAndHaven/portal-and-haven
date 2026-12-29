@@ -48,7 +48,8 @@ it with libghostty-vt (`GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS`).
   text of a notification.
 
 **Claude Code sends it too.** It first asks the terminal (`OSC 7501 ; ?`), and it sends the status only after an
-answer. The keeper answers when no window shows the session. Tested on 2026-12-29 with the fake service:
+answer. The keeper always gives that answer. In 0.9.0 it did not while a window showed the session, so the middle column
+below was only true for a session that started with no window. Tested on 2026-12-29 with the fake service:
 
 | What happened | Without the plugin of Haven | With the plugin |
 | --- | --- | --- |
@@ -134,7 +135,8 @@ for it, so that folder does not matter.
 
 - Haven offers a tool in "New session" and in the templates while its switch is on. The daemon looks each second if
   the folder `Adapters/<id>` is in the support folder of Haven. It refuses a tool that is off.
-- The apps show the tools in the order of `place` in `adapter.json`: Claude Code, Codex, Antigravity CLI.
+- The apps show the tools in the order of `place` in `adapter.json`: Claude Code, Codex, Antigravity CLI. The next tools
+  are in `opencode-and-grok-build-design.md`.
 - The wire has new optional fields: `TemplateList.tools`, `Template.tool`, `StartSession.tool` and
   `SessionSummary.toolName`. `SessionProgram` has no new value: such a session has the value `other`. So an older app
   still reads each message.
@@ -152,7 +154,7 @@ for it, so that folder does not matter.
   skill of the user at the start of the text. `/help`, `/quit` and `/plan` were plain text. A space before the slash and
   the option `--disable-slash-commands` do not stop it. With an invisible character (U+200B) directly before the slash,
   nothing runs (20 of 20 tests), and Antigravity CLI sends the text to the AI without that character. So Haven puts it
-  before each slash that starts a word. `runs_slash_commands` in `adapter.json` turns this on for a tool.
+  before each slash that starts a word: `runs_slash_commands` in `adapter.json` has the value `everywhere`.
 - `haven start --tool codex` and the MCP tool `start_session` with `program` start the same tools.
 
 ## The test bench

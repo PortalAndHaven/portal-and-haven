@@ -1,0 +1,12 @@
+{
+  "id": "opencode",
+  "name": "OpenCode",
+  "place": 4,
+  "program": "opencode",
+  "check": "/bin/sh {extension}/plugin.sh check",
+  "install": "/bin/sh {extension}/plugin.sh add",
+  "update": "/bin/sh {extension}/plugin.sh update",
+  "remove": "/bin/sh {extension}/plugin.sh remove",
+  "prompt": "opencode --prompt={prompt}",
+  "runs_slash_commands": "at_the_start"
+}
