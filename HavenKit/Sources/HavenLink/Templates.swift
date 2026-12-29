@@ -19,6 +19,9 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
     public var icon: String
     // Terminal, or an AI tool that Haven can start.
     public var program: SessionProgram
+    // The id of an AI tool of `TemplateList.tools`, only with the program `other`. An app of before
+    // this field does not start such a template: Haven refuses that program without a tool.
+    public var tool: String?
     // What Haven types at the start of the session, with a mark such as `{1}` for each value.
     public var text: String
     // One variable for each number that the text has, in the order of the numbers.
@@ -29,11 +32,12 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
     // for a template with no project. A Haven of before the groups does not keep it.
     public var group: UUID?
 
-    public init(id: UUID = UUID(), name: String, icon: String = "", program: SessionProgram, text: String = "", variables: [TemplateVariable] = [], project: UUID? = nil, group: UUID? = nil) {
+    public init(id: UUID = UUID(), name: String, icon: String = "", program: SessionProgram, text: String = "", variables: [TemplateVariable] = [], project: UUID? = nil, group: UUID? = nil, tool: String? = nil) {
         self.id = id
         self.name = name
         self.icon = icon
         self.program = program
+        self.tool = tool
         self.text = text
         self.variables = variables
         self.project = project
@@ -64,7 +68,7 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
         guard !name.isEmpty else {
             throw TemplateError.emptyName
         }
-        guard program != .other else {
+        guard program != .other || tool.map(AITool.isID) == true else {
             throw TemplateError.unknownProgram
         }
         let text = TemplateText.cleaned(text)
@@ -75,6 +79,7 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
         var cleaned = self
         cleaned.name = name
         cleaned.icon = Self.isIconName(icon) ? icon : ""
+        cleaned.tool = program == .other ? tool : nil
         cleaned.text = text
         cleaned.variables = Self.variables(for: text, from: variables).map { $0.cleaned() }
         if cleaned.project == nil {
@@ -94,6 +99,16 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
     // The name goes into the state file of Haven. So it has only the characters of an icon name.
     private static func isIconName(_ name: String) -> Bool {
         !name.isEmpty && name.count <= longestIconName && name.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") }
+    }
+
+    // The name of what the template starts. A tool whose switch is off is not in the list of the
+    // Haven, so it has only its id.
+    public func programName(with tools: [AITool]?) -> String {
+        switch program {
+        case .terminal: "Terminal"
+        case .claudeCode: "Claude Code"
+        case .other: tools?.first { $0.id == tool }?.name ?? tool ?? "Terminal"
+        }
     }
 
     // The text that Haven types, with the value of each variable in the place of its mark. A
@@ -117,7 +132,7 @@ public enum TemplateError: Error, Equatable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .emptyName: "A template needs a name."
-        case .unknownProgram: "A template can only start a terminal or Claude Code."
+        case .unknownProgram: "A template can only start a terminal or an AI tool."
         case .textTooLong: "This text is too long for a template. A template can have up to \(Template.longestText) characters."
         case .tooManyTemplates: "You can have up to \(TemplateList.mostTemplates) templates. Delete a template first."
         }
@@ -205,16 +220,39 @@ public enum TemplateOrder: String, Codable, Sendable {
     case byHand = "by_hand"
 }
 
+// An AI tool of an adapter that a Haven can start, such as Codex. Claude Code is not one of these: each
+// Haven can start it.
+public struct AITool: Codable, Equatable, Hashable, Sendable, Identifiable {
+    private static let longestID = 64
+
+    public var id: String
+    public var name: String
+
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+
+    static func isID(_ text: String) -> Bool {
+        !text.isEmpty && text.count <= longestID && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+    }
+}
+
 // The templates of one Haven. Their order here is the order that the user set by hand.
 public struct TemplateList: Codable, Equatable, Sendable {
     public static let mostTemplates = 100
 
     public var templates: [Template]
     public var order: TemplateOrder
+    // The AI tools whose switch is on in the Haven app, next to Claude Code. A new session or a template
+    // can start them. Haven fills this in when it sends the list, and it is not in the state file. Nil
+    // from a Haven of before this field.
+    public var tools: [AITool]?
 
-    public init(templates: [Template] = [], order: TemplateOrder = .byName) {
+    public init(templates: [Template] = [], order: TemplateOrder = .byName, tools: [AITool]? = nil) {
         self.templates = templates
         self.order = order
+        self.tools = tools
     }
 
     // The templates as a list shows them.

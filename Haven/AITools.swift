@@ -28,11 +28,33 @@ final class AITools {
     // False until the first look at this Mac is done. Before that, the list says nothing.
     private(set) var isLoaded = false
     private(set) var isLooking = false
-    // True when the login shell of the user gave no answer about a tool that the list does not
-    // have. So the list can miss a tool that is on this Mac.
-    private(set) var couldNotLook = false
+    // The ids of the tools that gave no answer and that the list does not have. So the list can miss a
+    // tool that is on this Mac.
+    private(set) var toolsWithNoAnswer: [String] = []
 
     private let adapters = Adapters.standard()
+
+    // A line of the settings. A tool that gave no answer has its place between the others.
+    enum Line: Identifiable {
+        case tool(Tool)
+        case noAnswer(id: String, name: String)
+
+        var id: String {
+            switch self {
+            case .tool(let tool): tool.id
+            case .noAnswer(let id, _): id
+            }
+        }
+    }
+
+    var lines: [Line] {
+        adapters.all.compactMap { adapter in
+            if let tool = tools.first(where: { $0.id == adapter.id }) {
+                return .tool(tool)
+            }
+            return toolsWithNoAnswer.contains(adapter.id) ? .noAnswer(id: adapter.id, name: adapter.name) : nil
+        }
+    }
 
     var isBusy: Bool {
         tools.contains(where: \.isBusy)
@@ -47,9 +69,21 @@ final class AITools {
         tools.first(where: \.couldNotAdd)
     }
 
-    // The names of the tools that Haven has an adapter for, as in "Claude Code and Codex".
+    // The names of the tools that Haven has an adapter for, as in "Claude Code, Codex and Antigravity CLI".
+    // The list format of Foundation puts a comma before "and", and the other texts have none there.
     var knownToolNames: String {
-        adapters.all.map(\.name).formatted(.list(type: .and))
+        Self.list(adapters.all.map(\.name))
+    }
+
+    var namesWithNoAnswer: String {
+        Self.list(adapters.all.filter { toolsWithNoAnswer.contains($0.id) }.map(\.name))
+    }
+
+    private static func list(_ names: [String]) -> String {
+        guard let last = names.last, names.count > 1 else {
+            return names.first ?? ""
+        }
+        return "\(names.dropLast().joined(separator: ", ")) and \(last)"
     }
 
     // Looks which tools this Mac has and which of them have the plugin. In the first run of a
@@ -59,7 +93,7 @@ final class AITools {
         #if DEBUG
         if let sample = DebugLaunch.sampleAITools {
             tools = sample
-            couldNotLook = DebugLaunch.sampleAIToolsName == "no-answer"
+            toolsWithNoAnswer = DebugLaunch.sampleAIToolsWithNoAnswer
             isLoaded = DebugLaunch.sampleAIToolsName != "looking"
             return
         }
@@ -72,19 +106,20 @@ final class AITools {
 
         let turnsEachToolOn = !HavenModel.firstRunIsDone && !UserDefaults.standard.bool(forKey: Self.choiceIsMadeKey)
         var found: [Tool] = []
-        var missesATool = false
+        var withNoAnswer: [String] = []
+        let states = await adapters.states()
         for adapter in adapters.all {
             let earlier = tools.first { $0.id == adapter.id }
             let hasPlugin: Bool
-            switch await adapters.state(of: adapter) {
+            switch states[adapter.id] ?? .unknown {
             case .toolNotFound:
                 continue
             case .unknown:
-                // The shell gave no answer. So the tool stays as the list has it.
+                // The tool stays as the list has it.
                 if let earlier {
                     found.append(earlier)
                 } else {
-                    missesATool = true
+                    withNoAnswer.append(adapter.id)
                 }
                 continue
             case .on:
@@ -105,7 +140,7 @@ final class AITools {
             ))
         }
         tools = found
-        couldNotLook = missesATool
+        toolsWithNoAnswer = withNoAnswer
         isLoaded = true
     }
 
@@ -120,14 +155,14 @@ final class AITools {
     // The switch of the settings. Haven does the work at once.
     func turn(_ id: String, on isOn: Bool) async -> Tool? {
         choose(id, isOn: isOn)
-        return await apply()
+        return await apply(only: id)
     }
 
-    // Gives each tool what its switch says. A tool that did not take the plugin shows that with
-    // `couldNotAdd`. The result is a tool that still has the plugin after a removal. Its switch
-    // is on again.
+    // Gives each tool, or only this one, what its switch says. A tool that did not take the plugin
+    // shows that with `couldNotAdd`. The result is a tool that still has the plugin after a removal.
+    // Its switch is on again.
     @discardableResult
-    func apply() async -> Tool? {
+    func apply(only id: String? = nil) async -> Tool? {
         #if DEBUG
         guard DebugLaunch.sampleAITools == nil else {
             return nil
@@ -137,7 +172,7 @@ final class AITools {
 
         var keptThePlugin: Tool?
         for tool in tools where tool.isOn != tool.hasPlugin && !tool.isBusy {
-            guard let adapter = adapters.all.first(where: { $0.id == tool.id }) else {
+            guard id == nil || tool.id == id, let adapter = adapters.all.first(where: { $0.id == tool.id }) else {
                 continue
             }
             change(tool.id) { $0.isBusy = true }
@@ -164,7 +199,7 @@ final class AITools {
     func bringPluginsUpToDate() {
         let adapters = adapters
         Task.detached(priority: .utility) {
-            adapters.bringCopiesUpToDate()
+            await adapters.bringCopiesUpToDate()
         }
     }
 

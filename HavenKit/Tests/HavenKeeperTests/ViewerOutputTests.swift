@@ -32,6 +32,7 @@ struct ViewerOutputTests {
         "\u{1B}]777;notify;private;text\u{1B}\\",
         "\u{1B}]133;C;cmdline_url=private\u{7}",
         "\u{1B}]1337;File=private\u{7}",
+        "\u{1B}]7501;state=blocked:msg=cHJpdmF0ZQ==\u{1B}\\",
         "\u{1B}]lprivate\u{1B}\\",
         "\u{1B}]\u{7}",
         "\u{1B}Pprivate\u{7}private\u{1B}\\",

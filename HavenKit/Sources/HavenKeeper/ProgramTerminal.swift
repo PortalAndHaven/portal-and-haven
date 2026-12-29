@@ -15,6 +15,7 @@ final class ProgramTerminal {
     private(set) var gotInput = false
 
     private static let startAttempts = 3
+    static let mostWaitingBytesForReplies = 64 * 1024
 
     private init(master: Int32, processID: pid_t) {
         self.master = master
@@ -67,13 +68,24 @@ final class ProgramTerminal {
 
     var isOpen: Bool { master >= 0 }
 
-    var hasPendingInput: Bool { pendingOffset < pendingInput.count }
+    var hasPendingInput: Bool { waitingBytes > 0 }
+
+    var waitingBytes: Int { pendingInput.count - pendingOffset }
 
     func read(into buffer: inout [UInt8]) -> ReadResult {
         guard isOpen else {
             return .closed
         }
         return Descriptor.read(master, into: &buffer)
+    }
+
+    // An answer of the terminal can be longer than its question. A program such as `cat` shows a file full
+    // of questions and reads no answer. So new answers go away while many bytes still wait.
+    func queueReplies(_ bytes: [UInt8]) {
+        guard waitingBytes < Self.mostWaitingBytesForReplies else {
+            return
+        }
+        queueInput(bytes)
     }
 
     func queueInput(_ bytes: [UInt8]) {
@@ -94,6 +106,7 @@ final class ProgramTerminal {
             case .wrote(let count):
                 pendingOffset += count
             case .wouldBlock:
+                forgetTheBytesThatTheProgramHas()
                 return
             case .failed:
                 closeMaster()
@@ -102,6 +115,17 @@ final class ProgramTerminal {
         pendingInput.removeAll(keepingCapacity: true)
         pendingOffset = 0
     }
+
+    // New input can arrive faster than the program reads it. The buffer is then never empty.
+    private func forgetTheBytesThatTheProgramHas() {
+        guard pendingOffset > Self.mostWaitingBytesForReplies else {
+            return
+        }
+        pendingInput.removeFirst(pendingOffset)
+        pendingOffset = 0
+    }
+
+    var bytesInTheBuffer: Int { pendingInput.count }
 
     // The kernel sends SIGWINCH to the program after this call.
     func resize(_ size: TerminalSize) {

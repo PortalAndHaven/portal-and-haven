@@ -24,6 +24,11 @@ struct TemplatesScreen: View {
         portal?.templates?.order ?? .byName
     }
 
+    // The AI tools that the user turned on in the Haven app.
+    private var tools: [AITool] {
+        portal?.templates?.tools ?? []
+    }
+
     private var templates: [Template] {
         let sorted = portal?.templates?.sorted ?? []
         guard let movedOrder else {
@@ -39,6 +44,10 @@ struct TemplatesScreen: View {
                     FixedTemplateRow(icon: .terminal, title: "Terminal", detail: "Always available")
                     RowSeparator(inset: 62)
                     FixedTemplateRow(icon: .squareTerminal, title: "Claude Code", detail: "Starts empty · always available")
+                    ForEach(tools) { tool in
+                        RowSeparator(inset: 62)
+                        FixedTemplateRow(icon: .squareTerminal, title: tool.name, detail: StartTemplate.detailOfATool)
+                    }
                     ForEach(Array(templates.enumerated()), id: \.element.id) { index, template in
                         VStack(spacing: 0) {
                             RowSeparator(inset: 62)
@@ -49,7 +58,11 @@ struct TemplatesScreen: View {
                         .zIndex(moved?.id == template.id ? 1 : 0)
                     }
                 }
-                GroupHint(text: "Claude Code and Terminal are always available. You can't change or delete them.")
+                GroupHint(
+                    text: tools.isEmpty
+                        ? "Claude Code and Terminal are always available. You can't change or delete them."
+                        : "Terminal, Claude Code and the AI tools you turned on in Haven always come first. You can't change or delete them."
+                )
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -378,6 +391,53 @@ struct TemplateScreen: View {
         .accessibilityLabel("Group")
     }
 
+    private var programs: [TemplateProgram] {
+        TemplateProgram.all(for: draft.template, with: portal?.templates?.tools)
+    }
+
+    private var program: TemplateProgram {
+        TemplateProgram(of: draft.template, with: portal?.templates?.tools)
+    }
+
+    // Two programs fit next to each other in the row. With more AI tools the row has a menu.
+    @ViewBuilder
+    private var programRow: some View {
+        if programs.count == 2 {
+            ValueRow(label: "Program", gap: 12) {
+                PhoneSegments(
+                    name: "Program",
+                    options: programs.map(\.name),
+                    selection: Binding(get: { program.name }, set: { name in
+                        programs.first { $0.name == name }.map { draft.template.start($0) }
+                    }),
+                    isLarge: false,
+                    fillsTheWidth: false
+                )
+            }
+        } else {
+            Steady(for: programs) { programs in
+                Menu {
+                    Picker("Program", selection: Binding(get: { program }, set: { draft.template.start($0) })) {
+                        ForEach(programs) { program in
+                            Text(program.name).tag(program)
+                        }
+                    }
+                } label: {
+                    ValueRow(label: "Program", gap: 12) {
+                        Text(program.name)
+                            .font(.system(size: 16))
+                            .foregroundStyle(Palette.secondaryLabel)
+                            .lineLimit(1)
+                        Icon(.chevronsUpDown, size: 14)
+                            .foregroundStyle(Palette.tertiaryLabel)
+                    }
+                    .contentShape(Rectangle())
+                }
+            }
+            .accessibilityLabel("Program")
+        }
+    }
+
     var body: some View {
         @Bindable var draft = draft
 
@@ -404,15 +464,7 @@ struct TemplateScreen: View {
                         part = .icon
                     }
                     RowSeparator()
-                    ValueRow(label: "Program", gap: 12) {
-                        PhoneSegments(
-                            name: "Program",
-                            options: [SessionProgram.claudeCode, .terminal].map(\.templateName),
-                            selection: programName,
-                            isLarge: false,
-                            fillsTheWidth: false
-                        )
-                    }
+                    programRow
                 }
 
                 GroupLabel(text: "TEXT TO SEND")
@@ -563,13 +615,6 @@ struct TemplateScreen: View {
             }
         }
         #endif
-    }
-
-    private var programName: Binding<String> {
-        Binding(
-            get: { draft.template.program.templateName },
-            set: { draft.template.program = $0 == SessionProgram.terminal.templateName ? .terminal : .claudeCode }
-        )
     }
 
     private func save() {

@@ -47,7 +47,7 @@ enum HavenToolList {
     private static let project = text("The name or the id of the project, from list_projects.")
     private static let group = text("The name or the id of the group, from list_projects.")
     private static let template = text("The name or the id of the template, from list_templates.")
-    private static let program = choice(["claude", "terminal"], "What to start: Claude Code or a terminal.")
+    private static let program = text("What to start: claude, terminal, or a different AI tool that the user turned on in Haven's settings, such as codex or antigravity-cli.")
 
     private static func text(_ description: String) -> JSONValue {
         ["type": "string", "description": .string(description)]
@@ -137,11 +137,11 @@ enum HavenToolList {
             name: "start_session",
             title: "Start a session",
             access: .lookAndChange,
-            description: "Starts a session that the user can open in Portal. Give a `prompt` for Claude Code, a `command` for a terminal, or a `template` with its `values`. It returns when the program has the text. Then use wait_for_session and read_session for the result. Without a project, the session starts next to the session or in the project where you run.",
+            description: "Starts a session that the user can open in Portal. Give a `prompt` for an AI tool, a `command` for a terminal, or a `template` with its `values`. It returns when the program has the text. Then use wait_for_session and read_session for the result. Without a project, the session starts next to the session or in the project where you run.",
             canDoDamage: true,
             reachesPrograms: true,
             properties: [
-                "prompt": text("Start Claude Code with this prompt."),
+                "prompt": text("Start an AI tool with this prompt. It is Claude Code, unless `program` names a different one."),
                 "command": text("Start a terminal and run this command line in it."),
                 "template": template,
                 "values": ["type": "object", "additionalProperties": ["type": "string"], "description": "The values of the template by their number, such as {\"1\": \"FIN-10652\"}."],
@@ -156,7 +156,7 @@ enum HavenToolList {
             name: "send_text",
             title: "Type in a session",
             access: .lookAndChange,
-            description: "Types a text in a session and presses Enter: a prompt for Claude Code, or a command in a terminal. For a question with choices, use press_keys.",
+            description: "Types a text in a session and presses Enter: a prompt for an AI tool, or a command in a terminal. An AI tool can run a text that starts with ! as a shell command, so check a text that you didn't write yourself. For a question with choices, use press_keys.",
             canDoDamage: true,
             reachesPrograms: true,
             properties: ["session": session, "text": text("The text to type."), "press_enter": flag("Press Enter after the text. The default is true."), "haven": haven],

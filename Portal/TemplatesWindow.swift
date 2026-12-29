@@ -71,6 +71,7 @@ struct TemplatesWindow: View {
 
             HStack(spacing: 0) {
                 TemplateList(
+                    tools: model.templates?.tools ?? [],
                     templates: rows,
                     order: order,
                     canChange: model.templates != nil,
@@ -90,7 +91,7 @@ struct TemplatesWindow: View {
                 }
 
                 if let draft {
-                    TemplateForm(template: binding(to: draft), projects: model.snapshot.projects, groupsInOrder: model.snapshot.groups(of:), isNew: chosenIsNotOnHaven, delete: askToDelete)
+                    TemplateForm(template: binding(to: draft), tools: model.templates?.tools, projects: model.snapshot.projects, groupsInOrder: model.snapshot.groups(of:), isNew: chosenIsNotOnHaven, delete: askToDelete)
                         .id(draft.id)
                 } else {
                     NoTemplates()
@@ -373,6 +374,8 @@ final class TemplatesWindowKeyboard {
 // MARK: - The list
 
 private struct TemplateList: View {
+    // The AI tools that the user turned on in the Haven app.
+    let tools: [AITool]
     let templates: [Template]
     let order: TemplateOrder
     // False while Portal has no templates of Haven: without a connection, or with a Haven of
@@ -391,6 +394,9 @@ private struct TemplateList: View {
                 Group {
                     FixedRow(title: "Terminal", icon: .terminal)
                     FixedRow(title: "Claude Code", icon: .squareTerminal)
+                    ForEach(tools) { tool in
+                        FixedRow(title: tool.name, icon: .squareTerminal, hint: "Turned on in Haven. It can't be changed or deleted.")
+                    }
                     ForEach(templates) { template in
                         TemplateListRow(template: template, isChosen: template.id == selection)
                             .contentShape(Rectangle())
@@ -454,10 +460,12 @@ private struct TemplateList: View {
     }
 }
 
-// Terminal and Claude Code. The user cannot choose, change or delete them.
+// Terminal, Claude Code and the AI tools of the Haven app. The user cannot choose, change or delete
+// them here.
 private struct FixedRow: View {
     let title: String
     let icon: ImageResource
+    var hint = "Always available. It can't be changed or deleted."
 
     var body: some View {
         HStack(spacing: 8) {
@@ -472,7 +480,7 @@ private struct FixedRow: View {
         .padding(.horizontal, 8)
         .frame(height: 28)
         .accessibilityElement(children: .combine)
-        .accessibilityHint("Always available. It can't be changed or deleted.")
+        .accessibilityHint(hint)
     }
 }
 
@@ -554,6 +562,7 @@ private struct TemplateForm: View {
     private static let fieldStart: CGFloat = 122
 
     @Binding var template: Template
+    let tools: [AITool]?
     let projects: [Project]
     // The groups of a project in the order of the lists.
     let groupsInOrder: (UUID) -> [ProjectGroup]
@@ -590,7 +599,7 @@ private struct TemplateForm: View {
             }
             row("Program") {
                 HStack {
-                    Segments(options: [SessionProgram.claudeCode, .terminal].map(\.templateName), selection: programName)
+                    Segments(options: TemplateProgram.all(for: template, with: tools), title: \.name, selection: program)
                     Spacer(minLength: 0)
                 }
             }
@@ -683,11 +692,8 @@ private struct TemplateForm: View {
         })
     }
 
-    private var programName: Binding<String> {
-        Binding(
-            get: { template.program.templateName },
-            set: { template.program = $0 == SessionProgram.terminal.templateName ? .terminal : .claudeCode }
-        )
+    private var program: Binding<TemplateProgram> {
+        Binding(get: { TemplateProgram(of: template, with: tools) }, set: { template.start($0) })
     }
 
     private func row(_ label: String, @ViewBuilder control: () -> some View) -> some View {

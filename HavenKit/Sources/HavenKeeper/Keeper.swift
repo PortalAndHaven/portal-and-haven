@@ -71,6 +71,7 @@ package final class Keeper {
     private var killSent = false
     private var programExit: ProgramExit?
     private var signals = SignalActivity()
+    private var title = SessionTitle()
     private var startText: StartText
     private var typing = TypingQueue()
     // The time of a clear of the output that a window asked for and that is not done yet. The
@@ -437,6 +438,7 @@ package final class Keeper {
         // What the program showed as its work is over, and a text that still waited was for the
         // program. The shell would run that text as a command.
         signals = SignalActivity()
+        title.forgetTheTitleOfTheStatus()
         startText.drop()
         for dropped in typing.drop() {
             switch dropped {
@@ -514,15 +516,17 @@ package final class Keeper {
             let sender = signalSender()
             for signal in signalsOfTheProgram {
                 signals.take(signal, from: sender, now: clock.now)
+                title.take(signal)
             }
         }
+        title.take(screen.title, whileTheProgramAsks: signals.programAsks)
 
         // A connected terminal answers the questions of the program itself. The copy answers only
         // when nobody else can, so the program never gets two answers. A viewer never answers.
         let replies = screen.takeReplies()
         let liveClients = clients.filter { $0.isLive && !$0.isClosed }
         if liveClients.allSatisfy(\.isViewer) {
-            program?.queueInput(replies)
+            program?.queueReplies(replies)
         }
         guard !liveClients.isEmpty else {
             return
@@ -1288,7 +1292,7 @@ package final class Keeper {
             startedAt: startedAt,
             size: sessionSize,
             terminalClients: clients.count { $0.isTerminal && !$0.isClosed },
-            title: screen?.title,
+            title: title.text,
             activity: forAWatcher ? signals.activity : nil,
             activityText: forAWatcher ? signals.text : nil,
             nextTo: options.nextTo

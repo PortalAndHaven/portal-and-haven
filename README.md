@@ -1,10 +1,10 @@
 <p align="center">
-  <img src=".github/banner.png" width="820" alt="Portal and Haven. Your projects stay at home. You don't have to. Run Claude Code on your Mac at home. Work on it from any Mac, iPhone or iPad.">
+  <img src=".github/banner.png" width="820" alt="Portal and Haven. Your projects stay at home. You don't have to. Run Claude Code, Codex or Antigravity CLI on your Mac at home. Work on it from any Mac, iPhone or iPad.">
 </p>
 
 <p align="center">
   <b>Your sessions run on one Mac. You open them on every device you own.</b><br>
-  Made for Claude Code. Free and open source.
+  Made for Claude Code, Codex and Antigravity CLI. Free and open source.
 </p>
 
 <p align="center">
@@ -63,7 +63,7 @@
 
 ![A notification on an iPhone, a Markdown file in Portal on an iPad, and the menu to send a photo on an iPhone](.github/iphone-and-ipad.png)
 
-- 🔔 **Get a notification** when Claude Code needs you or is done.
+- 🔔 **Get a notification** when Claude Code, Codex or Antigravity CLI needs you or is done.
 - 📄 **Read every file**, from code and Markdown to CSV, JSON and HTML pages.
 - 📷 **Send photos and screenshots** to Claude Code on your Mac.
 
@@ -76,7 +76,7 @@ You may know Claude Remote Control. Portal and Haven give you more:
 | The real terminal, with every key and command | ✅ | - |
 | Amazon Bedrock, Google Cloud, Foundry and gateways | ✅ | - |
 | Works with an API key | ✅ | - |
-| Every terminal program, also Codex and vim | ✅ | - |
+| Codex, Antigravity CLI and every other terminal program | ✅ | - |
 | Goes on when you close the terminal window | ✅ | - |
 | Directly from your Mac, with no server in between | ✅ | - |
 
@@ -190,7 +190,7 @@ brew uninstall --cask haven-app portal-app
 
 Did you install without Homebrew? Then do this:
 
-1. In Haven's settings, turn off Claude Code under AI tools. Turn off "Use the haven command in your terminal"
+1. In Haven's settings, turn off each tool under AI tools. Turn off "Use the haven command in your terminal"
    under Advanced.
 2. Quit Haven and Portal, and move them from the Applications folder to the Trash.
 
@@ -217,7 +217,7 @@ Your projects stay where they are. Haven also keeps your templates and settings,
 - **Your Ghostty theme** on every device.
 - **Always awake**, also when your MacBook is closed.
 - **Sharing**, so a colleague can watch a session live.
-- **An MCP server**, so Claude Code can start and read sessions for you.
+- **An MCP server**, so your AI tool can start and read sessions for you.
 
 <details>
 <summary><b>The haven command, for your scripts</b></summary>

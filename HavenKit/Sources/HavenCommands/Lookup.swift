@@ -57,6 +57,27 @@ enum Lookup {
         try one(reference, of: snapshot.templates?.sorted ?? [], kind: "template", list: "haven templates", id: \.id.uuidString, name: \.name)
     }
 
+    static let terminal = "terminal"
+    static let claudeCode = "claude"
+
+    // What a session or a template starts: a terminal, Claude Code, or a tool that the user turned on
+    // in the Haven app. `antigravity` also finds the id antigravity-cli.
+    static func program(_ reference: String, in snapshot: HavenSnapshot) throws -> (SessionProgram, tool: String?) {
+        let wanted = reference.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch wanted {
+        case terminal: return (.terminal, nil)
+        case claudeCode, "claude-code", "claude code": return (.claudeCode, nil)
+        default: break
+        }
+        let tools = snapshot.templates?.tools ?? []
+        let found = tools.first { $0.id.lowercased() == wanted || $0.name.lowercased() == wanted } ?? tools.first { $0.id.lowercased().hasPrefix("\(wanted)-") }
+        guard let found, !wanted.isEmpty else {
+            let known = ([terminal, claudeCode] + tools.map(\.id)).joined(separator: ", ")
+            throw CommandFailure("This Haven can't start \(reference). It can start: \(known). The user can turn on a different AI tool in Haven's settings, under AI tools.")
+        }
+        return (.other, found.id)
+    }
+
     static func device(_ reference: String, in snapshot: HavenSnapshot) throws -> Device {
         try one(reference, of: snapshot.devices, kind: "device", list: "haven device", id: \.id.uuidString, name: \.name)
     }

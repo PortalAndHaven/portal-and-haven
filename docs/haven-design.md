@@ -223,8 +223,8 @@ The daemon keeps one connection to each keeper. It is a new kind of client: a wa
 gets no terminal output. The keeper sends it the data of the session when the title, the size or
 the number of windows changes, and when the program ends.
 
-- **The name.** The name of a session is the title that the program sets. A name that the user
-  gave wins. The switch "Allow the session to change its name" gives the title back. The daemon
+- **The name.** The name of a session is the title that the program sets. A program with no window title can
+  give one with its status (OSC 7501, since 0.9.0), as Antigravity CLI does. A name that the user gave wins. The switch "Allow the session to change its name" gives the title back. The daemon
   stores the name each time it changes. It also keeps the earlier names, with a maximum of 20. So
   a search finds a session by each name that it had, also after its end.
 - **The rename in the row.** In Portal for the Mac, a double click on the row of a session makes
@@ -1724,7 +1724,7 @@ they fit. The official list of Homebrew asks for more stars than the project has
 
 ### The removal of Haven
 
-Homebrew alone removes only the app. The background items, the plugin in Claude Code and the lines in the
+Homebrew alone removes only the app. The background items, the extension in each AI tool and the lines in the
 shell files would stay. macOS gives the background items only to the app that registered them. So the recipe
 runs the program of the app: `Haven.app/Contents/MacOS/Haven homebrew-uninstall`. `HomebrewUninstall` in
 HavenCore has the rules, and `Haven/HomebrewRemoval.swift` has the steps.
@@ -1973,7 +1973,7 @@ types: the user can type each command too.
 | Command | What it does |
 | --- | --- |
 | `haven list`, `haven status <session>` | The sessions with their state, project and group. `status` also shows the question of a session. |
-| `haven start` | Starts a program in the current folder, as before. With `--project`, `--group`, `--template`, `--value`, `--prompt` or `--haven`, the daemon starts the session in a project. |
+| `haven start` | Starts a program in the current folder, as before. With `--project`, `--group`, `--template`, `--value`, `--prompt`, `--tool` or `--haven`, the daemon starts the session in a project. |
 | `haven attach` | Opens a session in this terminal. |
 | `haven read <session>` | The last lines of a session as plain text. |
 | `haven send <session> <text>` | Types a text and then Enter. With `--key` it presses keys, for example to answer a question with choices. |
@@ -1994,6 +1994,8 @@ types: the user can type each command too.
 - A session with no project goes next to the session in which the command runs. Without such a session
   it goes to the project of the current folder, or else to the Home folder.
 - `haven project remove` refuses while sessions of the project run, unless `--end-sessions` is given.
+- `--tool` chooses the AI tool, such as `codex` or `antigravity-cli` (since 0.9.0). Without it, `--prompt`
+  starts Claude Code. A tool must be on in the tab "AI tools", also for a template with that tool.
 - `haven start` refuses an option that it does not know. Before 0.3.0, such an option and `--help`
   became the program of a new session.
 
@@ -2017,6 +2019,9 @@ refuses the others from a device. `keep-mac-awake` still takes "on" and "off" of
   agent.
 - An update of Haven replaces the file of the tool. The server sees that and starts the new build in
   its place, when no call runs. The agent keeps its connection.
+- `start_session` and `save_template` take `program`: `claude`, `terminal`, or a different AI tool that
+  the user turned on (since 0.9.0). A tool that is off gives an error with the names of the tools that
+  can start.
 - `wait_for_session` stops after 50 seconds, or after 1200 seconds at most. Claude Code stops a call
   that gives no answer for 30 minutes.
 

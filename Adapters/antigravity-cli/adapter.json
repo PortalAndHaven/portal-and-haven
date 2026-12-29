@@ -1,0 +1,12 @@
+{
+  "id": "antigravity-cli",
+  "name": "Antigravity CLI",
+  "place": 3,
+  "program": "agy",
+  "check": "list=$(agy plugin list --json) || exit 2; printf '%s' \"$list\" | tr -d ' \\n' | grep -q '\"name\":\"{haven}\"[^}]*\"enabled\":true'",
+  "install": "agy plugin install {extension} && agy plugin enable {haven}",
+  "update": "agy plugin install {extension}",
+  "remove": "agy plugin uninstall {haven}",
+  "prompt": "agy --prompt-interactive={prompt}",
+  "runs_slash_commands": true
+}

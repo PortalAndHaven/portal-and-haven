@@ -141,13 +141,52 @@ struct TemplateTests {
         #expect(try template.cleaned().name.count == Template.longestName)
     }
 
-    @Test func aTemplateCanOnlyStartATerminalOrClaudeCode() {
+    @Test(arguments: [nil, "", "../codex", "a b", String(repeating: "a", count: 65)])
+    func aTemplateForAnotherProgramNeedsTheIdOfAnAITool(tool: String?) {
         var template = template(text: "x")
         template.program = .other
+        template.tool = tool
 
         #expect(throws: TemplateError.unknownProgram) {
             try template.cleaned()
         }
+    }
+
+    @Test func onlyATemplateForAnotherProgramKeepsItsTool() throws {
+        var forCodex = template(text: "x")
+        forCodex.program = .other
+        forCodex.tool = "codex"
+        var forClaudeCode = forCodex
+        forClaudeCode.program = .claudeCode
+
+        #expect(try forCodex.cleaned().tool == "codex")
+        #expect(try forClaudeCode.cleaned().tool == nil)
+    }
+
+    @Test func theProgramOfATemplateHasTheNameThatItsHavenGives() {
+        let tools = [AITool(id: "codex", name: "Codex")]
+        let forCodex = Template(name: "Review", program: .other, tool: "codex")
+
+        #expect(forCodex.programName(with: tools) == "Codex")
+        #expect(forCodex.programName(with: nil) == "codex")
+        #expect(Template(name: "Fix", program: .claudeCode).programName(with: tools) == "Claude Code")
+        #expect(Template(name: "Shell", program: .terminal).programName(with: nil) == "Terminal")
+    }
+
+    // An app of an older version knows only the three programs.
+    @Test func aTemplateForAnAIToolHasAProgramThatAnOlderAppCanRead() throws {
+        let sent = try JSONEncoder().encode(TemplateList(templates: [Template(name: "Review", program: .other, tool: "codex")], tools: [AITool(id: "codex", name: "Codex")]))
+        let fields = try #require(try JSONSerialization.jsonObject(with: sent) as? [String: Any])
+        let template = try #require((fields["templates"] as? [[String: Any]])?.first)
+
+        #expect(template["program"] as? String == "other")
+        #expect(template["tool"] as? String == "codex")
+    }
+
+    @Test func aListOfAnOlderHavenHasNoTools() throws {
+        let list = try JSONDecoder().decode(TemplateList.self, from: Data("{\"templates\":[],\"order\":\"by_name\"}".utf8))
+
+        #expect(list.tools == nil)
     }
 
     @Test func aTextThatIsTooLongIsRefusedAndNotCut() {

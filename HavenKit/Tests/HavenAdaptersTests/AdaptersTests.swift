@@ -10,7 +10,7 @@ struct AdaptersTests {
     printf '%s\\n' "$*" >>"$TOOL_HOME/commands"
     case $1 in
     add) printf '%s %s\\n' "$2" "$3" >>"$list" ;;
-    has) grep -q "^$2 " "$list" 2>/dev/null ;;
+    has) [ -e "$list" ] && grep -q "^$2 " "$list" ;;
     remove) grep -v "^$2 " "$list" >"$list.new"; mv "$list.new" "$list" ;;
     esac
     """
@@ -32,11 +32,12 @@ struct AdaptersTests {
         let folder: TestFolder
         let adapters: Adapters
 
-        init(withTheTool: Bool = true, shell: String? = nil) throws {
+        init(withTheTool: Bool = true, shell: String? = nil, update: String? = nil) throws {
             let folder = try TestFolder()
             self.folder = folder
             let shell = try shell.map { try folder.write($0, to: "bin/shell", isProgram: true).path(percentEncoded: false) }
-            try folder.write(AdaptersTests.definition, to: "app/Adapters/test-tool/adapter.json")
+            let definition = AdaptersTests.definition.replacing("\"remove\"", with: update.map { "\"update\": \"\($0)\",\n  \"remove\"" } ?? "\"remove\"")
+            try folder.write(definition, to: "app/Adapters/test-tool/adapter.json")
             try folder.write("name={{haven}}\n", to: "app/Adapters/test-tool/extension/.hidden/manifest")
             try folder.write("echo {{haven}}\n", to: "app/Adapters/test-tool/extension/run.sh")
             if withTheTool {
@@ -61,8 +62,11 @@ struct AdaptersTests {
     @Test func theAdaptersOfTheRepositoryHaveADefinitionThatHavenCanRead() throws {
         let adapters = Adapter.all(in: Repository.adapters)
 
-        #expect(adapters.map(\.id) == ["claude-code"])
-        #expect(adapters.map(\.name) == ["Claude Code"])
+        #expect(adapters.map(\.id) == ["claude-code", "codex", "antigravity-cli"])
+        #expect(adapters.map(\.name) == ["Claude Code", "Codex", "Antigravity CLI"])
+        #expect(adapters.filter { $0.definition.startWithAPrompt == nil }.map(\.id) == ["claude-code"])
+        // `LoginShellCommand` can put the line between single quotes.
+        #expect(adapters.compactMap(\.definition.startWithAPrompt).allSatisfy { !$0.contains { "'$`".contains($0) } })
     }
 
     @Test func theAdapterForClaudeCodeOpensAConversationWithItsId() throws {
@@ -118,7 +122,71 @@ struct AdaptersTests {
         defer { haven.folder.remove() }
 
         #expect(await haven.adapters.state(of: haven.adapter) == .off)
-        #expect(haven.folder.lines(of: "commands") == ["has haven-test"])
+        #expect(haven.folder.lines(of: "commands").isEmpty)
+    }
+
+    @Test func aToolInWhichTheUserRemovedTheExtensionIsOff() async throws {
+        let haven = try Haven()
+        defer { haven.folder.remove() }
+        _ = await haven.adapters.turnOn(haven.adapter)
+        try haven.folder.write("", to: "extensions")
+
+        #expect(await haven.adapters.state(of: haven.adapter) == .off)
+        #expect(haven.folder.lines(of: "commands").last == "has haven-test")
+    }
+
+    @Test func anExtensionOfTheUserWithTheSameNameIsNotTheOneOfHaven() async throws {
+        let haven = try Haven()
+        defer { haven.folder.remove() }
+        try haven.folder.write("haven-test /Users/someone/my-extension\n", to: "extensions")
+
+        #expect(await haven.adapters.state(of: haven.adapter) == .off)
+        #expect(await haven.adapters.turnEachOff().isEmpty)
+        #expect(haven.folder.lines(of: "extensions") == ["haven-test /Users/someone/my-extension"])
+    }
+
+    @Test(arguments: [2, 64, 127])
+    func aToolThatCannotListItsExtensionsGivesNoAnswer(status: Int) async throws {
+        let haven = try Haven()
+        defer { haven.folder.remove() }
+        _ = await haven.adapters.turnOn(haven.adapter)
+        try haven.folder.write("#!/bin/sh\nexit \(status)\n", to: "bin/testtool", isProgram: true)
+
+        #expect(await haven.adapters.state(of: haven.adapter) == .unknown)
+        #expect(await haven.adapters.turnEachOff().map(\.name) == ["Test Tool"])
+        #expect(haven.folder.text(of: "\(haven.copy)/run.sh") == "echo haven-test\n")
+    }
+
+    // The real check of each adapter, with a tool that gives this list.
+    @Test(arguments: ["claude-code", "codex", "antigravity-cli"])
+    func theCheckOfAnAdapterReadsTheListOfItsTool(id: String) async throws {
+        let folder = try TestFolder()
+        defer { folder.remove() }
+        let adapter = try Repository.adapter(id)
+        let adapters = Adapters(
+            folder: Repository.adapters,
+            copies: folder.url.appending(path: "copies", directoryHint: .isDirectory),
+            marks: .test,
+            shell: LoginShell(shell: "/bin/sh", environment: ["PATH": "\(folder.path)bin:/usr/bin:/bin", "HOME": folder.path, "TOOL_HOME": folder.path])
+        )
+        try folder.write("", to: "copies/\(id)/file")
+        try folder.write("#!/bin/sh\ncat \"$TOOL_HOME/list\"\n", to: "bin/\(adapter.definition.program)", isProgram: true)
+        func state(withTheList list: String?) async throws -> AdapterState {
+            try? FileManager.default.removeItem(at: folder.file("list"))
+            if let list {
+                try folder.write(list, to: "list")
+            }
+            return await adapters.state(of: adapter)
+        }
+        func entry(_ name: String, enabled: Bool) -> String {
+            "[\n  {\n    \"id\": \"\(name)@\(name)\",\n    \"pluginId\": \"\(name)@\(name)\",\n    \"name\": \"\(name)\",\n    \"enabled\": \(enabled)\n  }\n]\n"
+        }
+
+        #expect(try await state(withTheList: entry("haven-test", enabled: true)) == .on)
+        #expect(try await state(withTheList: entry("haven-test", enabled: false)) == .off)
+        #expect(try await state(withTheList: entry("other", enabled: true)) == .off)
+        #expect(try await state(withTheList: "[]") == .off)
+        #expect(try await state(withTheList: nil) == .unknown)
     }
 
     @Test func aShellThatCannotRunTheCheckGivesNoAnswerAboutTheTool() async throws {
@@ -126,6 +194,25 @@ struct AdaptersTests {
         defer { haven.folder.remove() }
 
         #expect(await haven.adapters.state(of: haven.adapter) == .unknown)
+    }
+
+    // Each check waits for the file of the other one. So the two only end well when they run together.
+    @Test func aSlowToolDoesNotHoldUpTheOthers() async throws {
+        let folder = try TestFolder()
+        defer { folder.remove() }
+        for (own, other) in [("one", "two"), ("two", "one")] {
+            let check = "touch $TOOL_HOME/\(own); i=0; while [ ! -e $TOOL_HOME/\(other) ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; [ -e $TOOL_HOME/\(other) ]"
+            try folder.write(#"{"id": "\#(own)", "name": "\#(own)", "program": "sh", "check": "\#(check)", "install": "true", "remove": "true"}"#, to: "Adapters/\(own)/adapter.json")
+            try folder.write("", to: "copies/\(own)/file")
+        }
+        let adapters = Adapters(
+            folder: folder.url.appending(path: "Adapters", directoryHint: .isDirectory),
+            copies: folder.url.appending(path: "copies", directoryHint: .isDirectory),
+            marks: .test,
+            shell: LoginShell(shell: "/bin/sh", environment: ["PATH": "/usr/bin:/bin", "HOME": folder.path, "TOOL_HOME": folder.path])
+        )
+
+        #expect(await adapters.states() == ["one": .on, "two": .on])
     }
 
     @Test func aToolKeepsItsCopyWhenTheCheckAfterTheRemovalGivesNoAnswer() async throws {
@@ -223,18 +310,93 @@ struct AdaptersTests {
         try FileManager.default.removeItem(at: haven.folder.file("app/Adapters/test-tool/extension/.hidden/manifest"))
         try haven.folder.write("new\n", to: "app/Adapters/test-tool/extension/more/file")
 
-        haven.adapters.bringCopiesUpToDate()
+        await haven.adapters.bringCopiesUpToDate()
 
         #expect(haven.folder.text(of: "\(haven.copy)/run.sh") == "echo haven-test 2\n")
         #expect(haven.folder.text(of: "\(haven.copy)/more/file") == "new\n")
         #expect(!FileManager.default.fileExists(atPath: haven.folder.file("\(haven.copy)/.hidden/manifest").path(percentEncoded: false)))
     }
 
-    @Test func aToolWithoutTheExtensionGetsNoCopyAtAnUpdate() throws {
+    @Test func aToolWithACopyOfItsOwnGetsANewVersionOneTime() async throws {
+        let haven = try Haven(update: "testtool update {haven}")
+        defer { haven.folder.remove() }
+        _ = await haven.adapters.turnOn(haven.adapter)
+
+        await haven.adapters.bringCopiesUpToDate()
+        let withoutANewVersion = haven.folder.lines(of: "commands").filter { $0.hasPrefix("update") }
+        try haven.folder.write("echo {{haven}} 2\n", to: "app/Adapters/test-tool/extension/run.sh")
+        await haven.adapters.bringCopiesUpToDate()
+        await haven.adapters.bringCopiesUpToDate()
+
+        #expect(withoutANewVersion.isEmpty)
+        #expect(haven.folder.lines(of: "commands").filter { $0.hasPrefix("update") } == ["update haven-test"])
+    }
+
+    @Test func anUpdateThatDidNotWorkGetsANewTryAtTheNextStart() async throws {
+        let haven = try Haven(update: "testtool update {haven} && test -e $TOOL_HOME/works")
+        defer { haven.folder.remove() }
+        _ = await haven.adapters.turnOn(haven.adapter)
+        try haven.folder.write("echo {{haven}} 2\n", to: "app/Adapters/test-tool/extension/run.sh")
+
+        await haven.adapters.bringCopiesUpToDate()
+        try haven.folder.write("", to: "works")
+        await haven.adapters.bringCopiesUpToDate()
+        await haven.adapters.bringCopiesUpToDate()
+
+        #expect(haven.folder.lines(of: "commands").filter { $0.hasPrefix("update") } == ["update haven-test", "update haven-test"])
+    }
+
+    @Test func aNewInstallTakesTheNewVersionToo() async throws {
+        let haven = try Haven(update: "testtool update {haven} && false")
+        defer { haven.folder.remove() }
+        _ = await haven.adapters.turnOn(haven.adapter)
+        try haven.folder.write("echo {{haven}} 2\n", to: "app/Adapters/test-tool/extension/run.sh")
+
+        await haven.adapters.bringCopiesUpToDate()
+        _ = await haven.adapters.turnOn(haven.adapter)
+        await haven.adapters.bringCopiesUpToDate()
+
+        #expect(haven.folder.lines(of: "commands").filter { $0.hasPrefix("update") }.count == 1)
+    }
+
+    @Test func aToolInWhichTheUserRemovedTheExtensionGetsNoNewVersion() async throws {
+        let haven = try Haven(update: "testtool update {haven}")
+        defer { haven.folder.remove() }
+        _ = await haven.adapters.turnOn(haven.adapter)
+        try haven.folder.write("", to: "extensions")
+        try haven.folder.write("echo {{haven}} 2\n", to: "app/Adapters/test-tool/extension/run.sh")
+
+        await haven.adapters.bringCopiesUpToDate()
+
+        #expect(haven.folder.lines(of: "commands").filter { $0.hasPrefix("update") }.isEmpty)
+    }
+
+    // The update adds the extension at its end. A removal that runs next to it would be over by then.
+    @Test func aRemovalDuringAnUpdateRemovesTheExtension() async throws {
+        let haven = try Haven(update: "touch $TOOL_HOME/updates; sleep 1; testtool add {haven} {extension}")
+        defer { haven.folder.remove() }
+        _ = await haven.adapters.turnOn(haven.adapter)
+        try haven.folder.write("echo {{haven}} 2\n", to: "app/Adapters/test-tool/extension/run.sh")
+        let adapters = haven.adapters
+
+        let update = Task { await adapters.bringCopiesUpToDate() }
+        let updates = haven.folder.file("updates").path(percentEncoded: false)
+        for _ in 0..<200 where !FileManager.default.fileExists(atPath: updates) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let state = await adapters.turnOff(haven.adapter)
+        await update.value
+
+        #expect(FileManager.default.fileExists(atPath: updates))
+        #expect(state == .off)
+        #expect(haven.folder.lines(of: "extensions").isEmpty)
+    }
+
+    @Test func aToolWithoutTheExtensionGetsNoCopyAtAnUpdate() async throws {
         let haven = try Haven()
         defer { haven.folder.remove() }
 
-        haven.adapters.bringCopiesUpToDate()
+        await haven.adapters.bringCopiesUpToDate()
 
         #expect(!FileManager.default.fileExists(atPath: haven.folder.file(haven.copy).path(percentEncoded: false)))
     }
@@ -246,7 +408,7 @@ struct AdaptersTests {
         let file = haven.folder.file("\(haven.copy)/run.sh").path(percentEncoded: false)
         let written = try FileManager.default.attributesOfItem(atPath: file)[.systemFileNumber] as? Int
 
-        haven.adapters.bringCopiesUpToDate()
+        await haven.adapters.bringCopiesUpToDate()
 
         #expect(try FileManager.default.attributesOfItem(atPath: file)[.systemFileNumber] as? Int == written)
     }

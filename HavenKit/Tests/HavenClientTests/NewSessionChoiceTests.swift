@@ -88,7 +88,24 @@ struct NewSessionChoiceTests {
         #expect(choice(review).shown(for: [TemplateList(templates: [logs]), nil]) == choice(review))
     }
 
-    @Test(arguments: [NewSessionChoice.terminal, .claudeCode, .ofTheUser(UUID(), name: "Review")])
+    @Test func anAIToolOfTheHavensIsOneChoiceAfterTheTwoFixedTemplates() {
+        let codex = AITool(id: "codex", name: "Codex")
+        let antigravity = AITool(id: "antigravity-cli", name: "Antigravity CLI")
+        let havens = [TemplateList(templates: [review], tools: [codex]), nil, TemplateList(tools: [codex, antigravity])]
+
+        #expect(NewSessionChoice.offered(by: havens) == [.terminal, .claudeCode, .tool(codex), .tool(antigravity), choice(review)])
+        #expect(NewSessionChoice.tool(codex).template(in: havens[0]) == nil)
+    }
+
+    @Test func anAIToolThatTheUserTurnedOffShowsAskEveryTime() {
+        let codex = AITool(id: "codex", name: "Codex")
+
+        #expect(NewSessionChoice.tool(codex).shown(for: [TemplateList(tools: [codex])]) == .tool(codex))
+        #expect(NewSessionChoice.tool(codex).shown(for: [TemplateList()]) == nil)
+        #expect(NewSessionChoice.tool(codex).shown(for: [TemplateList(), nil]) == .tool(codex))
+    }
+
+    @Test(arguments: [NewSessionChoice.terminal, .claudeCode, .tool(AITool(id: "codex", name: "Codex")), .ofTheUser(UUID(), name: "Review")])
     func theChoiceIsTheSameAfterAStartOfPortal(choice: NewSessionChoice) throws {
         let stored = try JSONEncoder().encode(choice)
 

@@ -1,0 +1,11 @@
+{
+  "id": "codex",
+  "name": "Codex",
+  "place": 2,
+  "program": "codex",
+  "check": "list=$(codex plugin list --marketplace {haven} --json) || exit 2; printf '%s' \"$list\" | tr -d ' \\n' | grep -q '\"pluginId\":\"{haven}@{haven}\"[^}]*\"enabled\":true'",
+  "install": "codex plugin marketplace remove {haven}; codex plugin marketplace add {extension} && codex plugin add {haven}@{haven}",
+  "update": "codex plugin add {haven}@{haven}",
+  "remove": "codex plugin remove {haven}@{haven}; codex plugin marketplace remove {haven}",
+  "prompt": "codex -- {prompt}"
+}

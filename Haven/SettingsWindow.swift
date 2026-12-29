@@ -330,33 +330,32 @@ private struct AIToolSettings: View {
             }
 
             SettingsField(label: "Use Haven with") {
-                if tools.isLoaded, tools.tools.isEmpty, tools.couldNotLook {
+                if !tools.isLoaded {
+                    HStack(spacing: 8) {
+                        Spinner(size: 14)
+                        Text("Looking for AI tools…")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                    }
+                } else if tools.tools.isEmpty, !tools.toolsWithNoAnswer.isEmpty {
                     SettingsWarning("Couldn't check this Mac for AI tools.")
-                    Button("Try again") {
-                        Task { await tools.look() }
-                    }
-                    .buttonStyle(HavenButtonStyle())
-                    .disabled(!tools.takesAChange)
-                } else if tools.isLoaded, tools.tools.isEmpty {
-                    Text("No AI tools found on this Mac.")
-                        .font(.system(size: 13))
-                    FieldHint("Right now, there's a plugin for \(tools.knownToolNames). If you install \(tools.knownToolNames) later, you can turn it on here.")
-                } else if tools.isLoaded {
-                    ForEach(tools.tools) { tool in
-                        row(for: tool)
-                    }
-
-                    if let tool = tools.toolThatCouldNotGetThePlugin {
-                        SettingsWarning("The plugin couldn't be added to \(tool.name).")
-                        Button("Try again") {
-                            Task { await tools.apply() }
-                        }
+                    Button("Try again", action: lookAgain)
                         .buttonStyle(HavenButtonStyle())
                         .disabled(!tools.takesAChange)
-                    } else {
-                        FieldHint("Portal can tell you when a session is working, needs you or is done. This adds a small plugin to each tool you turn on.")
-                        FieldHint("The plugin never sees your login.")
+                } else if tools.tools.isEmpty {
+                    Text("No AI tools found on this Mac.")
+                        .font(.system(size: 13))
+                    FieldHint("Haven works with \(tools.knownToolNames). If you install one of them later, you can turn it on here.")
+                } else {
+                    ForEach(tools.lines) { line in
+                        switch line {
+                        case .tool(let tool): row(for: tool)
+                        case .noAnswer(_, let name): rowWithNoAnswer(for: name)
+                        }
                     }
+
+                    FieldHint("Portal can tell you when a session is working, needs you or is done. This adds a small plugin to each tool you turn on.")
+                    FieldHint("The plugin never sees your login.")
                 }
             }
 
@@ -372,6 +371,10 @@ private struct AIToolSettings: View {
         .task {
             await tools.look()
         }
+    }
+
+    private func lookAgain() {
+        Task { await model.aiTools.look() }
     }
 
     // The user can add the MCP server to an AI tool that Haven has no switch for. So the choice counts
@@ -405,8 +408,37 @@ private struct AIToolSettings: View {
 
             if tool.isBusy {
                 Spinner(size: 12)
+            } else if tool.couldNotAdd {
+                warning("The plugin couldn't be added.") {
+                    turn(tool, on: true)
+                }
             }
         }
+    }
+
+    // Haven does not know if this Mac has the tool. So its switch is off, and the user cannot change it.
+    private func rowWithNoAnswer(for name: String) -> some View {
+        HStack(spacing: 8) {
+            SettingsSwitch(label: name, isOn: .constant(false))
+                .disabled(true)
+            warning("Couldn't check this tool.", tryAgain: lookAgain)
+        }
+    }
+
+    // A problem of one tool, in the row of that tool.
+    @ViewBuilder
+    private func warning(_ text: String, tryAgain: @escaping () -> Void) -> some View {
+        HStack(spacing: 5) {
+            Icon(.triangleAlert, size: 13)
+            Text(text)
+                .font(.system(size: 11))
+        }
+        .foregroundStyle(Palette.warningText)
+        .padding(.leading, 4)
+
+        Button("Try again", action: tryAgain)
+            .buttonStyle(TextButtonStyle())
+            .disabled(!model.aiTools.takesAChange)
     }
 
     private func turn(_ tool: AITools.Tool, on isOn: Bool) {

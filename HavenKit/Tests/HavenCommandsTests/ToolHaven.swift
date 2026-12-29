@@ -48,7 +48,7 @@ final class ToolHaven {
     func startDaemon() throws {
         let daemon = Process()
         daemon.executableURL = URL(filePath: TestProducts.daemon)
-        daemon.environment = environment.merging([HavenVariable.listen: "127.0.0.1:0"]) { $1 }
+        daemon.environment = environment.merging([HavenVariable.listen: "127.0.0.1:0", HavenVariable.adapters: adapters.path(percentEncoded: false)]) { $1 }
         daemon.standardOutput = FileHandle.nullDevice
         daemon.standardError = FileHandle.nullDevice
         try daemon.run()
@@ -100,13 +100,31 @@ final class ToolHaven {
         }
     }
 
+    private var adapters: URL { paths.home.appending(path: "adapters", directoryHint: .isDirectory) }
+
+    // An adapter for a program of a test, with its switch on or off. Call it before the start of the
+    // daemon.
+    func addAdapter(_ id: String, name: String, program: String, isOn: Bool) throws {
+        let folder = adapters.appending(path: id, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let definition = ["id": id, "name": name, "program": program, "check": "true", "install": "true", "remove": "true", "prompt": "\(program) -- {prompt}"]
+        try JSONEncoder().encode(definition).write(to: folder.appending(path: "adapter.json", directoryHint: .notDirectory))
+        if isOn {
+            try FileManager.default.createDirectory(at: paths.extensions.appending(path: id), withIntermediateDirectories: true)
+        }
+    }
+
     // A program with the name of Claude Code, for the sessions of this Haven.
     func makeClaude(_ script: String) throws {
+        try makeTool("claude", script)
+    }
+
+    func makeTool(_ name: String, _ script: String) throws {
         let tools = paths.home.appending(path: "tools", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
-        let claude = tools.appending(path: "claude", directoryHint: .notDirectory)
-        try Data(script.utf8).write(to: claude)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: claude.path(percentEncoded: false))
+        let tool = tools.appending(path: name, directoryHint: .notDirectory)
+        try Data(script.utf8).write(to: tool)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path(percentEncoded: false))
         try Data("PATH=\(tools.path(percentEncoded: false)):$PATH\n".utf8).write(to: URL(filePath: "\(userHome)/.profile"))
     }
 

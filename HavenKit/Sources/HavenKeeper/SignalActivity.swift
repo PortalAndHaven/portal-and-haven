@@ -29,9 +29,18 @@ struct SignalActivity: Equatable {
     // What the program did before it called for the user. An answer of the user gives it back.
     private var activityBeforeTheCall: SessionActivity?
     private var lastKey: ContinuousClock.Instant?
+    // True when the last key was Escape or Ctrl+C at a question, with no new status after it.
+    private var cancelledBefore = false
     // The program that showed the progress. Its work and its end are the activity of the session
     // only while it is there.
     private var worker: Sender?
+    // What the worker tells about itself, when it knows the program status of the terminal.
+    private var records = ProgramRecords()
+
+    // True while a program told that it waits for the user, and not only rang the bell.
+    var programAsks: Bool {
+        records.waitsForAnAnswer
+    }
 
     // The process group of a worker that the shell of the session started. Such a worker can
     // leave without a signal.
@@ -43,7 +52,22 @@ struct SignalActivity: Equatable {
     }
 
     mutating func take(_ signal: TerminalSignal, from sender: Sender, now: ContinuousClock.Instant) {
+        let isFromAProgramWithRecords = !records.isEmpty && sender == worker
         switch signal {
+        case .programStatus(let status):
+            take(status, from: sender)
+        case .prompt:
+            // Such a prompt comes from a shell that the worker runs, for example on a different
+            // computer. A prompt of the shell of the session says nothing about the worker: the
+            // keeper looks if that program is gone.
+            guard isFromAProgramWithRecords else {
+                return
+            }
+            records.theProgramIsGone()
+            showTheRecords()
+        // The status of a program is exact. Its other signals only repeat it.
+        case .progress where isFromAProgramWithRecords, .notification where isFromAProgramWithRecords, .bell where isFromAProgramWithRecords:
+            break
         case .progress(isShown: true):
             // The prompt of a shell can send progress marks, and a program that is gone cannot
             // end its progress anymore. Such a mark would stay for the life of the session.
@@ -51,10 +75,14 @@ struct SignalActivity: Equatable {
                 return
             }
             worker = sender
+            records = ProgramRecords()
             show(.working)
         case .progress(isShown: false):
             // Only a program that worked is done. A shell that removes a progress mark at each
             // prompt did no work. A program that called for the user still waits for the answer.
+            guard records.isEmpty else {
+                return
+            }
             if activity == .working {
                 show(.done)
             } else if activity == .needsInput, activityBeforeTheCall == .working {
@@ -78,14 +106,79 @@ struct SignalActivity: Equatable {
     // The user typed, pasted or clicked in the session. So the user saw what the program called
     // for. A move of the mouse over a window is no such answer.
     mutating func userTyped(_ bytes: [UInt8], now: ContinuousClock.Instant) {
-        guard !Self.hasOnlyMouseMoves(bytes) else {
+        let bytes = Self.withoutTheReleasesOfKeys(bytes)
+        guard !bytes.isEmpty, !Self.hasOnlyMouseMoves(bytes) else {
             return
         }
         lastKey = now
+        let isASecondCancel = cancelledBefore
+        cancelledBefore = false
         guard activity == .needsInput else {
             return
         }
-        show(activityBeforeTheCall)
+        guard records.activity == .needsInput else {
+            show(activityBeforeTheCall)
+            return
+        }
+        // The program tells itself when its question has an answer. A key can only move the choice
+        // in its list of answers. A file on a different computer can have a status in it that only looks
+        // like a question, and no program there takes it away. So the user can do that with Escape or
+        // Ctrl+C, two times. A real question ends at the first one, and the program tells that. After
+        // the first one, Codex can also show a next question, and it tells nothing then.
+        if records.waitsForAnAnswer {
+            guard Self.keysThatCancel.contains(String(decoding: bytes, as: UTF8.self)) else {
+                return
+            }
+            guard isASecondCancel else {
+                cancelledBefore = true
+                return
+            }
+            records.theUserCancelledTheQuestions()
+        } else {
+            records.theUserSawTheErrors()
+        }
+        showTheRecords()
+    }
+
+    // Escape and Ctrl+C, also in the forms of the kitty keyboard protocol and of xterm. A program chooses
+    // the form.
+    static let keysThatCancel: Set<String> = [
+        "\u{1B}", "\u{1B}[27u", "\u{1B}[27;1u", "\u{1B}[27;1:1u",
+        "\u{03}", "\u{1B}[99;5u", "\u{1B}[99;5:1u", "\u{1B}[27;5;99~",
+    ]
+
+    // With the kitty keyboard protocol, a program can ask for the release of each key too. The terminal then
+    // sends `ESC [ 27;1:3u` after Escape: the key, the modifiers and the kind of the event, which is 3. A
+    // press and its release can arrive together.
+    static func withoutTheReleasesOfKeys(_ bytes: [UInt8]) -> [UInt8] {
+        var kept: [UInt8] = []
+        var rest = bytes[...]
+        while let start = rest.firstIndex(of: 0x1B) {
+            kept += rest[..<start]
+            rest = rest[start...]
+            let end = endOfARelease(atTheStartOf: rest) ?? rest.index(after: start)
+            if end == rest.index(after: start) {
+                kept.append(0x1B)
+            }
+            rest = rest[end...]
+        }
+        return kept + rest
+    }
+
+    private static func endOfARelease(atTheStartOf bytes: ArraySlice<UInt8>) -> Int? {
+        guard bytes.starts(with: [0x1B, 0x5B]) else {
+            return nil
+        }
+        let afterTheStart = bytes.dropFirst(2)
+        let values = afterTheStart.prefix { (UInt8(ascii: "0")...UInt8(ascii: ";")).contains($0) }
+        guard values.endIndex < bytes.endIndex, (0x40...0x7E).contains(bytes[values.endIndex]) else {
+            return nil
+        }
+        let parts = values.split(separator: UInt8(ascii: ";"), omittingEmptySubsequences: false)
+        guard parts.count >= 2, parts[1].split(separator: UInt8(ascii: ":"), omittingEmptySubsequences: false).dropFirst().elementsEqual([[UInt8(ascii: "3")]]) else {
+            return nil
+        }
+        return values.endIndex + 1
     }
 
     // A tool that leaves sends no signal for that. When the program that showed the progress is
@@ -96,11 +189,40 @@ struct SignalActivity: Equatable {
             return
         }
         worker = nil
-        guard activity == .needsInput else {
+        let itsQuestionIsGone = records.waitsForAnAnswer
+        records = ProgramRecords()
+        guard activity == .needsInput, !itsQuestionIsGone else {
             show(nil)
             return
         }
         activityBeforeTheCall = nil
+    }
+
+    // A program that ended directly after its status also shows as the shell. Its work is over then,
+    // and nobody can answer its question anymore. Only an error still calls for the user.
+    private mutating func take(_ status: ProgramStatus, from sender: Sender) {
+        guard sender != .shell else {
+            if status.state == .error {
+                call(with: ProgramRecords.textOfAnError(status))
+            }
+            return
+        }
+        if sender != worker {
+            records = ProgramRecords()
+        }
+        // A program can remove the records of an earlier program at its start.
+        if records.isEmpty, status.state == .clear {
+            return
+        }
+        worker = sender
+        cancelledBefore = false
+        records.take(status)
+        showTheRecords()
+    }
+
+    private mutating func showTheRecords() {
+        show(records.activity)
+        text = records.text
     }
 
     private mutating func call(with text: String?) {

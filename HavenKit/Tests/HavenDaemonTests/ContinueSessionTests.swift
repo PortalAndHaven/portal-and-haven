@@ -219,9 +219,8 @@ struct ContinueSessionTests {
 
         let new = try test.engine.continueSession(ended.id, size: test.haven.size)
 
-        #expect(try test.haven.wait { test.haven.text(in: test.haven.file("folder")) != nil })
+        #expect(try test.haven.wait { test.haven.text(in: test.haven.file("folder")) == test.haven.physicalPath(of: folder) })
         #expect(test.haven.text(in: test.haven.file("conversation")) == "conversation-1")
-        #expect(test.haven.text(in: test.haven.file("folder")) == test.haven.physicalPath(of: folder))
         #expect(test.engine.session(new)?.live != nil)
     }
 

@@ -305,17 +305,8 @@ struct TemplateCommand: ParsableCommand {
         }
     }
 
-    enum Program: String, ExpressibleByArgument, CaseIterable {
-        case terminal
-        case claude
-
-        var program: SessionProgram {
-            self == .claude ? .claudeCode : .terminal
-        }
-    }
-
     struct Parts: ParsableArguments {
-        @Option(name: .long, help: "What the template starts.") var program: Program?
+        @Option(name: .long, help: "What the template starts: terminal, claude, or a different AI tool that is on in Haven's settings, such as codex or antigravity-cli.") var program: String?
         @Option(name: .long, help: "What Haven types at the start. Use {1}, {2} and so on for a value that you give at the start.") var text: String?
         @Option(name: .long, help: ArgumentHelp("The question for a value, such as 1=\"Ticket number\". Repeat it for more values.", valueName: "number=question")) var question: [NumberedText] = []
         @Option(name: .long, help: ArgumentHelp("The choices for a value, such as 1=develop,main.", valueName: "number=choices")) var choices: [NumberedText] = []
@@ -325,7 +316,7 @@ struct TemplateCommand: ParsableCommand {
         @Option(name: .long, help: "The icon in Portal: \(TemplateIcons.names.joined(separator: ", ")).") var icon: String?
 
         var change: TemplateChange {
-            var change = TemplateChange(program: program?.program, text: text, icon: icon, project: project, group: group)
+            var change = TemplateChange(program: program, text: text, icon: icon, project: project, group: group)
             for question in question {
                 change.values[question.number, default: .init()].question = question.text
             }

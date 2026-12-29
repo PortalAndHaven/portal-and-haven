@@ -794,7 +794,7 @@ final class LinkServer {
             }
         case (.control, .startSession(let request)):
             answer(client, request.request) {
-                LinkDone(request: request.request, session: try engine.startSession(project: request.project, group: request.group, program: request.program, size: request.size, text: request.text))
+                LinkDone(request: request.request, session: try engine.startSession(project: request.project, group: request.group, program: request.program, tool: request.tool, size: request.size, text: request.text))
             }
         case (.control, .addGroup(let request)):
             answer(client, request.request) {
@@ -1712,7 +1712,7 @@ final class LinkServer {
             devices: devices(),
             networks: client.isLocal ? access.networks : [],
             localPortal: client.app == .havenApp ? localPortal() : nil,
-            templates: engine.state.templates,
+            templates: engine.templates,
             awake: awake,
             blockedDevices: client.app == .havenApp && !blockedDevices.isEmpty ? blockedDevices : nil,
             sharing: client.followsSharing ? sharing() : nil
@@ -1808,7 +1808,7 @@ final class LinkServer {
             broadcast(.removed(LinkRemoval(devices: [id])))
         case .templatesChanged:
             // A client of before the templates closes its connection when it gets this message.
-            broadcast(.templatesChanged(engine.state.templates)) { $0.followsTemplates }
+            broadcast(.templatesChanged(engine.templates)) { $0.followsTemplates }
         }
     }
 
@@ -1820,7 +1820,7 @@ final class LinkServer {
 
     // A session of the history.
     private func summary(_ ended: StoredSession) -> SessionSummary {
-        var summary = SessionSummary(ended, live: nil, canContinue: engine.canContinue(ended))
+        var summary = SessionSummary(ended, live: nil, canContinue: engine.canContinue(ended), toolName: engine.toolName(of: ended))
         summary.filesFolder = files.folderWithFiles(of: ended.sessionOfTheFiles)
         return summary
     }
@@ -1856,19 +1856,22 @@ final class LinkServer {
 
 extension SessionSummary {
     init(_ session: EngineSession) {
-        self.init(session.stored, live: session.live, activity: session.activity)
+        self.init(session.stored, live: session.live, activity: session.activity, toolName: session.toolName)
     }
 
     // What an AI tool reports wins over the terminal signals of the program. A report has more
     // detail: it comes at once and it has the question of the tool. So while a tool reports, the
     // signals of the session do not count.
-    init(_ stored: StoredSession, live: SessionInfo?, activity: ToolActivity? = nil, canContinue: Bool = false) {
+    init(_ stored: StoredSession, live: SessionInfo?, activity: ToolActivity? = nil, canContinue: Bool = false, toolName: String? = nil) {
         let toolReports = stored.tool != nil || activity != nil
+        // An app of before the names of the tools shows the first word of the command. For a tool that
+        // Haven started, that word is the login shell of the user.
+        let tool = stored.program == .other ? LoginShellCommand.tool(of: stored.command) : nil
         self.init(
             id: stored.id,
             project: stored.project,
             program: stored.program,
-            command: stored.command,
+            command: tool.map { [$0] } ?? stored.command,
             folder: stored.folder,
             name: stored.name,
             nameOfTheUser: stored.nameOfTheUser,
@@ -1888,7 +1891,8 @@ extension SessionSummary {
             activityText: toolReports ? activity?.text : live?.activityText,
             canContinue: canContinue ? true : nil,
             continues: stored.continues,
-            group: stored.group
+            group: stored.group,
+            toolName: toolName
         )
     }
 }

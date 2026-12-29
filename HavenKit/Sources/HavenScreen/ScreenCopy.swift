@@ -19,6 +19,44 @@ package enum TerminalSignal: Equatable, Sendable {
     // The program asks its terminal for a notification with this text (OSC 9 and OSC 777).
     case notification(String)
     case bell
+    // The program tells what it does (OSC 7501).
+    case programStatus(ProgramStatus)
+    // A shell that marks its prompt starts a new one (OSC 133). The program before it is gone.
+    case prompt
+}
+
+// What a program tells with OSC 7501. A program can keep more than one record, each with its own
+// id. The main record has an empty id. A "/" in an id makes a record a part of another record.
+package struct ProgramStatus: Equatable, Sendable {
+    package enum State: Equatable, Sendable {
+        case idle
+        case working
+        case done
+        case blocked(Need?)
+        case error
+        // The record and each part of it go away. With an empty id, all records go away.
+        case clear
+    }
+
+    package enum Need: Equatable, Sendable {
+        case permission
+        case question
+        case login
+    }
+
+    package var id: String
+    package var state: State
+    // A name for the record, such as the title of the conversation. Empty when the program sent none.
+    package var title: String
+    // A text for the user. Empty when the program sent none.
+    package var message: String
+
+    package init(id: String = "", state: State, title: String = "", message: String = "") {
+        self.id = id
+        self.state = state
+        self.title = title
+        self.message = message
+    }
 }
 
 // What the clear key of a terminal app does to a session, as bytes. The bytes of `output` are for
@@ -40,8 +78,9 @@ package final class ScreenCopy {
     package static let defaultScrollbackBytes = 10_000_000
 
     private static let continuationBytes = 4096
-    // A program can ring the bell without an end. The signals that nobody took yet have a limit.
-    private static let mostPendingSignals = 64
+    // A program can send signals without an end. So the signals that nobody took yet have a limit.
+    // A program can have 256 records of its status, and it can send them all at one moment.
+    private static let mostPendingSignals = 256
 
     private let terminal: GhosttyTerminal
     private var pendingReplies: [UInt8] = []
@@ -80,6 +119,8 @@ package final class ScreenCopy {
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_BELL, unsafeBitCast(Self.collectBell, to: UnsafeRawPointer.self))
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION, unsafeBitCast(Self.collectNotification, to: UnsafeRawPointer.self))
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_PROGRESS_REPORT, unsafeBitCast(Self.collectProgress, to: UnsafeRawPointer.self))
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS, unsafeBitCast(Self.collectProgramStatus, to: UnsafeRawPointer.self))
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, unsafeBitCast(Self.collectPrompt, to: UnsafeRawPointer.self))
 
         markDefaultCursorShape()
     }
@@ -115,9 +156,9 @@ package final class ScreenCopy {
 
     // The newest signals stay, because the last one tells what the program does now.
     private func collect(_ signal: TerminalSignal) {
-        // A second bell says nothing new. Without this, many bells push out the progress signal
-        // that tells if they count.
-        if signal == .bell, pendingSignals.last == .bell {
+        // The same signal again says nothing new. Without this, many bells push out the progress
+        // signal that tells if they count.
+        if signal == pendingSignals.last {
             return
         }
         if pendingSignals.count >= Self.mostPendingSignals {
@@ -584,6 +625,46 @@ package final class ScreenCopy {
         }
         let screen = Unmanaged<ScreenCopy>.fromOpaque(userdata).takeUnretainedValue()
         screen.collect(.progress(isShown: report.pointee.state != GHOSTTY_TERMINAL_PROGRESS_STATE_REMOVE))
+    }
+
+    // A later version of the library can have a state or a need that Haven does not know yet.
+    private static let collectProgramStatus: @convention(c) (GhosttyTerminal?, UnsafeMutableRawPointer?, UnsafePointer<GhosttyTerminalProgramStatus>?) -> Void = { _, userdata, report in
+        guard let userdata, let report = report?.pointee else {
+            return
+        }
+        let need: ProgramStatus.Need? = switch report.kind {
+        case GHOSTTY_PROGRAM_STATUS_KIND_PERMISSION: .permission
+        case GHOSTTY_PROGRAM_STATUS_KIND_QUESTION: .question
+        case GHOSTTY_PROGRAM_STATUS_KIND_AUTH: .login
+        default: nil
+        }
+        let state: ProgramStatus.State? = switch report.state {
+        case GHOSTTY_PROGRAM_STATUS_STATE_IDLE: .idle
+        case GHOSTTY_PROGRAM_STATUS_STATE_WORKING: .working
+        case GHOSTTY_PROGRAM_STATUS_STATE_DONE: .done
+        case GHOSTTY_PROGRAM_STATUS_STATE_BLOCKED: .blocked(need)
+        case GHOSTTY_PROGRAM_STATUS_STATE_ERROR: .error
+        case GHOSTTY_PROGRAM_STATUS_STATE_CLEAR: .clear
+        default: nil
+        }
+        guard let state else {
+            return
+        }
+        let screen = Unmanaged<ScreenCopy>.fromOpaque(userdata).takeUnretainedValue()
+        screen.collect(.programStatus(ProgramStatus(id: text(report.id), state: state, title: text(report.title), message: text(report.message))))
+    }
+
+    // A shell also marks the prompt at the right side of the line and the one of an extra line.
+    private static let collectPrompt: @convention(c) (GhosttyTerminal?, UnsafeMutableRawPointer?, UnsafePointer<GhosttyTerminalSemanticPrompt>?) -> Void = { _, userdata, event in
+        guard
+            let userdata,
+            let event = event?.pointee,
+            event.kind == GHOSTTY_SEMANTIC_PROMPT_PROMPT_START,
+            event.prompt_kind == GHOSTTY_SEMANTIC_PROMPT_PROMPT_PRIMARY
+        else {
+            return
+        }
+        Unmanaged<ScreenCopy>.fromOpaque(userdata).takeUnretainedValue().collect(.prompt)
     }
 
     // The library owns the bytes only during the callback. It gives no notification of more than

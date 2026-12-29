@@ -180,6 +180,7 @@ public enum DaemonTool {
                 attempt { try engine.refresh() }
                 service?.keepOlderSessions(of: Set(engine.state.sessions.map(\.id)))
                 attempt { try engine.removeToolsThatAreGone() }
+                engine.lookAtTheTools()
                 attempt { try engine.save() }
                 privateNames.formUnion(engine.state.privateNames)
                 crashReports.remember(privateNames)

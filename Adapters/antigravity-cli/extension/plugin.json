@@ -1,0 +1,8 @@
+{
+  "name": "{{haven}}",
+  "version": "1.0.0",
+  "description": "Antigravity CLI can use Haven for you, for example to start a session and to follow it.",
+  "author": { "name": "Portal and Haven" },
+  "homepage": "https://github.com/PortalAndHaven/portal-and-haven",
+  "license": "MIT"
+}

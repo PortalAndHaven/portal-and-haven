@@ -8,8 +8,8 @@ public enum AdapterState: Equatable, Sendable {
     // The tool is on the Mac and does not have the extension of this Haven.
     case off
     case on
-    // The shell gave no answer in its time, or it did not start. A start file of the shell that
-    // waits for the user does this.
+    // The tool could not list its extensions, or the shell gave no answer in its time or did not start. A
+    // start file of the shell that waits for the user does this.
     case unknown
 }
 
@@ -27,8 +27,10 @@ public struct Adapters: Sendable {
     private static let changeTime: TimeInterval = 120
     // The status of a shell for a command that it does not know.
     private static let commandNotFound: Int32 = 127
-    // The status of the check command of Haven for a tool without the extension.
+    // The status of the check command of Haven for a tool without the extension. A shell that cannot run
+    // the command ends with 1 or 2, so this is a different one.
     private static let extensionNotFound: Int32 = 3
+    private static let noAnswer: Int32 = 4
 
     public let all: [Adapter]
 
@@ -36,13 +38,14 @@ public struct Adapters: Sendable {
     private let marks: ExtensionMarks
     private let shell: LoginShell
     private let checkTime: TimeInterval
+    private let changes = ChangesInTurn()
 
     // The adapters in the Haven app that runs this code.
     public static func standard() -> Adapters {
         let resources = Bundle.main.resourceURL ?? Bundle.main.bundleURL
         return Adapters(
             folder: resources.appending(path: "Adapters", directoryHint: .isDirectory),
-            copies: HavenPaths.standard().support.appending(path: "Adapters", directoryHint: .isDirectory),
+            copies: HavenPaths.standard().extensions,
             marks: ExtensionMarks(
                 haven: HavenVariant.current.extensionName,
                 tool: Bundle.main.bundleURL.appending(path: "Contents/Helpers/haven", directoryHint: .notDirectory)
@@ -59,12 +62,29 @@ public struct Adapters: Sendable {
         self.checkTime = checkTime
     }
 
+    // The state of each tool, by its id. The checks run at the same time, so a slow tool does not hold up
+    // the others.
+    public func states() async -> [String: AdapterState] {
+        await withTaskGroup(of: (String, AdapterState).self) { group in
+            for adapter in all {
+                group.addTask { (adapter.id, await state(of: adapter)) }
+            }
+            return await group.reduce(into: [:]) { states, answer in
+                states[answer.0] = answer.1
+            }
+        }
+    }
+
     public func state(of adapter: Adapter) async -> AdapterState {
+        // Haven writes its copy before it gives a tool the extension. So without a copy, an extension with the
+        // same name is one of the user, and Haven leaves it alone.
+        let check = hasACopy(of: adapter)
+            ? "\(command(adapter.definition.check, of: adapter)); case $? in 0) exit 0 ;; 1) exit \(Self.extensionNotFound) ;; esac; exit \(Self.noAnswer)"
+            : "exit \(Self.extensionNotFound)"
         // The command gives its own status for each answer. A shell that cannot run the command
         // gives a different status, and that is no answer.
-        let program = adapter.definition.program
         let result = await shell.run(
-            "command -v \(program) >/dev/null 2>&1 || exit \(Self.commandNotFound); \(command(adapter.definition.check, of: adapter)) && exit 0; exit \(Self.extensionNotFound)",
+            "command -v \(adapter.definition.program) >/dev/null 2>&1 || exit \(Self.commandNotFound); \(check)",
             timeout: checkTime
         )
         switch result.status {
@@ -83,6 +103,10 @@ public struct Adapters: Sendable {
     // Gives the tool the extension. The state after it tells if that worked: the commands of a
     // tool give no status that Haven can trust for each case.
     public func turnOn(_ adapter: Adapter) async -> AdapterState {
+        await changes.run(for: adapter.id) { await install(adapter) }
+    }
+
+    private func install(_ adapter: Adapter) async -> AdapterState {
         do {
             try ExtensionCopy(of: adapter, marks: marks).write(to: copy(of: adapter))
         } catch {
@@ -94,11 +118,17 @@ public struct Adapters: Sendable {
         let state = await state(of: adapter)
         if state != .on {
             Self.log.error("\(adapter.id, privacy: .public) did not take the extension. \(result.output, privacy: .public)")
+        } else if result.status == 0 {
+            removeTheMark(of: adapter)
         }
         return state
     }
 
     public func turnOff(_ adapter: Adapter) async -> AdapterState {
+        await changes.run(for: adapter.id) { await remove(adapter) }
+    }
+
+    private func remove(_ adapter: Adapter) async -> AdapterState {
         let result = await shell.run(command(adapter.definition.remove, of: adapter), timeout: Self.changeTime)
         let state = await state(of: adapter)
         // Without an answer of the check, the tool can still load the copy.
@@ -107,6 +137,7 @@ public struct Adapters: Sendable {
             return state
         }
         try? FileManager.default.removeItem(at: copy(of: adapter))
+        removeTheMark(of: adapter)
         return state
     }
 
@@ -124,19 +155,61 @@ public struct Adapters: Sendable {
 
     // A tool without the extension has no copy.
     private func hasACopy(of adapter: Adapter) -> Bool {
-        FileManager.default.fileExists(atPath: copy(of: adapter).path(percentEncoded: false))
+        Self.isThere(copy(of: adapter))
     }
 
-    // A new version of Haven can have a new version of an extension. The tool loads the copy in
-    // the support folder, so that copy gets the new files.
-    public func bringCopiesUpToDate() {
-        for adapter in all where hasACopy(of: adapter) {
-            do {
-                try ExtensionCopy(of: adapter, marks: marks).write(to: copy(of: adapter))
-            } catch {
-                Self.log.error("Haven cannot write the extension for \(adapter.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            }
+    // A new version of Haven can have a new version of an extension. A tool loads the copy in the
+    // support folder, so that copy gets the new files. A tool that made a copy of its own has a
+    // command for that, which runs only for a tool that uses the extension.
+    public func bringCopiesUpToDate() async {
+        for adapter in all {
+            await changes.run(for: adapter.id) { await bringTheCopyUpToDate(of: adapter) }
         }
+    }
+
+    private func bringTheCopyUpToDate(of adapter: Adapter) async {
+        guard hasACopy(of: adapter) else {
+            return
+        }
+        do {
+            let new = try ExtensionCopy(of: adapter, marks: marks)
+            if adapter.definition.update != nil, !new.isIn(copy(of: adapter)) {
+                try Data().write(to: markOfAnOldVersion(of: adapter))
+            }
+            try new.write(to: copy(of: adapter))
+        } catch {
+            Self.log.error("Haven cannot write the extension for \(adapter.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        await giveTheNewVersion(to: adapter)
+    }
+
+    // The mark stays until the command worked. So a start at which the shell gives no answer is not the
+    // only try.
+    private func giveTheNewVersion(to adapter: Adapter) async {
+        guard let update = adapter.definition.update, Self.isThere(markOfAnOldVersion(of: adapter)), await state(of: adapter) == .on else {
+            return
+        }
+        let result = await shell.run(command(update, of: adapter), timeout: Self.changeTime)
+        guard result.status == 0 else {
+            Self.log.error("\(adapter.id, privacy: .public) did not take the new extension. \(result.output, privacy: .public)")
+            return
+        }
+        removeTheMark(of: adapter)
+    }
+
+    // An empty file next to the copy. It is there while the tool can have an older version of the extension
+    // than the copy.
+    private func markOfAnOldVersion(of adapter: Adapter) -> URL {
+        copies.appending(path: ".\(adapter.id).old-version", directoryHint: .notDirectory)
+    }
+
+    private func removeTheMark(of adapter: Adapter) {
+        try? FileManager.default.removeItem(at: markOfAnOldVersion(of: adapter))
+    }
+
+    private static func isThere(_ file: URL) -> Bool {
+        FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
     }
 
     func copy(of adapter: Adapter) -> URL {
@@ -149,6 +222,22 @@ public struct Adapters: Sendable {
         return text
             .replacingOccurrences(of: "{haven}", with: marks.haven)
             .replacingOccurrences(of: "{extension}", with: LoginShell.quoted(folder))
+    }
+}
+
+// Runs the changes of one tool one after the other. For some tools, an update is a complete install. So an
+// update that runs next to a removal could give the tool the extension again.
+private actor ChangesInTurn {
+    private var last: [String: Task<Void, Never>] = [:]
+
+    func run<Answer: Sendable>(for tool: String, _ change: @escaping @Sendable () async -> Answer) async -> Answer {
+        let earlier = last[tool]
+        let task = Task {
+            await earlier?.value
+            return await change()
+        }
+        last[tool] = Task { _ = await task.value }
+        return await task.value
     }
 }
 
@@ -196,10 +285,12 @@ struct ExtensionCopy {
     }
 
     // Writes the files when the folder does not have exactly these. A tool can run a file of the
-    // folder at any moment. So the folder changes only when it must, and then in one step.
-    func write(to folder: URL) throws {
+    // folder at any moment. So the folder changes only when it must, and then in one step. True
+    // when the folder changed.
+    @discardableResult
+    func write(to folder: URL) throws -> Bool {
         guard !isIn(folder) else {
-            return
+            return false
         }
 
         let manager = FileManager.default
@@ -214,9 +305,10 @@ struct ExtensionCopy {
 
         guard manager.fileExists(atPath: folder.path(percentEncoded: false)) else {
             try manager.moveItem(at: new, to: folder)
-            return
+            return true
         }
         _ = try manager.replaceItemAt(folder, withItemAt: new)
+        return true
     }
 
     func isIn(_ folder: URL) -> Bool {

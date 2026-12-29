@@ -489,20 +489,14 @@ private struct AIToolsStep: View {
         VStack(alignment: .leading, spacing: 12) {
             if tools.isLoaded, tools.tools.isEmpty {
                 StepHeader(title: "Know when a session needs you", subtitle: "\(Self.whatPortalShows) That takes a small plugin in each AI tool you use.")
-                if tools.couldNotLook {
-                    NoticeBox(kind: .warning, text: "Couldn't check this Mac for AI tools. You can try again, or continue without them.") {
-                        Button("Try again") {
-                            Task { await tools.look() }
-                        }
-                        .buttonStyle(.havenSmall)
-                        .disabled(!tools.takesAChange)
-                    }
+                if !tools.toolsWithNoAnswer.isEmpty {
+                    noAnswer("Couldn't check this Mac for AI tools. You can try again, or continue without them.")
                     hints(["Your sessions still work. You'll just see less about them in Portal."])
                 } else {
                     NoticeBox(kind: .neutral, text: "No AI tools found on this Mac.")
                     hints([
                         "Your sessions still work. You'll just see less about them in Portal.",
-                        "Right now, there's a plugin for \(tools.knownToolNames). If you install \(tools.knownToolNames) later, you can turn it on in Haven's settings.",
+                        "Haven works with \(tools.knownToolNames). If you install one of them later, you can turn it on in Haven's settings.",
                     ])
                 }
             } else {
@@ -515,6 +509,9 @@ private struct AIToolsStep: View {
                         .buttonStyle(.havenSmall)
                         .disabled(!tools.takesAChange)
                     }
+                }
+                if !tools.toolsWithNoAnswer.isEmpty {
+                    noAnswer("Couldn't check \(tools.namesWithNoAnswer). You can try again, or continue without \(tools.toolsWithNoAnswer.count > 1 ? "them" : "it").")
                 }
                 if !tools.tools.isEmpty {
                     list(of: tools.tools)
@@ -530,6 +527,16 @@ private struct AIToolsStep: View {
                     ])
                 }
             }
+        }
+    }
+
+    private func noAnswer(_ text: String) -> some View {
+        NoticeBox(kind: .warning, text: text) {
+            Button("Try again") {
+                Task { await model.aiTools.look() }
+            }
+            .buttonStyle(.havenSmall)
+            .disabled(!model.aiTools.takesAChange)
         }
     }
 

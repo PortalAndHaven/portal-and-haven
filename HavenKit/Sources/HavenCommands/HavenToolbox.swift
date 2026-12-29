@@ -226,11 +226,13 @@ struct HavenToolbox: MCPHandler {
         guard [prompt, command, template].count(where: { $0 != nil }) <= 1 else {
             throw CommandFailure("Give a prompt, a command or a template, not more than one of them.")
         }
+        // A prompt is only for an AI tool, and a command only for a terminal.
+        let tool = arguments.text("program").flatMap { $0 == Lookup.terminal ? nil : $0 }
         let program: SessionOrder.Program
         if let template {
             program = .template(template, values: try arguments.templateValues())
-        } else if prompt != nil || (command == nil && arguments.text("program") == "claude") {
-            program = .claudeCode(prompt: prompt)
+        } else if prompt != nil || (command == nil && tool != nil) {
+            program = .tool(tool ?? Lookup.claudeCode, prompt: prompt)
         } else {
             program = .terminal(command: command)
         }
@@ -305,7 +307,7 @@ struct ToolArguments: Sendable {
     func templateChange() throws -> TemplateChange {
         var change = TemplateChange(
             name: text("name"),
-            program: text("program").map { $0 == "claude" ? .claudeCode : .terminal },
+            program: text("program"),
             text: values["text"]?.text,
             icon: text("icon"),
             project: text("project"),

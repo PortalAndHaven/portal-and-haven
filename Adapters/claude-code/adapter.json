@@ -1,8 +1,9 @@
 {
   "id": "claude-code",
   "name": "Claude Code",
+  "place": 1,
   "program": "claude",
-  "check": "claude plugin list --json | tr -d ' \\n' | grep -q '\"id\":\"{haven}@{haven}\"[^}]*\"enabled\":true'",
+  "check": "list=$(claude plugin list --json) || exit 2; printf '%s' \"$list\" | tr -d ' \\n' | grep -q '\"id\":\"{haven}@{haven}\"[^}]*\"enabled\":true'",
   "install": "claude plugin install {haven} --marketplace {extension} || { claude plugin marketplace remove {haven}; claude plugin install {haven} --marketplace {extension}; }",
   "remove": "claude plugin uninstall {haven}@{haven}; claude plugin marketplace remove {haven}",
   "continue": "claude --resume {conversation}"

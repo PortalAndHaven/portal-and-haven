@@ -158,6 +158,19 @@ struct HavenButtonStyle: ButtonStyle {
     }
 }
 
+// A small text in the accent color, for a button in the row of a setting.
+struct TextButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(Palette.accent)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
+            .contentShape(.rect)
+    }
+}
+
 extension ButtonStyle where Self == HavenButtonStyle {
     static var havenSmall: HavenButtonStyle { HavenButtonStyle(size: .small) }
     static var havenSmallMain: HavenButtonStyle { HavenButtonStyle(kind: .main, size: .small) }

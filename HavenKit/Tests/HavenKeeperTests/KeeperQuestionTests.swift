@@ -3,6 +3,7 @@ import Foundation
 import Testing
 @testable import HavenClient
 @testable import HavenCore
+@testable import HavenKeeper
 @testable import HavenWire
 
 // A program asks the terminal a question and waits for the answer. These tests check who answers.
@@ -86,6 +87,57 @@ struct KeeperQuestionTests {
         }
 
         #expect(answer == Self.answerOfTheKeeper.hexOfUTF8)
+    }
+
+    // Returns when the program has its terminal in the mode in which each byte counts at once.
+    private func startProgram(_ script: String) throws -> ProgramTerminal {
+        let environment = ["PATH": "/usr/bin:/bin"]
+        let command = try ProgramCommand.resolve(["/bin/sh", "-c", "stty raw -echo; echo ready; \(script)"], environment: environment, workingDirectory: "/tmp")
+        let program = try ProgramTerminal.start(command, environment: environment, workingDirectory: "/tmp", size: TerminalSize(columns: 80, rows: 24))
+        var output = [UInt8](repeating: 0, count: 1024)
+        let deadline = Date.now.addingTimeInterval(10)
+        while Date.now < deadline {
+            if case .bytes = program.read(into: &output) {
+                break
+            }
+            usleep(20000)
+        }
+        return program
+    }
+
+    @Test func theBufferForASlowProgramHasNoBytesThatTheProgramReadLongAgo() throws {
+        let program = try startProgram("exec cat > /dev/null")
+        defer { program.signal(SIGKILL) }
+        let limit = ProgramTerminal.mostWaitingBytesForReplies
+        var mostReadBytes = 0
+
+        program.queueInput([UInt8](repeating: 0x41, count: 8 * limit))
+        let deadline = Date.now.addingTimeInterval(20)
+        while program.hasPendingInput, Date.now < deadline {
+            program.writePendingInput()
+            mostReadBytes = max(mostReadBytes, program.bytesInTheBuffer - program.waitingBytes)
+        }
+
+        #expect(!program.hasPendingInput)
+        #expect(mostReadBytes <= limit)
+        #expect(program.bytesInTheBuffer == 0)
+    }
+
+    // `cat` of a file full of questions reads no answer.
+    @Test func theAnswersForAProgramThatReadsNothingHaveALimitAndAKeyStillCounts() throws {
+        let program = try startProgram("sleep 60")
+        defer { program.signal(SIGKILL) }
+        let answers = [UInt8](repeating: 0x41, count: 1024)
+
+        for _ in 0..<1000 {
+            program.queueReplies(answers)
+        }
+        let waiting = program.waitingBytes
+        program.queueInput([0x03])
+
+        #expect(waiting >= ProgramTerminal.mostWaitingBytesForReplies)
+        #expect(waiting < ProgramTerminal.mostWaitingBytesForReplies + answers.count)
+        #expect(program.waitingBytes == waiting + 1)
     }
 
     @Test func theKeeperAnswersWhenOnlyAWatcherIsConnected() throws {

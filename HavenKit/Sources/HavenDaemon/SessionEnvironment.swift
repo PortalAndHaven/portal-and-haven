@@ -82,7 +82,7 @@ extension SessionProgram {
     // The shell reads `claude` as the user types it. So an alias or a function with that name
     // works too. That shell ends with Claude Code. The keeper then starts a new login shell when
     // Claude Code ended with no error, so the session keeps a terminal. Nil means that the daemon
-    // cannot start this program.
+    // cannot start this program. An AI tool of an adapter starts with the command of its adapter.
     func command(shell: String) -> [String]? {
         switch self {
         case .terminal: []
@@ -95,13 +95,20 @@ extension SessionProgram {
     // then. So the prompt can never answer a question that Claude Code asks first, such as the
     // question about a new folder. Nil when Haven does not know this shell.
     func commandWithAPrompt(shell: String) -> [String]? {
-        self == .claudeCode ? LoginShellCommand.makeWithThePrompt("claude", shell: shell) : nil
+        self == .claudeCode ? LoginShellCommand.makeWithThePrompt(LoginShellCommand.claudeCodeWithThePrompt, shell: shell) : nil
     }
 
     // The prompt as an argument. `claude` also has commands, such as `claude update`, and it runs one
     // when the argument is exactly its name, also after "--". A space at the end makes one word a
-    // prompt. Claude Code ignores that space.
+    // prompt. Claude Code, Codex and Antigravity CLI ignore that space.
+    //
+    // Codex runs a prompt that starts with "!" as a command of the shell, and it asks nothing first.
+    // The prompt can come from a ticket that somebody else wrote. A space before it makes it a prompt.
+    // The check looks at the first scalar, as Codex does: "!" with an accent is one character in Swift.
     static func argument(forPrompt prompt: String) -> String {
-        prompt.contains(where: \.isWhitespace) ? prompt : "\(prompt) "
+        guard prompt.unicodeScalars.first != "!" else {
+            return " \(prompt)"
+        }
+        return prompt.contains(where: \.isWhitespace) ? prompt : "\(prompt) "
     }
 }

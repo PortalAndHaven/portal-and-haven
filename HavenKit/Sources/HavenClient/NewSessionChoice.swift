@@ -7,6 +7,8 @@ import HavenLink
 public enum NewSessionChoice: Codable, Hashable, Sendable {
     case terminal
     case claudeCode
+    // An AI tool that the user turned on in the Haven app.
+    case tool(AITool)
     // Each Haven has its own templates. The name finds the template on a different Haven.
     case ofTheUser(UUID, name: String)
 
@@ -14,12 +16,13 @@ public enum NewSessionChoice: Codable, Hashable, Sendable {
         switch self {
         case .terminal: "Terminal"
         case .claudeCode: "Claude Code"
+        case .tool(let tool): tool.name
         case .ofTheUser(_, let name): name
         }
     }
 
     // The chosen template of the user in the templates of one Haven: the same template, or a
-    // template with the same name. Nil for the two fixed templates.
+    // template with the same name. Nil for a fixed template.
     public func template(in templates: TemplateList?) -> Template? {
         guard case .ofTheUser(let id, let name) = self else {
             return nil
@@ -28,22 +31,31 @@ public enum NewSessionChoice: Codable, Hashable, Sendable {
         return all.first { $0.id == id } ?? all.first { $0.name == name }
     }
 
-    // What the setting offers: the two fixed templates and each template of the user that can
-    // start at once. A template with a variable asks for its value in the window, so it is not
-    // here. Templates with the same name are one choice. `havens` are the templates of each Haven,
-    // with nil for a Haven that gave none.
+    // What the setting offers: the fixed templates and each template of the user that can start at
+    // once. A template with a variable asks for its value in the window, so it is not here. An AI
+    // tool of two Havens is one choice, and templates with the same name are one too. `havens` are
+    // the templates of each Haven, with nil for a Haven that gave none.
     public static func offered(by havens: [TemplateList?]) -> [NewSessionChoice] {
+        var ids: Set<String> = []
+        let tools = havens.flatMap { $0?.tools ?? [] }
+            .filter { ids.insert($0.id).inserted }
+            .map(NewSessionChoice.tool)
         var names: Set<String> = []
         let ofTheUser = havens.flatMap { $0?.sorted ?? [] }
             .filter { $0.variables.isEmpty && names.insert($0.name).inserted }
             .map { NewSessionChoice.ofTheUser($0.id, name: $0.name) }
-        return [.terminal, .claudeCode] + ofTheUser
+        return [.terminal, .claudeCode] + tools + ofTheUser
     }
 
     // The choice as the setting shows it. Nil means "Ask every time": also for a template that is
     // gone, and for a template that got a variable, because Portal then opens the window. A Haven
-    // that gave no templates yet can still have the template, so the choice then stays.
+    // that gave no templates yet can still have the template, so the choice then stays. The same
+    // goes for an AI tool that the user turned off.
     public func shown(for havens: [TemplateList?]) -> NewSessionChoice? {
+        if case .tool(let tool) = self {
+            let offered = havens.lazy.compactMap { $0?.tools?.first { $0.id == tool.id } }.first
+            return offered.map(NewSessionChoice.tool) ?? (havens.contains { $0 == nil } ? self : nil)
+        }
         guard case .ofTheUser = self else {
             return self
         }

@@ -471,8 +471,9 @@ extension HavenConnection {
     // With a text, Haven types that text into the program at the start. Give a text only to a
     // Haven that gave its templates: a Haven of before them starts the session without the text.
     // A Haven of before the groups starts the session directly in the project.
-    public func startSession(in project: UUID, group: UUID? = nil, program: SessionProgram, size: TerminalSize, text: String? = nil) async throws -> SessionID? {
-        try await done { .startSession(StartSession(request: $0, project: project, program: program, size: size, text: text, group: group)) }.session
+    // `tool` is one of the tools that the Haven gave with its templates, with the program `other`.
+    public func startSession(in project: UUID, group: UUID? = nil, program: SessionProgram, tool: String? = nil, size: TerminalSize, text: String? = nil) async throws -> SessionID? {
+        try await done { .startSession(StartSession(request: $0, project: project, program: program, size: size, text: text, group: group, tool: tool)) }.session
     }
 
     // The four requests about groups are only for a Haven with `knowsGroups`. A Haven of before

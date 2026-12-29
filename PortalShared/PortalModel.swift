@@ -698,11 +698,11 @@ final class PortalModel {
 
     // With a text, Haven types that text into the program at the start of the session. A group is
     // only for a Haven that knows the groups.
-    func startSession(in project: UUID, group: UUID? = nil, program: SessionProgram, text: String? = nil) {
+    func startSession(in project: UUID, group: UUID? = nil, program: SessionProgram, tool: String? = nil, text: String? = nil) {
         let size = lastTerminalSize ?? Self.fallbackSize
         let group = snapshot.knowsGroups ? group : nil
         run { [self] in
-            if let id = try await connection.startSession(in: project, group: group, program: program, size: size, text: text) {
+            if let id = try await connection.startSession(in: project, group: group, program: program, tool: tool, size: size, text: text) {
                 expand(project, group: group)
                 selection = id
             }

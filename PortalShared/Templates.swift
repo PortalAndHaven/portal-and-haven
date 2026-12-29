@@ -60,10 +60,31 @@ enum TemplateIcon: String, CaseIterable, Identifiable {
     }
 }
 
-extension SessionProgram {
-    // The name of the program of a template.
-    var templateName: String {
-        self == .terminal ? "Terminal" : "Claude Code"
+// One choice of the field "Program" of a template.
+struct TemplateProgram: Hashable, Identifiable {
+    let program: SessionProgram
+    // The id of an AI tool that the user turned on in the Haven app.
+    let tool: String?
+    let name: String
+
+    var id: String { tool ?? program.rawValue }
+
+    // Terminal comes last. A template can have a tool that the user turned off in the Haven app. That
+    // tool stays in the list, so the field shows what the template starts.
+    static func all(for template: Template, with tools: [AITool]?) -> [TemplateProgram] {
+        let own = TemplateProgram(of: template, with: tools)
+        var programs = [TemplateProgram(program: .claudeCode, tool: nil, name: "Claude Code")]
+        programs += (tools ?? []).map { TemplateProgram(program: .other, tool: $0.id, name: $0.name) }
+        if own.program == .other, !programs.contains(own) {
+            programs.append(own)
+        }
+        return programs + [TemplateProgram(program: .terminal, tool: nil, name: "Terminal")]
+    }
+}
+
+extension TemplateProgram {
+    init(of template: Template, with tools: [AITool]?) {
+        self.init(program: template.program, tool: template.tool, name: template.programName(with: tools))
     }
 }
 
@@ -82,6 +103,11 @@ extension Template {
     // saves the template only when the user gave it a name.
     static func new() -> Template {
         Template(name: "", icon: TemplateIcon.zap.rawValue, program: .claudeCode)
+    }
+
+    mutating func start(_ choice: TemplateProgram) {
+        program = choice.program
+        tool = choice.tool
     }
 
     // The first line of the text, for a list of templates. The dots show that the text has
@@ -128,23 +154,31 @@ enum TemplateProblem: LocalizedError {
     }
 }
 
-// One row of the step "Template" of "New session": one of the two fixed templates, or a template
-// of the user.
+// One row of the step "Template" of "New session": a fixed template, or a template of the user. The
+// AI tools that the user turned on in the Haven app are fixed templates too.
 enum StartTemplate: Identifiable, Equatable {
     case terminal
     case claudeCode
-    case ofTheUser(Template)
+    case tool(AITool)
+    case ofTheUser(Template, programName: String)
+
+    static let detailOfATool = "Starts empty · turned on in Haven"
 
     // The fixed templates come first, in each list.
     static func all(with templates: TemplateList?) -> [StartTemplate] {
-        [.terminal, .claudeCode] + (templates?.sorted ?? []).map(StartTemplate.ofTheUser)
+        [.terminal, .claudeCode] + (templates?.tools ?? []).map(StartTemplate.tool) + (templates?.sorted ?? []).map { ofTheUser($0, in: templates) }
+    }
+
+    static func ofTheUser(_ template: Template, in templates: TemplateList?) -> StartTemplate {
+        .ofTheUser(template, programName: template.programName(with: templates?.tools))
     }
 
     var id: String {
         switch self {
         case .terminal: "terminal"
         case .claudeCode: "claude-code"
-        case .ofTheUser(let template): template.id.uuidString
+        case .tool(let tool): tool.id
+        case .ofTheUser(let template, _): template.id.uuidString
         }
     }
 
@@ -152,7 +186,8 @@ enum StartTemplate: Identifiable, Equatable {
         switch self {
         case .terminal: "Terminal"
         case .claudeCode: "Claude Code"
-        case .ofTheUser(let template): template.name
+        case .tool(let tool): tool.name
+        case .ofTheUser(let template, _): template.name
         }
     }
 
@@ -160,15 +195,16 @@ enum StartTemplate: Identifiable, Equatable {
         switch self {
         case .terminal: "A plain shell · always available"
         case .claudeCode: "Starts empty · always available"
-        case .ofTheUser(let template): "\(template.program.templateName) · \(Self.whatItDoes(template))"
+        case .tool: Self.detailOfATool
+        case .ofTheUser(let template, let programName): "\(programName) · \(Self.whatItDoes(template))"
         }
     }
 
     var icon: ImageResource {
         switch self {
         case .terminal: .terminal
-        case .claudeCode: .squareTerminal
-        case .ofTheUser(let template): TemplateIcon(of: template).image
+        case .claudeCode, .tool: .squareTerminal
+        case .ofTheUser(let template, _): TemplateIcon(of: template).image
         }
     }
 
@@ -176,12 +212,22 @@ enum StartTemplate: Identifiable, Equatable {
         switch self {
         case .terminal: .terminal
         case .claudeCode: .claudeCode
-        case .ofTheUser(let template): template.program
+        case .tool: .other
+        case .ofTheUser(let template, _): template.program
+        }
+    }
+
+    // The id of the AI tool, only with the program `other`.
+    var tool: String? {
+        switch self {
+        case .terminal, .claudeCode: nil
+        case .tool(let tool): tool.id
+        case .ofTheUser(let template, _): template.tool
         }
     }
 
     var template: Template? {
-        if case .ofTheUser(let template) = self {
+        if case .ofTheUser(let template, _) = self {
             return template
         }
         return nil

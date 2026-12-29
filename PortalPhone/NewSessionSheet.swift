@@ -408,6 +408,7 @@ struct NewSessionSheet: View {
         }
         let haven = haven
         let program = template.program
+        let tool = template.tool
         let text = template.text(with: values)
         let size = portal.lastTerminalSize ?? Self.firstSize
         // A Haven of before the groups ignores the group and starts the session in the project.
@@ -417,7 +418,7 @@ struct NewSessionSheet: View {
         fieldWithFocus = nil
         Task {
             do {
-                let session = try await portal.connection.startSession(in: project, group: group, program: program, size: size, text: text)
+                let session = try await portal.connection.startSession(in: project, group: group, program: program, tool: tool, size: size, text: text)
                 isStarting = false
                 dismiss()
                 if let session {

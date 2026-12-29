@@ -27,6 +27,9 @@ import HavenWire
 //                             the Haven of a different person, who shares "TT-412 payment retry".
 // --sample-sessions nothing-shared
 //                             the same Haven, and that person shares nothing now.
+// --sample-sessions more-ai-tools
+//                             the sessions of the designs from a Haven with Codex and Antigravity CLI turned on.
+//                             Codex needs the user, and it starts the template "Hotfix release".
 //
 // --sample-shared-haven <name> with --sample-sessions: also adds the Haven of a different person with this
 //                             name, who shares "Refund report". Portal does not keep it.
@@ -49,6 +52,7 @@ enum SampleSessions {
     }
 
     static let isOn = kind != nil
+    private static let hasMoreAITools = kind == "more-ai-tools"
     static let haven = HavenInfo(id: UUID(), name: "MacBook Pro")
 
     // --colors-and-font <portal_dark or portal_light> starts with that theme of Portal.
@@ -59,6 +63,7 @@ enum SampleSessions {
         let name: String
         var activity: SessionActivity?
         var text: String?
+        var textOfCodex: String?
         var program = SessionProgram.claudeCode
         var exitCode: Int32?
         // True for the sessions of the group "PR Reviews" of the designs.
@@ -71,14 +76,14 @@ enum SampleSessions {
         ("Acme Booking API", [
             Sample(id: "aaaaaaa2", name: "PR 228 refund flow", activity: .working, inTheGroup: true),
             Sample(id: "aaaaaaa3", name: "PR 231 retry logic", activity: .done, inTheGroup: true),
-            Sample(id: "aaaaaaa4", name: "TT-412 payment retry", activity: .needsInput, text: "Asks permission to run the database migration."),
+            Sample(id: "aaaaaaa4", name: "TT-412 payment retry", activity: .needsInput, text: "Asks permission to run the database migration.", textOfCodex: "Needs your permission."),
             Sample(id: "aaaaaaa5", name: "TT-398 refund emails", activity: .working),
         ]),
         ("Acme Admin Portal", [
             Sample(id: "bbbbbbb2", name: "TT-405 export filters", activity: .working),
         ]),
         ("Northwind Webshop", [
-            Sample(id: "ccccccc2", name: "NW-88 checkout tax", activity: .needsInput, text: "Asks which tax rate applies to Belgium."),
+            Sample(id: "ccccccc2", name: "NW-88 checkout tax", activity: .needsInput, text: "Asks which tax rate applies to Belgium.", textOfCodex: "Stopped because of an error."),
             Sample(id: "ccccccc3", name: "NW-91 product search", activity: .done),
             Sample(id: "ccccccc4", name: "Shell", program: .terminal),
         ]),
@@ -138,7 +143,7 @@ enum SampleSessions {
                     windows: sample.exitCode == nil ? 0 : nil,
                     tool: sample.program == .claudeCode ? "claude-code" : nil,
                     activity: kind == "calm" && sample.activity == .needsInput ? .working : sample.activity,
-                    activityText: kind == "calm" ? nil : sample.text,
+                    activityText: kind == "calm" ? nil : hasMoreAITools ? sample.textOfCodex : sample.text,
                     canContinue: sample.exitCode == nil || kind == "calm" ? nil : true,
                     group: sample.inTheGroup ? groupOfTheDesigns.id : nil
                 ))
@@ -151,7 +156,7 @@ enum SampleSessions {
         }
         let sharing = kind == "sharing" ? Self.sharing(of: shared) : kind == "shares-nothing" ? Sharing() : nil
         snapshot.apply(.welcome(LinkWelcome(haven: haven, colorsAndFont: colorsAndFont, ordersProjects: kind != "before-one-order", sharesSessions: sharing.map { _ in true })))
-        snapshot.apply(.state(LinkState(projects: listedProjects, sessions: sessions, templates: TemplateList(templates: templates), sharing: sharing)))
+        snapshot.apply(.state(LinkState(projects: listedProjects, sessions: sessions, templates: templateList, sharing: sharing)))
         return snapshot
     }
 
@@ -199,6 +204,16 @@ enum SampleSessions {
         let ben = Person(id: UUID(), name: "Ben's iPhone", kind: .iPhone, isConnected: false)
         let until = Calendar.current.date(bySettingHour: 10, minute: 41, second: 0, of: .now)
         return Sharing(people: [anna, ben], shares: sessions.map { SessionShare(session: $0.id, person: anna.id, until: until, isLooking: true) })
+    }
+
+    private static var templateList: TemplateList {
+        guard hasMoreAITools else {
+            return TemplateList(templates: templates)
+        }
+        var templates = templates
+        templates[0].program = .other
+        templates[0].tool = "codex"
+        return TemplateList(templates: templates, tools: [AITool(id: "codex", name: "Codex"), AITool(id: "antigravity-cli", name: "Antigravity CLI")])
     }
 
     // The three templates of the designs.

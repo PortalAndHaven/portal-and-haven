@@ -60,6 +60,44 @@ struct MCPToolTests {
         #expect(read["text"]?.text?.contains("prompt: Fix the \"tests\"") == true)
     }
 
+    // This tool reports nothing. It tells its terminal what it does, as Codex does.
+    @Test func anAgentStartsADifferentAIToolWithAPromptAndWaitsForIt() throws {
+        let haven = try ToolHaven(startsTheDaemon: false)
+        defer { haven.cleanUp() }
+        try haven.addAdapter("test-tool", name: "Test Tool", program: "testtool", isOn: true)
+        try haven.addAdapter("off-tool", name: "Off Tool", program: "offtool", isOn: false)
+        try haven.makeTool("testtool", """
+        #!/bin/sh
+        sleep 1
+        printf '\\033]7501;state=working\\007'
+        echo "prompt: $2"
+        sleep 2
+        printf '\\033]7501;state=done\\007'
+        exec sleep 60
+
+        """)
+        try haven.startDaemon()
+        try haven.addShop()
+        let server = try ToolServer(haven)
+        defer { _ = server.close() }
+
+        let started = try server.value("start_session", ["prompt": "Fix the \"tests\"", "program": "test", "project": "Shop", "name": "fix"])
+        let waited = try server.value("wait_for_session", ["session": "fix", "seconds": 20])
+        let read = try server.value("read_session", ["session": "fix", "lines": 5])
+        let template = try server.value("save_template", ["name": "Review", "program": "Test Tool", "text": "Review it"])
+
+        #expect(started["program"] == "Test Tool")
+        #expect(started["state"] == "working")
+        #expect(waited["session"]?["state"] == "done")
+        #expect(read["text"]?.text?.contains("prompt: Fix the \"tests\"") == true)
+        #expect(template["program"] == "Test Tool")
+        #expect(try haven.run("template", "add", "Tests", "--program", "test-tool", "--text", "Run them").code == 0)
+        #expect(try haven.run("templates").output.contains("Test Tool"))
+        let refused = "This Haven can't start off-tool. It can start: terminal, claude, test-tool. The user can turn on a different AI tool in Haven's settings, under AI tools."
+        #expect(try server.error("start_session", ["prompt": "Hello", "program": "off-tool", "project": "Shop"]) == refused)
+        #expect(try haven.run("start", "--detached", "--project", "Shop", "--tool", "off-tool").errors.contains(refused))
+    }
+
     @Test func anAgentTypesAndPressesKeys() throws {
         let haven = try ToolHaven()
         defer { haven.cleanUp() }

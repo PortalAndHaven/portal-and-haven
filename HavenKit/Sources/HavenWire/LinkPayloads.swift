@@ -335,14 +335,18 @@ public struct StartSession: Codable, Equatable, Sendable {
     // A group of the project. A Haven of before the groups starts the session directly in the
     // project.
     public var group: UUID?
+    // The id of an AI tool of `TemplateList.tools`, with the program `other`. A Haven of before this
+    // field gives no such tools, and it refuses that program.
+    public var tool: String?
 
-    public init(request: Int, project: UUID, program: SessionProgram, size: TerminalSize, text: String? = nil, group: UUID? = nil) {
+    public init(request: Int, project: UUID, program: SessionProgram, size: TerminalSize, text: String? = nil, group: UUID? = nil, tool: String? = nil) {
         self.request = request
         self.project = project
         self.program = program
         self.size = size
         self.text = text
         self.group = group
+        self.tool = tool
     }
 }
 

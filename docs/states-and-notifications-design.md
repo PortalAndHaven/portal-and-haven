@@ -28,7 +28,7 @@ Three rules of the project stay fixed:
 
 A report of layer 2 wins over a signal of layer 1. When a tool has its adapter, Haven ignores the signals of that session while the tool runs.
 
-One signal still counts. (Added in the build.) A tool reports its question at once, but it can be late with the answer of the user. Claude Code reports again only when the action that the user allowed is done. A test with a command of 8 seconds showed "input required" for 8 seconds after the answer "yes". The progress mark of the terminal comes at the moment of the answer. So when the terminal starts to show progress while the tool waits for the user, the tool works again. A report of that same question that arrives after that moment changes nothing. This rule uses a fact about Claude Code from the test: it shows no progress while a question is on the screen.
+One signal still counts. (Added in the build.) A tool reports its question at once, but it can be late with the answer of the user. Claude Code reports again only when the action that the user allowed is done. A test with a command of 8 seconds showed "input required" for 8 seconds after the answer "yes". The progress mark of the terminal comes at the moment of the answer. So when the terminal starts to show progress while the tool waits for the user, the tool works again. A report of that same question that arrives after that moment changes nothing. This rule uses a fact about Claude Code from the test: it shows no progress while a question is on the screen. Since Claude Code 2.1.358, the program status of the terminal tells the same (see "The program status (OSC 7501)"), and the rule takes that one.
 
 ## Layer 1: the terminal signals
 
@@ -63,7 +63,24 @@ The build added these points:
 - A tool that leaves sends no signal for that. When the program that showed the progress is gone, the states working and done go away. The session then shows as a terminal again. The keeper looks each second while such a program exists. "Input required" stays until an answer of the user: a short command can ring the bell at the end of long work.
 - In a session that Haven started with a command, such as Claude Code, the program is the tool. Each signal counts there. The session ends when the tool ends. The same applies when the user replaces the shell with a program (`exec`). Since 2026-12-20 a session of Claude Code keeps a terminal after a tool that ended with no error: the shell of the user takes the place of the tool, and from then the rules of a session with the shell of the user apply. See "The terminal after Claude Code" in `docs/haven-design.md`.
 - The keeper knows the shell of the user by its program file, which it reads at the first output of the session. A different file later means that the user replaced the shell with a program. When a key came before that first output, the output can be the key that the terminal shows, and the shell can still be in its start: a new process is a copy of the keeper for a moment, and `/bin/sh` of macOS starts a different shell program. So after such a key the keeper follows the program file for the first 10 seconds. A user who types while the shell after Claude Code starts is such a case.
-- While an AI tool reports for a session through layer 2, the signals of that session do not count. The one exception is the start of progress while the tool waits for the user.
+- While an AI tool reports for a session through layer 2, the signals of that session do not count. There is one exception: the start of work while the tool waits for the user.
+
+### The program status (OSC 7501)
+
+Added for version 0.9.0. A program can tell its terminal exactly what it does. It is a proposal of October 2026: https://www.superlogical.com/rex/docs/build/program-status. Codex, Antigravity CLI and Claude Code use it, so their sessions have their states with no setup. See `docs/codex-and-antigravity-design.md`.
+
+A program has one main record, and it can have more records with an id of their own. The rules (`ProgramRecords` and `SignalActivity` in the keeper):
+
+- The oldest record that is "blocked" counts first, then the main record. For a program with no main record, a part that works counts, then a part with an error, then a part that is done.
+- "Blocked" and "error" give input required. The text is the message of the program. Without a message it is "Needs your permission.", "Asks a question.", "Asks you to log in." or "Stopped because of an error."
+- "Idle" gives done after work. Before the first work it gives no state.
+- A key of the user does not answer a question: the program tells itself when it has the answer. A file on a different computer can have a status in it that only looks like a question. So Escape or Ctrl+C, pressed two times with no new status between them, takes a question away. A real question ends at the first one, and the program tells that. The rule needs two, because Codex can show a next question after the first one, and it tells no status then.
+- Each key takes an error away.
+- While a program has records, its progress marks, bells and notifications do not count. They only repeat the status.
+- When the program is gone, its records are gone. An error stays until a key of the user. An error also counts from a program that ended before the keeper read it.
+- A shell on a different computer, inside `ssh`, marks its prompt (`OSC 133`). At such a prompt, the records "working" and "blocked" go away, because their program does not run anymore.
+- A program can keep 256 records.
+- The keeper answers a program that asks if the terminal knows the protocol, when no window shows the session. A window answers itself. While 64 KB of input wait for a program that reads nothing, the keeper gives no more answers.
 
 ## Layer 2: the report command
 
@@ -118,20 +135,30 @@ An adapter connects one AI tool to the report command. It is a folder in the Hav
 | The definition | The name of the tool, the name of its program, and the commands that install the adapter, remove it and check it |
 | The extension | What the tool needs: a plugin, a hooks file or a config part |
 | The continue command | How the tool opens an old conversation, with a place for the id |
+| The update command | For a tool that makes a copy of the extension of its own: how it takes a new version. (Added for 0.9.0) |
+| The prompt command | How the tool starts with a prompt, with a place for the prompt. Haven offers only a tool with this command in "New session". (Added for 0.9.0) |
+| The mark for slash commands | For a tool that runs a slash command in the prompt that it starts with. Haven then makes that command plain text. (Added for 0.9.0) |
+| The place | The place of the tool in the lists of the apps. A tool without one comes last. (Added for 0.9.0) |
 
 Haven shows each adapter whose program it finds on the Mac, in the step "AI tools" of the first run and on the tab "AI tools" of the settings. For a tool with its switch on, Haven runs the install command of the definition. For a switch that goes off, it runs the remove command. Haven runs these commands in the login shell of the user, as it starts a session.
 
 The build added these points:
 
 - The adapters are in the folder `Adapters` of the repository. Each adapter has the file `adapter.json` with the definition and the folder `extension`. A build copies the folder into the resources of the Haven app.
-- The definition has three commands: check, install and remove. The check command ends with no error when the tool has the extension and uses it. Haven shows a tool when its login shell knows the program of the definition.
+- The definition has three commands: check, install and remove. The check command ends with 0 when the tool has the extension and uses it, and with 1 when it does not. Each other status is no answer, for example when the tool cannot list its extensions. (Changed for 0.9.0: before, an error of the tool counted as "off".) Without a copy of the extension in the support folder, Haven runs no check: the tool is off, and an extension with the same name is one of the user. Haven shows a tool when its login shell knows the program of the definition.
 - After the install command and after the remove command, Haven runs the check command. The result of the check tells if the change worked. The status of an install command of a tool is not the same for each case.
 - The commands are in the language of `sh`. A login shell with a different language starts `/bin/sh` for them and still gives its PATH. fish is such a shell. A command has a time limit: 20 seconds for a check and 120 seconds for a change. After that time Haven stops the shell and each program that the command started.
-- A check with no answer is no "tool not found". Haven then keeps what it showed before. When Haven showed nothing before, the step and the tab say "Couldn't check this Mac for AI tools." with the button "Try again". The frames of this state have the name "No answer".
+- The changes of one tool run one after the other. So an update of the extension at the start of the app cannot add the extension again after the user turned the tool off. (Added for 0.9.0)
+- A check with no answer is no "tool not found". Haven then keeps what it showed before. When Haven showed nothing before and no tool gave an answer, the step and the tab say "Couldn't check this Mac for AI tools." with the button "Try again". The frames of this state have the name "No answer".
+- When only some tools gave no answer, the step names them in a notice above the list. On the tab, such a tool keeps its place in the list. Its switch is off and cannot change, and its row says "Couldn't check this tool." with the button "Try again". A tool that did not take the plugin shows "The plugin couldn't be added." in the same way. A message about one tool stands in the row of that tool. (Changed for 0.9.0; the frames are "One tool without an answer" and "Plugin not added")
 - Haven gives the tool a copy of the extension, in its own support folder (`~/Library/Application Support/Haven/Adapters/<id>`). (Changed in the build: the note said "from the folder in the Haven app".) There are two reasons. The first is the path: Claude Code loads a plugin from the folder that it got at the install. A move or an update of the app changes the path of a folder in the app. The second is the name: Haven and Haven Dev can be on one Mac. A tool keeps one extension for each name. So Haven writes its name into the copy: `haven` or `haven-dev`.
 - At each start, the Haven app compares a copy that exists with the extension in the app. It writes the copy again when the two are different. So a new version of Haven brings a new version of the extension, with no command of the tool.
 - The definition has the continue command in the part `continue`, with the mark `{conversation}` for the id. For Claude Code it is `claude --resume {conversation}`. An adapter without this part gives no "Continue session".
-- The background program of Haven reads the definitions at its start, from the folder of the adapters in the Haven app. It needs only the continue command.
+- The background program of Haven reads the definitions at its start, from the folder of the adapters in the Haven app. It needs the continue command and the prompt command.
+
+### The adapters for Codex and Antigravity CLI
+
+Added for version 0.9.0. See `docs/codex-and-antigravity-design.md`.
 
 ### The adapter for Claude Code
 

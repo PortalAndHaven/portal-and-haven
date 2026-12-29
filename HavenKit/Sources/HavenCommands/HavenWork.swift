@@ -9,8 +9,9 @@ struct SessionOrder: Sendable {
     enum Program: Sendable {
         // The shell of the user. With a command, Haven types it.
         case terminal(command: String?)
-        // Claude Code. With a prompt, it starts to work on it at once.
-        case claudeCode(prompt: String?)
+        // An AI tool by its name or its id: `claude`, or a tool of `TemplateList.tools`. With a
+        // prompt, it starts to work on it at once.
+        case tool(String, prompt: String?)
         case template(String, values: [Int: String])
     }
 
@@ -64,18 +65,20 @@ struct HavenWork: Sendable {
             throw CommandFailure("The name of a session can't be empty.")
         }
         var program = SessionProgram.terminal
+        var tool: String?
         var text: String?
         var place: (project: UUID, group: UUID?)?
 
         switch order.program {
         case .terminal(let command):
             text = command
-        case .claudeCode(let prompt):
-            program = .claudeCode
+        case .tool(let name, let prompt):
+            (program, tool) = try Lookup.program(name, in: snapshot)
             text = prompt
         case .template(let name, let values):
             let template = try Lookup.template(name, in: snapshot)
             program = template.program
+            tool = template.tool
             text = try Self.text(of: template, with: values)
             if let project = template.project.flatMap(snapshot.project) {
                 place = (project.id, project.group(template.group)?.id)
@@ -88,7 +91,7 @@ struct HavenWork: Sendable {
         // A Haven of before the templates starts the session and types nothing.
         try checkThatHavenKnows(text == nil || snapshot.templates != nil, "a session that starts with a text")
 
-        let id = try await connection.startSession(in: chosen.project, group: chosen.group, program: program, size: order.size, text: text)
+        let id = try await connection.startSession(in: chosen.project, group: chosen.group, program: program, tool: tool, size: order.size, text: text)
         guard let id else {
             throw CommandFailure("Haven didn't give the new session.")
         }
@@ -124,7 +127,9 @@ struct HavenWork: Sendable {
             guard let current = snapshot.session(session.id), !current.isEnded else {
                 return true
             }
-            return current.tool != nil || current.activity != nil ? true : nil
+            // A tool of an adapter is the tool of the session before it reports.
+            let hasItsTool = session.tool == nil && current.tool != nil
+            return hasItsTool || current.activity != nil ? true : nil
         }
         if started != nil {
             try await waitForTheReport(of: session.id)
@@ -315,7 +320,9 @@ struct HavenWork: Sendable {
         try checkThatHavenKnows(snapshot.templates != nil, "templates")
         var template = existing ?? Template(name: "", program: .claudeCode)
         template.name = change.name ?? template.name
-        template.program = change.program ?? template.program
+        if let program = change.program {
+            (template.program, template.tool) = try Lookup.program(program, in: snapshot)
+        }
         template.icon = change.icon ?? template.icon
         template.text = change.text ?? template.text
         if change.forgetsTheProject {
@@ -378,7 +385,8 @@ struct TemplateChange: Sendable {
     }
 
     var name: String?
-    var program: SessionProgram?
+    // `terminal`, `claude`, or the name or the id of a different AI tool.
+    var program: String?
     var text: String?
     var icon: String?
     var project: String?

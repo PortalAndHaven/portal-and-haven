@@ -7,11 +7,6 @@ extension SessionSummary {
         name ?? programName
     }
 
-    // A session has only the id of its tool. Haven has one adapter, so one id has a name here.
-    var kindName: String {
-        tool == "claude-code" ? "Claude Code" : programName
-    }
-
     // False for a session that runs with no report.
     var hasAStateOfItsOwn: Bool {
         state != .terminal

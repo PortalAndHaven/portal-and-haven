@@ -48,7 +48,7 @@ extension MacModel {
         }
         // The window shows the new session when Haven started it.
         showTheSessionsOf(place.haven)
-        portal.startSession(in: place.project, group: place.group, program: start.program, text: start.text(with: [:]))
+        portal.startSession(in: place.project, group: place.group, program: start.program, tool: start.tool, text: start.text(with: [:]))
     }
 
     // The place that the user clicked counts. Without one, the fixed project of the template
@@ -69,11 +69,14 @@ extension MacModel {
     // The chosen template on this Haven. Nil with "Ask every time", and when the Haven does not
     // have the template.
     private func chosenStart(on slot: HavenSlot) -> StartTemplate? {
-        switch MacSettings.shared.newSessionChoice {
+        let templates = portal(slot)?.templates
+        let choice = MacSettings.shared.newSessionChoice
+        return switch choice {
         case nil: nil
         case .terminal: .terminal
         case .claudeCode: .claudeCode
-        case .ofTheUser?: MacSettings.shared.newSessionChoice?.template(in: portal(slot)?.templates).map(StartTemplate.ofTheUser)
+        case .tool(let tool): templates?.tools?.first { $0.id == tool.id }.map(StartTemplate.tool)
+        case .ofTheUser: choice?.template(in: templates).map { StartTemplate.ofTheUser($0, in: templates) }
         }
     }
 }

@@ -23,10 +23,12 @@ enum EngineError: Error, Equatable, CustomStringConvertible {
     case reportTooLong
     case cannotContinue
     case startTextTooLong
+    case toolIsOff(String)
 
     var description: String {
         switch self {
-        case .cannotStartProgram: "Haven can only start a terminal or Claude Code."
+        case .cannotStartProgram: "Haven can only start a terminal or an AI tool that it knows."
+        case .toolIsOff(let name): "\(name) isn't turned on in Haven's settings. You can turn it on there, under AI tools."
         case .emptySessionName: "A session needs a name."
         case .noConnection: "Haven isn't connected to this session right now."
         case .sessionRuns: "This session is still running. End it first."
@@ -100,9 +102,13 @@ final class HavenEngine {
     private let paths: HavenPaths
     private let environment: [String: String]
     private let terminfoFolder: String?
-    // The adapters of the AI tools. An adapter tells how its tool opens an old conversation.
+    // The adapters of the AI tools. An adapter tells how its tool starts and how it opens an old
+    // conversation.
     private let adapters: [AdapterDefinition]
     private let keepers: KeeperDoors
+    // The AI tools of an adapter that a session can start with: those whose switch is on in the
+    // Haven app.
+    private(set) var tools: [AITool] = []
 
     private var watchers: [SessionID: Watcher] = [:]
     private var reported: [SessionID: Reported] = [:]
@@ -140,12 +146,46 @@ final class HavenEngine {
         self.adapters = adapters
         self.keepers = keepers ?? KeeperDoors(open: { try UnixSocket.connect(to: paths.socket(for: $0)) }, offered: { [] })
 
+        lookAtTheTools()
         try refresh(now: now)
     }
 
     // MARK: - The current state
 
     var state: HavenState { store.state }
+
+    // The templates as a client gets them.
+    var templates: TemplateList {
+        var templates = state.templates
+        templates.tools = tools.isEmpty ? nil : tools
+        return templates
+    }
+
+    // The Haven app keeps the extension of a tool in a folder while the switch of that tool is on. The
+    // loop of the daemon calls this each second.
+    func lookAtTheTools() {
+        let found = adapters.filter { adapter in
+            let folder = paths.extensions.appending(path: adapter.id, directoryHint: .isDirectory)
+            return adapter.startWithAPrompt != nil && FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
+        }.map { AITool(id: $0.id, name: $0.name) }
+        guard found != tools else {
+            return
+        }
+        tools = found
+        changed(.templatesChanged)
+    }
+
+    // The name of the AI tool of a session. Nil without a tool, and for a tool with no adapter.
+    func toolName(of session: StoredSession) -> String? {
+        adapter(of: session)?.name
+    }
+
+    private func adapter(of session: StoredSession) -> AdapterDefinition? {
+        guard let tool = session.tool ?? session.toolOfTheProgram else {
+            return nil
+        }
+        return adapters.first { $0.id == tool }
+    }
 
     // False for a session that started with an older Haven. The program that keeps it alive does not know
     // a client that only looks.
@@ -154,7 +194,7 @@ final class HavenEngine {
     }
 
     func sessions() -> [EngineSession] {
-        store.state.sessions.map { EngineSession(stored: $0, live: watchers[$0.id]?.info, activity: reported[$0.id]?.activity) }
+        store.state.sessions.map { EngineSession(stored: $0, live: watchers[$0.id]?.info, activity: reported[$0.id]?.activity, toolName: toolName(of: $0)) }
     }
 
     func session(_ id: SessionID) -> EngineSession? {
@@ -392,12 +432,12 @@ final class HavenEngine {
     // MARK: - Sessions
 
     // The text is the text of a template of Portal, or what the haven tool or an AI tool gave. For a
-    // terminal, the keeper types it when the shell is ready, and then the Enter key. Claude Code
+    // terminal, the keeper types it when the shell is ready, and then the Enter key. An AI tool
     // starts with it as its prompt, see `commandWithAPrompt`.
     // A group that a different device removed a moment before does not stop the start: the session
     // then starts directly in the project.
     @discardableResult
-    func startSession(project: UUID, group: UUID? = nil, program: SessionProgram, size: TerminalSize, text: String? = nil, now: Date = .now) throws -> SessionID {
+    func startSession(project: UUID, group: UUID? = nil, program: SessionProgram, tool: String? = nil, size: TerminalSize, text: String? = nil, now: Date = .now) throws -> SessionID {
         guard let project = store.state.projects.first(where: { $0.id == project }) else {
             throw StateError.projectNotFound
         }
@@ -409,8 +449,12 @@ final class HavenEngine {
 
         let sessionEnvironment = SessionEnvironment.make(from: environment, terminfoFolder: terminfoFolder)
         let shell = sessionEnvironment["SHELL"] ?? SessionEnvironment.fallbackShell
-        let withAPrompt = startText == nil ? nil : program.commandWithAPrompt(shell: shell)
-        guard let command = withAPrompt ?? program.command(shell: shell) else {
+        let adapter = try program == .other ? adapter(toStart: tool) : nil
+        let lineWithAPrompt = adapter?.startWithAPrompt
+        let withAPrompt = startText == nil
+            ? nil
+            : lineWithAPrompt.map { LoginShellCommand.makeWithThePromptInEachShell($0, shell: shell) } ?? program.commandWithAPrompt(shell: shell)
+        guard let command = withAPrompt ?? adapter.map({ LoginShellCommand.make($0.program, shell: shell) }) ?? program.command(shell: shell) else {
             throw EngineError.cannotStartProgram
         }
 
@@ -420,7 +464,7 @@ final class HavenEngine {
             id: id,
             name: nil,
             command: command,
-            prompt: withAPrompt == nil ? nil : startText.map(SessionProgram.argument(forPrompt:)),
+            prompt: withAPrompt == nil ? nil : startText.map { SessionProgram.argument(forPrompt: adapter?.promptWithoutSlashCommands($0) ?? $0) },
             workingDirectory: project.folder,
             size: size,
             environment: sessionEnvironment,
@@ -432,6 +476,7 @@ final class HavenEngine {
             try store.update { state in
                 var session = StoredSession(id: id, project: project.id, program: program, command: command, folder: project.folder, startedAt: now)
                 session.group = group
+                session.toolOfTheProgram = adapter?.id
                 state.addSession(session)
             }
         } catch {
@@ -439,7 +484,7 @@ final class HavenEngine {
             throw error
         }
         if let startText, withAPrompt == nil {
-            startTexts[id] = startText
+            startTexts[id] = program == .terminal ? startText : SessionProgram.argument(forPrompt: startText)
             if program != .terminal {
                 waitForTheirTool.insert(id)
             }
@@ -450,6 +495,18 @@ final class HavenEngine {
         }
         try take(connection, now: now)
         return id
+    }
+
+    // Haven starts a tool of an adapter only while its switch is on. So a template or an AI tool cannot
+    // start a tool that the user did not turn on.
+    private func adapter(toStart tool: String?) throws -> AdapterDefinition {
+        guard let adapter = adapters.first(where: { $0.id == tool && $0.startWithAPrompt != nil }) else {
+            throw EngineError.cannotStartProgram
+        }
+        guard tools.contains(where: { $0.id == adapter.id }) else {
+            throw EngineError.toolIsOff(adapter.name)
+        }
+        return adapter
     }
 
     // The text as the keeper types it: with no control character and no empty line at its end,

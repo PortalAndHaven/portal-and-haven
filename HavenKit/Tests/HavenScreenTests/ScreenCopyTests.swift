@@ -280,17 +280,59 @@ struct ScreenCopyTests {
 
         session.write(Array("\(escape)c".utf8))
 
-        #expect(session.takeSignals() == [.progress(isShown: false)])
+        #expect(session.takeSignals() == [.progress(isShown: false), .programStatus(ProgramStatus(state: .clear))])
     }
 
     @Test func onlyTheNewestSignalsWaitWhenNobodyTakesThem() throws {
-        let session = try screen(String(repeating: "\(escape)]9;note\u{07}", count: 200) + "\(escape)]9;4;3\u{07}")
+        let notes = (1...300).map { "\(escape)]9;note \($0)\u{07}" }.joined()
+        let session = try screen(notes + "\(escape)]9;4;3\u{07}")
 
         let signals = session.takeSignals()
 
-        #expect(signals.count == 64)
-        #expect(signals.first == .notification("note"))
+        #expect(signals.count == 256)
+        #expect(signals.first == .notification("note 46"))
         #expect(signals.last == .progress(isShown: true))
+    }
+
+    @Test(arguments: [
+        ("state=idle", ProgramStatus(state: .idle)),
+        ("state=working:app=codex", ProgramStatus(state: .working)),
+        ("state=done", ProgramStatus(state: .done)),
+        ("state=error:msg=VGVzdHMgZmFpbGVk", ProgramStatus(state: .error, message: "Tests failed")),
+        ("state=blocked:kind=permission:id=startup/hooks:app=codex", ProgramStatus(id: "startup/hooks", state: .blocked(.permission))),
+        ("state=blocked:kind=question:msg=QXBwbHk/", ProgramStatus(state: .blocked(.question), message: "Apply?")),
+        ("state=blocked:kind=auth", ProgramStatus(state: .blocked(.login))),
+        ("state=blocked", ProgramStatus(state: .blocked(nil))),
+        ("state=blocked:kind=new", ProgramStatus(state: .blocked(nil))),
+        ("state=working:msg=%%%", ProgramStatus(state: .working)),
+        ("state=clear:id=startup", ProgramStatus(id: "startup", state: .clear)),
+    ])
+    func theStatusOfTheProgramIsASignal(report: String, status: ProgramStatus) throws {
+        let session = try screen("before \(escape)]7501;\(report)\(escape)\\after")
+
+        #expect(session.takeSignals() == [.programStatus(status)])
+        #expect(session.plainText() == "before after")
+    }
+
+    @Test(arguments: ["state=new", "kind=permission", ""])
+    func aStatusThatTheProtocolDoesNotKnowIsNoSignal(report: String) throws {
+        let session = try screen("before \(escape)]7501;\(report)\(escape)\\after")
+
+        #expect(session.takeSignals() == [])
+        #expect(session.plainText() == "before after")
+    }
+
+    @Test func aProgramThatAsksForTheProtocolOfTheStatusGetsAnAnswer() throws {
+        let session = try screen("\(escape)]7501;?\(escape)\\")
+
+        #expect(String(decoding: session.takeReplies(), as: UTF8.self) == "\(escape)]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\(escape)\\")
+        #expect(session.takeSignals() == [])
+    }
+
+    @Test func onlyAFirstPromptOfTheShellIsASignal() throws {
+        let session = try screen("\(escape)]133;A\u{07}$ \(escape)]133;B\u{07}\(escape)]133;P;k=r\u{07}right\(escape)]133;C\u{07}")
+
+        #expect(session.takeSignals() == [.prompt])
     }
 
     @Test func manyBellsDoNotPushOutTheProgressBeforeThem() throws {

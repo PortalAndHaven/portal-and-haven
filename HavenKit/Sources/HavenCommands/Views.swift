@@ -55,7 +55,7 @@ struct SessionView: Encodable, Sendable {
         name = session.shownName
         project = snapshot.project(session.project)?.name
         group = snapshot.group(of: session)?.name
-        program = session.tool == "claude-code" ? "Claude Code" : session.programName
+        program = session.kindName
         state = SessionStateName(session.state)
         question = session.activity == .needsInput ? session.activityText : nil
         folder = session.folder
@@ -114,7 +114,7 @@ struct TemplateView: Encodable, Sendable {
     init(_ template: Template, in snapshot: HavenSnapshot) {
         id = template.id.uuidString
         name = template.name
-        program = template.program == .claudeCode ? "Claude Code" : "Terminal"
+        program = template.programName(with: snapshot.templates?.tools)
         text = template.text
         values = template.variables.map {
             Value(number: $0.number, question: $0.question, kind: $0.asksForAChoice ? "choice" : $0.kind == .number ? "number" : "text", choices: $0.asksForAChoice ? $0.choices : nil)

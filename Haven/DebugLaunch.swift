@@ -13,9 +13,9 @@ import ServiceManagement
 // --ready-step             starts the first run at the step Ready, also without the permissions.
 // --step <name>            starts the first run at the step ai-tools, connection, devices or ready.
 // --sample-ai-tools <name> shows the AI tools in one state, with no look at this Mac and no
-//                          change to a tool: found (the plugin is not added yet), on, off, none,
-//                          failed, no-answer (the check gave no answer), looking (the look
-//                          never ends) or adding (the work on a plugin never ends).
+//                          change to a tool: found (the plugin is not added yet), on, off, more
+//                          (three tools, two of them on), none, failed, no-answer (no check gave an answer), one-no-answer
+//                          (only Codex gave none), looking (the look never ends) or adding (the work on a plugin never ends).
 // --settings-tab <name>    opens the settings at the start, with the tab general, ai-tools,
 //                          devices, network, updates or advanced.
 // --sample-mcp-access <name>
@@ -182,10 +182,25 @@ enum DebugLaunch {
 
     static let sampleAIToolsName = value(after: "--sample-ai-tools")
 
+    static let sampleAIToolsWithNoAnswer: [String] = switch sampleAIToolsName {
+    case "no-answer": ["claude-code", "codex", "antigravity-cli"]
+    case "one-no-answer": ["codex"]
+    default: []
+    }
+
     static let sampleAITools: [AITools.Tool]? = switch sampleAIToolsName {
     case "found": [AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: false)]
     case "on": [AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: true)]
     case "off": [AITools.Tool(id: "claude-code", name: "Claude Code", isOn: false, hasPlugin: false)]
+    case "more": [
+        AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: true),
+        AITools.Tool(id: "codex", name: "Codex", isOn: true, hasPlugin: true),
+        AITools.Tool(id: "antigravity-cli", name: "Antigravity CLI", isOn: false, hasPlugin: false),
+    ]
+    case "one-no-answer": [
+        AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: true),
+        AITools.Tool(id: "antigravity-cli", name: "Antigravity CLI", isOn: false, hasPlugin: false),
+    ]
     case "none", "no-answer", "looking": []
     case "failed": [AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: false, couldNotAdd: true)]
     case "adding": [AITools.Tool(id: "claude-code", name: "Claude Code", isOn: true, hasPlugin: false, isBusy: true)]

@@ -18,6 +18,7 @@ struct StartCommand: ParsableCommand {
 
             In a project of Haven:
               haven start --project Shop --prompt "Fix the failing tests"
+              haven start --project Shop --tool codex --prompt "Fix the failing tests"
               haven start --project Shop --group Reviews -- npm test
               haven start --template "Pick up a ticket" --value 1=FIN-10652
 
@@ -56,8 +57,11 @@ struct StartCommand: ParsableCommand {
     @Option(name: .long, help: ArgumentHelp("A value for the template. Repeat it for more values.", valueName: "number=value"))
     var value: [TemplateCommand.NumberedText] = []
 
-    @Option(name: .long, help: "Start Claude Code with this prompt.")
+    @Option(name: .long, help: "Start Claude Code with this prompt, or the AI tool of --tool.")
     var prompt: String?
+
+    @Option(name: .long, help: "The AI tool to start, such as codex or antigravity-cli. It must be on in Haven's settings, under AI tools. The default is claude.")
+    var tool: String?
 
     @OptionGroup var output: JSONOption
     @OptionGroup var haven: HavenOption
@@ -66,7 +70,7 @@ struct StartCommand: ParsableCommand {
     var command: [String] = []
 
     private var startsInAProject: Bool {
-        project != nil || group != nil || template != nil || prompt != nil || !value.isEmpty || haven.haven != nil
+        project != nil || group != nil || template != nil || prompt != nil || tool != nil || !value.isEmpty || haven.haven != nil
     }
 
     private var program: [String] {
@@ -84,7 +88,7 @@ struct StartCommand: ParsableCommand {
         if nextTo != nil {
             throw ValidationError("--next-to doesn't go with these options. Use --project and --group.")
         }
-        if [template != nil, prompt != nil, !program.isEmpty].count(where: { $0 }) > 1 {
+        if [template != nil, prompt != nil || tool != nil, !program.isEmpty].count(where: { $0 }) > 1 {
             throw ValidationError("Give a template, a prompt or a program, not more than one of them.")
         }
         if template == nil, !value.isEmpty {
@@ -180,8 +184,8 @@ struct StartCommand: ParsableCommand {
         if let template {
             return .template(template, values: Dictionary(value.map { ($0.number, $0.text) }) { _, last in last })
         }
-        if let prompt {
-            return .claudeCode(prompt: prompt)
+        if prompt != nil || tool != nil {
+            return .tool(tool ?? Lookup.claudeCode, prompt: prompt)
         }
         return SessionOrder.Program(command: program)
     }
@@ -231,7 +235,7 @@ extension SessionOrder {
     var hasAText: Bool {
         switch program {
         case .terminal(let command): command != nil
-        case .claudeCode(let prompt): prompt != nil
+        case .tool(_, let prompt): prompt != nil
         case .template: true
         }
     }
@@ -243,8 +247,8 @@ extension SessionOrder.Program {
     init(command: [String]) {
         if command.isEmpty {
             self = .terminal(command: nil)
-        } else if command == ["claude"] {
-            self = .claudeCode(prompt: nil)
+        } else if command == [Lookup.claudeCode] {
+            self = .tool(Lookup.claudeCode, prompt: nil)
         } else {
             self = .terminal(command: command.count == 1 ? command[0] : command.map(ShellArgument.quoted).joined(separator: " "))
         }

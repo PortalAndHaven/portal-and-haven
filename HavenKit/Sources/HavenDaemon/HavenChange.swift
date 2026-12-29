@@ -18,6 +18,8 @@ struct EngineSession: Equatable, Sendable {
     var live: SessionInfo?
     // Nil when no tool reported what it does.
     var activity: ToolActivity?
+    // The name of the AI tool of the session. Nil without a tool that Haven knows.
+    var toolName: String?
 }
 
 // What the engine reports after each change. The part of the daemon that serves the clients

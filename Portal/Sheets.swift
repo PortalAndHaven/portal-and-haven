@@ -306,7 +306,7 @@ struct NewSessionSheet: View {
                     if let slot = mac.slot(of: model) {
                         mac.showTheSessionsOf(slot)
                     }
-                    model.startSession(in: project, group: groups.contains { $0.id == group } ? group : nil, program: template.program, text: template.text(with: values))
+                    model.startSession(in: project, group: groups.contains { $0.id == group } ? group : nil, program: template.program, tool: template.tool, text: template.text(with: values))
                 }
                 dismiss()
             }

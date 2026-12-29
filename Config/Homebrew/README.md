@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://github.com/PortalAndHaven/portal-and-haven"><img src="https://raw.githubusercontent.com/PortalAndHaven/portal-and-haven/main/.github/banner.png" width="820" alt="Portal and Haven. Your projects stay at home. You don't have to. Run Claude Code on your Mac at home. Work on it from any Mac, iPhone or iPad."></a>
+  <a href="https://github.com/PortalAndHaven/portal-and-haven"><img src="https://raw.githubusercontent.com/PortalAndHaven/portal-and-haven/main/.github/banner.png" width="820" alt="Portal and Haven. Your projects stay at home. You don't have to. Run Claude Code, Codex or Antigravity CLI on your Mac at home. Work on it from any Mac, iPhone or iPad."></a>
 </p>
 
 <p align="center">
@@ -82,7 +82,7 @@ End your sessions first. Then run this in a terminal app other than Portal:
 brew uninstall --cask haven-app portal-app
 ```
 
-This also removes the background items of Haven, its plugin in Claude Code and its lines in your shell files. Your
+This also removes the background items of Haven, what it added to your AI tools and its lines in your shell files. Your
 projects stay where they are. Haven keeps your list of projects, your templates and your settings, in case you
 install it again. Add `--zap` to remove those too.
 

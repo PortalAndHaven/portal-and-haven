@@ -14,14 +14,33 @@ package enum LoginShellCommand {
         [shell] + options + [line]
     }
 
-    // The tool gets the prompt as its argument after "--", so a prompt that starts with "-" is no
-    // option. Nil for a shell for which Haven does not know how it reads a variable.
-    package static func makeWithThePrompt(_ tool: String, shell: String) -> [String]? {
+    // The place of the prompt in the line that starts a tool. The line gives it to the tool in a way
+    // in which a prompt that starts with "-" is no option.
+    package static let promptMark = "{prompt}"
+    package static let claudeCodeWithThePrompt = "claude -- \(promptMark)"
+
+    // Nil for a shell for which Haven does not know how it reads a variable.
+    package static func makeWithThePrompt(_ line: String, shell: String) -> [String]? {
         switch URL(filePath: shell).lastPathComponent {
-        case "zsh", "bash", "sh", "dash", "ksh": make("\(promptForAPOSIXShell)\(tool) -- \"$\(HavenVariable.prompt)\"", shell: shell)
-        case "fish": make("\(promptForFish)\(tool) -- $prompt", shell: shell)
+        case "zsh", "bash", "sh", "dash", "ksh": make(lineForAPOSIXShell(line), shell: shell)
+        case "fish": make(promptForFish + line.replacing(promptMark, with: "$prompt"), shell: shell)
         default: nil
         }
+    }
+
+    // For a tool that must never get a typed prompt: a shell that Haven does not know starts sh for the
+    // line. Codex and Antigravity CLI first ask if the user trusts the folder. The Enter key after a
+    // typed prompt would answer that question. The line has no single quote of its own. It has
+    // no "$" either: xonsh puts the value of a variable into a text in single quotes, and sh would then
+    // run a part of the prompt.
+    package static func makeWithThePromptInEachShell(_ line: String, shell: String) -> [String] {
+        makeWithThePrompt(line, shell: shell) ?? make("\(startOfSh)\(lineForAPOSIXShell(line, promptFrom: "`/usr/bin/printenv \(HavenVariable.prompt)`"))'", shell: shell)
+    }
+
+    private static let startOfSh = "exec /bin/sh -c '"
+
+    private static func lineForAPOSIXShell(_ line: String, promptFrom source: String = "$\(HavenVariable.prompt)") -> String {
+        promptForAPOSIXShell + line.replacing(promptMark, with: "\"\(source)\"")
     }
 
     // The tool that such a command starts. Nil for a different command.
@@ -29,7 +48,7 @@ package enum LoginShellCommand {
         guard command.count == options.count + 2, Array(command[1...options.count]) == options, var line = command.last else {
             return nil
         }
-        for start in [promptForAPOSIXShell, promptForFish] where line.hasPrefix(start) {
+        for start in [startOfSh, promptForAPOSIXShell, promptForFish] where line.hasPrefix(start) {
             line.removeFirst(start.count)
         }
         return line.split(separator: " ").first.map(String.init)

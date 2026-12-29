@@ -1,10 +1,10 @@
 # Roadmap
 
-This file lists the work that is planned after version 0.8.0, in its order. The order can still change. The phases themselves are in the project plan.
+This file lists the work that is planned after version 0.9.0, in its order. The order can still change. The phases themselves are in the project plan.
 
 | Version | Work |
 | --- | --- |
-| 0.9.0 | Codex and Gemini CLI in the tab "AI tools" of Haven |
+| 0.9.x | More AI tools, starting with OpenCode and Cursor. First find out what each of them can report |
 | 0.9.x | TestFlight |
 | 1.0.0 | The App Store |
 
@@ -29,6 +29,9 @@ Since version 0.8.0, the file viewer shows an HTML file as a page. See "An HTML 
 
 - **Open points**: a link to a different HTML file in the same folder, a video or a sound next to the page, and drawings in 3D.
 
-## 0.9.0: Codex and Gemini CLI
+## Later: more for the AI tools
 
-The tab "AI tools" has a switch only for Claude Code. The drawing "Settings · AI tools · More AI tools" shows Codex and Gemini CLI as examples. Each one needs an adapter in the folder `Adapters`. Until then, the user can add `haven mcp` as an MCP server in such a tool.
+Since version 0.9.0, Haven works with Codex and Antigravity CLI too. See `docs/codex-and-antigravity-design.md`.
+
+- **"Continue session" for Codex and Antigravity CLI**: Haven does not know the conversation of such a session.
+- **A different AI tool**: it needs an adapter in the folder `Adapters`. Until then, the user can add `haven mcp` as an MCP server in such a tool. A tool that sends the program status of the terminal (OSC 7501) shows its state with no adapter.

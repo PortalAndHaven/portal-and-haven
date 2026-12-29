@@ -502,7 +502,8 @@ public enum SessionOrder {
 public enum SessionProgram: String, Codable, Sendable {
     case terminal
     case claudeCode = "claude_code"
-    // A program that the user gave to the haven tool.
+    // A program that the user gave to the haven tool, or an AI tool of `TemplateList.tools`. An app
+    // of an older version cannot read a new value here, so the id of the tool is a field of its own.
     case other
 }
 
@@ -568,6 +569,9 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
     // started for "Continue session" counts from the start. For an ended session it is the tool
     // that ran at the end. Nil when no tool reports, and from a Haven of before this field.
     public var tool: String?
+    // The name of that tool, such as "Codex". Nil from a Haven of before this field, and for a tool
+    // that the Haven does not know.
+    public var toolName: String?
     // Nil when no tool reported what it does, for example before the first prompt.
     public var activity: SessionActivity?
     // What the tool waits for: its question, or the description of the action that it wants to
@@ -606,7 +610,8 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         canContinue: Bool? = nil,
         continues: SessionID? = nil,
         group: UUID? = nil,
-        filesFolder: String? = nil
+        filesFolder: String? = nil,
+        toolName: String? = nil
     ) {
         self.id = id
         self.project = project
@@ -626,6 +631,7 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         self.closedAt = closedAt
         self.windows = windows
         self.tool = tool
+        self.toolName = toolName
         self.activity = activity
         self.activityText = activityText
         self.canContinue = canContinue
@@ -657,8 +663,13 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         switch program {
         case .terminal: "Terminal"
         case .claudeCode: "Claude Code"
-        case .other: command.first.map { URL(filePath: $0).lastPathComponent } ?? "Terminal"
+        case .other: toolName ?? command.first.map { URL(filePath: $0).lastPathComponent } ?? "Terminal"
         }
+    }
+
+    // The AI tool that runs in the session, or else its program. A tool can also run in a terminal.
+    public var kindName: String {
+        toolName ?? (tool == "claude-code" ? "Claude Code" : programName)
     }
 
     // Haven and the haven tool end a program with one of these signals. Such an end is no error.

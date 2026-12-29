@@ -38,6 +38,9 @@ package struct HavenPaths: Sendable, Equatable {
     // macOS empties that folder at a restart of the Mac.
     package var files: URL { home.appending(path: "files", directoryHint: .isDirectory) }
 
+    // A folder for each AI tool whose switch is on in the Haven app, with the extension for that tool.
+    package var extensions: URL { support.appending(path: "Adapters", directoryHint: .isDirectory) }
+
     // The socket of the daemon for each client: Portal, the Haven app and the haven tool.
     package var daemonSocket: URL { home.appending(path: "havend.sock", directoryHint: .notDirectory) }
 

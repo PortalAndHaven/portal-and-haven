@@ -221,6 +221,20 @@ struct KeeperShellAfterTests {
         #expect(watcher.infos.last?.activity == nil)
     }
 
+    @Test func theTitleOfTheStatusOfTheProgramDoesNotStayForTheShell() throws {
+        let session = try session("read first; printf '\\033]7501;state=idle:title=Rml4IHRoZSB0ZXN0cw==\\033\\\\'; read line")
+        defer { session.end() }
+        let terminal = try TestTerminal(session)
+        let watcher = try TestWatcher(session)
+        try terminal.type("\r")
+        #expect(watcher.waitForInfo { $0.title == "Fix the tests" })
+
+        try terminal.type("\r")
+
+        #expect(watcher.waitForInfo { $0.command.isEmpty && $0.title == nil })
+        #expect(watcher.infos.last?.title == nil)
+    }
+
     // After the change the session is a terminal session for the keeper too: a progress mark of
     // the prompt of the shell is no work, as in a session that started with the shell.
     @Test func aProgressMarkOfTheShellAfterTheProgramIsNoWork() throws {
