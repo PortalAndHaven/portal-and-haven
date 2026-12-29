@@ -24,12 +24,43 @@ final class PhoneModel {
     private static let quickTries = QuickTries(delay: 2, time: .seconds(60))
 
     private let paired: PairedHavens
+    private let settingsOfTheUser = PhoneSettings()
+
+    // The settings in use. The demo has its own, so its changes end with it.
+    var settings: PhoneSettings {
+        demo?.settings ?? settingsOfTheUser
+    }
+
+    // True when Portal must lock its paired Havens, also while the demo shows.
+    var locksThePairedHavens: Bool {
+        settingsOfTheUser.locksPortal && !paired.havens.isEmpty
+    }
+
+    // The Havens of the user show again.
+    @ObservationIgnored var onDemoEnd: (() -> Void)?
+
+    // The demo while it shows. Portal then shows only its sample Haven and has no connection to a
+    // paired Haven.
+    private(set) var demo: PhoneDemo?
+    // A link or a QR code asks for the demo. The user must say yes first.
+    private(set) var asksAboutTheDemo = false
 
     // The Havens that show no projects in the list of sessions. The list has a header for each
     // Haven only with more than one Haven. So one Haven alone always shows its projects.
     var collapsedHavens: Set<UUID> {
+        get {
+            demo == nil ? collapsedPairedHavens : []
+        }
+        set {
+            if demo == nil {
+                collapsedPairedHavens = newValue
+            }
+        }
+    }
+
+    private var collapsedPairedHavens: Set<UUID> {
         didSet {
-            UserDefaults.standard.set(collapsedHavens.map(\.uuidString), forKey: Self.collapsedHavensKey)
+            UserDefaults.standard.set(collapsedPairedHavens.map(\.uuidString), forKey: Self.collapsedHavensKey)
         }
     }
 
@@ -54,9 +85,9 @@ final class PhoneModel {
         )
         let stored = Set((UserDefaults.standard.stringArray(forKey: Self.collapsedHavensKey) ?? []).compactMap(UUID.init))
         // A Haven without keys left the list at the start of `PairedHavens`.
-        collapsedHavens = stored.intersection(paired.havens.map(\.id))
+        collapsedPairedHavens = stored.intersection(paired.havens.map(\.id))
         paired.onForget = { [weak self] haven in
-            self?.collapsedHavens.remove(haven)
+            self?.collapsedPairedHavens.remove(haven)
         }
         paired.onPairingRunsChange = { runs in
             ScreenAwake.set(.pairing, runs)
@@ -64,9 +95,12 @@ final class PhoneModel {
         // iOS asks for the notifications directly after the first Haven is paired. The user then
         // knows what the notifications are for. A Haven of a different person gives none.
         paired.onPaired = { [weak self] in
+            // A real Haven never shows next to the sample Haven.
+            self?.closeDemo()
             PhoneNotifications.shared.refresh(havens: self?.ownHavens.count ?? 0)
         }
         followTheNetworks()
+        PhoneDemo.removeTheFileOfTheTerminal()
         #if DEBUG
         addTheSampleHaven()
         SampleSessions.addTheSharedHaven(to: paired)
@@ -94,12 +128,12 @@ final class PhoneModel {
     #endif
 
     var havens: [PairedHaven] {
-        paired.havens
+        demo.map { [$0.haven] } ?? paired.havens
     }
 
     // Portal for each Haven that has its keys.
     var portals: [UUID: PortalModel] {
-        paired.portals
+        demo.map { [$0.haven.id: $0.portal] } ?? paired.portals
     }
 
     // Nil when no pairing runs and no result of a pairing shows.
@@ -142,11 +176,17 @@ final class PhoneModel {
 
     // "Remove this Haven from Portal".
     func remove(_ haven: UUID) {
+        guard demo == nil else {
+            closeDemo()
+            return
+        }
         paired.remove(haven)
     }
 
     func moveHaven(_ haven: UUID, before next: UUID?) {
-        paired.move(haven, before: next)
+        if demo == nil {
+            paired.move(haven, before: next)
+        }
     }
 
     // MARK: - The app in front, in the background and locked
@@ -159,8 +199,11 @@ final class PhoneModel {
             readNetworks()
             // The user can change the notifications of Portal in the settings of iOS and then
             // come back, and Portal is in front again after the question of iOS. An install
-            // that has a Haven already gets that question here.
-            PhoneNotifications.shared.refresh(havens: ownHavens.count)
+            // that has a Haven already gets that question here. The sample Haven of the demo is no
+            // reason to ask.
+            if demo == nil {
+                PhoneNotifications.shared.refresh(havens: ownHavens.count)
+            }
         }
         #if DEBUG
         if inUse, !isInUse {
@@ -168,17 +211,63 @@ final class PhoneModel {
         }
         #endif
         isInUse = inUse
-        paired.setInUse(inUse)
+        guard let demo else {
+            paired.setInUse(inUse)
+            return
+        }
+        demo.setInUse(inUse)
+    }
+
+    // MARK: - The demo
+
+    // The question stays until its sheet is gone. The sheet would show the scanner in its place, and
+    // that asks for the camera.
+    func openDemo() {
+        guard demo == nil else {
+            return
+        }
+        paired.setInUse(false)
+        PhoneNotifications.shared.startTheDemo()
+        demo = PhoneDemo(deviceName: deviceName)
+    }
+
+    // The Havens and the settings of the user come back as they were. The Havens get a new
+    // connection, or the lock of Portal first.
+    func closeDemo() {
+        guard let closed = demo else {
+            return
+        }
+        demo = nil
+        closed.close()
+        PhoneNotifications.shared.endTheDemo()
+        settingsOfTheUser.applyTheCrashReports()
+        onDemoEnd?()
+        paired.setInUse(isInUse)
     }
 
     // MARK: - Pairing
 
     func pair(withScanned text: String) {
-        paired.pair(withScanned: text)
+        if !askAboutTheDemo(with: URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines))) {
+            paired.pair(withScanned: text)
+        }
     }
 
     func askToPair(with link: URL) {
-        paired.askToPair(with: link)
+        if !askAboutTheDemo(with: link) {
+            asksAboutTheDemo = false
+            paired.askToPair(with: link)
+        }
+    }
+
+    // False for a link that is not the one of the demo.
+    private func askAboutTheDemo(with link: URL?) -> Bool {
+        guard let link, PortalLink(link) == .demo else {
+            return false
+        }
+        paired.closePairing()
+        asksAboutTheDemo = true
+        return true
     }
 
     func pair(with link: URL) {
@@ -200,6 +289,7 @@ final class PhoneModel {
     #endif
 
     func closePairing() {
+        asksAboutTheDemo = false
         paired.closePairing()
     }
 }

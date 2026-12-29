@@ -383,7 +383,7 @@ to click "Allow". This was found with Haven Dev on 2026-12-08.
 
 1. **The kind of encryption.** Decided on 2026-12-07: Noise with the crypto functions of Apple. See the table above.
 2. **The start of step 3.** Decided on 2026-12-07: step 3 starts now and goes directly on `main`. Tim does the real tests of each phase at the end.
-3. **The Apple account for Portal on the iPhone.** Xcode has the personal account of Tim. An app from it works for 7 days. Proposal: Tim adds the account of Rood Fruit B.V. to Xcode before step 5. An app then works for one year. TestFlight is then possible too.
+3. **The Apple account for Portal on the iPhone.** Xcode has the personal account of Tim. An app from it works for 7 days. Proposal: Tim adds the account of Rood Fruit to Xcode before step 5. An app then works for one year. TestFlight is then possible too.
 4. **The VPN for the test away from home.** Proposal: the WireGuard connection "VPN thuis" of this Mac. The iPhone needs it too.
 5. **The font on the iPhone.** The test app had the font Inconsolata inside. It worked. Inconsolata has a free license. Proposal: Portal for iPhone has Inconsolata inside. Other fonts come in phase 4.
 6. **Portal on a different Mac.** Decided on 2026-12-14: phase 4, with the code of 6 numbers of the drawing "Pair · Mac · Code". The design is the section below.

@@ -18,6 +18,10 @@ enum ScreenOrientation: String, CaseIterable, Identifiable {
         case .landscape: "Landscape"
         }
     }
+
+    // The orientation of the settings in use, for the questions of iOS. iOS asks the first time
+    // before the first screen exists, so it starts with the stored setting.
+    static var inUse = PhoneSettings.storedScreenOrientation
 }
 
 // The settings of Portal that apply to this iPhone only.
@@ -33,6 +37,11 @@ final class PhoneSettings {
     private static let locksPortalKey = "phoneLocksPortal"
     private static let fileTextSizeKey = "phoneFileTextSize"
     private static let wrapsFileLinesKey = "phoneWrapsFileLines"
+    private static let hidesSidebarKey = "padSidebarIsHidden"
+
+    // False for the settings of the demo. They start as the settings of the user, and a change
+    // stays in memory.
+    private let isKept: Bool
 
     static let standardTextSize = ThisDevice.isAnIPad ? 14 : 12
     static let textSizes = 8...24
@@ -43,7 +52,7 @@ final class PhoneSettings {
     // The text size of a terminal in points.
     var textSize: Int {
         didSet {
-            UserDefaults.standard.set(textSize, forKey: Self.textSizeKey)
+            store(textSize, Self.textSizeKey)
             // A new setting replaces the size of a pinch.
             pinchedEngineSize = nil
         }
@@ -52,7 +61,7 @@ final class PhoneSettings {
     // The size that a pinch gave, as the engine counts it. Nil for the size of the setting.
     var pinchedEngineSize: Float? {
         didSet {
-            UserDefaults.standard.set(pinchedEngineSize, forKey: Self.pinchedSizeKey)
+            store(pinchedEngineSize, Self.pinchedSizeKey)
         }
     }
 
@@ -60,60 +69,76 @@ final class PhoneSettings {
     // the keyboard is always the last key and is not in this list.
     var keys: RowKeys {
         didSet {
-            UserDefaults.standard.set(keys.storedRow, forKey: Self.keysKey)
-            UserDefaults.standard.set(keys.storedOwnKeys, forKey: Self.ownKeysKey)
+            store(keys.storedRow, Self.keysKey)
+            store(keys.storedOwnKeys, Self.ownKeysKey)
         }
     }
 
     var screenOrientation: ScreenOrientation {
         didSet {
-            UserDefaults.standard.set(screenOrientation.rawValue, forKey: Self.orientationKey)
+            store(screenOrientation.rawValue, Self.orientationKey)
         }
     }
 
     // On an iPhone on its side, the title bar of a session hides while the keyboard is open.
     var hidesTitleBarInLandscape: Bool {
         didSet {
-            UserDefaults.standard.set(hidesTitleBarInLandscape, forKey: Self.hidesTitleBarKey)
+            store(hidesTitleBarInLandscape, Self.hidesTitleBarKey)
         }
     }
 
     // The setting "Lock with Face ID". See `AppLock`.
     var locksPortal: Bool {
         didSet {
-            UserDefaults.standard.set(locksPortal, forKey: Self.locksPortalKey)
+            store(locksPortal, Self.locksPortalKey)
         }
     }
 
     // The text size of the file viewer in points. The menu of a file changes it.
     var fileTextSize: Int {
         didSet {
-            UserDefaults.standard.set(fileTextSize, forKey: Self.fileTextSizeKey)
+            store(fileTextSize, Self.fileTextSizeKey)
         }
     }
 
     // On: a long line of a file goes on in the next row. Off: the user moves the file to the side.
     var wrapsFileLines: Bool {
         didSet {
-            UserDefaults.standard.set(wrapsFileLines, forKey: Self.wrapsFileLinesKey)
+            store(wrapsFileLines, Self.wrapsFileLinesKey)
+        }
+    }
+
+    // On the iPad, a session then has the whole width of the window.
+    var hidesSidebar: Bool {
+        didSet {
+            store(hidesSidebar, Self.hidesSidebarKey)
         }
     }
 
     // The setting "Send crash reports". The change applies at once.
     var sendsCrashReports: Bool {
         didSet {
-            UserDefaults.standard.set(sendsCrashReports, forKey: CrashReports.setting)
-            CrashReports.apply(app: .portalForIPhone, process: "app", isOn: sendsCrashReports)
+            store(sendsCrashReports, CrashReports.setting)
+            applyTheCrashReports()
         }
     }
 
-    // iOS asks the app for its orientations before the first screen exists. So the answer comes
-    // from the stored setting.
     static var storedScreenOrientation: ScreenOrientation {
         UserDefaults.standard.string(forKey: orientationKey).flatMap(ScreenOrientation.init) ?? .automatic
     }
 
-    init() {
+    func applyTheCrashReports() {
+        CrashReports.apply(app: .portalForIPhone, process: "app", isOn: sendsCrashReports)
+    }
+
+    private func store(_ value: Any?, _ key: String) {
+        if isKept {
+            UserDefaults.standard.set(value, forKey: key)
+        }
+    }
+
+    init(isKept: Bool = true) {
+        self.isKept = isKept
         let defaults = UserDefaults.standard
         let storedSize = defaults.object(forKey: Self.textSizeKey) as? Int
         textSize = storedSize.map { min(max($0, Self.textSizes.lowerBound), Self.textSizes.upperBound) } ?? Self.standardTextSize
@@ -129,6 +154,7 @@ final class PhoneSettings {
         let storedFileSize = defaults.object(forKey: Self.fileTextSizeKey) as? Int
         fileTextSize = storedFileSize.map { min(max($0, Self.textSizes.lowerBound), Self.textSizes.upperBound) } ?? Self.standardTextSize
         wrapsFileLines = defaults.object(forKey: Self.wrapsFileLinesKey) as? Bool ?? true
+        hidesSidebar = defaults.bool(forKey: Self.hidesSidebarKey)
         sendsCrashReports = CrashReports.isOn(for: .portalForIPhone, in: defaults)
     }
 

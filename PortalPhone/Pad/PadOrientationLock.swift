@@ -42,7 +42,7 @@ enum PadOrientationLock {
         guard let current = scene?.effectiveGeometry.interfaceOrientation else {
             return false
         }
-        return switch PhoneSettings.storedScreenOrientation {
+        return switch ScreenOrientation.inUse {
         case .automatic: false
         case .portrait: current.isPortrait
         case .landscape: current.isLandscape

@@ -28,6 +28,17 @@ Does Portal already have a Haven? Then open Havens in Portal and choose "Add a H
 
 Portal for iPhone and iPad isn't in the App Store yet. You can [build it yourself](../build.md).
 
+## Look around without a Mac
+
+<img src="images/demo-qr-code.png" width="160" align="right" alt="The QR code that opens the demo of Portal">
+
+Portal for iPhone and iPad has a demo with sample sessions, so you can see how it works before you set up a Mac. Scan this
+code with the camera of your iPhone or iPad, or type `portal://demo` in the address bar of Safari.
+
+The demo doesn't connect to anything. "Close demo" brings back your own sessions and settings.
+
+<br clear="right">
+
 ## Get notifications on your iPhone
 
 Sign in to iCloud with the same Apple Account on the Mac at home and on your iPhone. Then allow notifications for Portal.

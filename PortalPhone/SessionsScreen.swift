@@ -75,6 +75,9 @@ struct SessionsScreen: View {
                     .padding(.bottom, Self.paddingAtTheBottom)
                 } else {
                     VStack(alignment: .leading, spacing: Self.gapBetweenBlocks(onItsSide: isOnItsSide)) {
+                        if model.demo != nil {
+                            DemoBanner(close: model.closeDemo)
+                        }
                         ForEach(model.havensWithABanner) { haven in
                             if let portal = model.portals[haven.id] {
                                 offlineBanner(of: haven, portal)

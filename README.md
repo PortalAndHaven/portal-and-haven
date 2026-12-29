@@ -255,8 +255,9 @@ haven send fix "Also run the linter"
 - **Locked** with Touch ID or Face ID.
 - **Private notifications.** They go through your own iCloud and never contain text from the terminal.
 
-Crash reports are anonymous and never contain text from your sessions. You can turn them off. Did you find a security
-problem? Please [report it privately](.github/SECURITY.md).
+Crash reports are anonymous and never contain text from your sessions. You can turn them off. See the
+[privacy policy](docs/privacy.md). Did you find a security problem? Please
+[report it privately](.github/SECURITY.md).
 
 ## Feedback
 

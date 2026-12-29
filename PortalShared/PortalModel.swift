@@ -64,8 +64,11 @@ final class PortalModel {
         let collapsedKey: String
         let hiddenAlertKey: String
         let engineConfigName: String
+        // False for the demo, which leaves nothing in the settings of the app.
+        let isKept: Bool
 
-        init(scope: String) {
+        init(scope: String, isKept: Bool = true) {
+            self.isKept = isKept
             selectionKey = "selectedSession\(scope)"
             collapsedKey = "collapsedProjects\(scope)"
             hiddenAlertKey = "hidesOfflineAlert\(scope)"
@@ -81,6 +84,10 @@ final class PortalModel {
     }
 
     private let stored: Stored
+    // False after `close` and for the demo.
+    private var keepsChanges: Bool {
+        stored.isKept && !isClosed
+    }
     // True after `close`. The model then writes nothing anymore.
     private var isClosed = false
     // True between `stopConnection` and `startConnection`. A status that was on its way at the
@@ -149,7 +156,7 @@ final class PortalModel {
 
     var selection: SessionID? {
         didSet {
-            guard !isClosed else {
+            guard keepsChanges else {
                 return
             }
             UserDefaults.standard.set(selection?.rawValue, forKey: stored.selectionKey)
@@ -158,7 +165,7 @@ final class PortalModel {
 
     var collapsedProjects: Set<UUID> {
         didSet {
-            guard !isClosed else {
+            guard keepsChanges else {
                 return
             }
             UserDefaults.standard.set(collapsedProjects.map(\.uuidString), forKey: stored.collapsedKey)
@@ -170,7 +177,7 @@ final class PortalModel {
     // the alert shows again.
     private(set) var hidesOfflineAlert: Bool {
         didSet {
-            guard !isClosed else {
+            guard keepsChanges else {
                 return
             }
             UserDefaults.standard.set(hidesOfflineAlert, forKey: stored.hiddenAlertKey)
@@ -204,8 +211,8 @@ final class PortalModel {
 
     // `scope` is empty for Portal on the Mac with Haven. Portal for the iPhone gives the id of
     // the Haven.
-    init(connection: HavenConnection, route: HavenRoute, scope: String = "", onlyLooks: Bool = false) {
-        let stored = Stored(scope: scope)
+    init(connection: HavenConnection, route: HavenRoute, scope: String = "", onlyLooks: Bool = false, isKept: Bool = true) {
+        let stored = Stored(scope: scope, isKept: isKept)
         self.stored = stored
         self.onlyLooks = onlyLooks
         engineConfig = onlyLooks ? EngineConfig.fileOfASharedSession : EngineConfig.existingFile(named: stored.engineConfigName)
@@ -456,7 +463,9 @@ final class PortalModel {
         if takesTheReportsOfHaven {
             onSnapshot?(newSnapshot)
             // A crash report must not hold these names. Each Haven gives its own list.
-            CrashReports.remember(names: snapshotOfHaven.privateNames, from: stored.selectionKey)
+            if stored.isKept {
+                CrashReports.remember(names: snapshotOfHaven.privateNames, from: stored.selectionKey)
+            }
         }
         if newSnapshot.colorsAndFont != writtenColors {
             writeTheEngineConfig()

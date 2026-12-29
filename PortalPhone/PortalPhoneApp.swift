@@ -8,7 +8,6 @@ import UIKit
 struct PortalPhoneApp: App {
     @UIApplicationDelegateAdaptor(PhoneAppDelegate.self) private var appDelegate
     @State private var model: PhoneModel
-    @State private var settings: PhoneSettings
     // The lock starts and stops the connections of the model. The app keeps it for that work.
     private let lock: AppLock
 
@@ -20,21 +19,19 @@ struct PortalPhoneApp: App {
         // iOS can stop Portal while a file shows.
         OpenedFiles.ofPortal.removeAll()
         let model = PhoneModel()
-        let settings = PhoneSettings()
         _model = State(initialValue: model)
-        _settings = State(initialValue: settings)
-        lock = AppLock(settings: settings, model: model)
+        lock = AppLock(model: model)
     }
 
     var body: some Scene {
         WindowGroup(for: SessionWindow.self) { $window in
             RootView(sessionOfTheWindow: window?.route)
                 .environment(model)
-                .environment(settings)
+                .environment(model.settings)
                 .environment(PhoneNotifications.shared)
                 .tint(Palette.accent)
         }
-        .onChange(of: settings.screenOrientation) { _, orientation in
+        .onChange(of: model.settings.screenOrientation) { _, orientation in
             orientation.turnTheScreen()
         }
         .commands {
@@ -46,7 +43,7 @@ struct PortalPhoneApp: App {
 // SwiftUI has no setting for the orientations of an app. iOS asks the app delegate.
 final class PhoneAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        PhoneSettings.storedScreenOrientation.orientations
+        ScreenOrientation.inUse.orientations
     }
 }
 
@@ -63,6 +60,7 @@ extension ScreenOrientation {
     // screen stays as it is until the user turns the iPhone. On the iPad, it stays in each case.
     @MainActor
     func turnTheScreen() {
+        Self.inUse = self
         for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
             scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientations))
@@ -147,7 +145,8 @@ struct RootView: View {
                 navigation.showTheList()
             }
         }
-        // The camera app of iOS opens Portal with the link of the QR code of Haven.
+        // The camera app of iOS opens Portal with the link of the QR code of Haven. The link of the
+        // demo comes here too.
         .onOpenURL { link in
             model.askToPair(with: link)
             showsPairing = true
@@ -212,6 +211,8 @@ struct RootView: View {
             return
         }
         notifications.openRequest = nil
+        // A notification is always of a real Haven.
+        model.closeDemo()
         navigation.open(request, in: model, expandsItsPlace: true)
     }
 }

@@ -227,6 +227,9 @@ struct TerminalSettings: View {
 
 // The groups "Notifications" and "Privacy".
 struct OtherSettings: View {
+    private static let privacyPage = URL(string: "https://github.com/PortalAndHaven/portal-and-haven/blob/main/docs/privacy.md")
+
+    @Environment(\.openURL) private var openURL
     @Environment(PhoneSettings.self) private var settings
     @Environment(PhoneNotifications.self) private var notifications
     @Environment(\.cardFill) private var cardFill
@@ -239,9 +242,28 @@ struct OtherSettings: View {
             GroupLabel(text: "PRIVACY")
             ListCard {
                 SwitchRow(label: "Send crash reports", isOn: $settings.sendsCrashReports)
+                RowSeparator()
+                privacyPolicy
             }
             GroupHint(text: "A crash report helps to fix a problem. It contains no text from your sessions.")
         }
+    }
+
+    private var privacyPolicy: some View {
+        Button {
+            if let page = Self.privacyPage {
+                openURL(page)
+            }
+        } label: {
+            ValueRow(label: "Privacy policy") {
+                Icon(.externalLink, size: 16)
+                    .foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityRemoveTraits(.isButton)
+        .accessibilityAddTraits(.isLink)
     }
 
     // The first two switches show the subscriptions of the iCloud account. The third one is a

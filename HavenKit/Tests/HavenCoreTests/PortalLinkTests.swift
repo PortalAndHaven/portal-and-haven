@@ -27,6 +27,14 @@ struct PortalLinkTests {
         #expect(PortalLink(url, variant: variant) == .checkForUpdates)
     }
 
+    @Test(arguments: [HavenVariant.release, HavenVariant.dev])
+    func theLinkOfTheDemoSurvivesTheWayToPortal(variant: HavenVariant) {
+        let url = PortalLink.demo.url(variant: variant)
+
+        #expect(url.absoluteString == "\(variant.portalLinkScheme)://demo")
+        #expect(PortalLink(url, variant: variant) == .demo)
+    }
+
     @Test func aLinkOfTheOtherPairOfAppsIsNoLink() throws {
         let url = PortalLink.session(Self.id).url(variant: .dev)
 
@@ -40,6 +48,7 @@ struct PortalLinkTests {
         "portal://session/abcdefgh/more",
         "portal://project/abcdefgh",
         "portal://check-for-updates/abcdefgh",
+        "portal://demo/abcdefgh",
         "https://session/abcdefgh",
     ])
     func aLinkWithoutOneSessionIdIsNoLink(text: String) throws {

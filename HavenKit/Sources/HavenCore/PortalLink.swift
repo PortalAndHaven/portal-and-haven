@@ -7,9 +7,12 @@ public enum PortalLink: Equatable, Sendable {
     case session(SessionID)
     // Portal looks for an update. The Haven app opens it when Portal is too old for this Haven.
     case checkForUpdates
+    // Portal on an iPhone or an iPad asks if it can show its demo. Portal for the Mac has no demo.
+    case demo
 
     private static let sessionHost = "session"
     private static let updatesHost = "check-for-updates"
+    private static let demoHost = "demo"
 
     public init?(_ url: URL, variant: HavenVariant = .current) {
         guard url.scheme == variant.portalLinkScheme else {
@@ -19,6 +22,10 @@ public enum PortalLink: Equatable, Sendable {
         let parts = url.pathComponents.filter { $0 != "/" }
         if url.host() == Self.updatesHost, parts.isEmpty {
             self = .checkForUpdates
+            return
+        }
+        if url.host() == Self.demoHost, parts.isEmpty {
+            self = .demo
             return
         }
         guard url.host() == Self.sessionHost else {
@@ -39,18 +46,21 @@ public enum PortalLink: Equatable, Sendable {
             parts.path = "/\(id.rawValue)"
             return parts.url!
         case .checkForUpdates:
-            var parts = URLComponents()
-            parts.scheme = variant.portalLinkScheme
-            parts.host = Self.updatesHost
-            return parts.url!
+            return Self.url(of: Self.updatesHost, variant)
+        case .demo:
+            return Self.url(of: Self.demoHost, variant)
         }
+    }
+
+    private static func url(of host: String, _ variant: HavenVariant) -> URL {
+        var parts = URLComponents()
+        parts.scheme = variant.portalLinkScheme
+        parts.host = host
+        return parts.url!
     }
 
     // A link without a session. macOS uses it to tell if Portal is on this Mac.
     public static func probe(variant: HavenVariant = .current) -> URL {
-        var parts = URLComponents()
-        parts.scheme = variant.portalLinkScheme
-        parts.host = sessionHost
-        return parts.url!
+        url(of: sessionHost, variant)
     }
 }

@@ -34,19 +34,49 @@ final class PhoneNotifications {
     }
 
     private(set) var permission = NotificationPermission.notAsked
-    // What the two switches show: the subscriptions of the account at the last look.
-    private(set) var wishes: NoteWishes
+    // The subscriptions of the account at the last look.
+    private var wishesOfTheAccount: NoteWishes
+    private var namesTheHavenOnThisIPhone: Bool {
+        didSet {
+            if usesTheSystem {
+                NoteDeviceSettings.setNamesTheHaven(namesTheHavenOnThisIPhone, in: Self.deviceSettings)
+            }
+        }
+    }
+    private var problemOfICloud: Problem?
+
+    private struct Switches {
+        var wishes: NoteWishes
+        var namesTheHaven: Bool
+    }
+
+    // The three switches during the demo. They start as the ones of the user. A change stays in
+    // memory, because a subscription counts for each device of the user.
+    private var switchesOfTheDemo: Switches?
+
+    // What the two switches show.
+    var wishes: NoteWishes {
+        switchesOfTheDemo?.wishes ?? wishesOfTheAccount
+    }
     // The third switch: a notification starts its second line with the name of the Haven. This
     // one counts for this iPhone only. The notification extension reads it from the settings
     // that it shares with the app.
     var namesTheHaven: Bool {
-        didSet {
-            if usesTheSystem {
-                NoteDeviceSettings.setNamesTheHaven(namesTheHaven, in: Self.deviceSettings)
+        get {
+            switchesOfTheDemo?.namesTheHaven ?? namesTheHavenOnThisIPhone
+        }
+        set {
+            guard switchesOfTheDemo == nil else {
+                switchesOfTheDemo?.namesTheHaven = newValue
+                return
             }
+            namesTheHavenOnThisIPhone = newValue
         }
     }
-    private(set) var problem: Problem?
+    // The demo asks iCloud nothing, so it has no problem with it.
+    var problem: Problem? {
+        switchesOfTheDemo == nil ? problemOfICloud : nil
+    }
     // The kind whose switch waits for the answer of iCloud.
     private(set) var changing: SessionNote.Kind?
     // The session of a notification that the user tapped. The list of sessions opens it.
@@ -71,17 +101,17 @@ final class PhoneNotifications {
         #if DEBUG
         if let sample = DebugLaunch.sampleNotifications {
             usesTheSystem = false
-            wishes = .standard
-            namesTheHaven = false
+            wishesOfTheAccount = .standard
+            namesTheHavenOnThisIPhone = false
             subscriber = NoteSubscriber(store: SampleNoteSubscriptions(fails: sample.failsAChange), memory: SampleNoteWishMemory())
             permission = sample.permission
-            problem = sample.problem
+            problemOfICloud = sample.problem
             return
         }
         #endif
         usesTheSystem = true
-        wishes = memory.load().wishes ?? .standard
-        namesTheHaven = NoteDeviceSettings.namesTheHaven(in: Self.deviceSettings)
+        wishesOfTheAccount = memory.load().wishes ?? .standard
+        namesTheHavenOnThisIPhone = NoteDeviceSettings.namesTheHaven(in: Self.deviceSettings)
         let store: any NoteSubscriptionStore = CloudNoteSubscriptions.appCanUseICloud ? CloudNoteSubscriptions() : NoNoteSubscriptions()
         subscriber = NoteSubscriber(store: store, memory: memory)
     }
@@ -144,13 +174,13 @@ final class PhoneNotifications {
             // A switch that changes now shows its new position until iCloud answers. That
             // answer has the two switches.
             if changing == nil {
-                wishes = found
+                wishesOfTheAccount = found
             }
-            if problem == .noAccount {
-                problem = nil
+            if problemOfICloud == .noAccount {
+                problemOfICloud = nil
             }
         } catch NoteStoreError.noAccount {
-            problem = .noAccount
+            problemOfICloud = .noAccount
         } catch {
             // The next move to the front looks again.
         }
@@ -159,25 +189,37 @@ final class PhoneNotifications {
     // A switch of the settings. The switch shows the new position while iCloud works. It goes
     // back when iCloud did not do the change.
     func set(_ kind: SessionNote.Kind, to isWanted: Bool) {
-        guard changing == nil, wishes[kind] != isWanted else {
+        guard switchesOfTheDemo == nil else {
+            switchesOfTheDemo?.wishes[kind] = isWanted
             return
         }
-        let before = wishes
-        wishes[kind] = isWanted
+        guard changing == nil, wishesOfTheAccount[kind] != isWanted else {
+            return
+        }
+        let before = wishesOfTheAccount
+        wishesOfTheAccount[kind] = isWanted
         changing = kind
-        problem = nil
+        problemOfICloud = nil
         Task {
             do {
-                wishes = try await subscriber.set(kind, to: isWanted)
+                wishesOfTheAccount = try await subscriber.set(kind, to: isWanted)
             } catch NoteStoreError.noAccount {
-                wishes = await knownWishes(or: before)
-                problem = .noAccount
+                wishesOfTheAccount = await knownWishes(or: before)
+                problemOfICloud = .noAccount
             } catch {
-                wishes = await knownWishes(or: before)
-                problem = .notReached
+                wishesOfTheAccount = await knownWishes(or: before)
+                problemOfICloud = .notReached
             }
             changing = nil
         }
+    }
+
+    func startTheDemo() {
+        switchesOfTheDemo = Switches(wishes: wishesOfTheAccount, namesTheHaven: namesTheHavenOnThisIPhone)
+    }
+
+    func endTheDemo() {
+        switchesOfTheDemo = nil
     }
 
     // The switches after a change that iCloud did not do. A look that ended during that change

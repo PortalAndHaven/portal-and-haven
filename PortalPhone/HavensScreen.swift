@@ -164,6 +164,9 @@ struct HavenDetails: View {
             if let haven {
                 let portal = model.portals[id]
                 VStack(spacing: 14) {
+                    if model.demo != nil {
+                        DemoBanner(close: model.closeDemo)
+                    }
                     if let portal, portal.isOffline {
                         Problem(haven: haven.name, portal: portal, problem: model.reachProblem(of: haven))
                     }
@@ -204,17 +207,20 @@ struct HavenDetails: View {
                             GroupHint(text: "A device can only be removed while Portal can reach \(haven.name).")
                         }
                     }
-                    Button {
-                        asksToRemove = true
-                    } label: {
-                        Text("Remove this Haven from Portal")
-                            .font(.system(size: 16))
-                            .foregroundStyle(Palette.red)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 46)
-                            .background(cardFill, in: RoundedRectangle(cornerRadius: 14))
+                    // The demo has "Close demo" at the top.
+                    if model.demo == nil {
+                        Button {
+                            asksToRemove = true
+                        } label: {
+                            Text("Remove this Haven from Portal")
+                                .font(.system(size: 16))
+                                .foregroundStyle(Palette.red)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 46)
+                                .background(cardFill, in: RoundedRectangle(cornerRadius: 14))
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }

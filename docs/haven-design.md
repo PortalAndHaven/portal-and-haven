@@ -1434,6 +1434,41 @@ same, and the state file keeps its version. This follows "The rule for versions"
 - An item is a group or a session. This choice gets no third kind, because an older program
   cannot read a kind that it does not know (point 3 of the rule).
 
+## The demo of Portal
+
+Portal for the iPhone and the iPad has a demo with sample sessions. It is for a person who has no Mac with Haven, such as a reviewer of Apple. Portal has no button for it. The link `portal://demo` opens it, and the scanner of Portal and the camera app take a QR code with that text.
+
+### What the user sees
+
+- The link first shows the question "Open the Portal demo?". Nothing starts before "Open demo".
+- Portal then shows one Haven, "Demo Mac", with the projects and the sessions of the drawings. A banner says "This is a demo. Real sessions run on your Mac." and has "Close demo".
+- A session shows sample text. "TT-412 payment retry" and "NW-88 checkout tax" ask a question that the user can answer. Each other text of the user shows in the session, and the answer is "This is a demo. Real commands run on your Mac."
+- The user can also rename, move and end a session, start a new one, and change projects, groups, templates and "Colors and font".
+- The tab Settings starts with the settings of the user, and each switch works. A change counts only for the demo.
+- After "Close demo", the Havens and the settings of the user are there again. The demo also ends when Portal quits.
+
+### How it works
+
+`DemoHaven` in `HavenClient` is a sample Haven inside the app. It answers the same messages as a real Haven, through a pair of sockets in the same process (`HavenRoute.demo`). So each screen works as it does with a real Haven, and no screen needs a rule for the demo.
+
+| Part | What it does |
+| --- | --- |
+| `SampleProjects` | The projects, the sessions and the templates of the drawings. A debug build uses them for `--sample-sessions` too. |
+| `DemoState` | The projects and the sessions in memory. It changes them with the rules of a real Haven. |
+| `DemoSession` | The text of one session, and the keys of the user. It starts no program. |
+| `PhoneDemo` | The demo in `PhoneModel`: one Haven, its `PortalModel` and its own `PhoneSettings`, which store nothing. |
+
+A request that the demo does not know gets the answer "This isn't part of the demo. It works with Haven on your own Mac." An image that the user adds stays on the device: the demo gives the session a path and drops the bytes. "Open File" works for the files that the sample texts name.
+
+### Safety
+
+- **A link can come from a web page.** It can only show the question. It gives Portal no name, no address and no text, so a web page cannot change what the question or the demo shows. A pairing that runs at that moment stops, as with each other link.
+- **The demo and a real Haven never show together.** While the demo is open, Portal has no connection to a paired Haven. A new pairing and a tap on a notification close the demo first.
+- **The demo keeps nothing.** It is not in the list of paired Havens and has no key in the Keychain. The chosen session, the collapsed projects and the names of the demo are in no setting and in no crash report. The config file of its terminal goes away with "Close demo", or at the next start of Portal.
+- **No setting of the demo stays.** The notification switches of the demo do not reach iCloud, because a change there counts for each device of the user.
+- A locked Portal shows the question only after the unlock. The user can turn the lock off in the demo, for the demo only. If Portal was then in the background, it locks itself at the end of the demo, before the Havens of the user show.
+- The question stays on the screen until its sheet is gone. Without this, the sheet shows the scanner for a moment, and iOS asks for the camera. (Found in the test on the simulator.)
+- The text that a user types has no control characters when it goes to the terminal, so a pasted text cannot give the terminal a command.
 ## Updates (phase 6)
 
 Status: built for step 4 of the plan of phase 6. The key of the updates exists since 2026-12-19.

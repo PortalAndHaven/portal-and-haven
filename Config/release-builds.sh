@@ -3,9 +3,10 @@
 # Portal for the iPhone for the registered devices of the developer team. Each one uses the
 # Production environment of iCloud. Portal for the iPhone uses the production push service.
 #
-# Usage: Config/release-builds.sh <output folder> [haven] [portal] [iphone]
-# Without a name it builds the three. The output folder gets Haven.zip, Portal.zip and
-# Portal.ipa, and one archive for each app with its debug symbols.
+# Usage: Config/release-builds.sh <output folder> [haven] [portal] [iphone] [testflight]
+# Without a name it builds the first three. The output folder gets Haven.zip, Portal.zip and
+# Portal.ipa, and one archive for each app with its debug symbols. The name testflight gives
+# Portal-TestFlight.ipa, which only App Store Connect takes: see Config/testflight.sh.
 # DERIVED_DATA=<folder> chooses the build folder of Xcode. The standard is a folder in the
 # output folder.
 # VERSION=<version> and BUILD_NUMBER=<number> give each app that version and that build number.
@@ -111,30 +112,48 @@ mac_app() {
     echo "  ready: $OUT/$scheme.zip"
 }
 
-iphone_app() {
-    archive PortalPhone "generic/platform=iOS"
-    export_archive PortalPhone ExportOptions-iPhone.plist
+# Gives App Store Connect the archive that the export just checked, with the login of Xcode.
+upload_to_testflight() {
+    local options
+    options="$(mktemp -t release-build)"
+    cp "$ROOT/Config/ExportOptions-TestFlight.plist" "$options"
+    plutil -replace destination -string upload "$options"
+    echo "Upload to App Store Connect..."
+    quiet xcodebuild -exportArchive -archivePath "$OUT/PortalPhone.xcarchive" \
+        -exportPath "$OUT/PortalPhone-upload" -exportOptionsPlist "$options" -allowProvisioningUpdates
+    rm -f "$options"
+}
 
-    rm -f "$OUT/Portal.ipa"
-    mv "$OUT/PortalPhone-export/Portal.ipa" "$OUT/Portal.ipa"
+iphone_app() {
+    local options="$1" package="$2"
+    archive PortalPhone "generic/platform=iOS"
+    export_archive PortalPhone "$options"
+
+    rm -f "$OUT/$package"
+    mv "$OUT/PortalPhone-export/Portal.ipa" "$OUT/$package"
     local unpacked
     unpacked="$(mktemp -d -t release-build)"
-    unzip -q "$OUT/Portal.ipa" -d "$unpacked"
-    echo "Portal.ipa"
+    unzip -q "$OUT/$package" -d "$unpacked"
+    echo "$package"
     summary "$unpacked/Payload/Portal.app"
     echo "  push service: $(entitlement "$unpacked/Payload/Portal.app" "aps-environment")"
     rm -rf "$unpacked"
 
+    if [ "$package" = "Portal-TestFlight.ipa" ] && [ "${UPLOAD_TO_TESTFLIGHT:-no}" = "yes" ]; then
+        upload_to_testflight
+    fi
+
     forget "$OUT/PortalPhone.xcarchive/Products/Applications/Portal.app"
     forget "$DERIVED/Build/Intermediates.noindex/ArchiveIntermediates/PortalPhone/InstallationBuildProductsLocation/Applications/Portal.app"
-    echo "  ready: $OUT/Portal.ipa"
+    echo "  ready: $OUT/$package"
 }
 
 for name in "$@"; do
     case "$name" in
         haven) mac_app Haven ;;
         portal) mac_app Portal ;;
-        iphone) iphone_app ;;
-        *) echo "No such app: $name. Use haven, portal or iphone." >&2; exit 2 ;;
+        iphone) iphone_app ExportOptions-iPhone.plist Portal.ipa ;;
+        testflight) iphone_app ExportOptions-TestFlight.plist Portal-TestFlight.ipa ;;
+        *) echo "No such app: $name. Use haven, portal, iphone or testflight." >&2; exit 2 ;;
     esac
 done

@@ -77,6 +77,9 @@ struct PadOverview: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 PadTitle(title: "Overview", subtitle: subtitle(sessions: blocks.count, needingTheUser: blocks.needsYou.count))
+                if model.demo != nil {
+                    DemoBanner(close: model.closeDemo)
+                }
                 if !model.havensWithABanner.isEmpty {
                     banners
                 }

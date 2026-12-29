@@ -61,49 +61,22 @@ enum SampleSessions {
     // --colors-and-font <portal_dark or portal_light> starts with that theme of Portal.
     private static let colorsAndFont = value(after: "--colors-and-font").flatMap(ColorsAndFont.init(rawValue:)) ?? .fromHaven
 
-    private struct Sample {
-        let id: String
-        let name: String
-        var activity: SessionActivity?
-        var text: String?
-        var textOfCodex: String?
-        var program = SessionProgram.claudeCode
-        var exitCode: Int32?
-        // True for the sessions of the group "PR Reviews" of the designs.
-        var inTheGroup = false
-    }
+    static let groupOfTheDesigns = ProjectGroup(id: UUID(), name: SampleProjects.groupName)
 
-    static let groupOfTheDesigns = ProjectGroup(id: UUID(), name: "PR Reviews")
-
-    private static let projects: [(name: String, sessions: [Sample])] = [
-        ("Acme Booking API", [
-            Sample(id: "aaaaaaa2", name: "PR 228 refund flow", activity: .working, inTheGroup: true),
-            Sample(id: "aaaaaaa3", name: "PR 231 retry logic", activity: .done, inTheGroup: true),
-            Sample(id: "aaaaaaa4", name: "TT-412 payment retry", activity: .needsInput, text: "Asks permission to run the database migration.", textOfCodex: "Needs your permission."),
-            Sample(id: "aaaaaaa5", name: "TT-398 refund emails", activity: .working),
-        ]),
-        ("Acme Admin Portal", [
-            Sample(id: "bbbbbbb2", name: "TT-405 export filters", activity: .working),
-        ]),
-        ("Northwind Webshop", [
-            Sample(id: "ccccccc2", name: "NW-88 checkout tax", activity: .needsInput, text: "Asks which tax rate applies to Belgium.", textOfCodex: "Stopped because of an error."),
-            Sample(id: "ccccccc3", name: "NW-91 product search", activity: .done),
-            Sample(id: "ccccccc4", name: "Shell", program: .terminal),
-        ]),
-        ("Bluefin Gateway", [
-            Sample(id: "ddddddd2", name: "BL-17 rate limits", exitCode: 1),
-        ]),
+    private static let textsOfCodex = [
+        SampleProjects.paymentRetry: "Needs your permission.",
+        SampleProjects.checkoutTax: "Stopped because of an error.",
     ]
 
     // The one order of a project of a Haven, with the group first as in the designs. With
     // "one-order" the first session with no group is above the group.
-    private static func listOrder(of samples: [Sample]) -> [ProjectItem] {
-        let sessions = samples.compactMap { SessionID($0.id) }.map(ProjectItem.session)
-        guard samples.contains(where: \.inTheGroup) else {
+    private static func listOrder(of samples: [SampleProjects.Session]) -> [ProjectItem] {
+        let sessions = samples.map(\.id).map(ProjectItem.session)
+        guard samples.contains(where: \.isInTheGroup) else {
             return sessions
         }
         let group = ProjectItem.group(groupOfTheDesigns.id)
-        guard kind == "one-order", let above = samples.first(where: { !$0.inTheGroup }).flatMap({ SessionID($0.id) }) else {
+        guard kind == "one-order", let above = samples.first(where: { !$0.isInTheGroup })?.id else {
             return [group] + sessions
         }
         return [.session(above), group] + sessions.filter { $0 != .session(above) }
@@ -113,8 +86,8 @@ enum SampleSessions {
         let start = Date.now.addingTimeInterval(-3600)
         var listedProjects: [Project] = []
         var sessions: [SessionSummary] = []
-        for (name, samples) in projects {
-            let hasTheGroup = samples.contains(where: \.inTheGroup)
+        for (name, samples) in SampleProjects.all.map({ ($0.name, $0.sessions) }) {
+            let hasTheGroup = samples.contains(where: \.isInTheGroup)
             let order = listOrder(of: samples)
             let project = Project(
                 id: UUID(),
@@ -126,11 +99,8 @@ enum SampleSessions {
             )
             listedProjects.append(project)
             for sample in samples {
-                guard let id = SessionID(sample.id) else {
-                    continue
-                }
                 sessions.append(SessionSummary(
-                    id: id,
+                    id: sample.id,
                     project: project.id,
                     program: sample.program,
                     command: [],
@@ -146,14 +116,14 @@ enum SampleSessions {
                     windows: sample.exitCode == nil ? 0 : nil,
                     tool: sample.program == .claudeCode ? "claude-code" : nil,
                     activity: kind == "calm" && sample.activity == .needsInput ? .working : sample.activity,
-                    activityText: kind == "calm" ? nil : hasMoreAITools ? sample.textOfCodex : sample.text,
+                    activityText: kind == "calm" ? nil : hasMoreAITools ? textsOfCodex[sample.name] : sample.text,
                     canContinue: sample.exitCode == nil || kind == "calm" ? nil : true,
-                    group: sample.inTheGroup ? groupOfTheDesigns.id : nil
+                    group: sample.isInTheGroup ? groupOfTheDesigns.id : nil
                 ))
             }
         }
         var snapshot = HavenSnapshot()
-        let shared = sessions.filter { $0.name == "TT-412 payment retry" }
+        let shared = sessions.filter { $0.name == SampleProjects.paymentRetry }
         if kind == "shared-with-you" || kind == "nothing-shared" {
             return snapshotOfADifferentPerson(with: haven, sessions: kind == "nothing-shared" ? [] : shared)
         }
@@ -211,44 +181,15 @@ enum SampleSessions {
 
     private static var templateList: TemplateList {
         guard hasMoreAITools else {
-            return TemplateList(templates: templates)
+            return TemplateList(templates: SampleProjects.templates)
         }
-        var templates = templates
+        var templates = SampleProjects.templates
         templates[0].program = .other
         templates[0].tool = "codex"
         let tools = [AITool(id: "codex", name: "Codex"), AITool(id: "antigravity-cli", name: "Antigravity CLI")]
         let otherTools = [AITool(id: "opencode", name: "OpenCode"), AITool(id: "grok-build", name: "Grok Build")]
         return TemplateList(templates: templates, tools: hasEachAITool ? tools + otherTools : tools)
     }
-
-    // The three templates of the designs.
-    private static let templates = [
-        Template(
-            name: "Hotfix release",
-            icon: TemplateIcon.wrench.rawValue,
-            program: .claudeCode,
-            text: "Hotfix FCT-{1}: {2}\nDeploy to {3} after tests.",
-            variables: [
-                TemplateVariable(number: 1, question: "Ticket number", kind: .number),
-                TemplateVariable(number: 2, question: "What is broken?", kind: .text),
-                TemplateVariable(number: 3, question: "Environment", kind: .choice, choices: ["staging", "production"]),
-            ]
-        ),
-        Template(
-            name: "Pick up Jira ticket",
-            icon: TemplateIcon.ticket.rawValue,
-            program: .claudeCode,
-            text: "/jira-auto FCT-{1}",
-            variables: [TemplateVariable(number: 1, question: "Number", kind: .number)]
-        ),
-        Template(
-            name: "Review PR",
-            icon: TemplateIcon.gitPullRequest.rawValue,
-            program: .claudeCode,
-            text: "/review-pr {1}",
-            variables: [TemplateVariable(number: 1, question: "PR number", kind: .number)]
-        ),
-    ]
 
     // What Haven sends after "Continue session", as two steps: the new session arrives, and then
     // the ended session leaves. So a click on the button shows what Portal does then.

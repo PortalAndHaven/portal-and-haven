@@ -76,6 +76,8 @@ public enum HavenRoute: Sendable {
     // To a Haven on a different Mac through the socket of Portal on this Mac. The haven tool uses
     // it, because only Portal has the keys of that Haven.
     case throughPortal(URL, haven: UUID)
+    // To the sample Haven inside this app. No byte leaves the process.
+    case demo(DemoHaven)
 
     #if os(macOS)
     // The Haven of this build on this Mac: Haven, or Haven Dev for a debug build.
@@ -89,7 +91,7 @@ public enum HavenRoute: Sendable {
     public var leadsToADifferentMac: Bool {
         switch self {
         case .local: false
-        case .device, .throughPortal: true
+        case .device, .throughPortal, .demo: true
         }
     }
 
@@ -113,6 +115,8 @@ public enum HavenRoute: Sendable {
             return (reached.descriptor, reached.address)
         case .throughPortal(let socket, let haven):
             return (try PortalSocket.open(haven, at: socket), nil)
+        case .demo(let haven):
+            return (try haven.connect(), nil)
         }
     }
 }

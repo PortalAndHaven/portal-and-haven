@@ -94,7 +94,6 @@ enum OwnerCheck: Equatable {
 final class AppLock {
     private(set) var isLocked: Bool
 
-    @ObservationIgnored private let settings: PhoneSettings
     @ObservationIgnored private let model: PhoneModel
     // The windows of the lock screen: one for each window of Portal, because the iPad can show more
     // of them. A cover lies over each screen, sheet and question of its window. A view in the
@@ -107,11 +106,13 @@ final class AppLock {
     // One more for each move to the background. Portal locks itself again at that move. So an
     // answer of iOS to a question from before the move does not count.
     @ObservationIgnored private var backgroundCount = 0
+    // True after Portal was in the background with the lock turned off in the demo, while the user has
+    // it on. The Havens of the user then need the lock when the demo ends.
+    @ObservationIgnored private var locksAfterTheDemo = false
 
-    init(settings: PhoneSettings, model: PhoneModel) {
-        self.settings = settings
+    init(model: PhoneModel) {
         self.model = model
-        let locks = Self.locks(settings, model)
+        let locks = Self.locks(model)
         isLocked = locks
         asksAtTheFront = locks
         // Without the lock, the connections start with the app. The first screen then shows
@@ -119,6 +120,7 @@ final class AppLock {
         if !locks {
             model.setInUse(true)
         }
+        model.onDemoEnd = { [weak self] in self?.demoEnded() }
 
         observe(UIScene.willConnectNotification) { lock, scene in lock.coverWhileLocked(scene) }
         observe(UIScene.didActivateNotification) { lock, scene in lock.coverWhileLocked(scene) }
@@ -136,8 +138,8 @@ final class AppLock {
 
     // Without a paired Haven, Portal has nothing to lock. An iPhone without a passcode cannot
     // check its owner. A lock would then never open.
-    private static func locks(_ settings: PhoneSettings, _ model: PhoneModel) -> Bool {
-        settings.locksPortal && !model.havens.isEmpty && OwnerCheck.ofThisIPhone != .notPossible
+    private static func locks(_ model: PhoneModel) -> Bool {
+        model.settings.locksPortal && !model.havens.isEmpty && OwnerCheck.ofThisIPhone != .notPossible
     }
 
     // iOS posts these notifications on the main thread. Without a queue, the work runs before
@@ -176,6 +178,7 @@ final class AppLock {
                 return
             }
             isLocked = false
+            locksAfterTheDemo = false
             // The cover of a window in the background stays for the picture of iOS.
             Self.scenes.filter { $0.activationState != .background }.forEach(uncover)
             model.setInUse(true)
@@ -197,13 +200,30 @@ final class AppLock {
     // Portal is in the background when its last window is there.
     private func wentToTheBackground() {
         backgroundCount += 1
-        if Self.locks(settings, model) {
+        if Self.locks(model) {
             isLocked = true
+        } else if model.locksThePairedHavens {
+            locksAfterTheDemo = true
         }
         Self.scenes.forEach(cover)
         // A cover from before the lock shows the icon only. The picture of iOS needs the lock screen.
         covers.forEach { $0.layoutIfNeeded() }
         model.setInUse(false)
+    }
+
+    private func demoEnded() {
+        guard locksAfterTheDemo else {
+            return
+        }
+        locksAfterTheDemo = false
+        guard Self.locks(model) else {
+            return
+        }
+        isLocked = true
+        asksAtTheFront = true
+        Self.scenes.forEach(cover)
+        model.setInUse(false)
+        askAtTheFront()
     }
 
     private func comesToTheFront() {

@@ -15,7 +15,7 @@ struct PairingSheet: View {
         NavigationStack {
             content
                 .background(Palette.listBackground)
-                .navigationTitle("Add a Haven")
+                .navigationTitle(model.asksAboutTheDemo ? "Demo" : "Add a Haven")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     if isDone {
@@ -42,6 +42,29 @@ struct PairingSheet: View {
     }
 
     @ViewBuilder private var content: some View {
+        if model.asksAboutTheDemo {
+            demoQuestion
+        } else {
+            pairing
+        }
+    }
+
+    private var demoQuestion: some View {
+        Outcome(
+            icon: .monitor,
+            iconColor: Palette.accent,
+            fill: Palette.selectedRow,
+            title: "Open the Portal demo?",
+            text: "Portal is a remote for the sessions on your own Mac. This demo has sample sessions, so you can look around without a Mac.",
+            button: "Open demo"
+        ) {
+            model.openDemo()
+            showSessions()
+            dismiss()
+        }
+    }
+
+    @ViewBuilder private var pairing: some View {
         switch model.pairing {
         case nil:
             scan

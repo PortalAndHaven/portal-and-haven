@@ -52,6 +52,13 @@ script lists what your Mac needs. A build of your own needs its own update key: 
 As its last step, that script runs `Config/homebrew.sh <version>`, which gives the release to Homebrew.
 `Config/homebrew.sh <version> --test` makes the same files and pushes nothing.
 
+`Config/testflight.sh <version>` makes a build of Portal for the iPhone and the iPad for TestFlight,
+and checks it. `Config/testflight.sh <version> --upload` also gives it to App Store Connect, with the
+login of Xcode. App Store Connect needs a page for the app first.
+
+When Portal or its notification extension starts to use a new function of the list of Apple ("required
+reason API"), its `PrivacyInfo.xcprivacy` needs the reason. App Store Connect refuses a build without it.
+
 ## Tests
 
 ```sh

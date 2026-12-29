@@ -44,8 +44,7 @@ struct PadRoot: View {
         _drag = State(initialValue: PadDrag(model: model))
     }
 
-    // Only a session can have the whole window. The other screens always have the sidebar next to them.
-    @AppStorage("padSidebarIsHidden") private var sidebarIsHidden = false
+    @Environment(PhoneSettings.self) private var settings
     @State private var sidebarIsOverTheSession = false
     private let keyboard = PadKeyboard.shared
     @State private var coveredByTheKeyboard: CGFloat = 0
@@ -64,8 +63,9 @@ struct PadRoot: View {
         }
     }
 
+    // Only a session can have the whole window. The other screens always have the sidebar next to them.
     private var sidebarIsNextToTheScreen: Bool {
-        shown == nil || (hasRoomForBoth && !sidebarIsHidden)
+        shown == nil || (hasRoomForBoth && !settings.hidesSidebar)
     }
 
     private var sidebarSwitch: PadSidebarSwitch? {
@@ -105,7 +105,7 @@ struct PadRoot: View {
         // user opened over the session then moves there, also when it was hidden before the turn.
         .onChange(of: hasRoomForBoth) {
             if hasRoomForBoth, sidebarIsOverTheSession {
-                sidebarIsHidden = false
+                settings.hidesSidebar = false
             }
             sidebarIsOverTheSession = false
         }
@@ -178,7 +178,7 @@ struct PadRoot: View {
             if sidebarIsOverTheSession {
                 sidebarIsOverTheSession = false
             } else {
-                sidebarIsHidden = true
+                settings.hidesSidebar = true
             }
         }
     }
@@ -190,7 +190,7 @@ struct PadRoot: View {
         }
         return {
             if hasRoomForBoth {
-                sidebarIsHidden = false
+                settings.hidesSidebar = false
             } else {
                 sidebarIsOverTheSession = true
             }

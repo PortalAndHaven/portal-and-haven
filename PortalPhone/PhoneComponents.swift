@@ -185,6 +185,34 @@ struct NumberedSteps: View {
     }
 }
 
+// Above the sessions of the demo, as in the drawings "Home · iPhone · Demo" and "Home · iPad · Demo".
+struct DemoBanner: View {
+    let close: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Icon(.info, size: 17)
+                .foregroundStyle(Palette.accent)
+            Text("This is a demo. Real sessions run on your Mac.")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Palette.label)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Close demo", action: close)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Palette.accent)
+                .buttonStyle(.plain)
+                // The touch area is larger than the text, and the text keeps its place.
+                .padding(12)
+                .contentShape(Rectangle())
+                .padding(-12)
+        }
+        .padding(.vertical, 11)
+        .padding(.horizontal, 14)
+        .background(Palette.accentFill, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
 struct WarningBanner: View {
     let text: String
     var textSize: CGFloat = 14

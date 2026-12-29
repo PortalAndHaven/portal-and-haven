@@ -150,6 +150,19 @@ public final class HavenConnection: @unchecked Sendable {
         snapshot = HavenSnapshot(isForAPerson: isOfAnotherPerson)
     }
 
+    // The connection of Portal to its own sample Haven.
+    public convenience init(demo: DemoHaven, name: String, device: DeviceKind) {
+        let hello = LinkHello(
+            client: .portal,
+            name: name,
+            device: device,
+            followsTemplates: true,
+            followsColorsAndFont: true,
+            followsProjectOrder: true
+        )
+        self.init(route: .demo(demo), hello: hello, retryDelay: 2)
+    }
+
     package init(route: HavenRoute, hello: LinkHello, retryDelay: TimeInterval, quickTries: QuickTries? = nil, notAcceptedDelay: TimeInterval = 30) {
         self.route = route
         self.hello = hello
