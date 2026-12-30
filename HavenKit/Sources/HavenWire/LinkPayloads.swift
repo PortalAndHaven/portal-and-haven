@@ -119,6 +119,8 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
     // True for a person with whom the user of the Haven shares a session. Portal can then only look at
     // the sessions of this connection.
     public var isForAPerson: Bool?
+    // True from a Haven that knows the message `unwatched windows`, for a client of the user.
+    public var knowsUnwatchedWindows: Bool?
 
     public init(
         haven: HavenInfo,
@@ -135,6 +137,7 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         ordersProjects: Bool? = nil,
         sharesSessions: Bool? = nil,
         isForAPerson: Bool? = nil,
+        knowsUnwatchedWindows: Bool? = nil,
         version: UInt16 = LinkProtocol.version
     ) {
         self.version = version
@@ -152,6 +155,7 @@ public struct LinkWelcome: Codable, Equatable, Sendable {
         self.ordersProjects = ordersProjects
         self.sharesSessions = sharesSessions
         self.isForAPerson = isForAPerson
+        self.knowsUnwatchedWindows = knowsUnwatchedWindows
     }
 }
 
@@ -310,6 +314,23 @@ public struct OrderProjects: Codable, Equatable, Sendable {
     public init(request: Int, projects: [UUID]) {
         self.request = request
         self.projects = projects
+    }
+}
+
+// The sessions that a window of this client shows while nobody can see that window: the user locked
+// the Mac or left it. Each message takes the place of the one before it. An empty list means that the
+// user is back. It gets no answer. Only for a Haven whose `welcome` says that it knows this message.
+public struct UnwatchedWindows: Codable, Equatable, Sendable {
+    // A window of Portal shows one session. More than this is no list of a real client.
+    public static let mostSessions = 16
+
+    public var sessions: [SessionID]
+    // The seconds since the last use of the Mac.
+    public var unusedFor: Double
+
+    public init(sessions: [SessionID], unusedFor: Double) {
+        self.sessions = sessions
+        self.unusedFor = unusedFor
     }
 }
 

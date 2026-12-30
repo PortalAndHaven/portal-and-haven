@@ -82,6 +82,53 @@ struct NoteLinkTests {
         #expect(window.session.id == shown)
     }
 
+    @Test func aWindowThatNobodyCanSeeDoesNotCountAndTheWindowOfADifferentDeviceDoes() throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        let haven = test.haven
+        let paired = try test.pair()
+        let app = try haven.client("Haven", app: .havenApp, writesNotes: true)
+        let portal = try haven.client("Portal")
+        let tool = try haven.client("haven report", app: .tool)
+        try app.send(.watch)
+        let home = try #require(try app.state()?.projects.first)
+        let left = try #require(try app.startSession(in: home.id, size: haven.size))
+        let onTwoMacs = try #require(try app.startSession(in: home.id, size: haven.size))
+        let hello = Hello(kind: .terminal, size: haven.size)
+        let windows = [
+            try KeeperConnection.open(session: left, throughDaemon: haven.paths.daemonSocket, hello: hello),
+            try KeeperConnection.open(session: onTwoMacs, throughDaemon: haven.paths.daemonSocket, hello: hello),
+            try KeeperConnection.open(session: onTwoMacs, through: .device(paired.route), hello: hello)
+        ]
+        _ = try #require(try app.session(left) { $0.windows == 1 })
+        _ = try #require(try app.session(onTwoMacs) { $0.windows == 2 })
+        let clean = try #require(try app.noteRequest(.keepOnly))
+        try app.send(.noteAnswer(NoteAnswer(request: clean.request, result: .deleted)))
+        let notedSessions = { app.noteRequests.filter { $0.action == .write }.compactMap(\.note?.session) }
+
+        try report(.needsInput, for: left, from: tool)
+        try report(.needsInput, for: onTwoMacs, from: tool)
+        try portal.send(.unwatchedWindows(UnwatchedWindows(sessions: [left, onTwoMacs], unusedFor: 1e300)))
+        let write = try #require(try app.noteRequest(.write, seconds: 20))
+        try app.send(.noteAnswer(NoteAnswer(request: write.request, result: .written)))
+        Thread.sleep(forTimeInterval: 1.5)
+        _ = try settings(of: app)
+        let whileTheOtherMacIsInUse = notedSessions()
+        try paired.client.send(.unwatchedWindows(UnwatchedWindows(sessions: [onTwoMacs], unusedFor: 120)))
+        let second = try app.wait(seconds: 20) { message -> NoteRequest? in
+            guard case .noteRequest(let request) = message, request.action == .write, request != write else {
+                return nil
+            }
+            return request
+        }
+
+        #expect(portal.connection.welcome.knowsUnwatchedWindows == true)
+        #expect(paired.client.connection.welcome.knowsUnwatchedWindows == true)
+        #expect(whileTheOtherMacIsInUse == [left])
+        #expect(second?.note?.session == onTwoMacs)
+        #expect(windows.count == 3)
+    }
+
     @Test func theHavenAppGetsTheNextRequestAfterItsAnswerToTheOneBefore() throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }

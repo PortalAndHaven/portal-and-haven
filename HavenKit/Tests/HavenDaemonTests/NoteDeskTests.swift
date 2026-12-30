@@ -119,6 +119,139 @@ struct NoteDeskTests {
         #expect(afterTheWait.isEmpty)
     }
 
+    // MARK: - The user left the Mac while a window shows the session
+
+    // As the daemon does it: the window does not count anymore, and then the user left.
+    private func leave(_ desk: inout NoteDesk, _ kind: SessionNote.Kind, lastUse: Int, after seconds: Int) {
+        desk.follow(session(first, kind), now: start + .seconds(seconds))
+        desk.userLeft(first, lastUse: start + .seconds(lastUse), now: start + .seconds(seconds))
+    }
+
+    private func comeBack(_ desk: inout NoteDesk, _ kind: SessionNote.Kind, windowIsOpen: Bool = true, after seconds: Int) {
+        desk.follow(session(first, kind, isShown: windowIsOpen), now: start + .seconds(seconds))
+        desk.userIsBack(first)
+    }
+
+    @Test(arguments: [SessionNote.Kind.needsInput, .done])
+    func aSessionGetsItsNoteWhenNobodyUsedTheMacSinceItStopped(_ kind: SessionNote.Kind) {
+        var desk = deskWithAnApp()
+
+        desk.follow(session(first, kind, isShown: true), now: start)
+        leave(&desk, kind, lastUse: -10, after: 110)
+        let tooEarly = requests(&desk, after: 114)
+        let inTime = requests(&desk, after: 115)
+
+        #expect(tooEarly.isEmpty)
+        #expect(inTime.map(\.note?.kind) == [kind])
+    }
+
+    @Test func aQuestionThatTheUserLeftGetsANoteAndADoneSessionGetsNone() {
+        var question = deskWithAnApp()
+        var done = deskWithAnApp()
+
+        question.follow(session(first, .needsInput, isShown: true), now: start)
+        leave(&question, .needsInput, lastUse: 60, after: 60)
+        done.follow(session(first, .done, isShown: true), now: start)
+        leave(&done, .done, lastUse: 60, after: 60)
+        let ofTheQuestion = requests(&question, after: 70)
+        let ofTheDoneSession = requests(&done, after: 70)
+
+        #expect(ofTheQuestion.map(\.note?.kind) == [.needsInput])
+        #expect(ofTheDoneSession.isEmpty)
+    }
+
+    @Test func aPortalThatLocksItselfAndClosesItsWindowFirstStillGivesTheNote() {
+        var desk = deskWithAnApp()
+
+        desk.follow(session(first, .needsInput, isShown: true), now: start)
+        desk.follow(session(first, .needsInput), now: start + .seconds(60))
+        leave(&desk, .needsInput, lastUse: 60, after: 61)
+        let inTime = requests(&desk, after: 66)
+
+        #expect(inTime.map(\.action) == [.write])
+    }
+
+    @Test func aWindowOfADifferentDeviceStillShowsTheSession() {
+        var desk = deskWithAnApp()
+
+        desk.follow(session(first, .needsInput, isShown: true), now: start)
+        desk.userLeft(first, lastUse: start, now: start + .seconds(60))
+        let afterTheWait = requests(&desk, after: 70)
+
+        #expect(afterTheWait.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func aUserWhoComesBackDuringTheWaitGetsNoNote(_ windowIsOpen: Bool) {
+        var desk = deskWithAnApp()
+
+        desk.follow(session(first, .needsInput, isShown: true), now: start)
+        leave(&desk, .needsInput, lastUse: 60, after: 60)
+        comeBack(&desk, .needsInput, windowIsOpen: windowIsOpen, after: 63)
+        let afterTheWait = requests(&desk, after: 70)
+
+        #expect(afterTheWait.isEmpty)
+    }
+
+    @Test func aUserWhoComesBackDoesNotStopTheNoteOfASessionWithNoWindow() {
+        var desk = deskWithAnApp()
+
+        desk.follow(session(first, .needsInput), now: start)
+        comeBack(&desk, .needsInput, windowIsOpen: false, after: 2)
+        let inTime = requests(&desk, after: 5)
+
+        #expect(inTime.map(\.action) == [.write])
+    }
+
+    @Test func aUserWhoLeavesAgainGetsNoSecondNoteForTheSameQuestion() {
+        var desk = deskWithAnApp()
+
+        desk.follow(session(first, .needsInput, isShown: true), now: start)
+        leave(&desk, .needsInput, lastUse: 60, after: 60)
+        let write = requests(&desk, after: 65)
+        answer(&desk, write.first, .written, after: 66)
+        comeBack(&desk, .needsInput, after: 100)
+        leave(&desk, .needsInput, lastUse: 200, after: 200)
+        let later = requests(&desk, after: 210)
+
+        #expect(write.map(\.action) == [.write])
+        #expect(later.isEmpty)
+    }
+
+    @Test func aNewQuestionAfterTheFirstOneGetsItsOwnNote() {
+        var desk = deskWithAnApp()
+
+        desk.follow(session(first, .needsInput, isShown: true), now: start)
+        leave(&desk, .needsInput, lastUse: 0, after: 1)
+        answer(&desk, requests(&desk, after: 6).first, .written, after: 7)
+        desk.follow(session(first, nil), now: start + .seconds(20))
+        answer(&desk, requests(&desk, after: 21).first, .deleted, after: 22)
+        desk.follow(session(first, .needsInput), now: start + .seconds(30))
+        let second = requests(&desk, after: 35)
+
+        #expect(second.map(\.action) == [.write])
+    }
+
+    @Test func aSessionThatAlreadyWaitedAtTheStartOfHavenGetsNoNoteWhenTheUserLeaves() {
+        var desk = deskWithAnApp(sessions: [session(first, .needsInput, isShown: true)])
+
+        leave(&desk, .needsInput, lastUse: 60, after: 60)
+        let afterTheWait = requests(&desk, after: 70)
+
+        #expect(afterTheWait.isEmpty)
+    }
+
+    @Test func withTheSwitchOffAUserWhoLeavesGetsNoNote() {
+        var desk = deskWithAnApp()
+
+        desk.follow(session(first, .needsInput, isShown: true), now: start)
+        desk.setSwitch(false)
+        leave(&desk, .needsInput, lastUse: 60, after: 60)
+        let afterTheWait = requests(&desk, after: 70)
+
+        #expect(afterTheWait.isEmpty)
+    }
+
     @Test func aSessionThatWorksAgainDuringTheWaitGetsNoNote() {
         var desk = deskWithAnApp()
 

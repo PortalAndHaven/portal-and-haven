@@ -94,6 +94,8 @@ final class LinkServer {
         // Each new device that uses the code costs work and a question on the screen. So a code stops
         // after this many devices that came and went without a click of the user.
         static let candidatesOfOneCode = 10
+        // In seconds. A Mac that nobody used for a day is no different from one of a week.
+        static let longestUnusedTime: Double = 24 * 3600
         // The clients of the user hear a change of the sharing at most this often.
         static let timeBetweenSharingReports = Duration.milliseconds(200)
         // Portal of a person sends one short message to a session, and Haven passes none on. A program
@@ -980,6 +982,8 @@ final class LinkServer {
             }
         case (.control, .noteAnswer(let answer)) where client.writesNotes:
             notes.take(answer, now: now, log: log)
+        case (.control, .unwatchedWindows(let windows)) where client.isOfTheUser:
+            take(windows, of: client, now: now)
         default:
             // The client does not follow the order of the messages. Nothing that it sends next can
             // be trusted. So the connection ends.
@@ -1023,7 +1027,7 @@ final class LinkServer {
             client.followsSettings = hello.followsSettings == true
             client.name = "\(hello.client.rawValue) \"\(hello.name)\""
             client.stage = .control
-            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, build: ProgramBuild.ofThisProgram, takesFiles: true, givesFiles: true, ordersProjects: true, sharesSessions: true)))
+            client.send(.welcome(LinkWelcome(haven: engine.state.haven, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, build: ProgramBuild.ofThisProgram, takesFiles: true, givesFiles: true, ordersProjects: true, sharesSessions: true, knowsUnwatchedWindows: true)))
             reportLocalPortal()
         case .device(let id):
             welcome(client, asDevice: id)
@@ -1076,7 +1080,7 @@ final class LinkServer {
         let wasConnected = isConnected(id)
         client.origin = .device(id)
         client.stage = .control
-        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, localName: access.localName, port: access.port, device: id, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, takesFiles: true, givesFiles: true, ordersProjects: true, sharesSessions: true)))
+        client.send(.welcome(LinkWelcome(haven: engine.state.haven, addresses: access.addresses, localName: access.localName, port: access.port, device: id, macKind: .ofThisMac, makesNotes: true, colorsAndFont: engine.state.colorsAndFont, takesFiles: true, givesFiles: true, ordersProjects: true, sharesSessions: true, knowsUnwatchedWindows: true)))
         if !wasConnected {
             reportDevice(id)
         }
@@ -1123,6 +1127,7 @@ final class LinkServer {
         let wasConnected = device.map(isConnected) ?? true
         client.name = "a window of the session \(request.session)"
         client.stage = .relay(keeper)
+        client.openedSession = request.session
         client.send(.sessionOpened)
         if let person = client.person {
             // Haven itself says that this connection only looks, and if it gets the earlier output. The bytes
@@ -1635,7 +1640,7 @@ final class LinkServer {
                 notes.forget(id)
                 return
             }
-            notes.follow(Self.noted(session, in: engine.state), now: now)
+            notes.follow(noted(session), now: now)
         case .sessionEnded(let session):
             notes.forget(session.id)
         case .sessionsRemoved(let ids):
@@ -1645,6 +1650,39 @@ final class LinkServer {
         default:
             break
         }
+    }
+
+    // The user left the Mac of this client, or is back.
+    private func take(_ windows: UnwatchedWindows, of client: LinkClient, now: ContinuousClock.Instant) {
+        let before = client.unwatchedSessions
+        let sessions = Set(windows.sessions.prefix(UnwatchedWindows.mostSessions))
+        // A device chooses this number. A very large one is no time.
+        let unusedFor = min(max(windows.unusedFor, 0), Limits.longestUnusedTime)
+        client.unwatchedSessions = sessions
+        for session in before.union(sessions).compactMap(engine.session) {
+            notes.follow(noted(session), now: now)
+        }
+        for id in before.subtracting(sessions) {
+            notes.userIsBack(id)
+        }
+        for id in sessions.subtracting(before) {
+            notes.userLeft(id, lastUse: now - .seconds(unusedFor), now: now)
+        }
+    }
+
+    // A window that nobody can see is no window for the notes. Haven counts these windows itself,
+    // because a locked Portal closes its window.
+    private func noted(_ session: EngineSession) -> NotedSession {
+        var noted = Self.noted(session, in: engine.state)
+        let portals = clients.filter { $0.endpoint.isOpen && $0.unwatchedSessions.contains(noted.id) }
+        guard !portals.isEmpty else {
+            return noted
+        }
+        let unwatched = clients.count { window in
+            window.openedSession == noted.id && portals.contains(where: window.isWindow)
+        }
+        noted.isShown = (SessionSummary(session).windows ?? 0) > unwatched
+        return noted
     }
 
     // A note uses what a client sees of the session: the state that a list shows and the

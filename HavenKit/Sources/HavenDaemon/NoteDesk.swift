@@ -9,7 +9,7 @@ struct NotedSession: Equatable {
     // The state of the session that gives a note. Nil for each other state.
     var kind: SessionNote.Kind?
     // True while a window shows the session: a window of Portal on a device or on the Mac, or a
-    // terminal with `haven attach`.
+    // terminal with `haven attach`. A window that nobody can see does not count.
     var isShown: Bool
     var name: String?
     // The name of the program, for the notification of a session with no name.
@@ -27,6 +27,10 @@ struct NotedSession: Equatable {
 // 2. No window shows that session at that moment.
 // 3. Haven waits 5 seconds. The first two points are still true.
 // 4. The switch "Send notifications to your devices" is on.
+//
+// The user can lock the Mac or leave it while a window shows the session. The window then does not
+// count anymore. A session that still waits for input gets its note then. A session that is done gets
+// one only when nobody used the Mac since that moment: else the user was there and could see it.
 //
 // A note goes away when its session leaves that state, and after 24 hours. A note that iCloud
 // did not get in 15 minutes goes away too.
@@ -114,6 +118,12 @@ struct NoteDesk {
     private var sessions: [SessionID: NotedSession]
     // The end of the wait of a session, for a session that can get a note.
     private var waits: [SessionID: ContinuousClock.Instant] = [:]
+    // When a session went to the state that it has now. Nil for a state of before the start of Haven.
+    private var changedAt: [SessionID: ContinuousClock.Instant] = [:]
+    // The sessions that got a note for the state that they have now. They get no second one.
+    private var noted: Set<SessionID> = []
+    // The sessions that wait for their note only because the user left the Mac.
+    private var leftOpen: Set<SessionID> = []
     private var entries: [UUID: Entry] = [:]
     // The note of a session that iCloud must have now.
     private var current: [SessionID: UUID] = [:]
@@ -141,6 +151,9 @@ struct NoteDesk {
 
         guard session.kind == before?.kind else {
             leaveTheState(of: session.id)
+            if session.kind != nil {
+                changedAt[session.id] = now
+            }
             if session.kind != nil, isOn, !session.isShown {
                 waits[session.id] = now + Self.wait
             }
@@ -150,6 +163,27 @@ struct NoteDesk {
         // state that it has now.
         if session.isShown {
             waits[session.id] = nil
+        }
+    }
+
+    // The user left the Mac with this session in the window of Portal. `lastUse` is the last use of
+    // that Mac.
+    mutating func userLeft(_ id: SessionID, lastUse: ContinuousClock.Instant, now: ContinuousClock.Instant) {
+        guard isOn, !noted.contains(id), waits[id] == nil, let session = sessions[id], !session.isShown, let changed = changedAt[id] else {
+            return
+        }
+        guard session.kind == .needsInput || changed >= lastUse else {
+            return
+        }
+        waits[id] = now + Self.wait
+        leftOpen.insert(id)
+    }
+
+    // The window can be closed, for example while Portal is locked. So the state of the window alone
+    // does not tell that the user is back.
+    mutating func userIsBack(_ id: SessionID) {
+        if leftOpen.remove(id) != nil {
+            waits[id] = nil
         }
     }
 
@@ -201,6 +235,9 @@ struct NoteDesk {
 
     private mutating func leaveTheState(of id: SessionID) {
         waits[id] = nil
+        changedAt[id] = nil
+        noted.remove(id)
+        leftOpen.remove(id)
         if let note = current.removeValue(forKey: id) {
             entries[note]?.isWanted = false
         }
@@ -347,6 +384,8 @@ struct NoteDesk {
             let note = SessionNote(haven: haven, session: id, sessionName: session.name, program: session.program, project: session.project, kind: kind, time: date)
             entries[note.id] = Entry(content: .session(note), madeAt: now)
             current[id] = note.id
+            noted.insert(id)
+            leftOpen.remove(id)
         }
     }
 

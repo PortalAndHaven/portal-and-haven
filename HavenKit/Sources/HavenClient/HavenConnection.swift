@@ -106,6 +106,8 @@ public final class HavenConnection: @unchecked Sendable {
     private let stopsAsked = Atomic<Int>(0)
     // One more for each `stop` that the queue did.
     private var stopsDone = 0
+    // The sessions whose window nobody can see now, and the last use of this Mac.
+    private var unwatched: (sessions: [SessionID], since: ContinuousClock.Instant)?
 
     #if os(macOS)
     // With `writesNotes`, the Haven app tells Haven that it can write a note to iCloud. Haven
@@ -278,6 +280,28 @@ public final class HavenConnection: @unchecked Sendable {
         }
     }
 
+    // The sessions that this Portal shows while nobody can see its window. An empty list means that the
+    // user is back. A new connection tells Haven again.
+    public func setUnwatchedWindows(_ sessions: [SessionID], unusedFor: TimeInterval) {
+        queue.async { [self] in
+            guard sessions != unwatched?.sessions ?? [] else {
+                return
+            }
+            unwatched = sessions.isEmpty ? nil : (sessions, .now - .seconds(unusedFor))
+            tellTheUnwatchedWindows()
+        }
+    }
+
+    // A Haven of before this message closes the connection at it. The Haven of a different person must
+    // not know when this user is at the Mac.
+    private func tellTheUnwatchedWindows() {
+        guard let connection, connection.welcome.knowsUnwatchedWindows == true, !snapshot.isForAPerson else {
+            return
+        }
+        let unusedFor = unwatched.map { (ContinuousClock.now - $0.since) / .seconds(1) } ?? 0
+        try? connection.send(.unwatchedWindows(UnwatchedWindows(sessions: unwatched?.sessions ?? [], unusedFor: unusedFor)))
+    }
+
     // MARK: - The connection
 
     // True while a `stop` waits for the queue.
@@ -332,6 +356,9 @@ public final class HavenConnection: @unchecked Sendable {
             onAddress(opened.address)
             report(.connected(HavenSnapshot.withACleanName(opened.haven)))
             handle([.welcome(opened.welcome)] + (try opened.takeBufferedMessages()))
+            if unwatched != nil {
+                tellTheUnwatchedWindows()
+            }
         } catch let error as SystemError where error.code == ENOENT || error.code == ECONNREFUSED {
             lose(.offline(Self.notRunning))
         } catch ConnectionError.refused(let reason) {

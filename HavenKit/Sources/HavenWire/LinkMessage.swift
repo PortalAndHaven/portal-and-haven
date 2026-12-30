@@ -61,6 +61,8 @@ public enum LinkMessage: Equatable, Sendable {
     case shareSession(ShareSession)
     case stopSharing(StopSharing)
     case shareWithSomebodyNew(ShareWithSomebodyNew)
+    // Only to a Haven whose `welcome` says that it knows unwatched windows.
+    case unwatchedWindows(UnwatchedWindows)
 
     // From the haven tool to Portal for the Mac, on the socket of Portal. See `PortalServer`.
     case havensRequest(HavensRequest)
@@ -182,6 +184,7 @@ enum LinkType: UInt8 {
     case shareSession = 172
     case stopSharing = 173
     case shareWithSomebodyNew = 174
+    case unwatchedWindows = 175
 
     case welcome = 192
     case refused = 193
@@ -264,6 +267,7 @@ public enum LinkFrame {
         case .shareSession(let request): frame(.shareSession, request)
         case .stopSharing(let request): frame(.stopSharing, request)
         case .shareWithSomebodyNew(let request): frame(.shareWithSomebodyNew, request)
+        case .unwatchedWindows(let windows): frame(.unwatchedWindows, windows)
         case .havensRequest(let request): frame(.havensRequest, request)
         case .openHaven(let request): frame(.openHaven, request)
         case .portalSettingsRequest(let request): frame(.portalSettingsRequest, request)
@@ -353,6 +357,7 @@ public enum LinkFrame {
         case .shareSession: return .shareSession(try WireFrame.value(type, payload))
         case .stopSharing: return .stopSharing(try WireFrame.value(type, payload))
         case .shareWithSomebodyNew: return .shareWithSomebodyNew(try WireFrame.value(type, payload))
+        case .unwatchedWindows: return .unwatchedWindows(try WireFrame.value(type, payload))
         case .havensRequest: return .havensRequest(try WireFrame.value(type, payload))
         case .openHaven: return .openHaven(try WireFrame.value(type, payload))
         case .portalSettingsRequest: return .portalSettingsRequest(try WireFrame.value(type, payload))

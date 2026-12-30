@@ -29,6 +29,7 @@ struct PortalApp: App {
         let mac = MacModel(local: local)
         _mac = State(initialValue: mac)
         SessionNotifications.shared.follow(mac)
+        WindowWatch.shared.follow(mac)
         ExtraKeyMonitor.shared.follow(mac)
         ToolRequests.shared.follow(mac)
         // The update check starts with the app, also when the settings never open.

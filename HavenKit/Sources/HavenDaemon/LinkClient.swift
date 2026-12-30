@@ -177,6 +177,10 @@ final class LinkClient {
     var followsProjectOrder = false
     // True for a client that knows the message `sharing changed`, from its `hello`.
     var followsSharing = false
+    // The sessions that this Portal shows while nobody can see its window. Empty while the user is there.
+    var unwatchedSessions: Set<SessionID> = []
+    // The session of a session connection.
+    var openedSession: SessionID?
     // The session that a person looks at on this connection.
     var watchedSession: SessionID?
     // The bytes that a person sent on this connection. They do not go to the session.
@@ -246,6 +250,14 @@ final class LinkClient {
             return program == .portal
         }
         return processes.contains(process)
+    }
+
+    // True for a window on the Mac of this control connection of Portal.
+    func isWindow(onTheMacOf portal: LinkClient) -> Bool {
+        guard portal.isLocal else {
+            return device != nil && device == portal.device
+        }
+        return isSessionConnection(ofOneOf: Set([portal.process].compactMap { $0 }))
     }
 
     var keeper: Endpoint? {
