@@ -48,6 +48,10 @@ if [ "$ACTUAL" != "$COMMIT" ]; then
     exit 1
 fi
 
+# Zig 0.17.1 crashes when it downloads a package in the middle of a build. So all packages come first.
+echo "Download the packages of Ghostty..."
+(cd "$WORK/ghostty" && zig build --fetch=all)
+
 echo "Build libghostty-vt. This takes about two minutes..."
 (cd "$WORK/ghostty" && zig build -Demit-lib-vt -Demit-xcframework=true -Doptimize=ReleaseFast)
 
