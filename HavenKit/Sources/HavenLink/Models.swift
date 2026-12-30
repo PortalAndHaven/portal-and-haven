@@ -695,7 +695,8 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         guard program != .terminal, let exitCode, exitCode != 0 else {
             return false
         }
-        return isError(signal: exitCode - 128)
+        // The Haven chooses the number, so a normal minus could stop the app.
+        return isError(signal: exitCode &- 128)
     }
 
     private func isError(signal: Int32) -> Bool {

@@ -7,6 +7,7 @@ enum StateError: Error, Equatable, CustomStringConvertible {
     case emptyName
     case emptyHavenName
     case folderNotFound(String)
+    case diskDoesNotAnswer(String)
     case folderNotReadable(String)
     case projectNotFound
     case homeFolderStays
@@ -23,6 +24,7 @@ enum StateError: Error, Equatable, CustomStringConvertible {
         case .emptyName: "A project needs a name."
         case .emptyHavenName: "Haven needs a name."
         case .folderNotFound(let folder): "The folder \(folder) doesn't exist."
+        case .diskDoesNotAnswer(let folder): "The disk with the folder \(folder) doesn't answer. Try again in a moment."
         case .folderNotReadable(let folder): "Haven doesn't have permission to read the folder \(folder)."
         case .projectNotFound: "This project no longer exists."
         case .homeFolderStays: "The Home folder project can't be removed."
@@ -30,6 +32,11 @@ enum StateError: Error, Equatable, CustomStringConvertible {
         case .deviceNotFound: "This device is no longer paired with this Haven."
         case .personNotFound: "This person is no longer in Haven's list."
         }
+    }
+
+    // The reason why `HavenState.isFolder` is false.
+    static func noFolder(at path: String) -> StateError {
+        DiskLook.isLate(for: path) ? .diskDoesNotAnswer(path) : .folderNotFound(path)
     }
 }
 
@@ -129,7 +136,7 @@ struct HavenState: Codable, Equatable {
         let name = try Self.checked(name)
         let folder = Self.clean(folder)
         guard folderExists(folder) else {
-            throw StateError.folderNotFound(folder)
+            throw StateError.noFolder(at: folder)
         }
 
         let project = Project(id: UUID(), name: name, folder: folder, groups: [], sessionOrder: [], listOrder: [])
@@ -531,6 +538,12 @@ struct HavenState: Codable, Equatable {
 
     // MARK: - Devices
 
+    // Only Portal for the iPhone and the iPad reads the notes in iCloud. Without such a device, no name of a
+    // session has a reason to go there.
+    var sendsNotes: Bool {
+        settings.sendsNotifications && devices.contains { $0.kind != .mac }
+    }
+
     func device(withKey key: NoisePublicKey) -> StoredDevice? {
         devices.first { $0.publicKey == key }
     }
@@ -617,16 +630,13 @@ struct HavenState: Codable, Equatable {
         return name
     }
 
-    // One form for each folder, so two ways to write the same folder are equal: no link in the
-    // path, no dots and no slash at the end.
     static func clean(_ folder: String) -> String {
-        let path = URL(filePath: folder, directoryHint: .isDirectory).resolvingSymlinksInPath().standardizedFileURL.path(percentEncoded: false)
-        return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+        DiskLook.answer(for: folder) { GivenFolder.clean(folder) } ?? GivenFolder.withoutDots(folder)
     }
 
+    // False also for a folder on a disk that does not answer.
     static func isFolder(_ path: String) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+        DiskLook.answer(for: path) { GivenFolder.isFolder(path) } ?? false
     }
 
     // The names in the state that a crash report must not hold.

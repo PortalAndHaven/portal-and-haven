@@ -8,6 +8,7 @@ struct OwnProgramFile {
     private let path: String
     private let known: ProgramFile
     private var lastLook: ProgramFile
+    private var goneSince: ContinuousClock.Instant?
 
     // Nil when the program does not find its own file.
     init?(path: String? = Bundle.main.executableURL?.resolvingSymlinksInPath().path(percentEncoded: false)) {
@@ -28,4 +29,18 @@ struct OwnProgramFile {
         defer { lastLook = file }
         return file != known && file == lastLook && !ProgramBuild.builds(inProgramAt: URL(filePath: path)).isEmpty
     }
+
+    // True when the file is gone for a minute. The user then put Haven in the Trash, and a Haven that is gone
+    // must let no device in. An update moves the old file away for only some seconds.
+    mutating func isGone(now: ContinuousClock.Instant = .now) -> Bool {
+        guard ProgramFile(path: path) == nil else {
+            goneSince = nil
+            return false
+        }
+        let since = goneSince ?? now
+        goneSince = since
+        return now - since >= Self.longestGapOfAnUpdate
+    }
+
+    static let longestGapOfAnUpdate = Duration.seconds(60)
 }

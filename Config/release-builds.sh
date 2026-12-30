@@ -114,6 +114,11 @@ mac_app() {
 
 # Gives App Store Connect the archive that the export just checked, with the login of Xcode.
 upload_to_testflight() {
+    # The build read the files of this folder for some minutes.
+    if ! "$ROOT/Config/check-release-folder.sh" "${RELEASE_COMMIT:-}"; then
+        echo "The folder changed during the build. Nothing is uploaded."
+        exit 1
+    fi
     local options
     options="$(mktemp -t release-build)"
     cp "$ROOT/Config/ExportOptions-TestFlight.plist" "$options"

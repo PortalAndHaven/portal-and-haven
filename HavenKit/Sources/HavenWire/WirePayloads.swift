@@ -37,7 +37,12 @@ public struct TerminalSize: Codable, Equatable, Sendable {
 
     package static let fallback = TerminalSize(columns: 80, rows: 24)
 
-    package var isUsable: Bool { columns > 0 && rows > 0 }
+    // More than the largest screen can show with the smallest text. A keeper keeps each cell in memory.
+    private static let largest = TerminalSize(columns: 4000, rows: 2000)
+
+    package var isUsable: Bool {
+        (1...Self.largest.columns).contains(columns) && (1...Self.largest.rows).contains(rows)
+    }
 
     package var widthInPixels: UInt16 { UInt16(clamping: UInt32(columns) * UInt32(cellWidth)) }
 
@@ -222,7 +227,8 @@ package struct ProgramExit: Codable, Equatable, Sendable {
         if let code {
             return code
         }
-        if let signal {
+        // The other side chooses the number. macOS has the signals 1 to 31.
+        if let signal, (1...127).contains(signal) {
             return 128 + signal
         }
         return 1

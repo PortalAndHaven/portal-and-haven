@@ -60,10 +60,10 @@ struct HavenEngineTests {
         let engine = try haven.engine(store)
         let id = try engine.startSession(project: store.state.homeFolderProject.id, program: .terminal, size: haven.size)
 
-        try haven.type("printf '\\033]2;FCT-12 fix the login\\007'\r", in: id)
+        try haven.type("printf '\\033]2;TT-12 fix the login\\007'\r", in: id)
 
-        #expect(try haven.wait(engine) { store.state.sessions.first?.name == "FCT-12 fix the login" })
-        #expect(engine.session(id)?.live?.title == "FCT-12 fix the login")
+        #expect(try haven.wait(engine) { store.state.sessions.first?.name == "TT-12 fix the login" })
+        #expect(engine.session(id)?.live?.title == "TT-12 fix the login")
     }
 
     @Test func aNewTitleIsInTheFileAfterTheNextSave() throws {
@@ -72,12 +72,12 @@ struct HavenEngineTests {
         let store = try haven.store()
         let engine = try haven.engine(store)
         let id = try engine.startSession(project: store.state.homeFolderProject.id, program: .terminal, size: haven.size)
-        try haven.type("printf '\\033]2;FCT-12 fix the login\\007'\r", in: id)
-        try #require(try haven.wait(engine) { store.state.sessions.first?.name == "FCT-12 fix the login" })
+        try haven.type("printf '\\033]2;TT-12 fix the login\\007'\r", in: id)
+        try #require(try haven.wait(engine) { store.state.sessions.first?.name == "TT-12 fix the login" })
 
         try engine.save()
 
-        #expect(haven.storedState()?.sessions.first?.name == "FCT-12 fix the login")
+        #expect(haven.storedState()?.sessions.first?.name == "TT-12 fix the login")
     }
 
     @Test func aNameFromTheUserWinsUntilTheSwitchGivesTheTitleBack() throws {
@@ -88,14 +88,14 @@ struct HavenEngineTests {
         let id = try engine.startSession(project: store.state.homeFolderProject.id, program: .terminal, size: haven.size)
 
         try engine.renameSession(id, to: "  Review of the shop  ")
-        try haven.type("printf '\\033]2;FCT-12\\007'\r", in: id)
-        let hasTheTitle = try haven.wait(engine) { engine.session(id)?.live?.title == "FCT-12" }
+        try haven.type("printf '\\033]2;TT-12\\007'\r", in: id)
+        let hasTheTitle = try haven.wait(engine) { engine.session(id)?.live?.title == "TT-12" }
         let nameOfTheUser = haven.storedState()?.sessions.first?.name
         try engine.letTheProgramChangeTheName(of: id, true)
 
         #expect(hasTheTitle)
         #expect(nameOfTheUser == "Review of the shop")
-        #expect(haven.storedState()?.sessions.first?.name == "FCT-12")
+        #expect(haven.storedState()?.sessions.first?.name == "TT-12")
         #expect(throws: EngineError.emptySessionName) {
             try engine.renameSession(id, to: "   ")
         }
@@ -303,8 +303,8 @@ struct HavenEngineTests {
         var first: HavenEngine? = try haven.engine(firstStore)
         let project = try #require(first).addProject(name: "Shop", folder: haven.folder("user/shop"))
         let id = try #require(first).startSession(project: project.id, program: .terminal, size: haven.size)
-        try haven.type("printf '\\033]2;FCT-12\\007'\r", in: id)
-        #expect(try haven.wait(first) { firstStore.state.sessions.first?.name == "FCT-12" })
+        try haven.type("printf '\\033]2;TT-12\\007'\r", in: id)
+        #expect(try haven.wait(first) { firstStore.state.sessions.first?.name == "TT-12" })
         let keeper = try #require(first?.session(id)?.live?.keeperProcess)
         first = nil
 
@@ -315,7 +315,7 @@ struct HavenEngineTests {
         #expect(secondStore.state == firstStore.state)
         #expect(secondStore.endedSessions().isEmpty)
         #expect(live.keeperProcess == keeper)
-        #expect(live.title == "FCT-12")
+        #expect(live.title == "TT-12")
         #expect(kill(live.programProcess, 0) == 0)
     }
 

@@ -8,12 +8,15 @@ import HavenLink
 enum Lookup {
     // An id wins over a name, and a name with the same capitals wins over one with different
     // capitals. `list` is the command that shows the items.
-    static func one<Item>(_ reference: String, of items: [Item], kind: String, list: String, id: (Item) -> String, name: (Item) -> String?) throws -> Item {
+    //
+    // A program can choose the name of its session. So for a session, two names that differ only in their
+    // capitals are the same name, and the caller must give an id.
+    static func one<Item>(_ reference: String, of items: [Item], kind: String, list: String, capitalsCount: Bool = true, id: (Item) -> String, name: (Item) -> String?) throws -> Item {
         let wanted = reference.trimmingCharacters(in: .whitespacesAndNewlines)
         if let byID = items.first(where: { id($0).lowercased() == wanted.lowercased() }) {
             return byID
         }
-        let sameName = items.filter { name($0) == wanted }
+        let sameName = capitalsCount ? items.filter { name($0) == wanted } : []
         let found = sameName.isEmpty ? items.filter { name($0)?.lowercased() == wanted.lowercased() } : sameName
         guard let first = found.first else {
             throw CommandFailure("There is no \(kind) with the id or the name \(wanted). Run `\(list)` to see them.")
@@ -27,12 +30,18 @@ enum Lookup {
     // A session that runs, or an ended session that the lists still show.
     static func session(_ reference: String, in snapshot: HavenSnapshot) throws -> SessionSummary {
         let listed = snapshot.sessions.filter(\.isInSidebar)
-        // A name can also be the name of an ended session. The user means the one that runs.
-        let running = listed.filter { !$0.isEnded }
-        if let session = try? one(reference, of: running, kind: "session", list: "haven list", id: \.id.rawValue, name: \.shownName) {
+        func find(_ sessions: [SessionSummary], name: (SessionSummary) -> String?) throws -> SessionSummary {
+            try one(reference, of: sessions, kind: "session", list: "haven list", capitalsCount: false, id: \.id.rawValue, name: name)
+        }
+        // First the id in all sessions: a program can give its session the id of an ended one as its name.
+        if let session = try? find(listed, name: { _ in nil }) {
             return session
         }
-        return try one(reference, of: listed, kind: "session", list: "haven list", id: \.id.rawValue, name: \.shownName)
+        // A name can also be the name of an ended session. The user means the one that runs.
+        if let session = try? find(listed.filter { !$0.isEnded }, name: \.shownName) {
+            return session
+        }
+        return try find(listed, name: \.shownName)
     }
 
     static func project(_ reference: String, in snapshot: HavenSnapshot) throws -> Project {

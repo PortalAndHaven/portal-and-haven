@@ -1,5 +1,6 @@
 import Foundation
 import HavenCore
+import JavaScriptCore
 import Testing
 @testable import HavenAdapters
 
@@ -128,6 +129,27 @@ struct OpenCodeExtensionTests {
         #expect(plugin.contains("command: [\"\(ExtensionMarks.test.tool.path(percentEncoded: false))\", \"mcp\"]"))
         #expect(plugin.contains("environment: { HAVEN_SESSION: \"\" }"))
         #expect(!plugin.contains("{{"))
+    }
+
+    // OpenCode takes the last rule that fits. So the rules of Haven come after its standard rule and before
+    // those of the user. Tested with 2.5.1 and 2.7.0.
+    @Test func openCodeAsksBeforeHavenChangesSomething() async throws {
+        let openCode = try OpenCode()
+        defer { openCode.folder.remove() }
+        _ = await openCode.adapters.turnOn(openCode.adapter)
+        let plugin = openCode.folder.text(of: "\(Self.plugins)/haven-test.js").replacingOccurrences(of: "export default", with: "const plugin =")
+        let context = try #require(JSContext())
+
+        context.evaluateScript(plugin)
+        context.evaluateScript("""
+        const agent = { id: "build", permissions: [{ action: "*", effect: "allow" }, { action: "shell", effect: "ask" }, { action: "*", effect: "deny" }] }
+        const agents = { list: () => [agent], update: (id, change) => change(agent) }
+        plugin.setup({ mcp: { transform: async () => {} }, agent: { transform: async (change) => change(agents) } })
+        """)
+        let rules = context.evaluateScript("agent.permissions.map((rule) => `${rule.action} ${rule.effect}`).join(', ')")?.toString()
+
+        #expect(context.exception == nil)
+        #expect(rules == "* allow, haven-test_* ask, haven-test_list_* allow, haven-test_read_session allow, haven-test_wait_for_session allow, shell ask, * deny")
     }
 
     @Test(arguments: ["// A plugin of the user\nexport default {}\n", ""])

@@ -30,6 +30,8 @@ final class FileReader {
         let client: ObjectIdentifier
         let request: Int
         let deadline: ContinuousClock.Instant
+        // What the user reads after the deadline.
+        let late: String
     }
 
     // The reads that are done. The other threads give them here. One byte in the pipe wakes the
@@ -98,18 +100,18 @@ final class FileReader {
             do throws(FileReadError) {
                 return LinkFrame.encode(.filePiece(try file.piece(request)))
             } catch {
-                return Self.failure(error, request: request.request)
+                return Self.failure("\(error)", request: request.request)
             }
         }
     }
 
-    func start(for client: ObjectIdentifier, request: Int, now: ContinuousClock.Instant, _ read: @escaping @Sendable () -> [UInt8]) throws(FileReadError) {
+    func start(for client: ObjectIdentifier, request: Int, late: String = "\(FileReadError.takesTooLong)", now: ContinuousClock.Instant, _ read: @escaping @Sendable () -> [UInt8]) throws(FileReadError) {
         guard readsThatRun < limits.ofHaven, jobs.values.count(where: { $0.client == client }) < limits.ofOneClient else {
             throw .tooManyAtTheSameTime
         }
         lastJob += 1
         let job = lastJob
-        jobs[job] = Job(client: client, request: request, deadline: now + limits.time)
+        jobs[job] = Job(client: client, request: request, deadline: now + limits.time, late: late)
         readsThatRun += 1
         queue.async { [done] in
             done.add(read(), of: job)
@@ -126,7 +128,7 @@ final class FileReader {
         }
         for (id, job) in jobs where now >= job.deadline {
             jobs[id] = nil
-            answers.append(Answer(client: job.client, frame: Self.failure(.takesTooLong, request: job.request)))
+            answers.append(Answer(client: job.client, frame: Self.failure(job.late, request: job.request)))
         }
         return answers
     }
@@ -137,7 +139,7 @@ final class FileReader {
         jobs = jobs.filter { $0.value.client != client }
     }
 
-    private static func failure(_ error: FileReadError, request: Int) -> [UInt8] {
-        LinkFrame.encode(.failed(LinkFailure(request: request, reason: "\(error)")))
+    private static func failure(_ reason: String, request: Int) -> [UInt8] {
+        LinkFrame.encode(.failed(LinkFailure(request: request, reason: reason)))
     }
 }

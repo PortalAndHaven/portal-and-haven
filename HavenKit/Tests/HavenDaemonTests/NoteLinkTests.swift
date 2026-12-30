@@ -6,6 +6,7 @@ import Testing
 @testable import HavenCore
 @testable import HavenDaemon
 @testable import HavenLink
+@testable import HavenNoise
 @testable import HavenWire
 
 // The notes between the real daemon and a client that acts as the Haven app. The daemon waits 5
@@ -35,9 +36,42 @@ struct NoteLinkTests {
         _ = try #require(try client.done(request))
     }
 
+    // Portal for the Mac gets no notes, so no name of a session goes to iCloud for it.
+    @Test func withoutAnIPhoneOrAnIPadNoNoteGoesToICloud() throws {
+        let haven = try TestHaven()
+        defer { haven.cleanUp() }
+        try haven.pairADevice(.mac)
+        let daemon = try haven.startDaemon()
+        defer { haven.stop(daemon) }
+        let app = try haven.client("Haven", app: .havenApp, writesNotes: true)
+        let tool = try haven.client("haven report", app: .tool)
+        try app.send(.watch)
+        let home = try #require(try app.state()?.projects.first)
+        let session = try #require(try app.startSession(in: home.id, size: haven.size))
+        let clean = try #require(try app.noteRequest(.keepOnly))
+        try app.send(.noteAnswer(NoteAnswer(request: clean.request, result: .deleted)))
+
+        try report(.needsInput, for: session, from: tool)
+
+        #expect(try app.noteRequest(.write, seconds: 7) == nil)
+        #expect(haven.storedState()?.settings.sendsNotifications == true)
+    }
+
+    @Test(arguments: [(DeviceKind.iPhone, true, true), (.iPad, true, true), (.mac, true, false), (.iPhone, false, false)])
+    func theNotesNeedTheSwitchAndADeviceThatReadsThem(kind: DeviceKind, isOn: Bool, sendsNotes: Bool) {
+        var state = HavenState(havenName: "Test Mac", homeFolder: "/Users/someone")
+        state.settings.sendsNotifications = isOn
+        #expect(!state.sendsNotes)
+
+        state.addDevice(name: "Device", kind: kind, publicKey: NoisePrivateKey().publicKey, at: .now)
+
+        #expect(state.sendsNotes == sendsNotes)
+    }
+
     @Test func theHavenAppWritesAndDeletesTheNoteOfASessionThatNoWindowShows() throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }
+        try haven.pairADevice()
         let daemon = try haven.startDaemon()
         defer { haven.stop(daemon) }
         let app = try haven.client("Haven", app: .havenApp, writesNotes: true)
@@ -132,6 +166,7 @@ struct NoteLinkTests {
     @Test func theHavenAppGetsTheNextRequestAfterItsAnswerToTheOneBefore() throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }
+        try haven.pairADevice()
         let daemon = try haven.startDaemon()
         defer { haven.stop(daemon) }
         let app = try haven.client("Haven", app: .havenApp, writesNotes: true)
@@ -165,6 +200,7 @@ struct NoteLinkTests {
     @Test func withTheSwitchOffTheHavenAppGetsNoRequestForANote() throws {
         let haven = try TestHaven()
         defer { haven.cleanUp() }
+        try haven.pairADevice(.iPad)
         let daemon = try haven.startDaemon()
         defer { haven.stop(daemon) }
         let app = try haven.client("Haven", app: .havenApp, writesNotes: true)
@@ -262,12 +298,12 @@ struct NoteLinkTests {
 
     @Test func theNoteOfASessionOfAnAIToolHasTheNameThatAListShows() {
         var startedAsTheTool = StoredSession(id: .random(), project: UUID(), program: .claudeCode, command: ["claude"], folder: "/Users/someone", startedAt: .now)
-        startedAsTheTool.setTitle("FCT-12 fix the login")
+        startedAsTheTool.setTitle("TT-12 fix the login")
         var withAToolThatReports = StoredSession(id: .random(), project: UUID(), program: .terminal, command: [], folder: "/Users/someone", startedAt: .now)
         withAToolThatReports.tool = "claude-code"
-        withAToolThatReports.setTitle("FCT-12 fix the login")
+        withAToolThatReports.setTitle("TT-12 fix the login")
 
-        #expect(notedName(of: startedAsTheTool) == "FCT-12 fix the login")
-        #expect(notedName(of: withAToolThatReports) == "FCT-12 fix the login")
+        #expect(notedName(of: startedAsTheTool) == "TT-12 fix the login")
+        #expect(notedName(of: withAToolThatReports) == "TT-12 fix the login")
     }
 }

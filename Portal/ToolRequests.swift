@@ -74,6 +74,10 @@ private extension MacModel {
             let sizes = SentPortalSettings.textSizes
             throw HavenRequestError.failed("The text size can be from \(Int(sizes.lowerBound)) to \(Int(sizes.upperBound)).")
         }
+        // An AI tool can run the haven tool, and the user decides if Portal sends something.
+        guard sent.sendsCrashReports != true || settingsForTheTool.sendsCrashReports else {
+            throw HavenRequestError.failed("You can turn on the crash reports only in Portal's settings.")
+        }
         if let locks = sent.locksPortal, locks != settingsForTheTool.locksPortal {
             try await changeTheLock(to: locks)
         }

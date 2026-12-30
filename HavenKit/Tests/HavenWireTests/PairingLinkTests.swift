@@ -30,6 +30,15 @@ struct PairingLinkTests {
         #expect(link.host() == "pair")
     }
 
+    @Test func theNameInALinkIsOneShortLine() throws {
+        let link = invitation(name: "your Mac?\nTap Pair below.\u{202E}" + String(repeating: "x", count: 500)).link(variant: .release)
+
+        let again = try #require(PairingInvitation(link: link, variant: .release))
+
+        #expect(again.haven.name.hasPrefix("your Mac? Tap Pair below.x"))
+        #expect(again.haven.name.count <= HavenInfo.longestName)
+    }
+
     @Test func theQRCodeTellsIfHavenShowsTheCheckNumber() throws {
         var withTheNumber = invitation()
         withTheNumber.showsCheckNumber = true

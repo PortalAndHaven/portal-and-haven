@@ -406,6 +406,11 @@ public enum LinkFrame {
 public struct LinkDecoder: MessageDecoder {
     private var frames = FrameReader()
 
+    package var maximumPayload: Int {
+        get { frames.maximumPayload }
+        set { frames.maximumPayload = newValue }
+    }
+
     public init() {}
 
     public mutating func append(_ bytes: UnsafeRawBufferPointer) {

@@ -125,7 +125,6 @@ public enum HavenRoute: Sendable {
 // A thread passes each byte on between that socket and the network. It also does the encryption.
 enum SecurePipe {
     private static let connectTime: Int32 = 3000
-    private static let answerTime: Int32 = 5000
 
     // Tries each address of the route until one gives a connection to the Haven. A different Mac
     // can have the home address of the Haven on a different network. So an address that gives no
@@ -143,7 +142,7 @@ enum SecurePipe {
     }
 
     static func reach(_ route: DeviceRoute, code: [UInt8]? = nil) throws -> Reached {
-        let lookup = route.localName.map(LocalNameLookup.init)
+        let lookup = route.localName.flatMap(LocalNameLookup.init)
         defer { lookup?.cancel() }
         return try firstThatWorks(route.addresses, addressNow: { lookup?.address(otherThan: $0, waits: $1) }) { address in
             do {
@@ -219,24 +218,13 @@ enum SecurePipe {
     // Haven gives no answer to a device that it does not accept: it closes the connection. An
     // error of the network is a different thing. It says nothing about the pairing.
     private static func read(_ count: Int, from descriptor: Int32) throws -> [UInt8] {
-        var result: [UInt8] = []
-        while result.count < count {
-            guard Descriptor.waitUntilReadable(descriptor, milliseconds: answerTime) else {
-                throw DeviceRouteError.notReachable
-            }
-            var rest = [UInt8](repeating: 0, count: count - result.count)
-            switch Descriptor.read(descriptor, into: &rest) {
-            case .bytes(let read):
-                result += rest[..<read]
-            case .wouldBlock:
-                continue
-            case .closed:
-                throw DeviceRouteError.notAccepted
-            case .failed:
-                throw DeviceRouteError.notReachable
-            }
+        do {
+            return try TimedAnswer(from: descriptor).read(count)
+        } catch TimedAnswer.Failure.closed {
+            throw DeviceRouteError.notAccepted
+        } catch {
+            throw DeviceRouteError.notReachable
         }
-        return result
     }
 
     private static func pump(network: Int32, inner: Int32, transport: NoiseTransport) {

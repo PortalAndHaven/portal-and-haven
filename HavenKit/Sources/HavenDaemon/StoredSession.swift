@@ -81,6 +81,25 @@ struct StoredSession: Codable, Equatable, Sendable {
         self.startedAt = startedAt.toTheSecond
     }
 
+    // In bytes, for all parts together.
+    static let longestCommand = 4096
+
+    // Haven only shows the command. A program can start a session with a command of a megabyte. Some of those
+    // would make the state too large for each client, also for the one that could close the sessions.
+    static func shortened(_ command: [String]) -> [String] {
+        var left = longestCommand
+        var kept: [String] = []
+        for part in command {
+            guard left > 0 else {
+                break
+            }
+            let fits = part.utf8.count < left
+            kept.append(fits ? part : "\(String(decoding: part.utf8.prefix(left), as: UTF8.self))…")
+            left -= part.utf8.count + 1
+        }
+        return kept
+    }
+
     var name: String? {
         programCanChangeTheName
             ? title ?? nameOfTheUser

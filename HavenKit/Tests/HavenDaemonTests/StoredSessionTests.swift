@@ -12,9 +12,9 @@ struct StoredSessionTests {
     @Test func theNameIsTheTitleOfTheProgram() {
         var session = session()
 
-        session.setTitle("FCT-12 fix the login")
+        session.setTitle("TT-12 fix the login")
 
-        #expect(session.name == "FCT-12 fix the login")
+        #expect(session.name == "TT-12 fix the login")
         #expect(session.earlierNames.isEmpty)
     }
 
@@ -23,7 +23,7 @@ struct StoredSessionTests {
         session.setTitle("claude")
 
         session.rename(to: "Review of the shop")
-        session.setTitle("FCT-12")
+        session.setTitle("TT-12")
 
         #expect(session.name == "Review of the shop")
         #expect(session.earlierNames == ["claude"])
@@ -33,22 +33,22 @@ struct StoredSessionTests {
         var session = session()
         session.setTitle("claude")
         session.rename(to: "Review of the shop")
-        session.setTitle("FCT-12")
+        session.setTitle("TT-12")
 
         session.letTheProgramChangeTheName(true)
 
-        #expect(session.name == "FCT-12")
+        #expect(session.name == "TT-12")
         #expect(session.earlierNames == ["claude", "Review of the shop"])
     }
 
     @Test func aSearchFindsASessionByEachNameThatItHad() {
         var session = session()
-        session.setTitle("FCT-12 fix the login")
+        session.setTitle("TT-12 fix the login")
         session.setTitle("PR 88 review")
 
-        #expect(session.hasName(with: "fct-12"))
+        #expect(session.hasName(with: "tt-12"))
         #expect(session.hasName(with: "pr 88"))
-        #expect(!session.hasName(with: "FCT-13"))
+        #expect(!session.hasName(with: "TT-13"))
     }
 
     @Test func aNameThatComesBackIsNotAnEarlierName() {

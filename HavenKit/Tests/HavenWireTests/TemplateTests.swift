@@ -10,9 +10,9 @@ struct TemplateTests {
     // MARK: - The marks in a text
 
     @Test func aTextGivesItsPartsInOrder() {
-        let parts = TemplateText.parts(of: "Hotfix FCT-{1}: {2}\nDeploy to {3}.")
+        let parts = TemplateText.parts(of: "Hotfix TT-{1}: {2}\nDeploy to {3}.")
 
-        #expect(parts == [.text("Hotfix FCT-"), .mark(1), .text(": "), .mark(2), .text("\nDeploy to "), .mark(3), .text(".")])
+        #expect(parts == [.text("Hotfix TT-"), .mark(1), .text(": "), .mark(2), .text("\nDeploy to "), .mark(3), .text(".")])
     }
 
     @Test func aTextWithoutAMarkIsOnePart() {
@@ -35,9 +35,9 @@ struct TemplateTests {
     }
 
     @Test func eachMarkGetsItsValue() {
-        let text = TemplateText.filled("Hotfix FCT-{1}: {2}\nDeploy to {3} after tests. See FCT-{1}.", with: [1: "512", 2: "Payment page is blank", 3: "staging"])
+        let text = TemplateText.filled("Hotfix TT-{1}: {2}\nDeploy to {3} after tests. See TT-{1}.", with: [1: "512", 2: "Payment page is blank", 3: "staging"])
 
-        #expect(text == "Hotfix FCT-512: Payment page is blank\nDeploy to staging after tests. See FCT-512.")
+        #expect(text == "Hotfix TT-512: Payment page is blank\nDeploy to staging after tests. See TT-512.")
     }
 
     @Test func aValueWithAMarkInItStaysAsTheUserTypedIt() {
@@ -49,7 +49,7 @@ struct TemplateTests {
     }
 
     @Test func aWriteOfTheEditorWithNewCharactersIsATextOfTheUser() {
-        #expect(TemplateText.typed(written: "/jira-auto {", inAnEditorWith: "/jira-auto ") == "/jira-auto {")
+        #expect(TemplateText.typed(written: "/ticket {", inAnEditorWith: "/ticket ") == "/ticket {")
         #expect(TemplateText.typed(written: "", inAnEditorWith: "a") == "")
     }
 
@@ -57,7 +57,7 @@ struct TemplateTests {
     // moves. A different device can give the template a new text in the same moment. The text
     // that the editor had already is then no text of the user, and it must not go to Haven.
     @Test func aWriteOfTheEditorWithTheCharactersThatItHadIsNoTextOfTheUser() {
-        #expect(TemplateText.typed(written: "/jira-auto {}", inAnEditorWith: "/jira-auto {}") == nil)
+        #expect(TemplateText.typed(written: "/ticket {}", inAnEditorWith: "/ticket {}") == nil)
         #expect(TemplateText.typed(written: "", inAnEditorWith: "") == nil)
     }
 
@@ -69,7 +69,7 @@ struct TemplateTests {
 
     @Test func theVariablesOfACleanedTemplateFollowTheText() throws {
         let stored = try template(
-            text: "/jira-auto FCT-{1} {3}",
+            text: "/ticket TT-{1} {3}",
             variables: [
                 TemplateVariable(number: 1, question: "  Ticket number ", kind: .number),
                 TemplateVariable(number: 2, question: "Gone from the text", kind: .text),

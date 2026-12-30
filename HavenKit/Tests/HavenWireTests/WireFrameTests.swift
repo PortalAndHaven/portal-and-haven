@@ -4,6 +4,36 @@ import Testing
 @testable import HavenWire
 
 struct WireFrameTests {
+    @Test(arguments: [Int32.min, -1, 0, 128, Int32.max])
+    func aSignalThatDoesNotExistGivesTheCodeOfAnError(_ signal: Int32) {
+        #expect(ProgramExit(code: nil, signal: signal).shellCode == 1)
+    }
+
+    @Test func aSignalGivesTheCodeOfAShell() {
+        #expect(ProgramExit(code: nil, signal: 9).shellCode == 137)
+        #expect(ProgramExit(code: 3, signal: nil).shellCode == 3)
+    }
+
+    @Test func aSizeLargerThanEachScreenIsNotUsable() {
+        #expect(TerminalSize(columns: 1000, rows: 500).isUsable)
+        #expect(!TerminalSize(columns: 65535, rows: 40).isUsable)
+        #expect(!TerminalSize(columns: 80, rows: 65535).isUsable)
+        #expect(!TerminalSize(columns: 0, rows: 40).isUsable)
+    }
+
+    @Test func aReaderWithALimitRefusesALargerMessageAtItsHeader() throws {
+        var frames = FrameReader()
+        frames.maximumPayload = 10
+        frames.append(WireFrame.frame(type: 1, [UInt8](repeating: 0, count: 10)))
+        let small = try frames.next()
+        frames.append([1, 11, 0, 0, 0])
+
+        #expect(small?.payload.count == 10)
+        #expect(throws: WireError.payloadTooLarge(11)) {
+            try frames.next()
+        }
+    }
+
     private static let info = SessionInfo(
         id: SessionID("abcdefgh")!,
         name: "ticket-1",
@@ -32,7 +62,7 @@ struct WireFrameTests {
         .infoRequest,
         .endProgram,
         .detachClients,
-        .startText(Array("/jira-auto FCT-415".utf8)),
+        .startText(Array("/ticket TT-415".utf8)),
         .programIsReady,
         .clearScreen,
         .welcome(Welcome(session: info)),

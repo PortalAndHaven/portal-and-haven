@@ -121,6 +121,23 @@ struct CommandTests {
         #expect(try haven.run("status", "Fix the login").errors == "haven: There is no session with the id or the name Fix the login. Run `haven list` to see them.\n")
     }
 
+    // A program can choose the name of its session, so it could take a text for a different session.
+    @Test func aNameThatDiffersOnlyInCapitalsIsNoOtherName() throws {
+        let haven = try ToolHaven()
+        defer { haven.cleanUp() }
+        let first = try haven.startTerminal("deploy")
+        let second = try haven.startTerminal("server")
+        let third = try haven.startTerminal("other")
+        #expect(try haven.run("rename", second, "Deploy").code == 0)
+        #expect(try haven.run("rename", third, first).code == 0)
+
+        let refused = try haven.run("send", "Deploy", "echo hello")
+
+        #expect(refused.errors.hasPrefix("haven: More than one session has the name Deploy. Use an id: "))
+        #expect(try haven.json(haven.run("status", first, "--json"))["id"]?.text == first)
+        #expect(try haven.json(haven.run("status", second, "--json"))["id"]?.text == second)
+    }
+
     @Test func aSessionMovesToAGroupAndBack() throws {
         let haven = try ToolHaven()
         defer { haven.cleanUp() }

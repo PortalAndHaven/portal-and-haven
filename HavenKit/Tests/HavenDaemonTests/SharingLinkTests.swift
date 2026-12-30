@@ -600,6 +600,29 @@ struct SharingLinkTests {
         #expect(try TestClient(route: person.route, name: "Anna's MacBook Air", kind: .mac).haven == test.app.haven)
     }
 
+    @Test func aLargeMessageOfAPersonEndsTheConnectionAndOneOfTheUserDoesNot() throws {
+        let test = try SharingTest()
+        defer { test.cleanUp() }
+        let person = try test.addAPerson()
+        let many = (0..<4000).map { _ in UUID() }
+
+        let request = test.app.nextRequest()
+        try test.app.send(.orderProjects(OrderProjects(request: request, projects: many)))
+        let answerForTheUser = try test.app.done(request)
+
+        #expect(answerForTheUser != nil)
+        #expect(throws: (any Error).self) {
+            try person.client.send(.orderProjects(OrderProjects(request: 7, projects: many)))
+            while true {
+                let message = try person.client.connection.nextMessage(timeout: 5000)
+                if case .failed = message {
+                    Issue.record("Haven read the message and answered it")
+                    return
+                }
+            }
+        }
+    }
+
     // A connection that waits before its `hello` must not end in a pairing that gives more.
     @Test func aConnectionOfAShareIsNothingForTheNextCode() throws {
         let test = try SharingTest()

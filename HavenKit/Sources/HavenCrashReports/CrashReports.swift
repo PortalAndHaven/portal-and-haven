@@ -254,21 +254,24 @@ public enum CrashReports {
         }
 
         event.tags = event.tags?.mapValues(path)
-        event.context = event.context?
-            .filter { !removedContexts.contains($0.key) }
-            .mapValues { values in
-                anonymizedValues(values.filter { !removedContextKeys.contains($0.key) }, path)
+        event.context = event.context.map { contexts in
+            sentContext.reduce(into: [:]) { sent, context in
+                let values = contexts[context.key]?.filter { context.value.contains($0.key) && $0.value is String } ?? [:]
+                sent[context.key] = values.isEmpty ? nil : values
             }
+        }
 
         return event
     }
 
-    // The language, the region and the time zone of the user.
-    static let removedContexts: Set<String> = ["culture"]
-
-    // The name of the device, a hash that stays the same for each device, and the language and the
-    // time zone, which show the region of the user.
-    static let removedContextKeys: Set<String> = ["name", "device_app_hash", "locale", "timezone"]
+    // The only facts about the app, the system and the device that go. The privacy policy names each of them.
+    // Sentry knows more, such as the language, the size of the memory and the values of an exception. A new
+    // version of Sentry can add something, and that does not go either.
+    static let sentContext: [String: Set<String>] = [
+        "app": ["app_name", "app_identifier", "app_version", "app_build"],
+        "os": ["name", "version", "build"],
+        "device": ["family", "model", "model_id", "arch"],
+    ]
 
     private static func anonymize(_ stacktrace: SentryStacktrace?, _ path: (String) -> String) {
         for frame in stacktrace?.frames ?? [] {
@@ -277,17 +280,6 @@ public enum CrashReports {
             frame.module = frame.module.map(path)
             frame.function = frame.function.map(path)
             frame.vars = nil
-        }
-    }
-
-    private static func anonymizedValues(_ values: [String: Any], _ path: (String) -> String) -> [String: Any] {
-        values.mapValues { value in
-            switch value {
-            case let text as String: path(text)
-            case let nested as [String: Any]: anonymizedValues(nested, path)
-            case let list as [Any]: list.map { ($0 as? String).map(path) ?? $0 }
-            default: value
-            }
         }
     }
 

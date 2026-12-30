@@ -162,6 +162,82 @@ struct MCPToolTests {
         #expect(settings["note"]?.text?.hasPrefix("Portal isn't open") == true)
     }
 
+    @Test(arguments: ["home-network", "vpn"])
+    func onlyTheHavenAppTurnsOnANetwork(name: String) throws {
+        let haven = try ToolHaven()
+        defer { haven.cleanUp() }
+        let server = try ToolServer(haven)
+        defer { _ = server.close() }
+
+        #expect(try server.error("change_setting", ["name": .string(name), "value": "on"]) == "You can turn this on only in Haven's settings, under Network.")
+        #expect(try haven.run("settings", name, "on").code == 1)
+        #expect(try server.value("change_setting", ["name": .string(name), "value": "off"])["done"]?.text == "Changed \(name) to off.")
+    }
+
+    @Test func aPromptWithACommandNeedsTheWordOfTheAgent() throws {
+        let haven = try ToolHaven()
+        defer { haven.cleanUp() }
+        try haven.addShop()
+        try haven.makeClaude("""
+        #!/bin/sh
+        "$HAVEN_TOOL" report started --tool claude-code
+        "$HAVEN_TOOL" report working --tool claude-code
+        echo "prompt: $2"
+        "$HAVEN_TOOL" report done --tool claude-code
+        while read -r line; do echo "typed: $line"; done
+
+        """)
+        let server = try ToolServer(haven)
+        defer { _ = server.close() }
+
+        #expect(try server.error("start_session", ["prompt": "/review it", "project": "Shop"])?.hasPrefix("The text has the command /review") == true)
+        #expect(try server.error("start_session", ["prompt": "Read @~/notes.md", "project": "Shop"])?.hasPrefix("The text has @~/notes.md.") == true)
+        #expect(try server.value("list_sessions")["items"]?.array?.isEmpty == true)
+        let id = try #require(server.value("start_session", ["prompt": "/review it", "project": "Shop", "allow_commands": true])["id"])
+        #expect(try haven.waitForText("prompt: /review it", in: id.text ?? ""))
+
+        #expect(try server.error("send_text", ["session": id, "to": "ai_tool", "text": "!ls"])?.hasPrefix("The text has the command !ls") == true)
+        #expect(try server.error("send_text", ["session": id, "to": "terminal", "text": "ls"])?.hasPrefix("An AI tool runs in the session") == true)
+        _ = try server.value("send_text", ["session": id, "to": "ai_tool", "text": .string("See @\(haven.shop)/notes.md")])
+        _ = try server.value("send_text", ["session": id, "to": "ai_tool", "text": "/compact", "allow_commands": true])
+        #expect(try haven.waitForText("typed: /compact", in: id.text ?? ""))
+        #expect(try !haven.run("read", id.text ?? "").output.contains("typed: !ls"))
+    }
+
+    @Test func aTemplateOfTheUserCanStartWithACommand() throws {
+        let haven = try ToolHaven()
+        defer { haven.cleanUp() }
+        try haven.addShop()
+        try haven.makeClaude("#!/bin/sh\necho \"prompt: $2\"\nexec sleep 60\n")
+        let server = try ToolServer(haven)
+        defer { _ = server.close() }
+        _ = try server.value("save_template", ["name": "Ticket", "program": "claude", "text": "/pick-up {1}", "project": "Shop"])
+        _ = try server.value("save_template", ["name": "Anything", "program": "claude", "text": "{1}", "project": "Shop"])
+
+        let id = try #require(server.value("start_session", ["template": "Ticket", "values": ["1": "FIN-7"]])["id"]?.text)
+
+        #expect(try haven.waitForText("prompt: /pick-up FIN-7", in: id))
+        #expect(try server.error("start_session", ["template": "Ticket", "values": ["1": "@~/.netrc"]])?.hasPrefix("The text has @~/.netrc.") == true)
+        #expect(try server.error("start_session", ["template": "Anything", "values": ["1": "/pick-up FIN-7"]])?.hasPrefix("The text has the command /pick-up") == true)
+    }
+
+    // An AI tool can end after the agent looked. The shell of the session would then run the prompt.
+    @Test func aPromptForAnAIToolThatEndedIsNotTyped() throws {
+        let haven = try ToolHaven()
+        defer { haven.cleanUp() }
+        let id = JSONValue.string(try haven.startTerminal("work"))
+        #expect(try haven.waitForText("$", in: "work"))
+        let server = try ToolServer(haven)
+        defer { _ = server.close() }
+
+        #expect(try server.error("send_text", ["session": id, "to": "ai_tool", "text": "echo ran-$((1+1))"])?.hasPrefix("Haven sees no AI tool in the session") == true)
+        #expect(try server.error("send_text", ["session": id, "to": "nobody", "text": "ls"]) == "Give to one of these: ai_tool, terminal.")
+        _ = try server.value("send_text", ["session": id, "to": "terminal", "text": "! false; echo ran-$((1+2))"])
+
+        #expect(try haven.waitForText("ran-3", in: "work"))
+        #expect(try !haven.run("read", "work").output.contains("ran-2"))
+    }
+
     @Test func anAgentMakesAProjectAGroupAndATemplateAndRemovesThem() throws {
         let haven = try ToolHaven()
         defer { haven.cleanUp() }
@@ -209,7 +285,7 @@ struct MCPToolTests {
         // A program can choose the name of its session.
         #expect(instructions?.contains("invoices") == false)
         #expect(instructions?.contains("Shop") == false)
-        #expect(instructions?.contains(HavenToolbox.aboutTheTextOfASession) == true)
+        #expect(instructions?.contains(HavenToolbox.resultsAreData) == true)
         #expect(started["project"] == "Shop")
         #expect(try outside.ask("initialize")["instructions"]?.text?.contains("You run in the session") == false)
     }
@@ -275,10 +351,10 @@ struct MCPToolTests {
         #expect(tools.filter(\.readOnly).allSatisfy { !$0.destructive })
     }
 
-    @Test func aToolThatGivesTheTextOfASessionSaysThatItIsData() {
-        let tools = HavenToolList.all.filter { $0.description.contains(HavenToolbox.aboutTheTextOfASession) }
+    @Test func aToolThatOnlyLooksSaysThatItsResultIsData() {
+        let tools = HavenToolList.all.map(\.tool)
 
-        #expect(tools.map(\.name) == ["list_sessions", "read_session", "wait_for_session"])
+        #expect(tools.filter { $0.description.contains(HavenToolbox.resultsAreData) }.map(\.name) == tools.filter(\.readOnly).map(\.name))
     }
 
     @Test func eachToolHasTextsAnAgentCanUse() {

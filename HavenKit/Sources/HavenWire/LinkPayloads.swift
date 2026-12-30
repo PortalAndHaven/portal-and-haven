@@ -993,7 +993,8 @@ public struct PairingInvitation: Codable, Equatable, Sendable {
     public var isForAPerson: Bool?
 
     public init(haven: HavenInfo, key: NoisePublicKey, addresses: [HavenAddress], port: UInt16, code: String, showsCheckNumber: Bool? = nil, isForAPerson: Bool? = nil) {
-        self.haven = haven
+        // Anybody can make a link, and Portal shows the name in its question.
+        self.haven = HavenInfo(id: haven.id, name: PlainText.name(haven.name, longest: HavenInfo.longestName))
         self.key = key
         self.addresses = addresses
         self.port = port

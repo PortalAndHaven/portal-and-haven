@@ -34,8 +34,8 @@ enum HavenSetting: String, CaseIterable, Sendable {
         case .keepAwakeWithLidClosed: "Also keep a MacBook awake while its lid is closed. It still goes to sleep if its battery drops below \(AwakeLimit.lowestBattery)% or it gets too hot."
         case .sendNotifications: "Send notifications to the devices."
         case .removeFiles: "When Haven removes the files that Portal sent for a session, after its end."
-        case .homeNetwork: "Devices can connect on the home network."
-        case .vpn: "Devices can connect through a VPN."
+        case .homeNetwork: "Devices can connect on the home network. To turn this on, use Haven's settings."
+        case .vpn: "Devices can connect through a VPN. To turn this on, use Haven's settings."
         case .mcpAccess: "What AI tools can do through the MCP server of Haven. To give them more access, use Haven's settings."
         case .colorsAndFont: "The colors and the font of the terminals in Portal: the Ghostty config of the Mac, or a theme of Portal."
         }
@@ -70,7 +70,7 @@ enum PortalSetting: String, CaseIterable, Sendable {
         case .showHavenName: "A notification on this Mac shows the name of the Haven."
         case .lock: "Lock Portal on this Mac with Touch ID or the password. macOS asks the user to confirm a change."
         case .textSize: "The text size of the terminals in Portal on this Mac, from \(Int(SentPortalSettings.textSizes.lowerBound)) to \(Int(SentPortalSettings.textSizes.upperBound))."
-        case .crashReports: "Send crash reports of Portal."
+        case .crashReports: "Send crash reports of Portal. To turn this on, use Portal's settings."
         }
     }
 

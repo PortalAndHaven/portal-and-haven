@@ -243,6 +243,9 @@ package struct WireDecoder: MessageDecoder {
 package struct FrameReader {
     private var buffer: [UInt8] = []
     private var consumed = 0
+    // A side that needs only small messages can set less. The reader then refuses a larger one at its
+    // header, before the content arrives.
+    package var maximumPayload = WireFrame.maximumPayload
 
     package init() {}
 
@@ -268,7 +271,7 @@ package struct FrameReader {
                 | UInt32(buffer[consumed + 3]) << 16
                 | UInt32(buffer[consumed + 4]) << 24
         )
-        guard length <= WireFrame.maximumPayload else {
+        guard length <= maximumPayload else {
             throw WireError.payloadTooLarge(length)
         }
         guard available >= WireFrame.headerLength + length else {

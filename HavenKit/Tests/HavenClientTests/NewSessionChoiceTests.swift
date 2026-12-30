@@ -12,7 +12,7 @@ struct NewSessionChoiceTests {
     private let ticket = Template(
         name: "Pick up Jira ticket",
         program: .claudeCode,
-        text: "/jira-auto FCT-{1}",
+        text: "/ticket TT-{1}",
         variables: [TemplateVariable(number: 1, question: "Number", kind: .number)]
     )
 

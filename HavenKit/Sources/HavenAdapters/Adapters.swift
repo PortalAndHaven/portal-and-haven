@@ -95,7 +95,7 @@ public struct Adapters: Sendable {
         case Self.commandNotFound:
             return .toolNotFound
         default:
-            Self.log.error("The check of \(adapter.id, privacy: .public) gave no answer. \(result.output, privacy: .public)")
+            Self.log.error("The check of \(adapter.id, privacy: .public) gave no answer. \(result.statusText, privacy: .public) \(result.output, privacy: .private)")
             return .unknown
         }
     }
@@ -117,7 +117,7 @@ public struct Adapters: Sendable {
         let result = await shell.run(command(adapter.definition.install, of: adapter), timeout: Self.changeTime)
         let state = await state(of: adapter)
         if state != .on {
-            Self.log.error("\(adapter.id, privacy: .public) did not take the extension. \(result.output, privacy: .public)")
+            Self.log.error("\(adapter.id, privacy: .public) did not take the extension. \(result.statusText, privacy: .public) \(result.output, privacy: .private)")
         } else if result.status == 0 {
             removeTheMark(of: adapter)
         }
@@ -143,7 +143,7 @@ public struct Adapters: Sendable {
         let state = await state(of: adapter)
         // Without an answer of the check, the tool can still load the copy.
         guard state == .off || state == .toolNotFound else {
-            Self.log.error("\(adapter.id, privacy: .public) still has the extension. \(result.output, privacy: .public)")
+            Self.log.error("\(adapter.id, privacy: .public) still has the extension. \(result.statusText, privacy: .public) \(result.output, privacy: .private)")
             return state
         }
         forget(adapter)
@@ -201,7 +201,7 @@ public struct Adapters: Sendable {
         }
         let result = await shell.run(command(update, of: adapter), timeout: Self.changeTime)
         guard result.status == 0 else {
-            Self.log.error("\(adapter.id, privacy: .public) did not take the new extension. \(result.output, privacy: .public)")
+            Self.log.error("\(adapter.id, privacy: .public) did not take the new extension. \(result.statusText, privacy: .public) \(result.output, privacy: .private)")
             return
         }
         removeTheMark(of: adapter)

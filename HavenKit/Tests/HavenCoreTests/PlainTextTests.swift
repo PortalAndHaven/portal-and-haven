@@ -15,6 +15,18 @@ struct PlainTextTests {
         #expect(PlainText.name(given, longest: 64) == name)
     }
 
+    @Test(arguments: [
+        ("Dep\u{200B}loy\u{2060}", "Deploy"),
+        ("De\u{AD}ploy\u{FEFF}\u{3164}", "Deploy"),
+        ("Deploy\u{200D}\u{FE0F}", "Deploy"),
+        ("Deploy\u{E0041}\u{E0042}", "Deploy"),
+        ("\u{1F468}\u{200D}\u{2764}\u{FE0F}\u{200D}\u{1F468}", "\u{1F468}\u{200D}\u{2764}\u{FE0F}\u{200D}\u{1F468}"),
+        ("\u{645}\u{6CC}\u{200C}\u{200C}\u{62E}", "\u{645}\u{6CC}\u{200C}\u{62E}"),
+    ])
+    func aNameHasNoCharacterThatNobodySees(given: String, name: String) {
+        #expect(Array(PlainText.name(given, longest: 64).unicodeScalars) == Array(name.unicodeScalars))
+    }
+
     @Test func aNameHasAMaximumLength() {
         #expect(PlainText.name(String(repeating: "a", count: 100), longest: 64) == String(repeating: "a", count: 64))
         #expect(PlainText.name(String(repeating: "a", count: 63) + " b", longest: 64) == String(repeating: "a", count: 63))

@@ -342,7 +342,7 @@ struct TemplateCommand: ParsableCommand {
                 abstract: "Add a template.",
                 discussion: """
                 Example:
-                  haven template add "Pick up a ticket" --text "/jira-auto {1}" --question 1="Ticket" --project Shop
+                  haven template add "Pick up a ticket" --text "/ticket {1}" --question 1="Ticket" --project Shop
                 """
             )
         }

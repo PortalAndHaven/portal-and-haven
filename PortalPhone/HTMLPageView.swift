@@ -152,7 +152,7 @@ private struct WebPage: UIViewRepresentable {
         store.proxyConfigurations = [nothing]
         configuration.websiteDataStore = store
         configuration.userContentController.add(rules)
-        let loader = PageLoader(text: text, address: address, folder: folder)
+        let loader = PageLoader(text: text, address: address, folder: folder, hasInternet: hasInternet)
         context.coordinator.loader = loader
         configuration.setURLSchemeHandler(loader, forURLScheme: PageFile.scheme)
         let view = WKWebView(frame: .zero, configuration: configuration)

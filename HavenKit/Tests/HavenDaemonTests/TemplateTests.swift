@@ -10,7 +10,7 @@ import Testing
 // The templates in the store of the daemon, and a session that starts with the text of one.
 struct TemplateEngineTests {
     private func jiraTemplate(_ name: String = "Pick up Jira ticket", project: UUID? = nil) -> Template {
-        Template(name: name, icon: "ticket", program: .claudeCode, text: "/jira-auto FCT-{1}", variables: [TemplateVariable(number: 1, question: "Number", kind: .number)], project: project)
+        Template(name: name, icon: "ticket", program: .claudeCode, text: "/ticket TT-{1}", variables: [TemplateVariable(number: 1, question: "Number", kind: .number)], project: project)
     }
 
     @Test func aSavedTemplateIsInTheStateFileAndASecondSaveChangesIt() throws {
@@ -164,19 +164,19 @@ struct TemplateEngineTests {
         let project = try engine.addProject(name: "Shop", folder: haven.folder("user/shop"))
         let running = haven.file("claude-runs")
         try makeClaude(in: haven, running: running, proof: haven.file("claude-got"))
-        let prompt = "-it's \"FCT-415\" $HOME `id` $(id) \\ * !!\n\tsecond line; exit"
+        let prompt = "-it's \"TT-415\" $HOME `id` $(id) \\ * !!\n\tsecond line; exit"
 
         let id = try engine.startSession(project: project.id, program: .claudeCode, size: haven.size, text: prompt)
         #expect(try haven.wait { FileManager.default.fileExists(atPath: running) })
 
         #expect(haven.text(in: "\(running)-arguments") == "--|\(prompt)|")
-        #expect(haven.text(in: "\(running)-variables")?.contains("FCT-415") == false)
+        #expect(haven.text(in: "\(running)-variables")?.contains("TT-415") == false)
         #expect(haven.text(in: "\(running)-seen-by-a-start-file") == "")
         // Each client and the state file get the command.
         #expect(engine.session(id)?.live?.command == SessionProgram.claudeCode.commandWithAPrompt(shell: shell))
         #expect(engine.session(id)?.stored.command == engine.session(id)?.live?.command)
         let state = try String(contentsOf: haven.paths.support.appending(path: "state.json"), encoding: .utf8)
-        #expect(!state.contains("FCT-415"))
+        #expect(!state.contains("TT-415"))
     }
 
     @Test func anAIToolThatAsksAQuestionFirstGetsNoTypedText() throws {
@@ -189,7 +189,7 @@ struct TemplateEngineTests {
         let proof = haven.file("claude-got")
         try makeClaude(in: haven, running: running, proof: proof)
 
-        let id = try engine.startSession(project: project.id, program: .claudeCode, size: haven.size, text: "/jira-auto FCT-415")
+        let id = try engine.startSession(project: project.id, program: .claudeCode, size: haven.size, text: "/ticket TT-415")
         #expect(try haven.wait { FileManager.default.fileExists(atPath: running) })
 
         #expect(try !haven.wait(seconds: 3) { haven.text(in: proof) != nil })
@@ -229,12 +229,12 @@ struct TemplateEngineTests {
         let proof = haven.file("claude-got")
         try makeClaude(in: haven, running: running, proof: proof)
 
-        let id = try engine.startSession(project: project.id, program: .claudeCode, size: haven.size, text: "/jira-auto FCT-415")
+        let id = try engine.startSession(project: project.id, program: .claudeCode, size: haven.size, text: "/ticket TT-415")
         #expect(try haven.wait { FileManager.default.fileExists(atPath: running) })
 
         #expect(try !haven.wait(seconds: 3) { haven.text(in: proof) != nil })
         try engine.report(SessionReport(request: 0, session: id, state: .started, tool: "claude-code", at: .now))
-        #expect(try haven.wait(seconds: 1.7) { haven.text(in: proof) == "/jira-auto FCT-415" })
+        #expect(try haven.wait(seconds: 1.7) { haven.text(in: proof) == "/ticket TT-415" })
     }
 
     @Test func aTextThatIsTooLongStartsNoSession() throws {

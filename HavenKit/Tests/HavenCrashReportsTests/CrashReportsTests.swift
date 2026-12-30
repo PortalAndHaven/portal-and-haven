@@ -32,9 +32,11 @@ struct CrashReportsTests {
         event.extra = ["note": "a value of the app"]
         event.breadcrumbs = [Breadcrumb(level: .info, category: "click")]
         event.context = [
-            "device": ["name": "My MacBook", "model": "Mac16,1", "locale": "nl_NL", "timezone": "Europe/Amsterdam"],
-            "app": ["app_name": "Haven", "device_app_hash": "b0af", "path": "\(Self.home)/Applications"],
+            "device": ["name": "My MacBook", "model": "Mac16,1", "locale": "nl_NL", "timezone": "Europe/Amsterdam", "memory_size": 1024, "arch": ["a value of the app"]],
+            "app": ["app_name": "Haven", "device_app_hash": "b0af", "path": "\(Self.home)/Applications", "app_start_time": "2026-12-30"],
+            "os": ["name": "macOS", "version": "27.2", "rooted": false],
             "culture": ["locale": "nl_NL", "timezone": "Europe/Amsterdam"],
+            "user info": ["NSTargetObjectUserInfoKey": "a value of the app"],
         ]
 
         let report = try #require(CrashReports.anonymized(event, home: Self.home, names: NameRemoval()))
@@ -47,13 +49,11 @@ struct CrashReportsTests {
         #expect(report.exceptions?.first?.stacktrace?.frames.first?.package == "~/Applications/Haven.app/Contents/MacOS/Haven")
         #expect(report.exceptions?.first?.stacktrace?.frames.first?.vars == nil)
         #expect(report.debugMeta?.first?.codeFile == "~/Applications/Haven.app/Contents/MacOS/Haven")
-        #expect(report.context?["device"]?["name"] == nil)
-        #expect(report.context?["device"]?["locale"] == nil)
-        #expect(report.context?["device"]?["timezone"] == nil)
-        #expect(report.context?["app"]?["device_app_hash"] == nil)
-        #expect(report.context?["culture"] == nil)
-        #expect(report.context?["device"]?["model"] as? String == "Mac16,1")
-        #expect(report.context?["app"]?["path"] as? String == "~/Applications")
+        #expect(report.context as? [String: [String: String]] == [
+            "device": ["model": "Mac16,1"],
+            "app": ["app_name": "Haven"],
+            "os": ["name": "macOS", "version": "27.2"],
+        ])
     }
 
     @Test func aReportHoldsNoNameOfASessionAProjectOrAHaven() throws {

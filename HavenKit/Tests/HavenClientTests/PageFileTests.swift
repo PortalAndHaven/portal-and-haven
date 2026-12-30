@@ -38,6 +38,18 @@ struct PageFileTests {
         #expect(script.headers(size: 3)["Access-Control-Allow-Origin"] == "*")
     }
 
+    @Test func aPageWithoutTheInternetMayNameNoOtherPlace() throws {
+        let without = try #require(PageFile.headersOfThePage(hasInternet: false)["Content-Security-Policy"])
+        let with = try #require(PageFile.headersOfThePage(hasInternet: true)["Content-Security-Policy"])
+
+        #expect(!without.contains("http"))
+        #expect(!without.contains("ws"))
+        #expect(without.contains("default-src portal-page: data: blob:"))
+        #expect(with.contains("connect-src http: https:"))
+        #expect(!without.contains("allow-same-origin") && !with.contains("allow-same-origin"))
+        #expect(PageFile.headersOfThePage(hasInternet: false)["X-DNS-Prefetch-Control"] == "off")
+    }
+
     @Test(arguments: ["report.html", "my report (2).html", "100%.html", "a#b?.html", "é.html"])
     func thePageHasAnAddressWithItsName(name: String) throws {
         let address = try #require(PageFile.address(ofThePageNamed: name))

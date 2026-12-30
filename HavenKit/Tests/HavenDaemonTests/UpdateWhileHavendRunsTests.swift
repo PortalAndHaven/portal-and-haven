@@ -29,6 +29,26 @@ struct UpdateWhileHavendRunsTests {
         #expect(after == [false, true])
     }
 
+    @Test func aProgramThatIsGoneForAMinuteStops() throws {
+        let file = try program()
+        defer { try? FileManager.default.removeItem(at: file) }
+        var own = try #require(OwnProgramFile(path: file.path(percentEncoded: false)))
+        let start = ContinuousClock.now
+
+        let before = own.isGone(now: start)
+        try FileManager.default.removeItem(at: file)
+        let duringAnUpdate = [own.isGone(now: start + .seconds(5)), own.isGone(now: start + .seconds(60))]
+        try Data("text".utf8).write(to: file)
+        let whenItIsBack = own.isGone(now: start + .seconds(70))
+        try FileManager.default.removeItem(at: file)
+        let later = [own.isGone(now: start + .seconds(80)), own.isGone(now: start + .seconds(140))]
+
+        #expect(!before)
+        #expect(duringAnUpdate == [false, false])
+        #expect(!whenItIsBack)
+        #expect(later == [false, true])
+    }
+
     @Test func aFileThatIsNoProgramDoesNotStopHavend() throws {
         let file = try program()
         defer { try? FileManager.default.removeItem(at: file) }

@@ -102,13 +102,13 @@ struct AdapterToolTests {
     @Test func aToolGetsItsPromptInOnePieceAndNoFileHasIt() throws {
         let tools = try Tools()
         defer { tools.haven.cleanUp() }
-        let prompt = "it's \"FCT-415\" $HOME `id` $(id) \\ * !!\n\tsecond line; exit"
+        let prompt = "it's \"TT-415\" $HOME `id` $(id) \\ * !!\n\tsecond line; exit"
 
         _ = try tools.start(text: prompt)
 
         #expect(tools.haven.text(in: tools.haven.file("arguments")) == "--prompt=\(prompt)|")
         let state = try String(contentsOf: tools.haven.paths.support.appending(path: "state.json"), encoding: .utf8)
-        #expect(!state.contains("FCT-415"))
+        #expect(!state.contains("TT-415"))
     }
 
     // A typed prompt and its Enter key could answer a question that the tool asks first.
@@ -185,7 +185,7 @@ struct AdapterToolTests {
         tools.engine.lookAtTheTools()
 
         #expect(whileOff == nil)
-        #expect(whileOn == [AITool(id: "test-tool", name: "Test Tool")])
+        #expect(whileOn == [AITool(id: "test-tool", name: "Test Tool", runsCommandsAnywhere: true)])
         #expect(tools.engine.templates.tools == nil)
         #expect(changes == [.templatesChanged, .templatesChanged])
         #expect(tools.haven.storedState()?.templates.tools == nil)

@@ -2,6 +2,12 @@
 # Builds libghostty-vt, the terminal engine of Ghostty, as an XCFramework in HavenKit/Vendor.
 # HavenKit uses it as a binary target. The build needs Zig 0.17. Only this script needs Zig.
 # COMMIT pins the source, so a moved tag cannot change what we build.
+#
+# Usage: Config/ghostty-vt.sh [--checksum]
+# --checksum builds nothing and prints the checksum of the library in HavenKit/Vendor. A release compares
+# it with Config/ghostty-vt.sha256, so nobody can change the library with no trace in git. Two builds of one
+# commit have the same machine code, but not the same checksum. So write the new one after each build for a
+# release: Config/ghostty-vt.sh --checksum > Config/ghostty-vt.sha256
 
 set -euo pipefail
 
@@ -13,6 +19,12 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VENDOR="$ROOT/HavenKit/Vendor"
 TARGET="$VENDOR/ghostty-vt.xcframework"
 STAMP="$VENDOR/ghostty-vt.commit"
+
+if [ "${1:-}" = "--checksum" ]; then
+    cd "$TARGET"
+    find . \( -type f -o -type l \) -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d ' ' -f 1
+    exit 0
+fi
 
 if [ -d "$TARGET" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$COMMIT" ]; then
     echo "libghostty-vt $VERSION is already in HavenKit/Vendor."

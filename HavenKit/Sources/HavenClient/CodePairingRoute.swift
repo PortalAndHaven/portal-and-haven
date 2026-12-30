@@ -20,7 +20,6 @@ public enum CodePairingRouteError: Error, Equatable {
 // The way of a Mac to a Haven on a different Mac, with the code of 6 numbers of "Add a device".
 public enum CodePairingRoute {
     private static let connectTime: Int32 = 3000
-    private static let answerTime: Int32 = 5000
 
     // Does the exchange with the Haven at this address. The result is what a QR code gives an
     // iPhone. The pairing of a new device with that result must start at once: Haven keeps its
@@ -65,32 +64,18 @@ public enum CodePairingRoute {
     // One message of Haven, without its length. With `length`, a message of a different length
     // is not from a Haven.
     private static func message(from descriptor: Int32, length: Int?) throws -> [UInt8] {
-        let prefix = try read(NoiseFrame.lengthBytes, from: descriptor)
-        let count = Int(prefix[0]) << 8 | Int(prefix[1])
-        guard count == length ?? count, count <= CodePairing.largestResultLength else {
-            throw CodePairingRouteError.notTheHaven
-        }
-        return try read(count, from: descriptor)
-    }
-
-    private static func read(_ count: Int, from descriptor: Int32) throws -> [UInt8] {
-        var result: [UInt8] = []
-        while result.count < count {
-            guard Descriptor.waitUntilReadable(descriptor, milliseconds: answerTime) else {
-                throw CodePairingRouteError.notReachable
+        let answer = TimedAnswer(from: descriptor)
+        do {
+            let prefix = try answer.read(NoiseFrame.lengthBytes)
+            let count = Int(prefix[0]) << 8 | Int(prefix[1])
+            guard count == length ?? count, count <= CodePairing.largestResultLength else {
+                throw CodePairingRouteError.notTheHaven
             }
-            var rest = [UInt8](repeating: 0, count: count - result.count)
-            switch Descriptor.read(descriptor, into: &rest) {
-            case .bytes(let read):
-                result += rest[..<read]
-            case .wouldBlock:
-                continue
-            case .closed:
-                throw CodePairingRouteError.notAccepted
-            case .failed:
-                throw CodePairingRouteError.notReachable
-            }
+            return try answer.read(count)
+        } catch TimedAnswer.Failure.closed {
+            throw CodePairingRouteError.notAccepted
+        } catch is TimedAnswer.Failure {
+            throw CodePairingRouteError.notReachable
         }
-        return result
     }
 }

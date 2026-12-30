@@ -11,6 +11,9 @@ public enum PlainText {
             guard let scalar = onOneLine(scalar), !(scalar == " " && (name.last ?? " ") == " ") else {
                 continue
             }
+            guard !scalar.properties.isDefaultIgnorableCodePoint || joins(scalar, after: name.last) else {
+                continue
+            }
             bytes += UTF8.width(scalar)
             guard bytes <= longest * 4 else {
                 break
@@ -50,6 +53,23 @@ public enum PlainText {
         default: scalar
         }
     }
+
+    // With a character that nobody sees, two names can look the same. Such a character has a use only after
+    // an emoji and in some scripts, such as Persian and Hindi: it joins two characters or chooses their form.
+    private static func joins(_ scalar: Unicode.Scalar, after last: Unicode.Scalar?) -> Bool {
+        guard let last, last.value >= firstScriptThatJoins else {
+            return false
+        }
+        if joiners.contains(scalar.value) {
+            return !joiners.contains(last.value)
+        }
+        return formsOfAnEmoji.contains(scalar.value) && !last.properties.isDefaultIgnorableCodePoint
+    }
+
+    // Latin, Greek and Cyrillic come before it.
+    private static let firstScriptThatJoins: UInt32 = 0x0590
+    private static let joiners: Set<UInt32> = [0x200C, 0x200D]
+    private static let formsOfAnEmoji: Set<UInt32> = [0xFE0E, 0xFE0F]
 
     // The characters of Unicode that set or change the direction of the text around them.
     private static let directionChanges: Set<UInt32> = Set(0x202A...0x202E).union(0x2066...0x2069).union([0x200E, 0x200F, 0x061C])

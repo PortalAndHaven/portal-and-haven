@@ -24,6 +24,8 @@ struct SessionOrder: Sendable {
     // into the project of this folder.
     var callingSession: SessionID?
     var folder: String?
+    // For an agent: the text can come from somebody else. See `PromptCheck`.
+    var refusesCommands = false
 }
 
 // The work of the commands and of the MCP server on one Haven.
@@ -40,7 +42,7 @@ struct HavenWork: Sendable {
     }
 
     private var connection: HavenConnection { link.connection }
-    private var snapshot: HavenSnapshot { link.snapshot }
+    var snapshot: HavenSnapshot { link.snapshot }
 
     private static let longestStart = Duration.seconds(20)
     // Claude Code needs some seconds to start, more with many MCP servers.
@@ -68,6 +70,7 @@ struct HavenWork: Sendable {
         var tool: String?
         var text: String?
         var place: (project: UUID, group: UUID?)?
+        var filled: (template: Template, values: [String])?
 
         switch order.program {
         case .terminal(let command):
@@ -80,6 +83,7 @@ struct HavenWork: Sendable {
             program = template.program
             tool = template.tool
             text = try Self.text(of: template, with: values)
+            filled = (template, Array(values.values))
             if let project = template.project.flatMap(snapshot.project) {
                 place = (project.id, project.group(template.group)?.id)
             }
@@ -88,6 +92,9 @@ struct HavenWork: Sendable {
             place = try self.place(project: order.project, group: order.group, of: place?.project)
         }
         let chosen = try place ?? placeOfTheCaller(order)
+        if order.refusesCommands, program != .terminal, let text {
+            try checkTheFirstPrompt(text, template: filled?.template, values: filled?.values ?? [], program: program, folder: snapshot.project(chosen.project)?.folder)
+        }
         // A Haven of before the templates starts the session and types nothing.
         try checkThatHavenKnows(text == nil || snapshot.templates != nil, "a session that starts with a text")
 

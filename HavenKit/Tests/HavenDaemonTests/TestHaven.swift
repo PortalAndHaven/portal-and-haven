@@ -6,6 +6,7 @@ import Testing
 @testable import HavenCore
 @testable import HavenDaemon
 @testable import HavenLink
+@testable import HavenNoise
 @testable import HavenWire
 
 // The folders of one daemon for a test: a home for the keepers, the state folder inside it and a
@@ -33,6 +34,15 @@ final class TestHaven {
 
     func store() throws -> HavenStore {
         try HavenStore(folder: paths.support, havenName: "Test Mac", homeFolder: userHome)
+    }
+
+    // A device that is paired before the start of the daemon. Haven writes notes only for an iPhone or an iPad.
+    @discardableResult
+    func pairADevice(_ kind: DeviceKind = .iPhone) throws -> StoredDevice {
+        let key = NoisePrivateKey().publicKey
+        let device = try store().update { $0.addDevice(name: "Test device", kind: kind, publicKey: key, at: .now) }
+        try HavenKeyStore.folder(paths.support).save(HavenKeys(devices: [key]))
+        return device
     }
 
     func engine(_ store: HavenStore, now: Date = .now) throws -> HavenEngine {

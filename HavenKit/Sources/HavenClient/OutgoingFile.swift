@@ -84,7 +84,7 @@ public struct OutgoingFile: Sendable {
 }
 
 // The bytes of a file in the pieces of the message `store file`. A file on disk is never in
-// memory as a whole.
+// memory as a whole, except a photo with the place where it was made: see `PhotoLocation`.
 struct FilePieces {
     private enum Source {
         case memory(Data)
@@ -101,17 +101,29 @@ struct FilePieces {
             guard let data = await bytes() else {
                 throw FileSendError.notReadable
             }
-            guard data.count <= StoreFile.largestFile else {
-                throw FileSendError.tooLarge
-            }
-            source = .memory(data)
+            source = .memory(try Self.checked(file.isImage ? PhotoLocation.removed(from: data) : data))
         case .disk(let url):
+            if file.isImage, let photo = try? Data(contentsOf: url, options: .alwaysMapped), PhotoLocation.isIn(photo) {
+                source = .memory(try Self.checked(PhotoLocation.removed(from: photo)))
+                break
+            }
             guard let handle = try? FileHandle(forReadingFrom: url) else {
                 throw FileSendError.notReadable
             }
             source = .disk(handle)
         }
         upcoming = try read()
+    }
+
+    // Nil for a photo that keeps its place. It must not go then.
+    private static func checked(_ data: Data?) throws -> Data {
+        guard let data else {
+            throw FileSendError.notReadable
+        }
+        guard data.count <= StoreFile.largestFile else {
+            throw FileSendError.tooLarge
+        }
+        return data
     }
 
     // An empty file has one empty piece.

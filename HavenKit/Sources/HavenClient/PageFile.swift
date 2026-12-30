@@ -62,10 +62,20 @@ public struct PageFile: Equatable, Sendable {
 
     // The page has no origin, as a file that a browser opens. So it shows an image next to it, and its
     // scripts cannot read the bytes of that image. It also reads no file with `fetch`.
-    public static let headersOfThePage = [
-        "Content-Type": "text/html; charset=utf-8",
-        "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-popups allow-modals; connect-src http: https: ws: wss: data: blob:",
-    ]
+    //
+    // Without the internet, the page may only use what is in the file and next to it. The content rules and the
+    // proxy stop the rest too. This header still counts when a new version of WebKit has a way around those.
+    public static func headersOfThePage(hasInternet: Bool) -> [String: String] {
+        let sandbox = "sandbox allow-scripts allow-forms allow-popups allow-modals"
+        let sources = hasInternet
+            ? "connect-src http: https: ws: wss: data: blob:"
+            : "default-src \(scheme): data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src data: blob:; form-action 'none'"
+        return [
+            "Content-Type": "text/html; charset=utf-8",
+            "Content-Security-Policy": "\(sandbox); \(sources)",
+            "X-DNS-Prefetch-Control": hasInternet ? "on" : "off",
+        ]
+    }
 
     public func headers(size: Int) -> [String: String] {
         var headers = ["Content-Type": mimeType, "Content-Length": "\(size)", "X-Content-Type-Options": "nosniff"]

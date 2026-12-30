@@ -82,7 +82,6 @@ public struct AdapterDefinition: Codable, Equatable, Sendable {
     // command is plain text. Haven adds that character only where a command can run: a path with it in the
     // middle of the text could confuse the AI.
     public func promptWithoutSlashCommands(_ prompt: String) -> String {
-        let runsSlashCommands = runsSlashCommands ?? .everywhere
         guard runsSlashCommands != .nowhere else {
             return prompt
         }
@@ -94,9 +93,14 @@ public struct AdapterDefinition: Codable, Equatable, Sendable {
             }
             result.append(scalar)
             let isBeforeAWord = Self.canStandBeforeAWord(scalar)
-            aCommandCanStart = runsSlashCommands == .everywhere ? isBeforeAWord : aCommandCanStart && isBeforeAWord
+            aCommandCanStart = runsSlashCommandsAnywhere ? isBeforeAWord : aCommandCanStart && isBeforeAWord
         }
         return String(result)
+    }
+
+    // True also when the adapter does not tell it.
+    public var runsSlashCommandsAnywhere: Bool {
+        runsSlashCommands ?? .everywhere == .everywhere
     }
 
     private static func canStandBeforeAWord(_ scalar: Unicode.Scalar) -> Bool {

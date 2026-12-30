@@ -227,10 +227,14 @@ public struct AITool: Codable, Equatable, Hashable, Sendable, Identifiable {
 
     public var id: String
     public var name: String
+    // True for a tool that also runs a command in the middle of a prompt. Nil for a different tool, and from
+    // a Haven of before this field.
+    public var runsCommandsAnywhere: Bool?
 
-    public init(id: String, name: String) {
+    public init(id: String, name: String, runsCommandsAnywhere: Bool? = nil) {
         self.id = id
         self.name = name
+        self.runsCommandsAnywhere = runsCommandsAnywhere
     }
 
     static func isID(_ text: String) -> Bool {

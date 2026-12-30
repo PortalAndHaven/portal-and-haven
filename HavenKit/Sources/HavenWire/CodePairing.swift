@@ -195,6 +195,9 @@ package struct CodePairingClient: Sendable {
         return try NoiseFrame.frame(side.share + keys.proof)
     }
 
+    // A Mac has one address for each of its networks and VPNs.
+    private static let mostAddresses = 8
+
     // Takes the last message of Haven, without its length. The Mac that answered must prove that
     // it has the code. A Mac without the code gives an error, and this side keeps nothing.
     package func invitation(result: [UInt8]) throws -> PairingInvitation {
@@ -213,7 +216,8 @@ package struct CodePairingClient: Sendable {
         return PairingInvitation(
             haven: contact.haven,
             key: contact.key,
-            addresses: contact.addresses,
+            // The Mac that answered chooses the list, and Portal tries each address.
+            addresses: Array(contact.addresses.filter(\.address.canBeOfAHaven).prefix(Self.mostAddresses)),
             port: contact.port,
             code: Data(CodePairing.pairingCode(keys)).base64EncodedString(),
             showsCheckNumber: contact.showsCheckNumber,

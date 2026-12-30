@@ -121,7 +121,7 @@ struct LinkFrameTests {
         .continueSession(ContinueSession(request: 27, session: id, size: TerminalSize(columns: 120, rows: 40, cellWidth: 8, cellHeight: 17))),
         .sessionChanged(sessionThatCanContinue),
         .hello(LinkHello(client: .portal, name: "iPhone", device: .iPhone, followsTemplates: true)),
-        .startSession(StartSession(request: 28, project: project.id, program: .claudeCode, size: TerminalSize(columns: 60, rows: 30), text: "/jira-auto FCT-415")),
+        .startSession(StartSession(request: 28, project: project.id, program: .claudeCode, size: TerminalSize(columns: 60, rows: 30), text: "/ticket TT-415")),
         .saveTemplate(SaveTemplate(request: 29, template: template)),
         .removeTemplate(RemoveTemplate(request: 30, template: template.id)),
         .orderTemplates(OrderTemplates(request: 31, order: .byHand, templates: [template.id])),
@@ -184,7 +184,7 @@ struct LinkFrameTests {
         name: "Hotfix release",
         icon: "wrench",
         program: .claudeCode,
-        text: "Hotfix FCT-{1}: {2}\nDeploy to {3} after tests.",
+        text: "Hotfix TT-{1}: {2}\nDeploy to {3} after tests.",
         variables: [
             TemplateVariable(number: 1, question: "Ticket number", kind: .number),
             TemplateVariable(number: 2, question: "What is broken?", kind: .text),
@@ -254,14 +254,14 @@ struct LinkFrameTests {
 
     @Test func onlyASessionOfAnAIToolHasTheTitleOfItsProgramInANotification() {
         var ofATool = Self.sessionOfATool
-        ofATool.name = "FCT-12 fix the login"
+        ofATool.name = "TT-12 fix the login"
         var plain = ofATool
         plain.tool = nil
         plain.name = "mysql -u root -pSECRET"
         var plainWithANameOfTheUser = plain
         plainWithANameOfTheUser.nameOfTheUser = "Database"
 
-        #expect(ofATool.nameInANotification == "FCT-12 fix the login")
+        #expect(ofATool.nameInANotification == "TT-12 fix the login")
         #expect(plain.nameInANotification == nil)
         #expect(plainWithANameOfTheUser.nameInANotification == "Database")
     }

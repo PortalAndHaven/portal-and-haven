@@ -83,6 +83,9 @@ struct SendCommand: ParsableCommand {
               haven send ticket-12 --key down --key enter
               haven send ticket-12 "git commit" --no-enter
 
+            An AI tool runs a text that starts with / or ! as a command, and it can attach a file with @.
+            So check a text that you didn't write yourself, such as a ticket.
+
             The keys: \(KeyPress.examples).
             """
         )

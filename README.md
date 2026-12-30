@@ -253,7 +253,7 @@ haven send fix "Also run the linter"
 - **Never from the internet.** Your devices reach Haven over your own network or through your VPN.
 - **Only your devices.** You approve each one, and you can remove it at any time.
 - **Locked** with Touch ID or Face ID.
-- **Private notifications.** They go through your own iCloud and never contain text from the terminal.
+- **Private notifications.** They go through your own iCloud. They have names, such as the name of the session, but no other text from the terminal.
 
 Crash reports are anonymous and never contain text from your sessions. You can turn them off. See the
 [privacy policy](docs/privacy.md). Did you find a security problem? Please

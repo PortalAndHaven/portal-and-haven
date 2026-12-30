@@ -46,10 +46,12 @@ enum SharingError: Error, Equatable, CustomStringConvertible {
 
 enum SettingsError: Error, Equatable, CustomStringConvertible {
     case onlyTheAppGivesMoreAccess
+    case onlyTheAppTurnsOnANetwork
 
     var description: String {
         switch self {
         case .onlyTheAppGivesMoreAccess: "You can give AI tools more access only in Haven's settings, under AI tools > MCP access."
+        case .onlyTheAppTurnsOnANetwork: "You can turn this on only in Haven's settings, under Network."
         }
     }
 }
@@ -91,6 +93,9 @@ final class LinkServer {
         // Portal of a person sends some messages on its control connection. Each one costs work, so a
         // program that sends more than this loses its connection.
         static let messagesOfAPerson = 100
+        // A person and a device that the user did not confirm yet only send a few small messages. One
+        // thread reads the messages of all clients, so a large one would hold up each session.
+        static let messageBytesOfAStranger = 64 * 1024
         // Each new device that uses the code costs work and a question on the screen. So a code stops
         // after this many devices that came and went without a click of the user.
         static let candidatesOfOneCode = 10
@@ -192,7 +197,7 @@ final class LinkServer {
         fileReader = try FileReader()
         // A session that needs the user at the start of Haven gives no note. Only a change does.
         notes = NoteDesk(
-            isOn: engine.state.settings.sendsNotifications,
+            isOn: engine.state.sendsNotes,
             sessions: engine.sessions().map { Self.noted($0, in: engine.state) }
         )
         if service == nil {
@@ -699,6 +704,7 @@ final class LinkServer {
                     }
                     continue
                 }
+                client.decoder.maximumPayload = client.isOfTheUser ? WireFrame.maximumPayload : Limits.messageBytesOfAStranger
                 client.decoder.append(received)
                 readMessages(of: client, now: now)
                 guard endpoint.isOpen else {
@@ -771,7 +777,7 @@ final class LinkServer {
             open(request, for: client, now: now)
         case (.control, .watch):
             client.isWatching = true
-            client.send(.state(state(for: client)))
+            sendTheState(to: client)
         case (.control, .addProject(let request)):
             answer(client, request.request) {
                 LinkDone(request: request.request, project: try engine.addProject(name: request.name, folder: request.folder).id)
@@ -876,7 +882,14 @@ final class LinkServer {
         case (.control, .appearanceRequest(let request)):
             client.send(.appearance(LinkAppearance(request: request.request, lines: appearance.lines())))
         case (.control, .folderRequest(let request)):
-            client.send(folders(request))
+            let home = engine.state.homeFolderProject.folder
+            do {
+                try fileReader.start(for: ObjectIdentifier(client), request: request.request, late: "This folder takes too long to open. Try again in a moment.", now: now) {
+                    LinkFrame.encode(Self.folders(request, home: home))
+                }
+            } catch {
+                client.send(.failed(LinkFailure(request: request.request, reason: "\(error)")))
+            }
         case (.control, .closeSession(let request)):
             answer(client, request.request) {
                 try engine.closeSession(request.session)
@@ -909,7 +922,7 @@ final class LinkServer {
                 }
                 onSettingsChange()
                 listenForDevices()
-                notes.setSwitch(engine.state.settings.sendsNotifications)
+                notes.setSwitch(engine.state.sendsNotes)
                 removeOldFiles()
                 return LinkDone(request: request.request)
             }
@@ -1181,7 +1194,7 @@ final class LinkServer {
         forgetTheKeysThatAreGone()
         if !removed.isEmpty {
             for client in clients where client.app == .havenApp && client.isWatching && client.endpoint.isOpen {
-                client.send(.state(state(for: client)))
+                sendTheState(to: client)
             }
         }
     }
@@ -1253,10 +1266,18 @@ final class LinkServer {
     // cannot change that. Haven keeps its own value for each setting that a request has no value for.
     //
     // An AI tool with a terminal can run the haven tool. So only the Haven app can give the AI tools
-    // more access. Less access is no risk, so each client on the Mac can choose that.
+    // more access. Less access is no risk, so each client on the Mac can choose that. The same goes for the
+    // networks: a tool must not open a network that the user turned off.
     private func settings(_ sent: SentSettings, from client: LinkClient) throws -> HavenSettings {
-        if client.isLocal, client.app != .havenApp, let access = sent.mcpAccess, access > engine.state.settings.mcpAccess {
-            throw SettingsError.onlyTheAppGivesMoreAccess
+        if client.isLocal, client.app != .havenApp {
+            let current = engine.state.settings
+            if let access = sent.mcpAccess, access > current.mcpAccess {
+                throw SettingsError.onlyTheAppGivesMoreAccess
+            }
+            let opensANetwork = sent.listensOnHomeNetwork == true && !current.listensOnHomeNetwork || sent.listensOnVPN == true && !current.listensOnVPN
+            guard !opensANetwork else {
+                throw SettingsError.onlyTheAppTurnsOnANetwork
+            }
         }
         var allowed = sent
         if !client.isLocal {
@@ -1647,6 +1668,8 @@ final class LinkServer {
             for id in ids {
                 notes.forget(id)
             }
+        case .deviceChanged, .deviceRemoved:
+            notes.setSwitch(engine.state.sendsNotes)
         default:
             break
         }
@@ -1657,7 +1680,7 @@ final class LinkServer {
         let before = client.unwatchedSessions
         let sessions = Set(windows.sessions.prefix(UnwatchedWindows.mostSessions))
         // A device chooses this number. A very large one is no time.
-        let unusedFor = min(max(windows.unusedFor, 0), Limits.longestUnusedTime)
+        let unusedFor = windows.unusedFor.isFinite ? min(max(windows.unusedFor, 0), Limits.longestUnusedTime) : 0
         client.unwatchedSessions = sessions
         for session in before.union(sessions).compactMap(engine.session) {
             notes.follow(noted(session), now: now)
@@ -1741,6 +1764,14 @@ final class LinkServer {
 
     // MARK: - What the clients get
 
+    private func sendTheState(to client: LinkClient) {
+        let frame = StateFrame(state(for: client))
+        if frame.sessionsLeftOut > 0 {
+            log("The state is too large for a client. \(frame.sessionsLeftOut) ended sessions are not in it.")
+        }
+        client.send(frame.bytes)
+    }
+
     private func state(for client: LinkClient) -> LinkState {
         let running = engine.sessions().map { summary($0) }
         let ended = engine.endedSessions().map { summary($0) }
@@ -1757,23 +1788,15 @@ final class LinkServer {
         )
     }
 
-    // The folders that a client can choose for a new project. A hidden folder and an app are left
-    // out. The list never looks inside a folder of the list. macOS asks the user for permission
-    // when a program looks inside a folder such as Documents.
-    private func folders(_ request: FolderRequest) -> LinkMessage {
-        let home = engine.state.homeFolderProject.folder
-        let path = HavenState.clean(request.path ?? home)
-        guard HavenState.isFolder(path) else {
+    // It can wait for a slow disk, so only `FileReader` calls it.
+    private static func folders(_ request: FolderRequest, home: String) -> LinkMessage {
+        let path = GivenFolder.clean(request.path ?? home)
+        guard GivenFolder.isFolder(path) else {
             return .failed(LinkFailure(request: request.request, reason: StateError.folderNotFound(path).description))
         }
-        guard let items = try? FileManager.default.contentsOfDirectory(at: URL(filePath: path, directoryHint: .isDirectory), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else {
+        guard let names = GivenFolder.names(in: path) else {
             return .failed(LinkFailure(request: request.request, reason: StateError.folderNotReadable(path).description))
         }
-
-        let names = items
-            .filter { $0.pathExtension != "app" && HavenState.isFolder($0.path(percentEncoded: false)) }
-            .map(\.lastPathComponent)
-            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         return .folders(LinkFolders(request: request.request, path: path, home: home, folders: names))
     }
 
@@ -1909,7 +1932,7 @@ extension SessionSummary {
             id: stored.id,
             project: stored.project,
             program: stored.program,
-            command: tool.map { [$0] } ?? stored.command,
+            command: tool.map { [$0] } ?? StoredSession.shortened(stored.command),
             folder: stored.folder,
             name: stored.name,
             nameOfTheUser: stored.nameOfTheUser,

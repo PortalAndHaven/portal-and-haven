@@ -55,15 +55,12 @@ if [ ! -f "$NOTES" ]; then
     exit 1
 fi
 
-if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
-    echo "Commit your changes first."
-    exit 1
-fi
+"$ROOT/Config/check-release-folder.sh" "$COMMIT"
 
 # The tests and the builds take some minutes, and they read the files of this folder. The tag of the
 # release names the commit of the start. So a change of the folder in that time stops the release.
 stop_after_a_change() {
-    if [ "$(git -C "$ROOT" rev-parse HEAD)" != "$COMMIT" ] || [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
+    if ! "$ROOT/Config/check-release-folder.sh" "$COMMIT"; then
         echo "The folder changed during the release. Nothing is published. Start again with commit ${COMMIT:0:7}."
         exit 1
     fi

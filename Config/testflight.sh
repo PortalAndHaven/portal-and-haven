@@ -27,10 +27,7 @@ if [ -n "$MODE" ] && [ "$MODE" != "--upload" ]; then
     exit 1
 fi
 
-if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
-    echo "Commit your changes first."
-    exit 1
-fi
+"$ROOT/Config/check-release-folder.sh" "$COMMIT"
 
 if [ "$MODE" = "--upload" ]; then
     git -C "$ROOT" fetch --quiet origin
@@ -47,7 +44,7 @@ if [ "$MODE" = "--upload" ]; then
 fi
 
 echo "Portal $VERSION, build $BUILD, from commit ${COMMIT:0:7}"
-VERSION="$VERSION" BUILD_NUMBER="$BUILD" UPLOAD_TO_TESTFLIGHT="$UPLOAD_TO_TESTFLIGHT" "$ROOT/Config/release-builds.sh" "$OUT" testflight
+VERSION="$VERSION" BUILD_NUMBER="$BUILD" UPLOAD_TO_TESTFLIGHT="$UPLOAD_TO_TESTFLIGHT" RELEASE_COMMIT="$COMMIT" "$ROOT/Config/release-builds.sh" "$OUT" testflight
 
 if [ "$MODE" != "--upload" ]; then
     echo "Nothing is uploaded. The build is $OUT/Portal-TestFlight.ipa"

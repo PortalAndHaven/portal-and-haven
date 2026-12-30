@@ -9,8 +9,13 @@ public struct LoginShell: Sendable {
     struct Result: Equatable, Sendable {
         // Nil when the command did not start, did not end in its time or ended by a signal.
         let status: Int32?
-        // What the command wrote, for the log.
+        // What the command and the start files of the shell wrote. It can have a password of the user, so the
+        // log keeps it private.
         let output: String
+
+        var statusText: String {
+            status.map { "The status was \($0)." } ?? "There was no status."
+        }
     }
 
     private static let shellsWithTheLanguageOfSh: Set = ["sh", "bash", "zsh", "dash", "ksh"]

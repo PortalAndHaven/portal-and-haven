@@ -61,7 +61,7 @@ public enum SampleProjects {
             name: "Hotfix release",
             icon: "wrench",
             program: .claudeCode,
-            text: "Hotfix FCT-{1}: {2}\nDeploy to {3} after tests.",
+            text: "Hotfix TT-{1}: {2}\nDeploy to {3} after tests.",
             variables: [
                 TemplateVariable(number: 1, question: "Ticket number", kind: .number),
                 TemplateVariable(number: 2, question: "What is broken?", kind: .text),
@@ -72,7 +72,7 @@ public enum SampleProjects {
             name: "Pick up Jira ticket",
             icon: "ticket",
             program: .claudeCode,
-            text: "/jira-auto FCT-{1}",
+            text: "/ticket TT-{1}",
             variables: [TemplateVariable(number: 1, question: "Number", kind: .number)]
         ),
         Template(

@@ -7,7 +7,7 @@ import Testing
 // The rules for the moment at which the keeper types the text of a template.
 struct StartTextRuleTests {
     private let start = ContinuousClock.now
-    private let text = Array("/jira-auto FCT-415".utf8)
+    private let text = Array("/ticket TT-415".utf8)
 
     private func after(_ seconds: Double) -> ContinuousClock.Instant {
         start + .milliseconds(Int(seconds * 1000))
@@ -351,10 +351,10 @@ struct StartTextTests {
         let terminal = try TestTerminal(session)
         #expect(terminal.waitForText("ready>"))
 
-        try watcher.send(.startText(Array("/jira-auto FCT-415".utf8)))
+        try watcher.send(.startText(Array("/ticket TT-415".utf8)))
         try watcher.send(.programIsReady)
 
-        #expect(terminal.waitForText("got: /jira-auto FCT-415", seconds: 1.8))
+        #expect(terminal.waitForText("got: /ticket TT-415", seconds: 1.8))
     }
 
     @Test func aProgramWithoutASignGetsTheTextAfterTwoSecondsWithNoOutput() throws {

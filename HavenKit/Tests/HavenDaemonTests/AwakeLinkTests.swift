@@ -30,6 +30,7 @@ struct AwakeLinkTests {
         let file = haven.paths.home.appending(path: "power.json")
         try FileManager.default.createDirectory(at: haven.paths.home, withIntermediateDirectories: true)
         try write(MacPower(hasLid: true, isOnCharger: false, battery: 80), to: file)
+        try haven.pairADevice()
         let daemon = try haven.startDaemon(power: file)
         defer { haven.stop(daemon) }
         let app = try haven.client("Haven", app: .havenApp, writesNotes: true, followsAwake: true)

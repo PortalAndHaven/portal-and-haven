@@ -39,14 +39,14 @@ struct HavenStoreTests {
         let first = try store()
         let project = try first.update { try $0.addProject(name: "Shop", folder: "/tmp") }
         var running = session(in: first)
-        running.setTitle("FCT-12")
+        running.setTitle("TT-12")
         first.updateWithoutError { $0.addSession(running) }
 
         let second = try store()
 
         #expect(second.state == first.state)
         #expect(second.state.projects.last == project)
-        #expect(second.state.sessions.first?.name == "FCT-12")
+        #expect(second.state.sessions.first?.name == "TT-12")
         #expect(second.state.haven.id == first.state.haven.id)
     }
 
@@ -154,21 +154,21 @@ struct HavenStoreTests {
         let running = session(in: first)
         first.updateWithoutError { $0.addSession(running) }
 
-        try first.update(savingLater: true) { try $0.changeSession(running.id) { $0.setTitle("FCT-12") } }
+        try first.update(savingLater: true) { try $0.changeSession(running.id) { $0.setTitle("TT-12") } }
         let beforeTheSave = try store().state.sessions.first?.name
         try first.saveIfNeeded()
         let afterTheSave = try store().state.sessions.first?.name
 
-        #expect(first.state.sessions.first?.name == "FCT-12")
+        #expect(first.state.sessions.first?.name == "TT-12")
         #expect(beforeTheSave == nil)
-        #expect(afterTheSave == "FCT-12")
+        #expect(afterTheSave == "TT-12")
     }
 
     @Test func anEndedSessionLeavesTheStateAndGoesToTheHistory() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = try store()
         var running = session(in: store)
-        running.setTitle("FCT-12")
+        running.setTitle("TT-12")
         store.updateWithoutError { $0.addSession(running) }
         let end = Date(timeIntervalSince1970: 1_800_000_000)
 
@@ -177,7 +177,7 @@ struct HavenStoreTests {
         let ended = try #require(store.endedSessions().first)
         #expect(store.state.sessions.isEmpty)
         #expect(ended.id == running.id)
-        #expect(ended.name == "FCT-12")
+        #expect(ended.name == "TT-12")
         #expect(ended.endedAt == end)
         #expect(ended.exit == ProgramExit(code: 0, signal: nil))
         #expect(try permissions(of: folder.appending(path: "ended-sessions.jsonl")) == 0o600)

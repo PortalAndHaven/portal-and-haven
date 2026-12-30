@@ -25,14 +25,16 @@ final class PageLoader: NSObject, WKURLSchemeHandler {
     private let text: String
     private let address: URL
     private let folder: PageFolder?
+    private let hasInternet: Bool
     private var waiting: [Load] = []
     private var running: [Load] = []
     private var allowance = PageAllowance()
 
-    init(text: String, address: URL, folder: PageFolder?) {
+    init(text: String, address: URL, folder: PageFolder?, hasInternet: Bool) {
         self.text = text
         self.address = address
         self.folder = folder
+        self.hasInternet = hasInternet
     }
 
     func webView(_ view: WKWebView, start task: any WKURLSchemeTask) {
@@ -43,7 +45,7 @@ final class PageLoader: NSObject, WKURLSchemeHandler {
         if PageFile.isThePage(url, at: address) {
             allowance.startAgainForAPage()
             do {
-                try answer(task, url, PageFile.headersOfThePage)
+                try answer(task, url, PageFile.headersOfThePage(hasInternet: hasInternet))
                 task.didReceive(Data(text.utf8))
                 task.didFinish()
             } catch {

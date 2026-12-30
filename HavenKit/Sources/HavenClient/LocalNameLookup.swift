@@ -21,7 +21,22 @@ final class LocalNameLookup: @unchecked Sendable {
     private var withoutAConnection: Set<NetworkAddress> = []
     private var checkedAgain: Set<NetworkAddress> = []
 
-    init(_ name: String) {
+    // The Haven chooses the name. A name of the internet would tell the owner of that name each time that
+    // Portal looks for the Haven. So only the name of a Mac on the local network counts.
+    static func isOnTheLocalNetwork(_ name: String) -> Bool {
+        #if DEBUG
+        // The machine of the tests can have no name on a network.
+        if name == "localhost" {
+            return true
+        }
+        #endif
+        return name.wholeMatch(of: /[A-Za-z0-9-]{1,63}\.local/) != nil
+    }
+
+    init?(_ name: String) {
+        guard Self.isOnTheLocalNetwork(name) else {
+            return nil
+        }
         self.name = name
         queue.async { [self] in
             call.onAddress = { [weak self] error, address in

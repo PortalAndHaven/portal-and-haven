@@ -167,7 +167,7 @@ final class HavenEngine {
         let found = adapters.filter { adapter in
             let folder = paths.extensions.appending(path: adapter.id, directoryHint: .isDirectory)
             return adapter.startWithAPrompt != nil && FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
-        }.map { AITool(id: $0.id, name: $0.name) }
+        }.map { AITool(id: $0.id, name: $0.name, runsCommandsAnywhere: $0.runsSlashCommandsAnywhere ? true : nil) }
         guard found != tools else {
             return
         }
@@ -324,7 +324,7 @@ final class HavenEngine {
                     id: info.id,
                     project: place.project,
                     program: SessionProgram(ofCommand: info.command),
-                    command: info.command,
+                    command: StoredSession.shortened(info.command),
                     folder: info.workingDirectory,
                     startedAt: info.startedAt
                 )
@@ -443,7 +443,7 @@ final class HavenEngine {
         }
         let group = project.group(group)?.id
         guard HavenState.isFolder(project.folder) else {
-            throw StateError.folderNotFound(project.folder)
+            throw StateError.noFolder(at: project.folder)
         }
         let startText = try Self.startText(text)
 
@@ -784,7 +784,7 @@ final class HavenEngine {
             guard let endedAt = session.endedAt, now.timeIntervalSince(endedAt) > Self.endedSessionAge else {
                 return false
             }
-            return !(session.conversation?.file.map(Self.isFile) ?? false)
+            return !(session.conversation?.file.map(Self.canBeAFile) ?? false)
         }
         if !removed.isEmpty {
             changed(.sessionsRemoved(removed.map(\.id)))
@@ -808,17 +808,17 @@ final class HavenEngine {
         guard let adapter = adapters.first(where: { $0.id == conversation.tool }), let command = adapter.continueCommand(forConversation: conversation.id) else {
             return nil
         }
-        if let file = conversation.file, !Self.isFile(file) {
+        if let file = conversation.file, !Self.canBeAFile(file) {
             return nil
         }
         return (adapter, command)
     }
 
     // A program in a session gives this path. A folder is no file of a conversation: a path such
-    // as `/` would keep an ended session for ever.
-    private static func isFile(_ path: String) -> Bool {
-        var isFolder: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && !isFolder.boolValue
+    // as `/` would keep an ended session for ever. True also when the disk does not answer, so no
+    // session leaves the history because of a slow disk.
+    private static func canBeAFile(_ path: String) -> Bool {
+        DiskLook.answer(for: path) { GivenFolder.isFile(path) } ?? true
     }
 
     // Starts the tool of an ended session again with its conversation, in the folder of that
@@ -837,7 +837,7 @@ final class HavenEngine {
             throw EngineError.cannotContinue
         }
         guard HavenState.isFolder(ended.folder) else {
-            throw StateError.folderNotFound(ended.folder)
+            throw StateError.noFolder(at: ended.folder)
         }
 
         let sessionEnvironment = SessionEnvironment.make(from: environment, terminfoFolder: terminfoFolder)

@@ -441,6 +441,9 @@ struct HavenSnapshotTests {
         (code: nil, signal: SIGKILL, isError: false),
         (code: nil, signal: SIGSEGV, isError: true),
         (code: nil, signal: nil, isError: false),
+        (code: .min, signal: nil, isError: true),
+        (code: .max, signal: nil, isError: true),
+        (code: nil, signal: .max, isError: true),
     ])
     func anEndThroughHavenIsNoErrorAndACrashIs(code: Int32?, signal: Int32?, isError: Bool) {
         var ended = session("aaaaaaaa", in: home, startedAt: -60, endedAt: -10)
@@ -597,7 +600,7 @@ struct HavenSnapshotTests {
     }
 
     @Test func theTemplatesComeWithTheStateAndEachChangeReplacesThem() {
-        let ticket = Template(name: "Pick up Jira ticket", program: .claudeCode, text: "/jira-auto FCT-{1}")
+        let ticket = Template(name: "Pick up Jira ticket", program: .claudeCode, text: "/ticket TT-{1}")
         let review = Template(name: "Review PR", program: .claudeCode, text: "/review-pr {1}")
         var snapshot = HavenSnapshot()
 

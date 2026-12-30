@@ -314,9 +314,10 @@ nonisolated struct PastedImage: Sendable {
         (keptType ?? .png).preferredFilenameExtension ?? "png"
     }
 
-    // Nil when the data is no image.
+    // Nil when the data is no image. The bytes have no place where a photo was made.
     private var bytes: Data? {
-        keptType == nil ? NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) : data
+        (keptType == nil ? NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) : data)
+            .flatMap(PhotoLocation.removed)
     }
 
     // The new file, or nil when the image cannot be written. The file is in the folder of the

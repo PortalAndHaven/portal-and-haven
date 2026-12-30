@@ -74,7 +74,7 @@ public enum DaemonTool {
         return service
     }
 
-    // Runs until SIGTERM, or until an update replaced its file. The stop changes nothing: each keeper
+    // Runs until SIGTERM, or until its file is replaced by an update or gone. The stop changes nothing: each keeper
     // continues, and the next start of the daemon finds it again.
     static func run(environment: [String: String], crashReports: DaemonCrashReports = .none) throws {
         var ownFile = OwnProgramFile()
@@ -161,6 +161,11 @@ public enum DaemonTool {
             if clock.now >= nextNetworkCheck {
                 if ownFile?.isReplaced() == true {
                     report("Haven was updated. This older havend stops, so macOS starts the new one.")
+                    attempt { try engine.save() }
+                    return
+                }
+                if ownFile?.isGone(now: clock.now) == true {
+                    report("Haven is gone from its place, so havend stops. The sessions go on until their programs end.")
                     attempt { try engine.save() }
                     return
                 }

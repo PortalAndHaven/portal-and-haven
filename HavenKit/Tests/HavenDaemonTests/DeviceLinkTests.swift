@@ -1099,8 +1099,13 @@ struct DeviceRouteTests {
         #expect(waits.all == [false, false, false, false, true])
     }
 
-    @Test func aNameThatNoMacHasGivesNoAddress() {
-        let lookup = LocalNameLookup("no-mac-has-this-name-\(UUID().uuidString.prefix(8)).local")
+    @Test(arguments: ["user17.example.com", "example.com.local", "local", ".local", "a b.local", "MacBook.local.", ""])
+    func portalLooksUpNoNameOutsideTheLocalNetwork(_ name: String) {
+        #expect(LocalNameLookup(name) == nil)
+    }
+
+    @Test func aNameThatNoMacHasGivesNoAddress() throws {
+        let lookup = try #require(LocalNameLookup("no-mac-has-this-name-\(UUID().uuidString.prefix(8)).local"))
         defer { lookup.cancel() }
         let clock = ContinuousClock()
         let start = clock.now
