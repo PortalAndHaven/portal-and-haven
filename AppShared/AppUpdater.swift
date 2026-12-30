@@ -7,8 +7,8 @@ import Sparkle
 import SwiftUI
 
 // The update check of the Haven app and of Portal for the Mac. The updates come from the releases
-// of the public repository, see "Updates" in `docs/haven-design.md`. Sparkle keeps its settings in
-// the defaults of the app, and this class writes a setting only when the user changes it.
+// of the public repository. Sparkle keeps its settings in the defaults of the app, and this class
+// writes a setting only when the user changes it.
 //
 // A debug build has no update check, because a release must not replace a build of the source. An
 // app with no public key of the updates has none too. In such an app Sparkle does not start.

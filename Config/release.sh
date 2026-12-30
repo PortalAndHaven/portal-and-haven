@@ -23,7 +23,7 @@
 # The release notes of a version are in Config/ReleaseNotes/<version>.md. The page of the release
 # on GitHub and the update window of the apps show them.
 #
-# The apps read their update list from the newest release, see "Updates" in docs/haven-design.md.
+# The apps read their update list from the newest release.
 # So each release is a normal release, also a test version: the address "releases/latest" of GitHub
 # skips a pre-release. A published release of this repository cannot change anymore. So the update
 # lists go to GitHub together with the disk images, when the script makes the release.

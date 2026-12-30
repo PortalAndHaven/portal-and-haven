@@ -273,10 +273,7 @@ Do you like Portal and Haven? A ⭐ helps other people find them.
 
 <br>
 
-- [Build the apps and run the tests](docs/build.md)
-- [How a session stays alive](docs/keeper-design.md)
-- [How Haven works](docs/haven-design.md)
-- [How a device connects](docs/connection-design.md)
+[Build the apps and run the tests](docs/build.md)
 
 </details>
 

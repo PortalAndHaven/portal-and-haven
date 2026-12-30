@@ -7,8 +7,7 @@ import Testing
 
 // The messages of the start of a connection, as the build of December 2026 sends them. After an
 // update of Haven, a Portal and a session of an older release still send and read these bytes.
-// So a change that breaks one of these tests breaks an older Portal or an older session. See
-// "The rule for versions" in docs/connection-design.md.
+// So a change that breaks one of these tests breaks an older Portal or an older session.
 struct StoredMessageTests {
     struct Stored: Sendable, CustomTestStringConvertible {
         let name: String

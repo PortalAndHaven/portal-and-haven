@@ -6,8 +6,7 @@ import Sentry
 // disk and sends it at the next start. Only crashes: no other errors, no hangs, no sessions, no
 // performance data and no breadcrumbs. The SDK does not read memory near a crash. The
 // organization in Sentry stores no IP address and no location. Before a report goes, the name of
-// the home folder and each name of `PrivateNames` leave its texts. See "Crash reports" in
-// `docs/haven-design.md`.
+// the home folder and each name of `PrivateNames` leave its texts.
 public enum CrashReports {
     public static let dsn = "https://84410b46226b1759be9811c5ffd14de1@o4512627763642368.ingest.de.sentry.io/4512627779502160"
 

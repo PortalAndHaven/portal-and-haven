@@ -9,4 +9,5 @@ Config/Signing.local.xcconfig
 HavenKit/Vendor/
 designs/
 docs/decisions.md
+docs/internal/
 CLAUDE.local.md

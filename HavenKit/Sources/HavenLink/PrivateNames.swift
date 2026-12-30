@@ -1,8 +1,7 @@
 import Foundation
 
 // The names that a crash report must not hold. Each process with crash reports gives its names to
-// `CrashReports`, which removes them from the texts of a report. See "Crash reports" in
-// `docs/haven-design.md`.
+// `CrashReports`, which removes them from the texts of a report.
 
 public extension Project {
     // The name, the folder with its last part, and the name of each group. The folder of the
