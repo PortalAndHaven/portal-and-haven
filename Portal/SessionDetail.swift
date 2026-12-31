@@ -98,8 +98,8 @@ struct SessionDetail: View {
                     .padding(.vertical, 12)
                 }
                 if !model.isConnected {
-                    Color.black.opacity(0.5)
-                        .allowsHitTesting(false)
+                    Color.black.opacity(model.hidesTheTextOfHaven ? 1 : 0.5)
+                        .allowsHitTesting(model.hidesTheTextOfHaven)
                 }
                 if let streamProblem, !session.isEnded, model.isConnected {
                     StreamProblem(reason: streamProblem) {

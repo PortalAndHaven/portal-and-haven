@@ -187,7 +187,7 @@ struct SessionScreen: View {
                     .id(paneNumber)
                 }
                 if !portal.isConnected {
-                    Color.black.opacity(0.5)
+                    Color.black.opacity(portal.hidesTheTextOfHaven ? 1 : 0.5)
                 }
                 if let streamProblem, runs, portal.isConnected {
                     StreamProblem(reason: streamProblem, openAgain: openAgain)
@@ -268,6 +268,17 @@ struct SessionScreen: View {
             // the message of the old view must not show.
             if isConnected {
                 streamProblem = nil
+            }
+        }
+        // A file of the Mac is text of Haven too. Its copy leaves this device with the viewer.
+        .onChange(of: portal.hidesTheTextOfHaven, initial: true) { _, hides in
+            guard hides, let shown = shownFile else {
+                return
+            }
+            shown.file.remove()
+            shownFile = nil
+            if isNextToTheSidebar {
+                controls.viewerClosed()
             }
         }
         .onChange(of: portal.snapshot.session(id)) { _, current in
@@ -418,7 +429,7 @@ struct SessionScreen: View {
                     .ignoresSafeArea(edges: [.bottom, .horizontal])
                 }
                 if !portal.isConnected {
-                    Color.black.opacity(0.5)
+                    Color.black.opacity(portal.hidesTheTextOfHaven ? 1 : 0.5)
                         .ignoresSafeArea(edges: [.bottom, .horizontal])
                 }
                 if let streamProblem, runs, portal.isConnected {

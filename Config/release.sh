@@ -4,7 +4,7 @@
 # Apple (notarization). A release also has one update list for each app, for its update check.
 #
 # Usage: Config/release.sh <version> [--test]
-# --test makes the same files and publishes nothing.
+# --test makes the same files and publishes nothing. Only then the files stay on this Mac.
 #
 # This Mac needs:
 # - Xcode with the login of the developer account, as for Config/release-builds.sh
@@ -159,10 +159,8 @@ disk_image Portal
 update_list Haven haven-appcast.xml
 update_list Portal portal-appcast.xml
 
-echo "Portal for the iPhone is $WORK/build/Portal.ipa. It is no part of the release on GitHub."
-
 if [ "$MODE" = "--test" ]; then
-    echo "Nothing is published. The files are in $WORK/release"
+    echo "Nothing is published. The files are in $WORK/release, and Portal for the iPhone is $WORK/build/Portal.ipa"
     exit 0
 fi
 
@@ -170,11 +168,16 @@ fi
 # Without the token or the tool, the release goes on with no upload.
 SENTRY_TOKEN="$(security find-generic-password -s "$SENTRY_TOKEN_ITEM" -w 2> /dev/null || true)"
 
+SENTRY_HAS_THE_SYMBOLS="no"
+
 if [ -n "$SENTRY_TOKEN" ] && command -v sentry-cli > /dev/null; then
-    SENTRY_AUTH_TOKEN="$SENTRY_TOKEN" sentry-cli debug-files upload \
+    if SENTRY_AUTH_TOKEN="$SENTRY_TOKEN" sentry-cli debug-files upload \
         --org "$SENTRY_ORGANIZATION" --project "$SENTRY_PROJECT" \
-        "$WORK/build/Haven.xcarchive/dSYMs" "$WORK/build/Portal.xcarchive/dSYMs" "$WORK/build/PortalPhone.xcarchive/dSYMs" \
-        || echo "Warning: the debug symbols did not go to Sentry. The release goes on."
+        "$WORK/build/Haven.xcarchive/dSYMs" "$WORK/build/Portal.xcarchive/dSYMs" "$WORK/build/PortalPhone.xcarchive/dSYMs"; then
+        SENTRY_HAS_THE_SYMBOLS="yes"
+    else
+        echo "Warning: the debug symbols did not go to Sentry. The release goes on."
+    fi
 else
     echo "Warning: no upload of the debug symbols to Sentry. Install sentry-cli and add the Keychain item $SENTRY_TOKEN_ITEM."
 fi
@@ -210,3 +213,11 @@ echo "Published https://github.com/$REPOSITORY/releases/tag/v$VERSION"
 # The release is public now. So a problem with Homebrew does not make the release fail.
 "$ROOT/Config/homebrew.sh" "$VERSION" \
     || echo "Warning: Homebrew does not have Portal and Haven $VERSION yet. Run: Config/homebrew.sh $VERSION"
+
+# The folder takes more than 5 GB, and GitHub has the files of the release. Nobody can make the same debug
+# symbols again.
+if [ "$SENTRY_HAS_THE_SYMBOLS" = "yes" ]; then
+    rm -rf "$WORK"
+else
+    echo "The debug symbols are in the archives of $WORK/build. Delete $WORK when Sentry has them."
+fi

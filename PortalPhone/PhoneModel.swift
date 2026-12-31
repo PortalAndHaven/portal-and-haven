@@ -229,6 +229,14 @@ final class PhoneModel {
         paired.setInUse(false)
         PhoneNotifications.shared.startTheDemo()
         demo = PhoneDemo(deviceName: deviceName)
+        #if DEBUG
+        if let seconds = DebugLaunch.secondsUntilARefusal {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(seconds))
+                self?.demo?.portal.showARefusal()
+            }
+        }
+        #endif
     }
 
     // The Havens and the settings of the user come back as they were. The Havens get a new

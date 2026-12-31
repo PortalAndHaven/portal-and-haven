@@ -98,6 +98,10 @@ final class PortalModel {
     private var loadsBeforeThisConnection = 0
 
     private(set) var status = HavenConnection.Status.connecting
+    // True from the moment that Haven refuses this device until it accepts it again, also during the tries
+    // in between. The user can have removed the device because it is lost. So the text that came before must
+    // not stay on its screen.
+    private(set) var hidesTheTextOfHaven = false
     // True while Portal tries again each few seconds, in the first time without a connection.
     private(set) var triesSoon = false
     // Without the sessions that the user ended and whose programs still stop. A view that reads
@@ -424,6 +428,11 @@ final class PortalModel {
         havenName = haven.name
         status = offline ? .offline("No Mac answers at the sample address.") : .connected(haven)
     }
+
+    // What Portal shows after the user removed this device in Haven.
+    func showARefusal() {
+        changed(.refused(DeviceRouteError.notAccepted.description))
+    }
     #endif
 
     func projectName(of session: SessionSummary) -> String {
@@ -527,6 +536,9 @@ final class PortalModel {
         status = newStatus
         onStatus?(newStatus)
         guard case .connected = newStatus else {
+            if refusal != nil {
+                hidesTheTextOfHaven = true
+            }
             addressInUse = nil
             loadsBeforeThisConnection = snapshot.loadCount
             if hadConnection {
@@ -534,6 +546,7 @@ final class PortalModel {
             }
             return
         }
+        hidesTheTextOfHaven = false
         if hidesOfflineAlert {
             hidesOfflineAlert = false
         }

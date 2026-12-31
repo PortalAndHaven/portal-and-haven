@@ -41,6 +41,8 @@ import HavenWire
 //                         sessions, it also adds a Haven "MacBook Pro" that is offline.
 // --sample-address <ip>   the address of that Haven. An unused address of the own network keeps
 //                         Portal at "Connecting…" for some seconds.
+// --refuse-after <seconds>  the Haven of the demo refuses this device so many seconds after the demo
+//                         opened, as after a removal of the device in Haven.
 // --stay-connecting, --stay-empty and --sample-sessions <name>: see PortalModel. The sample
 //                         sessions need a Haven, for example --sample-haven first.
 // --turn <list>           turns the screen, for example landscape,portrait: the first turn after
@@ -133,6 +135,7 @@ enum DebugLaunch {
     static let folder = value(after: "--folder")
     static let folderToChoose = value(after: "--choose-folder")
     static let sampleHaven = value(after: "--sample-haven")
+    static let secondsUntilARefusal = value(after: "--refuse-after").flatMap(Double.init)
     static let sampleAddress = value(after: "--sample-address")
     static let turns = (value(after: "--turn") ?? "").split(separator: ",").map(String.init)
     static let terminalRequest = Notification.Name("portal-debug-terminal")

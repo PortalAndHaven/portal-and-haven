@@ -53,12 +53,24 @@ fi
 
 SENTRY_TOKEN="$(security find-generic-password -s "$SENTRY_TOKEN_ITEM" -w 2> /dev/null || true)"
 
+SENTRY_HAS_THE_SYMBOLS="no"
+
 if [ -n "$SENTRY_TOKEN" ] && command -v sentry-cli > /dev/null; then
-    SENTRY_AUTH_TOKEN="$SENTRY_TOKEN" sentry-cli debug-files upload \
-        --org "$SENTRY_ORGANIZATION" --project "$SENTRY_PROJECT" "$OUT/PortalPhone.xcarchive/dSYMs" \
-        || echo "Warning: the debug symbols did not go to Sentry."
+    if SENTRY_AUTH_TOKEN="$SENTRY_TOKEN" sentry-cli debug-files upload \
+        --org "$SENTRY_ORGANIZATION" --project "$SENTRY_PROJECT" "$OUT/PortalPhone.xcarchive/dSYMs"; then
+        SENTRY_HAS_THE_SYMBOLS="yes"
+    else
+        echo "Warning: the debug symbols did not go to Sentry."
+    fi
 else
     echo "Warning: no upload of the debug symbols to Sentry. Install sentry-cli and add the Keychain item $SENTRY_TOKEN_ITEM."
 fi
 
 echo "Uploaded. App Store Connect shows the build in the tab TestFlight after Apple processed it."
+
+# The folder takes more than 4 GB. Nobody can make the same debug symbols again.
+if [ "$SENTRY_HAS_THE_SYMBOLS" = "yes" ]; then
+    rm -rf "$OUT"
+else
+    echo "The debug symbols are in $OUT/PortalPhone.xcarchive. Delete $OUT when Sentry has them."
+fi
