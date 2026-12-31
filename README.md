@@ -266,6 +266,8 @@ Crash reports are anonymous and never contain text from your sessions. You can t
 [Roadmap](docs/roadmap.md) ·
 [What's new](https://github.com/PortalAndHaven/portal-and-haven/releases)
 
+No GitHub account? Send an email to [support@roodfruit.studio](mailto:support@roodfruit.studio).
+
 Do you like Portal and Haven? A ⭐ helps other people find them.
 
 <details>
