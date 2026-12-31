@@ -23,6 +23,9 @@ enum ScreenAwake {
             reasons.remove(reason)
         }
         UIApplication.shared.isIdleTimerDisabled = !reasons.isEmpty
+        #if DEBUG
+        DebugLog.write("screen stays on: \(UIApplication.shared.isIdleTimerDisabled)")
+        #endif
     }
 }
 

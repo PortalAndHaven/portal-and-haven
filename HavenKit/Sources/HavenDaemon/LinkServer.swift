@@ -612,6 +612,10 @@ final class LinkServer {
             return
         }
         log("The code of \"Add a device\" got too many wrong tries. It stops.")
+        stopTheCode(now: now)
+    }
+
+    private func stopTheCode(now: ContinuousClock.Instant) {
         let owner = pairingOwner
         endPairing(refusing: ReasonForAPerson.codeNoLongerWorks, now: now)
         owner?.send(.pairingChanged(PairingChange(state: .stopped)))
@@ -632,6 +636,14 @@ final class LinkServer {
         if admission.isNew {
             // One code is for one device.
             guard candidate == nil else {
+                return false
+            }
+            // An older Portal knows its number after the handshake. So a device that leaves before its `hello`
+            // counts too.
+            candidatesOfThisCode += 1
+            guard candidatesOfThisCode <= Limits.candidatesOfOneCode else {
+                log("The code was used by too many devices. It stops.")
+                stopTheCode(now: now)
                 return false
             }
             client.origin = .newDevice(admission.device, pairing: pairingNumber)
@@ -997,6 +1009,8 @@ final class LinkServer {
             notes.take(answer, now: now, log: log)
         case (.control, .unwatchedWindows(let windows)) where client.isOfTheUser:
             take(windows, of: client, now: now)
+        case (.provingItsCheckNumber(let device, let commitment, let valueOfHaven), .checkNumberValueOfPortal(let value)):
+            take(value, of: device, client: client, commitment: commitment, valueOfHaven: valueOfHaven, now: now)
         default:
             // The client does not follow the order of the messages. Nothing that it sends next can
             // be trusted. So the connection ends.
@@ -1066,27 +1080,43 @@ final class LinkServer {
                 refuse(client, Self.personIsNoDevice, now: now)
                 return
             }
-            candidatesOfThisCode += 1
-            guard candidatesOfThisCode <= Limits.candidatesOfOneCode else {
-                log("The code was used by too many devices. It stops.")
-                let owner = pairingOwner
-                client.endpoint.close()
-                endPairing(refusing: ReasonForAPerson.codeNoLongerWorks, now: now)
-                owner?.send(.pairingChanged(PairingChange(state: .stopped)))
+            let device = LinkClient.NewDevice(name: StoredDevice.cleanName(hello.name, kind: kind), kind: kind, key: key, pairing: pairing)
+            client.name = "the new device \"\(device.name)\""
+            if let commitment = hello.checkNumberCommitment {
+                let value = CheckNumberValue()
+                client.stage = .provingItsCheckNumber(device, commitment: commitment, value: value)
+                client.network?.greetingDeadline = now + Limits.greetingTime
+                client.send(.checkNumberValueOfHaven(value))
                 return
             }
-            let name = StoredDevice.cleanName(hello.name, kind: kind)
-            client.name = "the new device \"\(name)\""
-            client.stage = .waitingForConfirmation
-            candidateCount += 1
-            candidate = Candidate(client: client, name: name, kind: kind, key: key, id: candidateCount)
             let checkNumber = hello.showsCheckNumber == true
                 ? client.network?.transport.map { CheckNumber(handshakeHash: $0.handshakeHash) }
                 : nil
-            pairingOwner?.send(.pairingChanged(PairingChange(state: .waitsForConfirmation, deviceName: name, deviceKind: kind, checkNumber: checkNumber, candidate: candidateCount)))
+            askTheUser(about: device, of: client, checkNumber: checkNumber)
         case .stranger:
             client.endpoint.close()
         }
+    }
+
+    private func take(_ value: CheckNumberValue, of device: LinkClient.NewDevice, client: LinkClient, commitment: Data, valueOfHaven: CheckNumberValue, now: ContinuousClock.Instant) {
+        client.network?.greetingDeadline = nil
+        // The code can stop between the two messages, or a different device can wait now.
+        guard
+            let hash = client.network?.transport?.handshakeHash, value.commitment(handshakeHash: hash) == commitment,
+            device.pairing == pairingNumber, candidate == nil, pairingOwner != nil, access.acceptsNewDevice(now: now)
+        else {
+            log("\(client.name) sent a value that does not fit, or its code stopped. Its connection ends.")
+            client.endpoint.close()
+            return
+        }
+        askTheUser(about: device, of: client, checkNumber: CheckNumber(handshakeHash: hash, ofPortal: value, ofHaven: valueOfHaven))
+    }
+
+    private func askTheUser(about device: LinkClient.NewDevice, of client: LinkClient, checkNumber: CheckNumber?) {
+        client.stage = .waitingForConfirmation
+        candidateCount += 1
+        candidate = Candidate(client: client, name: device.name, kind: device.kind, key: device.key, id: candidateCount)
+        pairingOwner?.send(.pairingChanged(PairingChange(state: .waitsForConfirmation, deviceName: device.name, deviceKind: device.kind, checkNumber: checkNumber, candidate: candidateCount)))
     }
 
     private func welcome(_ client: LinkClient, asDevice id: UUID) {
@@ -1386,7 +1416,7 @@ final class LinkServer {
             let person = try engine.addPerson(name: request.name ?? candidate.name, kind: candidate.kind, publicKey: candidate.key)
             closeTheConnectionsOfPeopleWhoAreGone(now: now)
             shares.share(share.session, with: person.id, for: share.time, includesEarlierOutput: share.includesEarlierOutput == true, now: now, date: .now)
-            pairingIsDone()
+            pairingIsDone(refusing: ReasonForAPerson.codeNoLongerWorks, now: now)
             shareWindow = nil
             welcome(candidate.client, asPerson: person.id)
             return LinkDone(request: request.request, session: share.session, person: person.id)
@@ -1395,22 +1425,27 @@ final class LinkServer {
         try access.remember(candidate.key)
         let device = try engine.addDevice(name: candidate.name, kind: candidate.kind, publicKey: candidate.key)
         closeTheConnectionsOfPeopleWhoAreGone(now: now)
-        pairingIsDone()
+        pairingIsDone(refusing: ReasonForAPerson.codeNoLongerWorks, now: now)
         welcome(candidate.client, asDevice: device.id)
         return LinkDone(request: request.request, device: device.id)
     }
 
-    private func pairingIsDone() {
+    // A connection that has the old code has nothing to wait for. A device that said who it is gets the
+    // reason. Each other one only loses its connection.
+    private func pairingIsDone(refusing reason: String, now: ContinuousClock.Instant) {
         candidate = nil
         pairingOwner = nil
         pairingShare = nil
         access.endPairing()
-        // A connection that has the old code and did not say who it is has nothing to wait for.
         for client in clients {
-            guard case .newDevice = client.origin, !client.hasGreeted else {
+            guard case .newDevice = client.origin else {
                 continue
             }
-            client.endpoint.close()
+            switch client.stage {
+            case .greeting: client.endpoint.close()
+            case .provingItsCheckNumber: refuse(client, reason, now: now)
+            case .waitingForConfirmation, .control, .relay: break
+            }
         }
     }
 
@@ -1423,7 +1458,7 @@ final class LinkServer {
         if let candidate {
             refuse(candidate.client, reason, now: now)
         }
-        pairingIsDone()
+        pairingIsDone(refusing: reason, now: now)
     }
 
     // MARK: - The people with whom the user shares

@@ -199,6 +199,8 @@ public enum CodePairingSearchError: Error, Equatable {
     case wrongCode(guesses: Int)
     // The user did not allow the local network for Portal.
     case notAllowed
+    // See `CodePairingRouteError.havenIsTooOld`.
+    case havenIsTooOld
 }
 
 // The way of Portal on a Mac from the code of 6 numbers to what a QR code gives an iPhone: it
@@ -265,7 +267,7 @@ public struct CodePairingSearch: Sendable {
             wasRefused ? .wrongCode(guesses: guesses) : .noHaven
         }
 
-        func attempt(_ haven: FoundHaven) -> PairingInvitation? {
+        func attempt(_ haven: FoundHaven) throws -> PairingInvitation? {
             guard let service = services[haven], !servicesWithoutTheCode.contains(service) else {
                 return nil
             }
@@ -277,6 +279,8 @@ public struct CodePairingSearch: Sendable {
             } catch CodePairingRouteError.wrongCode {
                 guesses += 1
                 servicesWithoutTheCode.insert(service)
+            } catch CodePairingRouteError.havenIsTooOld {
+                throw CodePairingSearchError.havenIsTooOld
             } catch {}
             wasRefused = true
             end = min(end, clock.now + timeAfterARefusal)
@@ -290,7 +294,7 @@ public struct CodePairingSearch: Sendable {
                     continue
                 }
                 retries[due] = nil
-                if let invitation = attempt(due) {
+                if let invitation = try attempt(due) {
                     return invitation
                 }
                 continue
@@ -306,7 +310,7 @@ public struct CodePairingSearch: Sendable {
                     continue
                 }
                 services[haven] = service
-                if let invitation = attempt(haven) {
+                if let invitation = try attempt(haven) {
                     return invitation
                 }
             }

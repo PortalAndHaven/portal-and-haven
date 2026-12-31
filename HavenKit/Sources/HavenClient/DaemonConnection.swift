@@ -64,10 +64,16 @@ public final class DaemonConnection {
     }
 
     // After an error, the socket is still open. The caller closes it.
-    fileprivate static func exchangeGreeting(on descriptor: Int32, hello: LinkHello, timeout: Int32) throws -> DaemonConnection {
+    fileprivate static func exchangeGreeting(
+        on descriptor: Int32,
+        hello: LinkHello,
+        timeout: Int32,
+        beforeTheAnswer: (inout LinkDecoder) throws -> Void = { _ in }
+    ) throws -> DaemonConnection {
         try Descriptor.writeAll(descriptor, LinkFrame.encode(.hello(hello)))
 
         var decoder = LinkDecoder()
+        try beforeTheAnswer(&decoder)
         switch try SocketReading.nextMessage(from: descriptor, &decoder, timeout: timeout) {
         case .welcome(let welcome):
             return DaemonConnection(descriptor: descriptor, welcome: welcome, decoder: decoder)
@@ -131,13 +137,15 @@ public final class DevicePairing: @unchecked Sendable {
     //
     // `havenTookTheCode` runs on the thread of the caller when Haven accepted the code. From then
     // on, the user must confirm the device at the Mac. It gets the number that Haven shows too, or
-    // nil for a Haven of before that number.
+    // nil for a Haven of before that number. Haven sends its value for that number at once, with no answer
+    // of the user, so `valueTimeout` is short.
     public func run(
         with invitation: PairingInvitation,
         key: NoisePrivateKey,
         name: String,
         device: DeviceKind,
         timeout: Int32 = 6 * 60 * 1000,
+        valueTimeout: Int32 = 10_000,
         havenTookTheCode: (CheckNumber?) -> Void = { _ in }
     ) throws -> DaemonConnection {
         guard let code = invitation.codeBytes else {
@@ -152,10 +160,26 @@ public final class DevicePairing: @unchecked Sendable {
             Descriptor.close(opened)
             throw CancellationError()
         }
-        havenTookTheCode(invitation.showsCheckNumber == true ? CheckNumber(handshakeHash: reached.handshakeHash) : nil)
+        let value = invitation.takesCommitment == true ? CheckNumberValue() : nil
+        if value == nil {
+            havenTookTheCode(invitation.showsCheckNumber == true ? CheckNumber(handshakeHash: reached.handshakeHash) : nil)
+        }
 
-        let hello = LinkHello(client: .portal, name: name, device: device, showsCheckNumber: true, knowsSharing: true)
-        let answer = Result { try DaemonConnection.exchangeGreeting(on: opened, hello: hello, timeout: timeout) }
+        let hello = LinkHello(
+            client: .portal,
+            name: name,
+            device: device,
+            showsCheckNumber: true,
+            knowsSharing: true,
+            checkNumberCommitment: value?.commitment(handshakeHash: reached.handshakeHash)
+        )
+        let answer = Result {
+            try DaemonConnection.exchangeGreeting(on: opened, hello: hello, timeout: timeout) { decoder in
+                if let value {
+                    havenTookTheCode(try Self.checkNumber(with: value, on: opened, &decoder, handshakeHash: reached.handshakeHash, timeout: valueTimeout))
+                }
+            }
+        }
         let wasCancelled = releaseAndReportCancel()
         switch answer {
         case .success(let connection):
@@ -163,6 +187,32 @@ public final class DevicePairing: @unchecked Sendable {
         case .failure(let error):
             Descriptor.close(opened)
             throw wasCancelled ? CancellationError() : error
+        }
+    }
+
+    // The value of this side goes out only after the value of Haven arrived. See `CheckNumberValue`.
+    private static func checkNumber(
+        with value: CheckNumberValue,
+        on descriptor: Int32,
+        _ decoder: inout LinkDecoder,
+        handshakeHash: [UInt8],
+        timeout: Int32
+    ) throws -> CheckNumber {
+        let message: LinkMessage
+        do {
+            message = try SocketReading.nextMessage(from: descriptor, &decoder, timeout: timeout)
+        } catch ConnectionError.noAnswer {
+            // "No answer" tells the user that nobody confirmed the device. Nobody was asked yet.
+            throw ConnectionError.closed
+        }
+        switch message {
+        case .checkNumberValueOfHaven(let ofHaven):
+            try Descriptor.writeAll(descriptor, LinkFrame.encode(.checkNumberValueOfPortal(value)))
+            return CheckNumber(handshakeHash: handshakeHash, ofPortal: value, ofHaven: ofHaven)
+        case .refused(let refusal):
+            throw ConnectionError.refused(refusal.reason)
+        default:
+            throw ConnectionError.closed
         }
     }
 

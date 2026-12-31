@@ -50,6 +50,18 @@ struct PairingLinkTests {
         #expect(PairingInvitation(link: ofAnOlderHaven, variant: .release)?.showsCheckNumber == nil)
     }
 
+    @Test func theQRCodeTellsIfHavenTakesACommitment() throws {
+        var withACommitment = invitation()
+        withACommitment.showsCheckNumber = true
+        withACommitment.takesCommitment = true
+
+        let link = withACommitment.link(variant: .release)
+        let ofAnOlderHaven = invitation().link(variant: .release)
+
+        #expect(PairingInvitation(link: link, variant: .release) == withACommitment)
+        #expect(PairingInvitation(link: ofAnOlderHaven, variant: .release)?.takesCommitment == nil)
+    }
+
     @Test func aKeyAndACodeWithEachKindOfCharacterSurviveTheLink() throws {
         for _ in 0..<50 {
             let invitation = invitation()

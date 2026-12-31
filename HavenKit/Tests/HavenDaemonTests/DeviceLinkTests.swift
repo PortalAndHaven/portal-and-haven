@@ -184,7 +184,8 @@ struct DeviceLinkTests {
     @Test func theMacAndTheDeviceShowTheSameNumber() throws {
         let test = try DeviceTestHaven()
         defer { test.cleanUp() }
-        let invitation = try test.startPairing().invitation
+        let pairing = try test.startPairing().invitation
+        let invitation = try #require(PairingInvitation(link: pairing.link(), variant: .current))
         let numbers = Recorder<CheckNumber?>()
 
         let waiting = Background {
@@ -195,6 +196,7 @@ struct DeviceLinkTests {
         _ = try #require(try waiting.value())
 
         #expect(invitation.showsCheckNumber == true)
+        #expect(invitation.takesCommitment == true)
         #expect(change.checkNumber != nil)
         #expect(numbers.all == [change.checkNumber])
     }
@@ -218,6 +220,7 @@ struct DeviceLinkTests {
         defer { test.cleanUp() }
         var invitation = try test.startPairing().invitation
         invitation.showsCheckNumber = nil
+        invitation.takesCommitment = nil
         let numbers = Recorder<CheckNumber?>()
 
         let ofAnOlderHaven = invitation
@@ -229,6 +232,26 @@ struct DeviceLinkTests {
         _ = try #require(try waiting.value())
 
         #expect(numbers.all == [nil])
+    }
+
+    // The QR code has the real key of the Haven, so nobody can answer in its place.
+    @Test func theQRCodeOfAHavenWithoutACommitmentStillGivesTheSameNumber() throws {
+        let test = try DeviceTestHaven()
+        defer { test.cleanUp() }
+        var invitation = try test.startPairing().invitation
+        invitation.takesCommitment = nil
+        let numbers = Recorder<CheckNumber?>()
+
+        let ofAnOlderHaven = invitation
+        let waiting = Background {
+            try DevicePairing().run(with: ofAnOlderHaven, key: NoisePrivateKey(), name: "iPhone", device: .iPhone, timeout: 10_000) { numbers.add($0) }
+        }
+        let change = try #require(try test.pairingChange(.waitsForConfirmation))
+        _ = try #require(try test.confirm(true))
+        _ = try #require(try waiting.value())
+
+        #expect(change.checkNumber != nil)
+        #expect(numbers.all == [change.checkNumber])
     }
 
     // The first device goes away and a second one uses the same code while the user moves to the button.

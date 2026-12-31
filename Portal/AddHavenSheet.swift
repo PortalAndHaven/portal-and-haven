@@ -120,6 +120,8 @@ final class AddHavenModel {
                 return try CodePairingRoute.invitation(address: haven.address, port: haven.port, code: code)
             } catch CodePairingRouteError.notReachable {
                 throw CodePairingSearchError.noHaven
+            } catch CodePairingRouteError.havenIsTooOld {
+                throw CodePairingSearchError.havenIsTooOld
             } catch {
                 throw CodePairingSearchError.wrongCode(guesses: 1)
             }
@@ -143,6 +145,8 @@ final class AddHavenModel {
             stage = tries.isStopped ? .tooManyWrongCodes : .wrongCode
         case .failure(CodePairingSearchError.notAllowed):
             stage = .noLocalNetwork
+        case .failure(CodePairingSearchError.havenIsTooOld):
+            onProblem?("The other Mac has an older version of Haven. Update Haven there to version 0.9.5 or later, then try again.")
         case .failure:
             stage = .noHaven
         }

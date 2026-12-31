@@ -26,6 +26,9 @@ extension PairingInvitation {
         if showsCheckNumber == true {
             parts.queryItems?.append(URLQueryItem(name: "check", value: "1"))
         }
+        if takesCommitment == true {
+            parts.queryItems?.append(URLQueryItem(name: "commit", value: "1"))
+        }
         if isForAPerson == true {
             parts.queryItems?.append(URLQueryItem(name: "share", value: "1"))
         }
@@ -69,6 +72,7 @@ extension PairingInvitation {
             port: port,
             code: code,
             showsCheckNumber: value("check") == "1" ? true : nil,
+            takesCommitment: value("commit") == "1" ? true : nil,
             isForAPerson: value("share") == "1" ? true : nil
         )
         guard codeBytes != nil, !addresses.isEmpty else {

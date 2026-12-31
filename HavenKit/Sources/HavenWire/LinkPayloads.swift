@@ -48,6 +48,9 @@ public struct LinkHello: Codable, Equatable, Sendable {
     // `followsTemplates`. Portal of a different person must say it too: an older Portal shows actions
     // that Haven refuses for a person.
     public var knowsSharing: Bool?
+    // The commitment of a new device to its value for the check number, see `CheckNumberValue`. Only to a
+    // Haven whose invitation says that it takes one.
+    public var checkNumberCommitment: Data?
 
     public init(
         client: ClientApp,
@@ -62,12 +65,14 @@ public struct LinkHello: Codable, Equatable, Sendable {
         followsProjectOrder: Bool? = nil,
         showsCheckNumber: Bool? = nil,
         knowsSharing: Bool? = nil,
+        checkNumberCommitment: Data? = nil,
         version: UInt16 = LinkProtocol.version
     ) {
         self.version = version
         self.client = client
         self.name = name
         self.device = device
+        self.checkNumberCommitment = checkNumberCommitment
         self.followsTemplates = followsTemplates
         self.writesNotes = writesNotes
         self.followsColorsAndFont = followsColorsAndFont
@@ -988,11 +993,22 @@ public struct PairingInvitation: Codable, Equatable, Sendable {
     // True from a Haven that shows the check number of the pairing. Portal shows its own number only
     // then, because the user has nothing to compare it with on a Mac with an older Haven.
     public var showsCheckNumber: Bool?
+    // True from a Haven that takes a commitment for the check number, see `CheckNumberValue`.
+    public var takesCommitment: Bool?
     // True for a code of "Share a session". Only the texts of Portal use it. Haven itself decides what
     // the new pairing gives.
     public var isForAPerson: Bool?
 
-    public init(haven: HavenInfo, key: NoisePublicKey, addresses: [HavenAddress], port: UInt16, code: String, showsCheckNumber: Bool? = nil, isForAPerson: Bool? = nil) {
+    public init(
+        haven: HavenInfo,
+        key: NoisePublicKey,
+        addresses: [HavenAddress],
+        port: UInt16,
+        code: String,
+        showsCheckNumber: Bool? = nil,
+        takesCommitment: Bool? = nil,
+        isForAPerson: Bool? = nil
+    ) {
         // Anybody can make a link, and Portal shows the name in its question.
         self.haven = HavenInfo(id: haven.id, name: PlainText.name(haven.name, longest: HavenInfo.longestName))
         self.key = key
@@ -1000,6 +1016,7 @@ public struct PairingInvitation: Codable, Equatable, Sendable {
         self.port = port
         self.code = code
         self.showsCheckNumber = showsCheckNumber
+        self.takesCommitment = takesCommitment
         self.isForAPerson = isForAPerson
     }
 

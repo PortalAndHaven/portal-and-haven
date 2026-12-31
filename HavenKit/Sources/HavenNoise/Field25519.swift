@@ -2,7 +2,8 @@
 //
 // A value of this type can come from the code of a pairing. So no function here has a branch or
 // an index that depends on a value. A choice between two values is a mask, and each loop has a
-// fixed number of turns. The compiler can still change this, and nobody measured the result.
+// fixed number of turns. The compiler can still change this, so check the machine code of a release build
+// after a new version of Swift.
 struct FieldElement: Sendable {
     private static let partBits: UInt64 = 51
     private static let mask: UInt64 = (1 << 51) - 1

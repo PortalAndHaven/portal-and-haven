@@ -338,7 +338,7 @@ final class DeviceAccess {
         guard let key, let port, !addresses.isEmpty, let current = pairing, current.code == exchange.pairing, current.acceptsAnExchange(now: now) else {
             return nil
         }
-        let contact = HavenContact(haven: haven, key: key.publicKey, addresses: addresses, port: port, showsCheckNumber: true, isForAPerson: current.isForAPerson ? true : nil)
+        let contact = HavenContact(haven: haven, key: key.publicKey, addresses: addresses, port: port, showsCheckNumber: true, takesCommitment: true, isForAPerson: current.isForAPerson ? true : nil)
         guard let result = try? exchange.server.result(answer: answer, contact: contact) else {
             pairing?.countWrongTry()
             return nil
@@ -388,6 +388,7 @@ final class DeviceAccess {
             port: port,
             code: Data(new.code).base64EncodedString(),
             showsCheckNumber: true,
+            takesCommitment: true,
             isForAPerson: isForAPerson ? true : nil
         )
     }

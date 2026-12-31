@@ -114,6 +114,9 @@ final class LinkClient {
     enum Stage {
         // Connected. The first message did not arrive yet.
         case greeting
+        // A new device sent its `hello` with a commitment to its value for the check number, and Haven sent
+        // its own value. The user sees the device only after its value arrived.
+        case provingItsCheckNumber(NewDevice, commitment: Data, value: CheckNumberValue)
         // A new device sent its `hello`. It waits until the user confirms it at the Mac.
         case waitingForConfirmation
         // The control connection, after `hello`.
@@ -121,6 +124,15 @@ final class LinkClient {
         // A session connection, after `open session`. The daemon passes each byte on between the
         // client and this keeper.
         case relay(Endpoint)
+    }
+
+    // What a new device said in its `hello`.
+    struct NewDevice {
+        let name: String
+        let kind: DeviceKind
+        let key: NoisePublicKey
+        // The number of the pairing whose code it used.
+        let pairing: Int
     }
 
     enum Origin: Equatable {
@@ -295,12 +307,13 @@ final class LinkClient {
         isLocal || device != nil
     }
 
-    // True after the first message that fits: `hello` or `open session`.
+    // True after the first message that fits: `hello` or `open session`. A new device must also send its
+    // value for the check number.
     var hasGreeted: Bool {
-        if case .greeting = stage {
-            return false
+        switch stage {
+        case .greeting, .provingItsCheckNumber: false
+        case .waitingForConfirmation, .control, .relay: true
         }
-        return true
     }
 
     func send(_ message: LinkMessage) {

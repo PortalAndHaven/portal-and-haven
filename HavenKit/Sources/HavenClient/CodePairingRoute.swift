@@ -15,6 +15,9 @@ public enum CodePairingRouteError: Error, Equatable {
     // The Mac got the proof and gave no invitation. The proof tells that Mac if its own code is the
     // same. So each end after the proof counts as a wrong code, also a connection that broke.
     case wrongCode
+    // The Haven has the code and takes no commitment for the check number. A person who saw the code could
+    // answer in its place, and could then make the numbers on the two screens the same.
+    case havenIsTooOld
 }
 
 // The way of a Mac to a Haven on a different Mac, with the code of 6 numbers of "Add a device".
@@ -45,12 +48,18 @@ public enum CodePairingRoute {
         } catch {
             throw CodePairingRouteError.notTheHaven
         }
+        let invitation: PairingInvitation
         do {
             try write(proof, to: network)
-            return try client.invitation(result: try message(from: network, length: nil))
+            invitation = try client.invitation(result: try message(from: network, length: nil))
         } catch {
             throw CodePairingRouteError.wrongCode
         }
+        // The Haven that answered says this itself, so without it the pairing stops.
+        guard invitation.showsCheckNumber == true, invitation.takesCommitment == true else {
+            throw CodePairingRouteError.havenIsTooOld
+        }
+        return invitation
     }
 
     private static func write(_ bytes: [UInt8], to descriptor: Int32) throws {

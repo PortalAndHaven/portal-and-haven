@@ -56,6 +56,25 @@ struct CrashReportsTests {
         ])
     }
 
+    @Test func aReportHoldsNoValueOfTheProcessor() throws {
+        let registers = ["x0": "0x0000006f6c6c6568"]
+        let event = Self.crash()
+        let exception = Exception(value: "Crash", type: "SIGSEGV")
+        exception.stacktrace = SentryStacktrace(frames: [Frame()], registers: registers)
+        event.exceptions = [exception]
+        let thread = SentryThread(threadId: 1)
+        thread.stacktrace = SentryStacktrace(frames: [Frame()], registers: registers)
+        event.threads = [thread]
+        event.stacktrace = SentryStacktrace(frames: [Frame()], registers: registers)
+
+        let report = try #require(CrashReports.anonymized(event, home: Self.home, names: NameRemoval()))
+
+        #expect(report.exceptions?.first?.stacktrace?.registers == [:])
+        #expect(report.threads?.first?.stacktrace?.registers == [:])
+        #expect(report.stacktrace?.registers == [:])
+        #expect(!"\(report.serialize())".contains("6f6c6c6568"))
+    }
+
     @Test func aReportHoldsNoNameOfASessionAProjectOrAHaven() throws {
         let names: Set<String> = ["TT-412 payment retry", "Acme Booking API", "Mac mini of Jo", "/Users/jdoe/Development/acme-booking"]
         let event = Self.crash()

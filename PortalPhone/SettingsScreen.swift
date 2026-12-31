@@ -86,6 +86,8 @@ struct TerminalSettings: View {
                 RowSeparator()
                 row("Screen orientation", value: settings.screenOrientation.name, opens: .orientation)
                 RowSeparator()
+                SwitchRow(label: "Keep the screen on", isOn: $settings.keepsScreenOn)
+                RowSeparator()
                 // The iPad has room for the title bar at each time.
                 if !ThisDevice.isAnIPad {
                     SwitchRow(label: "Hide the title bar in landscape", isOn: $settings.hidesTitleBarInLandscape)
@@ -96,9 +98,7 @@ struct TerminalSettings: View {
                 SwitchRow(label: "Lock with \(ownerCheck.name)", isOn: locksPortal)
                     .disabled(ownerCheck == .notPossible)
             }
-            if !ThisDevice.isAnIPad {
-                GroupHint(text: "In landscape, the title bar hides while the keyboard is open.")
-            }
+            GroupHint(text: screenHint)
             if ownerCheck == .notPossible {
                 GroupHint(text: "To lock Portal, set a passcode on this \(ThisDevice.name) first.")
             }
@@ -107,6 +107,11 @@ struct TerminalSettings: View {
         .onChange(of: scenePhase) {
             ownerCheck = .ofThisIPhone
         }
+    }
+
+    private var screenHint: String {
+        let staysOn = "The screen stays on while you look at a running session."
+        return ThisDevice.isAnIPad ? staysOn : "\(staysOn) In landscape, the title bar hides while the keyboard is open."
     }
 
     private var numberOfKeys: String {

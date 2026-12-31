@@ -33,6 +33,7 @@ final class PhoneSettings {
     private static let keysKey = "phoneRowKeys"
     private static let ownKeysKey = "phoneOwnKeys"
     private static let orientationKey = "phoneScreenOrientation"
+    private static let keepsScreenOnKey = "phoneKeepsScreenOn"
     private static let hidesTitleBarKey = "phoneHidesTitleBarInLandscape"
     private static let locksPortalKey = "phoneLocksPortal"
     private static let fileTextSizeKey = "phoneFileTextSize"
@@ -77,6 +78,13 @@ final class PhoneSettings {
     var screenOrientation: ScreenOrientation {
         didSet {
             store(screenOrientation.rawValue, Self.orientationKey)
+        }
+    }
+
+    // On: the screen stays on while the user looks at a session that runs. A pairing always keeps it on.
+    var keepsScreenOn: Bool {
+        didSet {
+            store(keepsScreenOn, Self.keepsScreenOnKey)
         }
     }
 
@@ -149,6 +157,7 @@ final class PhoneSettings {
             standard: ThisDevice.isAnIPad ? ReadyKey.standardOnTheIPad : ReadyKey.standard
         )
         screenOrientation = Self.storedScreenOrientation
+        keepsScreenOn = defaults.object(forKey: Self.keepsScreenOnKey) as? Bool ?? true
         hidesTitleBarInLandscape = defaults.object(forKey: Self.hidesTitleBarKey) as? Bool ?? true
         locksPortal = defaults.object(forKey: Self.locksPortalKey) as? Bool ?? true
         let storedFileSize = defaults.object(forKey: Self.fileTextSizeKey) as? Int

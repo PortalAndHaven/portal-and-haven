@@ -274,6 +274,8 @@ public enum CrashReports {
     ]
 
     private static func anonymize(_ stacktrace: SentryStacktrace?, _ path: (String) -> String) {
+        // A register of the processor can hold a short text of a session or a part of a key.
+        stacktrace?.registers = [:]
         for frame in stacktrace?.frames ?? [] {
             frame.fileName = frame.fileName.map(path)
             frame.package = frame.package.map(path)

@@ -225,7 +225,7 @@ struct SessionScreen: View {
             }
         }
         // The user can read a session for a long time with no touch.
-        .keepsTheScreenOn(while: runs && theUserCanSeeTheWindow)
+        .keepsTheScreenOn(while: settings.keepsScreenOn && runs && theUserCanSeeTheWindow)
         // The notifications of a session on the screen leave the list of iOS.
         .whileItShows(and: theUserCanSeeTheWindow) {
             notifications.sessionOpened(route)
