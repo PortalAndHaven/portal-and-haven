@@ -61,8 +61,11 @@ package struct KeeperOptions: Sendable {
     // The program gets the environment of the terminal that started the session. So it sees the
     // same terminal as in a direct start. HAVEN_SESSION tells a tool that it runs inside a session.
     // HAVEN_TOOL never keeps the value of that terminal, which can be the tool of a different Haven.
+    // A conversation of Claude Code in the background can start a session. That session is no part
+    // of the conversation, so it does not get the folder of its job.
     var programEnvironment: [String: String] {
         var result = environment
+        result[HavenVariable.jobOfClaudeCode] = nil
         result[HavenVariable.statusDescriptor] = nil
         result[HavenVariable.prompt] = nil
         result[HavenVariable.session] = id.rawValue

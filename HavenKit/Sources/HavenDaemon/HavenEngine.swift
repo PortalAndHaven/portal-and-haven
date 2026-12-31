@@ -596,7 +596,13 @@ final class HavenEngine {
     // What the command `haven report` sends for an extension of an AI tool. Two reports can
     // arrive in the wrong order. So a report that is older than the last one changes nothing.
     func report(_ report: SessionReport, table: () -> ProcessTable = { .current() }, now: Date = .now) throws {
-        let id = report.session
+        if let background = try Self.value(report.background, limit: ReportLimits.conversation) {
+            try take(report, from: background, table: table, now: now)
+            return
+        }
+        guard let id = report.session else {
+            throw StateError.sessionNotFound
+        }
         // A session from the haven tool arrives with the next look at the run folder. A tool that
         // is the program of such a session can report before that look. A session that the user
         // removed keeps its socket for a moment, and it is no new session.
@@ -624,8 +630,7 @@ final class HavenEngine {
         if isOld, !isLateStart {
             return
         }
-        // The report of a question can arrive after the terminal showed the answer to it.
-        if report.state == .needsInput, let answered = reported[id]?.answered, event < answered.at, SessionReport.cardText(report.text) == answered.text {
+        guard !asksWhatTheUserAnswered(report, in: id, at: event) else {
             return
         }
 
@@ -676,6 +681,11 @@ final class HavenEngine {
             if conversation == nil, !isLateStart {
                 session.conversation = nil
             }
+            // After a move, the tool in the session only shows the conversation. So a tool that
+            // starts there has a conversation of its own again.
+            if !isLateStart {
+                session.background = nil
+            }
         case .working:
             activity = ToolActivity(activity: .working)
         case .needsInput:
@@ -693,11 +703,23 @@ final class HavenEngine {
         if session.tool != nil {
             toolThatLeft = nil
         }
+        try keep(session, insteadOf: stored, activity: activity, toolThatLeft: toolThatLeft, event: event)
+    }
 
+    // The report of a question can arrive after the terminal showed the answer to it.
+    private func asksWhatTheUserAnswered(_ report: SessionReport, in id: SessionID, at event: Date) -> Bool {
+        guard report.state == .needsInput, let answered = reported[id]?.answered else {
+            return false
+        }
+        return event < answered.at && SessionReport.cardText(report.text) == answered.text
+    }
+
+    private func keep(_ session: StoredSession, insteadOf stored: StoredSession, activity: ToolActivity?, toolThatLeft: (id: String, at: Date)?, event: Date) throws {
+        let id = stored.id
         if session != stored {
             try store.update { try $0.changeSession(id) { $0 = session } }
         }
-        let clientsSeeAChange = session.tool != stored.tool || activity != reported[id]?.activity
+        let clientsSeeAChange = session.tool != stored.tool || session.background?.id != stored.background?.id || activity != reported[id]?.activity
         reported[id] = Reported(
             lastEvent: max(event, reported[id]?.lastEvent ?? event),
             activity: activity,
@@ -708,6 +730,113 @@ final class HavenEngine {
             changed(.sessionChanged(id))
         }
     }
+
+    // MARK: - A conversation in the background
+
+    // Claude Code can move its conversation to a process outside the session. The tool in the
+    // session then only shows the conversation and reports nothing about it. So these reports give
+    // the state of the session, as long as that tool runs.
+    private func take(_ report: SessionReport, from background: String, table: () -> ProcessTable, now: Date) throws {
+        let tool = try Self.value(report.tool, limit: ReportLimits.tool)
+        let movedFrom = try Self.value(report.movedFrom, limit: ReportLimits.conversation)
+        let conversation = try Self.value(report.conversation, limit: ReportLimits.conversation)
+        let conversationFile = try Self.value(report.conversationFile, limit: ReportLimits.conversationFile)
+        guard let stored = session(of: background, movedFrom: movedFrom) else {
+            throw StateError.sessionNotFound
+        }
+
+        let id = stored.id
+        let isKnown = stored.background?.id == background
+        let known = isKnown ? stored.background?.process : nil
+        if let process = report.process, process != known {
+            let table = table()
+            // The conversation can start the same tool for a task, for example `claude -p`. That tool
+            // has the same job, and its reports say nothing about the conversation.
+            if let known, table.parents.isEmpty || table.contains(known) {
+                return
+            }
+            // A report can arrive after its process crashed.
+            guard report.state != .ended, table.parents.isEmpty || table.contains(process) else {
+                return
+            }
+        }
+
+        var session = stored
+        session.background = StoredBackground(id: background, process: report.state == .ended ? nil : report.process ?? known)
+        var activity = reported[id]?.activity
+        let event = min(report.at, now)
+        // An old report still tells where the conversation runs.
+        let isOld = (reported[id]?.lastEvent).map { event < $0 } ?? false
+        guard !isOld, !asksWhatTheUserAnswered(report, in: id, at: event) else {
+            try keep(session, insteadOf: stored, activity: activity, toolThatLeft: reported[id]?.toolThatLeft, event: event)
+            return
+        }
+
+        let isNewConversation = conversation != nil && conversation != stored.conversation?.id
+        if let conversation {
+            let knownFile = isNewConversation ? nil : stored.conversation?.file
+            session.conversation = StoredConversation(tool: tool ?? stored.conversation?.tool, id: conversation, file: conversationFile ?? knownFile)
+        }
+
+        switch report.state {
+        case .started:
+            // The start directly after the move changes nothing: a conversation that worked still
+            // works. A new conversation in the background waits for its first prompt.
+            if isKnown, isNewConversation {
+                activity = nil
+            }
+        case .working:
+            activity = ToolActivity(activity: .working)
+        case .needsInput:
+            activity = ToolActivity(activity: .needsInput, text: SessionReport.cardText(report.text))
+        case .done:
+            activity = ToolActivity(activity: .done)
+        case .ended:
+            activity = Self.activityAfterTheEndInTheBackground(activity)
+        }
+        try keep(session, insteadOf: stored, activity: activity, toolThatLeft: reported[id]?.toolThatLeft, event: event)
+    }
+
+    // Claude Code stops the process of a conversation that is done for some time, and starts it again
+    // for the next prompt. So such a conversation stays done.
+    private static func activityAfterTheEndInTheBackground(_ activity: ToolActivity?) -> ToolActivity? {
+        activity?.activity == .done ? activity : nil
+    }
+
+    // Only a session whose tool still runs shows the conversation. Claude Code tells only for a short
+    // time where the conversation came from. So Haven keeps the id of the background.
+    private func session(of background: String, movedFrom conversation: String?) -> StoredSession? {
+        let sessions = store.state.sessions.filter { ($0.tool ?? $0.toolOfTheProgram) != nil }
+        if let known = sessions.first(where: { $0.background?.id == background }) {
+            return known
+        }
+        guard let conversation else {
+            return nil
+        }
+        return sessions.first { $0.conversation?.id == conversation }
+    }
+
+    // A process in the background that crashes cannot report `ended`.
+    private func removeBackgroundProcessesThatAreGone(_ table: ProcessTable) throws {
+        guard !table.parents.isEmpty else {
+            return
+        }
+        for session in store.state.sessions {
+            guard let process = session.background?.process, !table.contains(process) else {
+                continue
+            }
+            try store.update { try $0.changeSession(session.id) { $0.background?.process = nil } }
+            let activity = reported[session.id]?.activity
+            let left = Self.activityAfterTheEndInTheBackground(activity)
+            guard left != activity else {
+                continue
+            }
+            reported[session.id]?.activity = left
+            changed(.sessionChanged(session.id))
+        }
+    }
+
+    // MARK: - The tool of a session
 
     // A tool reports its question at once. It can be late with the answer of the user: Claude Code
     // reports again when the action that the user allowed is done, and that can take minutes. The
@@ -726,12 +855,13 @@ final class HavenEngine {
     // loses its tool when the process of that tool is gone. The loop of the daemon calls this
     // each second.
     func removeToolsThatAreGone(table: () -> ProcessTable = { .current() }, now: Date = .now) throws {
-        let sessions = store.state.sessions.filter { $0.toolProcess != nil && watchers[$0.id] != nil }
+        let sessions = store.state.sessions.filter { ($0.toolProcess ?? $0.background?.process) != nil && watchers[$0.id] != nil }
         guard !sessions.isEmpty else {
             return
         }
 
         let table = table()
+        try removeBackgroundProcessesThatAreGone(table)
         for session in sessions {
             guard let process = session.toolProcess, let program = watchers[session.id]?.info.programProcess else {
                 continue

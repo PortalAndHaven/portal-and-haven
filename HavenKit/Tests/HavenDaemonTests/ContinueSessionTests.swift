@@ -210,6 +210,22 @@ struct ContinueSessionTests {
 
     // MARK: - The request
 
+    // Claude Code then only shows the conversation in the session, and reports nothing from there.
+    @Test func aSessionThatContinuesAConversationInTheBackgroundShowsWhatItDoes() throws {
+        let test = try Continuing()
+        defer { test.haven.cleanUp() }
+        let id = try test.engine.startSession(project: test.store.state.homeFolderProject.id, program: .terminal, size: test.haven.size)
+        try test.engine.report(Self.report(.started, for: id, conversation: "before"))
+        try test.engine.report(SessionReport(request: 1, session: nil, background: "1ebb2a39", movedFrom: "before", state: .working, tool: "claude-code", conversation: "after", at: .now))
+        let ended = try test.crash(id)
+
+        let new = try test.engine.continueSession(ended.id, size: test.haven.size)
+        try test.engine.report(SessionReport(request: 1, session: nil, background: "1ebb2a39", state: .needsInput, tool: "claude-code", text: "Red or blue?", at: .now))
+
+        #expect(ended.conversation?.id == "after")
+        #expect(test.engine.session(new)?.activity == ToolActivity(activity: .needsInput, text: "Red or blue?"))
+    }
+
     @Test func theToolStartsWithTheConversationInTheFolderOfTheSession() throws {
         let test = try Continuing()
         defer { test.haven.cleanUp() }

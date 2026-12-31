@@ -98,4 +98,17 @@ struct KeeperToolTests {
         #expect(options.programEnvironment["PATH"] == "/bin")
         #expect(options.programEnvironment[HavenVariable.session] == options.id.rawValue)
     }
+
+    @Test func aSessionFromAConversationInTheBackgroundIsNoPartOfThatConversation() {
+        let options = KeeperOptions(
+            id: .random(),
+            command: ["claude"],
+            workingDirectory: "/",
+            size: TerminalSize(columns: 80, rows: 24),
+            environment: [HavenVariable.jobOfClaudeCode: "/Users/someone/.claude/jobs/1ebb2a39", "PATH": "/bin"]
+        )
+
+        #expect(CallingSession(options.programEnvironment) == .session(options.id))
+        #expect(CallingSession(options.commandEnvironment) == .session(options.id))
+    }
 }

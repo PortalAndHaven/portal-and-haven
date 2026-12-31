@@ -7,5 +7,5 @@
   "install": "claude plugin install {haven} --marketplace {extension} || { claude plugin marketplace remove {haven}; claude plugin install {haven} --marketplace {extension}; }",
   "update": "claude plugin update {haven}@{haven}",
   "remove": "claude plugin uninstall {haven}@{haven}; claude plugin marketplace remove {haven}",
-  "continue": "claude --resume {conversation}"
+  "continue": "claude --resume {conversation} || claude attach {conversation}"
 }

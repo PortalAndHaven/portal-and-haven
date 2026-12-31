@@ -20,6 +20,9 @@ package enum HavenVariable {
     // the program. An extension of an AI tool calls it. Its report then goes to the Haven of the
     // session and not to a different Haven on the Mac.
     package static let tool = "HAVEN_TOOL"
+    // The folder of a conversation of Claude Code that runs in the background. Claude Code sets it
+    // for each program of such a conversation, see `CallingSession`.
+    package static let jobOfClaudeCode = "CLAUDE_JOB_DIR"
     // The path of haven-keeper, when it is not next to haven.
     package static let keeper = "HAVEN_KEEPER"
     // The folder of the adapters, when the daemon is not in a Haven app. A test uses it.

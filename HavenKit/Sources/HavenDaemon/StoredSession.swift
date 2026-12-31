@@ -19,6 +19,15 @@ struct StoredConversation: Codable, Equatable, Sendable {
     var file: String?
 }
 
+// The place where the conversation of a session runs after its tool moved it to the background.
+struct StoredBackground: Codable, Equatable, Sendable {
+    // The id that the tool gives to this place. It stays the same when the conversation gets a new
+    // id or a new process.
+    var id: String
+    // Nil while no process runs for the conversation.
+    var process: Int32?
+}
+
 // What the daemon keeps of one session. The size, the number of windows and the memory use are
 // not here, because the keeper and macOS give them while the session runs. What the AI tool of
 // the session does now is not here either: the text of its question must be in no file.
@@ -45,6 +54,8 @@ struct StoredSession: Codable, Equatable, Sendable {
     // The last conversation of an AI tool in the session. It stays when the tool leaves, because
     // a session of Claude Code can end directly after Claude Code left it.
     var conversation: StoredConversation?
+    // Nil while the tool in the session runs the conversation itself.
+    var background: StoredBackground?
     // The id of the AI tool that Haven started as the program of the session, with the continue
     // command of its adapter. While the session has it, that tool is the tool of the session,
     // also at its end and also when it reported nothing. It goes when the shell of the user
@@ -134,6 +145,7 @@ struct StoredSession: Codable, Equatable, Sendable {
         session.closedAt = nil
         session.tool = nil
         session.toolProcess = nil
+        session.background?.process = nil
         session.toolOfTheProgram = tool
         session.continues = self.id
         session.firstSession = sessionOfTheFiles

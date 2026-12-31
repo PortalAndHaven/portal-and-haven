@@ -586,6 +586,9 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
     // The folder on the Mac with Haven that has the files that Portal sent for the session. Nil
     // when it has no files, and from a Haven of before this field.
     public var filesFolder: String?
+    // Where the conversation runs after Claude Code moved it to the background, by the id of its
+    // job. A command of the haven tool in that conversation finds its session with it.
+    public var background: String?
 
     public init(
         id: SessionID,
@@ -611,7 +614,8 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         continues: SessionID? = nil,
         group: UUID? = nil,
         filesFolder: String? = nil,
-        toolName: String? = nil
+        toolName: String? = nil,
+        background: String? = nil
     ) {
         self.id = id
         self.project = project
@@ -637,6 +641,7 @@ public struct SessionSummary: Codable, Equatable, Sendable, Identifiable {
         self.canContinue = canContinue
         self.continues = continues
         self.filesFolder = filesFolder
+        self.background = background
     }
 
     public var isEnded: Bool {

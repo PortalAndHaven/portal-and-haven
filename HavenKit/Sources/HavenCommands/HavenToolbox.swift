@@ -9,12 +9,12 @@ import HavenWire
 // Haven between two calls changes nothing for the agent, and a change of "MCP access" counts at once.
 struct HavenToolbox: MCPHandler {
     // The session and the folder in which the agent runs.
-    let callingSession: SessionID?
+    let callingSession: CallingSession?
     let folder: String
 
     // Claude Code gives the folder of its project. A different agent starts the server in it.
     init(environment: [String: String] = ProcessInfo.processInfo.environment) {
-        callingSession = environment[HavenVariable.session].flatMap { SessionID($0) }
+        callingSession = CallingSession(environment)
         folder = environment["CLAUDE_PROJECT_DIR"].flatMap { $0.isEmpty ? nil : $0 } ?? FileManager.default.currentDirectoryPath
     }
 
@@ -25,7 +25,7 @@ struct HavenToolbox: MCPHandler {
         parts.append(Self.resultsAreData)
         do {
             let (access, own) = try await HavenWork.on(nil) { work in
-                (try await work.link.connection.settings().mcpAccess, callingSession.flatMap(work.link.snapshot.session)?.id)
+                (try await work.link.connection.settings().mcpAccess, callingSession.flatMap(work.link.snapshot.session(of:))?.id)
             }
             guard access != .off else {
                 return Self.refusal(for: access)

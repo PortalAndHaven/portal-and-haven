@@ -74,7 +74,8 @@ struct AdaptersTests {
         let definition = try Repository.adapter("claude-code").definition
 
         #expect(definition.program == "claude")
-        #expect(definition.continueCommand(forConversation: "0b9f6a0c-1d2e-4f3a-8b7c-9d0e1f2a3b4c") == "claude --resume '0b9f6a0c-1d2e-4f3a-8b7c-9d0e1f2a3b4c'")
+        // Claude Code refuses to resume a conversation that still runs in the background.
+        #expect(definition.continueCommand(forConversation: "0b9f6a0c-1d2e") == "claude --resume '0b9f6a0c-1d2e' || claude attach '0b9f6a0c-1d2e'")
     }
 
     @Test func anAdapterWithoutAContinueCommandOpensNoConversation() throws {
@@ -252,6 +253,21 @@ struct AdaptersTests {
         let filled = try marks.filled(in: Data("{\"command\": \"{{tool}}\"}".utf8))
 
         #expect(try JSONDecoder().decode([String: String].self, from: filled) == ["command": path])
+    }
+
+    @Test func thePathOfTheToolStaysTheSameInAShellScript() throws {
+        let path = "/Applications/Someone's \"other\" $apps\\Haven Dev.app/Contents/Helpers/haven"
+        let marks = ExtensionMarks(haven: "haven-test", tool: URL(filePath: path, directoryHint: .notDirectory))
+
+        let filled = try marks.filled(in: Data("tool={{tool in a shell}}\nprintf '%s' \"$tool\"".utf8))
+
+        let shell = Process()
+        let output = Pipe()
+        shell.executableURL = URL(filePath: "/bin/sh")
+        shell.arguments = ["-c", String(decoding: filled, as: UTF8.self)]
+        shell.standardOutput = output
+        try shell.run()
+        #expect(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == path)
     }
 
     @Test func turnOffRunsTheRemoveCommandAndDeletesTheCopy() async throws {

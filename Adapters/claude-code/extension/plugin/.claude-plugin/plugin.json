@@ -1,6 +1,6 @@
 {
   "name": "{{haven}}",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Shows in Portal when a session is working, needs you or is done. Claude Code can also use Haven for you, for example to start a session.",
   "author": { "name": "Portal and Haven" },
   "homepage": "https://github.com/PortalAndHaven/portal-and-haven",

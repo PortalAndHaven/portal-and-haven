@@ -22,10 +22,19 @@ struct SessionOrder: Sendable {
     var size = TerminalSize(columns: 120, rows: 40)
     // Where the caller is. A session with no project goes next to the session of the caller, or
     // into the project of this folder.
-    var callingSession: SessionID?
+    var callingSession: CallingSession?
     var folder: String?
     // For an agent: the text can come from somebody else. See `PromptCheck`.
     var refusesCommands = false
+}
+
+extension HavenSnapshot {
+    func session(of caller: CallingSession) -> SessionSummary? {
+        switch caller {
+        case .session(let id): session(id)
+        case .background(let job): sessions.first { !$0.isEnded && $0.background == job }
+        }
+    }
 }
 
 // The work of the commands and of the MCP server on one Haven.
@@ -188,7 +197,7 @@ struct HavenWork: Sendable {
     private func placeOfTheCaller(_ order: SessionOrder) throws -> (project: UUID, group: UUID?) {
         // The session and the folder of the caller say nothing about a Haven on a different Mac.
         if link.place.isThisMac {
-            if let session = order.callingSession.flatMap(snapshot.session) {
+            if let session = order.callingSession.flatMap(snapshot.session(of:)) {
                 return (session.project, snapshot.group(of: session)?.id)
             }
             if let folder = order.folder, let project = project(ofFolder: folder) {

@@ -43,6 +43,9 @@ struct ReportCommand: ParsableCommand {
     @Option(parsing: .unconditional, help: "The file that holds the conversation.")
     var conversationFile: String?
 
+    @Option(parsing: .unconditional, help: "For a conversation that Claude Code moved to the background: the id that it had before.")
+    var movedFrom: String?
+
     @Option(parsing: .unconditional, help: "When this happened, in seconds since 1970. Without it, the time is now.")
     var at: Double?
 
@@ -51,7 +54,7 @@ struct ReportCommand: ParsableCommand {
 
     func run() {
         let environment = ProcessInfo.processInfo.environment
-        guard let session = environment[HavenVariable.session].flatMap({ SessionID($0) }) else {
+        guard let caller = CallingSession(environment) else {
             return
         }
         // A Mac can have Haven and Haven Dev, each with its own copy of an extension. The tool
@@ -67,7 +70,9 @@ struct ReportCommand: ParsableCommand {
         let event = at.flatMap { $0 >= 0 && $0 <= now.timeIntervalSince1970 ? Date(timeIntervalSince1970: $0) : nil }
         let report = SessionReport(
             request: 1,
-            session: session,
+            session: caller.id,
+            background: caller.background,
+            movedFrom: movedFrom,
             state: state,
             tool: tool,
             process: process,

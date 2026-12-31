@@ -114,7 +114,7 @@ struct StartCommand: ParsableCommand {
             let paths = HavenPaths.standard(environment: environment)
             try paths.prepare()
 
-            if !detached, let current = environment[HavenVariable.session] {
+            if !detached, let current = CallingSession(environment)?.id {
                 throw CommandFailure("This terminal is inside the session \(current). Add --detached, or detach first with Ctrl+\\.")
             }
             let terminal = LocalTerminal()
@@ -160,7 +160,7 @@ struct StartCommand: ParsableCommand {
         if terminal.isTerminal, !detached {
             order.size = terminal.size()
         }
-        order.callingSession = environment[HavenVariable.session].flatMap { SessionID($0) }
+        order.callingSession = CallingSession(environment)
         order.folder = FileManager.default.currentDirectoryPath
 
         let (detached, json) = (detached, output.json)
@@ -207,7 +207,7 @@ struct StartCommand: ParsableCommand {
     // when it does not know the session, for example a session of a different Haven.
     private func neighbor(_ paths: HavenPaths, _ environment: [String: String]) throws -> SessionID? {
         guard let nextTo else {
-            return environment[HavenVariable.session].flatMap { SessionID($0) }
+            return CallingSession(environment)?.id
         }
         do {
             return try LocalSession.find(nextTo, paths: paths).id

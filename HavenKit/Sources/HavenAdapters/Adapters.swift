@@ -255,6 +255,8 @@ struct ExtensionMarks: Sendable {
     static let havenMark = "{{haven}}"
     // The place of this mark is between the quotes of a JSON text.
     static let toolMark = "{{tool}}"
+    // This mark has no quotes around it in a shell script.
+    static let toolInAShellMark = "{{tool in a shell}}"
 
     // The name of this Haven in the extension.
     let haven: String
@@ -265,10 +267,12 @@ struct ExtensionMarks: Sendable {
         guard let text = String(data: data, encoding: .utf8) else {
             return data
         }
+        let path = tool.path(percentEncoded: false)
         return Data(
             text
                 .replacingOccurrences(of: Self.havenMark, with: haven)
-                .replacingOccurrences(of: Self.toolMark, with: try insideAJSONText(tool.path(percentEncoded: false)))
+                .replacingOccurrences(of: Self.toolMark, with: try insideAJSONText(path))
+                .replacingOccurrences(of: Self.toolInAShellMark, with: LoginShell.quoted(path))
                 .utf8
         )
     }

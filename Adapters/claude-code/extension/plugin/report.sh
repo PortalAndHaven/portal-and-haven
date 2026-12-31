@@ -10,7 +10,19 @@ event=$1
 # each with its own copy. Each Haven takes only the reports of its own copy.
 haven='{{haven}}'
 
-[ -n "$HAVEN_SESSION" ] && [ -x "$HAVEN_TOOL" ] || exit 0
+# Claude Code can move a conversation to the background. One shared program starts each of these
+# conversations, with the variables of the session that first needed it. So HAVEN_SESSION and
+# HAVEN_TOOL can be those of a different session, or of no session. Only CLAUDE_JOB_DIR is right.
+# The haven tool reads it too, and Haven knows which session the conversation came from.
+job=${CLAUDE_JOB_DIR%/}
+job=${job##*/}
+place=$HAVEN_SESSION
+if [ -n "$job" ]; then
+    HAVEN_TOOL={{tool in a shell}}
+    place=$job
+fi
+
+[ -n "$place" ] && [ -x "$HAVEN_TOOL" ] || exit 0
 
 # Grok Build and the Cursor CLI also run the plugins of Claude Code. Their session is no session of
 # Claude Code, and Grok Build tells its state through the terminal.
@@ -23,7 +35,7 @@ umask 077
 # subagents can ask one. Claude Code tells when a question starts. It does not tell which question
 # is on the screen. So this folder keeps one file for each question that waits, and what Claude
 # Code itself did last. Each report gives the state that follows from the two.
-state="${TMPDIR:-/tmp}/haven-claude-code/$haven.$HAVEN_SESSION.$PPID"
+state="${TMPDIR:-/tmp}/haven-claude-code/$haven.$place.$PPID"
 
 input=
 
@@ -39,6 +51,20 @@ value() {
 }
 
 report() {
+    if [ -n "$job" ]; then
+        read_event
+        conversation=$(value session_id)
+        file=$(value transcript_path)
+        # A conversation that moved gets a new id at once, and a file only with its first prompt.
+        # Without that file, the user can still continue the conversation of before the move. After
+        # /clear, the old conversation is gone for the user, as in a session.
+        if [ -n "$conversation" ] && { [ -e "$file" ] || [ "$(value source)" = clear ]; }; then
+            set -- "$@" --conversation "$conversation" --conversation-file "$file"
+        fi
+        # Claude Code removes this value after the first answer in the background. Haven keeps it.
+        moved=$(/usr/bin/plutil -extract movedFromSessionId raw -o - "$CLAUDE_JOB_DIR/state.json" 2>/dev/null) || moved=
+        [ -n "$moved" ] && set -- "$@" --moved-from "$moved"
+    fi
     exec "$HAVEN_TOOL" report "$@" --tool claude-code --process "$PPID" --haven "$haven" </dev/null
 }
 
@@ -131,6 +157,8 @@ tell() {
 
     did=
     [ -r "$state/did" ] && IFS= read -r did <"$state/did"
+    # A conversation can move during its work. It then gets no prompt in the background.
+    [ -z "$job" ] || did=${did:-working}
     case $did in
     working | done) report "$did" ;;
     # The user must do something before Claude Code can continue.
@@ -209,6 +237,7 @@ SessionStart)
     # After /compact the conversation and its questions stay. What Claude Code did last always
     # stays: Claude Code that starts with a prompt can report that prompt before this start.
     [ "$(value source)" = compact ] || remove_each_question
+    [ -z "$job" ] || report started
     conversation=$(value session_id)
     file=$(value transcript_path)
     set -- started

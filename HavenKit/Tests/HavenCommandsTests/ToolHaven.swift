@@ -69,13 +69,20 @@ final class ToolHaven {
         daemon = nil
     }
 
+    // With a job, the program is a part of a conversation of Claude Code in the background.
+    func environment(inside session: String?, job: String?) -> [String: String] {
+        environment
+            .merging(session.map { [HavenVariable.session: $0] } ?? [:]) { $1 }
+            .merging(job.map { [HavenVariable.jobOfClaudeCode: "/Users/someone/.claude/jobs/\($0)"] } ?? [:]) { $1 }
+    }
+
     // Runs the haven tool without a terminal.
     @discardableResult
-    func run(_ arguments: String..., inside session: String? = nil, folder: String = "/tmp") throws -> Result {
+    func run(_ arguments: String..., inside session: String? = nil, job: String? = nil, folder: String = "/tmp") throws -> Result {
         let process = Process()
         process.executableURL = URL(filePath: TestProducts.haven)
         process.arguments = arguments
-        process.environment = environment.merging(session.map { [HavenVariable.session: $0] } ?? [:]) { $1 }
+        process.environment = environment(inside: session, job: job)
         process.currentDirectoryURL = URL(filePath: folder, directoryHint: .isDirectory)
         let (output, errors) = (Pipe(), Pipe())
         process.standardOutput = output
@@ -181,10 +188,10 @@ final class ToolServer {
     private var rest = Data()
     private var lastID = 0
 
-    init(_ haven: ToolHaven, inside session: String? = nil, folder: String = "/tmp") throws {
+    init(_ haven: ToolHaven, inside session: String? = nil, job: String? = nil, folder: String = "/tmp") throws {
         process.executableURL = URL(filePath: TestProducts.haven)
         process.arguments = ["mcp"]
-        process.environment = haven.environment.merging(session.map { [HavenVariable.session: $0] } ?? [:]) { $1 }
+        process.environment = haven.environment(inside: session, job: job)
         process.currentDirectoryURL = URL(filePath: folder, directoryHint: .isDirectory)
         process.standardInput = input
         process.standardOutput = output

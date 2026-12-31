@@ -917,7 +917,13 @@ public struct SessionReport: Codable, Equatable, Sendable {
     private static let mostBytesOfText = 4 * longestText
 
     public var request: Int
-    public var session: SessionID
+    // Nil for a conversation in the background. Haven then finds the session with the next two
+    // values. An older Haven refuses a report without a session.
+    public var session: SessionID?
+    // The id of the job of a conversation that runs in the background, outside the session.
+    public var background: String?
+    // The id that this conversation had in the session, before it moved to the background.
+    public var movedFrom: String?
     public var state: ReportedState
     // The id of the tool, such as claude-code. Without it, the session keeps the tool that it has.
     public var tool: String?
@@ -937,7 +943,9 @@ public struct SessionReport: Codable, Equatable, Sendable {
 
     public init(
         request: Int,
-        session: SessionID,
+        session: SessionID?,
+        background: String? = nil,
+        movedFrom: String? = nil,
         state: ReportedState,
         tool: String? = nil,
         process: Int32? = nil,
@@ -948,6 +956,8 @@ public struct SessionReport: Codable, Equatable, Sendable {
     ) {
         self.request = request
         self.session = session
+        self.background = background
+        self.movedFrom = movedFrom
         self.state = state
         self.tool = tool
         self.process = process

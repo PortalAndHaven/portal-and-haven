@@ -8,7 +8,7 @@ enum Attaching {
     // Shows a session in this terminal until the user detaches or the program ends. With a route,
     // the session is of a Haven on a different Mac.
     static func attach(to id: SessionID, through route: HavenRoute? = nil, paths: HavenPaths, environment: [String: String]) throws {
-        if let current = environment[HavenVariable.session] {
+        if let current = CallingSession(environment)?.id {
             throw CommandFailure("This terminal is inside the session \(current). Detach first with Ctrl+\\.")
         }
 

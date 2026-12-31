@@ -1988,7 +1988,8 @@ extension SessionSummary {
             canContinue: canContinue ? true : nil,
             continues: stored.continues,
             group: stored.group,
-            toolName: toolName
+            toolName: toolName,
+            background: stored.background?.id
         )
     }
 }

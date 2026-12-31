@@ -24,9 +24,9 @@ struct ClaudeCodeExtensionTests {
 
         init() throws {
             folder = try TestFolder()
-            try ExtensionCopy(of: try Repository.adapter("claude-code"), marks: .test).write(to: folder.url.appending(path: "copy", directoryHint: .isDirectory))
-            script = folder.file("copy/plugin/report.sh").path(percentEncoded: false)
             let tool = try folder.write(ClaudeCodeExtensionTests.tool, to: "haven", isProgram: true)
+            try ExtensionCopy(of: try Repository.adapter("claude-code"), marks: ExtensionMarks(haven: "haven-test", tool: tool)).write(to: folder.url.appending(path: "copy", directoryHint: .isDirectory))
+            script = folder.file("copy/plugin/report.sh").path(percentEncoded: false)
             environment = [
                 "PATH": "/usr/bin:/bin",
                 "TMPDIR": try folder.folder("tmp").path(percentEncoded: false),
@@ -83,6 +83,20 @@ struct ClaudeCodeExtensionTests {
         }
 
         var bash: String { permission("Bash", "{\"command\":\"npm test\",\"description\":\"Run the tests\"}") }
+
+        // The process of a conversation in the background. It has the variables of the session that
+        // first needed the shared program of Claude Code, here a session of a different Haven.
+        mutating func moveToTheBackground(from conversation: String?) throws {
+            environment["HAVEN_SESSION"] = "wxyz6789"
+            environment["HAVEN_TOOL"] = "/usr/bin/false"
+            environment["CLAUDE_JOB_DIR"] = try folder.folder("jobs/1ebb2a39").path(percentEncoded: false)
+            try tellWhereItCameFrom(conversation)
+        }
+
+        func tellWhereItCameFrom(_ conversation: String?) throws {
+            let from = conversation.map { ",\"movedFromSessionId\":\"\($0)\"" } ?? ""
+            try folder.write("{\"state\":\"working\"\(from)}", to: "jobs/1ebb2a39/state.json")
+        }
     }
 
     @Test func theStartOfClaudeCodeGivesTheConversationAndItsFile() throws {
@@ -312,6 +326,54 @@ struct ClaudeCodeExtensionTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: session.environment["TMPDIR"] ?? "").isEmpty)
     }
 
+    @Test func aConversationInTheBackgroundReportsWhereItCameFromUntilClaudeCodeForgetsIt() throws {
+        var session = try Session()
+        defer { session.folder.remove() }
+        try session.moveToTheBackground(from: "before")
+        let file = session.folder.file("after.jsonl").path(percentEncoded: false)
+        let event = "{\"session_id\":\"after\",\"transcript_path\":\"\(file)\",\"source\":\"fork\",\"prompt\":\"Hi\"}"
+
+        let start = try session.send("SessionStart", event)
+        try session.folder.write("{}", to: "after.jsonl")
+        let prompt = try session.send("UserPromptSubmit", event)
+        try session.tellWhereItCameFrom(nil)
+        let end = try session.send("Stop", event)
+
+        #expect(start == ["started", "--moved-from", "before"])
+        #expect(prompt == ["working", "--conversation", "after", "--conversation-file", file, "--moved-from", "before"])
+        #expect(end == ["done", "--conversation", "after", "--conversation-file", file])
+    }
+
+    @Test func afterClearInTheBackgroundTheNewConversationNeedsNoFile() throws {
+        var session = try Session()
+        defer { session.folder.remove() }
+        try session.moveToTheBackground(from: nil)
+
+        #expect(try session.send("SessionEnd", "{\"reason\":\"clear\"}") == nil)
+        #expect(try session.send("SessionStart", "{\"session_id\":\"new\",\"transcript_path\":\"/no/new.jsonl\",\"source\":\"clear\"}") == ["started", "--conversation", "new", "--conversation-file", "/no/new.jsonl"])
+    }
+
+    @Test func aConversationThatMovedDuringItsWorkGoesOnAfterTheAnswerForASubagent() throws {
+        var session = try Session()
+        defer { session.folder.remove() }
+        try session.moveToTheBackground(from: "before")
+
+        #expect(try session.send("PermissionRequest", session.permission("WebFetch", "{}", agent: Self.subagent)) == ["needs-input", "--text", "Asks to use WebFetch", "--moved-from", "before"])
+        #expect(try session.send("PostToolBatch", session.from(Self.subagent)) == ["working", "--moved-from", "before"])
+    }
+
+    @Test func aConversationInTheBackgroundReportsAlsoWithNoSessionInItsVariables() throws {
+        var session = try Session()
+        defer { session.folder.remove() }
+        try session.moveToTheBackground(from: "before")
+        session.environment["HAVEN_SESSION"] = nil
+        session.environment["HAVEN_TOOL"] = nil
+
+        #expect(try session.send("Stop") == ["done", "--moved-from", "before"])
+        #expect(try session.send("SessionEnd", "{\"reason\":\"other\"}") == ["ended", "--moved-from", "before"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: "\(session.environment["TMPDIR"] ?? "")haven-claude-code").isEmpty)
+    }
+
     // Grok Build 2.0.31 runs the hooks of the plugins of Claude Code, with these variables.
     @Test(arguments: ["GROK_PLUGIN_ROOT", "CURSOR_PLUGIN_ROOT"])
     func aDifferentToolThatRunsThePluginOfClaudeCodeReportsNothing(variable: String) throws {
@@ -385,7 +447,7 @@ struct ClaudeCodeExtensionTests {
         for file in ["copy/.claude-plugin/marketplace.json", "copy/plugin/.claude-plugin/plugin.json", "copy/plugin/.mcp.json", "copy/plugin/report.sh"] {
             let text = session.folder.text(of: file)
             #expect(text.contains("haven-test"))
-            #expect(!text.contains(ExtensionMarks.havenMark))
+            #expect(!text.contains("{{"))
         }
     }
 
@@ -403,6 +465,6 @@ struct ClaudeCodeExtensionTests {
 
         let config = try JSONDecoder().decode(Config.self, from: Data(session.folder.text(of: "copy/plugin/.mcp.json").utf8))
 
-        #expect(config.mcpServers == ["haven-test": Config.Server(command: ExtensionMarks.test.tool.path(percentEncoded: false), args: ["mcp"])])
+        #expect(config.mcpServers == ["haven-test": Config.Server(command: session.folder.file("haven").path(percentEncoded: false), args: ["mcp"])])
     }
 }
